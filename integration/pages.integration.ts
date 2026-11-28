@@ -154,7 +154,9 @@ describe('a page', () => {
       const row = people.body.accounts.find((account) => account.id === ana.id);
       expect(row).toMatchObject({ kind: 'person', pagesCreated: 5, suspended: false });
       expect(row?.pageLimit).toBeUndefined();
-      expect(JSON.stringify(people.body)).not.toContain(ana.email);
+      // Since 2026-11-29 the developer sees the email (owner's decision); never a password hash.
+      expect(row?.email).toBe(ana.email);
+      expect(JSON.stringify(people.body)).not.toContain('passwordHash');
       const pages = await api.call<AdminAccountsPage>(owner, 'GET', `/people-admin?kind=pages&q=l4-${tag}`);
       expect(pages.body.accounts).toEqual([expect.objectContaining({ id: fourth.id, kind: 'page', followerCount: 0, official: false })]);
       expect(pages.body.accounts[0].managers).toHaveLength(1);

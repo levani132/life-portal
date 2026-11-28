@@ -120,3 +120,8 @@ export class GoogleSignupDto {
 export class SuspendDto {
   @IsOptional() @IsString() @MaxLength(200) reason?: string;
 }
+
+/** A temporary password the developer sets on request; the usual rules are checked in the service. */
+export class AdminPasswordDto {
+  @IsString() @MinLength(1) @MaxLength(128) password!: string;
+}

@@ -82,6 +82,9 @@ export interface AdminAccount {
   /** Spec 041: the owner's override of the assistant's daily caps for this person. */
   assistantCaps?: Record<string, number>;
   developer?: true;
+  /** A person, for the developer only (owner, 2026-11-29): the address they sign in with, and how. */
+  email?: string;
+  signIn?: ('password' | 'google')[];
   /** A page: its marks, its followers and who manages it. */
   official?: boolean;
   aiManaged?: boolean;

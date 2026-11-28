@@ -61,6 +61,7 @@ export default function PrivacyPage() {
           <li>You choose in Privacy and sharing which parts of your tracking friends or others may see, and whether people who are not your friends can find you.</li>
           <li>A food you mark as public can be found and copied by other members, without your name.</li>
           <li><strong>A page</strong> is public: its profile and public posts can be seen by every member. Other members are not shown who manages a page; we know, and our reviewer can see it. A message you send to a page is read by whoever manages it.</li>
+          <li><strong>The app’s administrator</strong> can see the email address you sign in with and whether you sign in with a password or Google, to help with your account. If you ask us to, they can set a temporary password for you: you are then signed out on every device and emailed about it, and it is recorded in your account’s security log. They cannot see your password.</li>
           <li><strong>Our reviewer</strong> can see a post that was reported or that the automatic check flagged, whatever audience you chose, to decide whether it breaks the <Link href="/rules">Community Rules</Link>. Nobody on our side reads your records or messages otherwise.</li>
         </ul>
       </LegalSection>

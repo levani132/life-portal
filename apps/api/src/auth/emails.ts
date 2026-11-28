@@ -125,6 +125,21 @@ export function pageSuspendedEmail(to: string, name: string, pageName: string, r
   };
 }
 
+/** The developer set a temporary password: the person is told, so a reset they did not ask for is seen. */
+export function passwordSetByAdminEmail(to: string, name: string, support?: string): MailMessage {
+  const lines = [
+    `Hi ${name},`,
+    'The LifePortal team set a temporary password on your account, as asked. You have been signed out on every device. Sign in with the temporary password, then change it in Settings → Account.',
+    support ? `If you did not ask for this, reply to ${support} straight away.` : 'If you did not ask for this, contact us straight away.',
+  ];
+  return {
+    to,
+    subject: 'LifePortal: a temporary password was set on your account',
+    text: `${lines.join('\n\n')}\n`,
+    html: layout(lines),
+  };
+}
+
 export function accountSuspendedEmail(to: string, name: string, rulesLink: string | undefined, support?: string): MailMessage {
   const lines = [
     `Hi ${name},`,

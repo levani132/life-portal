@@ -13,6 +13,7 @@ import {
   ResetPasswordDto,
   ResetTokenDto,
   SuspendDto,
+  AdminPasswordDto,
 } from './dto/auth.dto';
 import { PasswordResetService } from './password-reset.service';
 import { EmailVerificationService } from './email-verification.service';
@@ -214,6 +215,14 @@ export class AuthController {
   suspendedAccounts(@CurrentUser('userId') userId: string): Promise<SuspendedAccount[]> {
     this.access.requireDeveloper(userId);
     return this.auth.suspendedAccounts();
+  }
+
+  /** The developer sets a temporary password on someone's request (owner, 2026-11-29). */
+  @Post('accounts/:id/password')
+  @HttpCode(200)
+  setPassword(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: AdminPasswordDto, @Ip() ip: string) {
+    this.access.requireDeveloper(userId);
+    return this.auth.setPasswordAsAdmin(id, dto.password, { ip });
   }
 
   @Post('accounts/:id/unsuspend')

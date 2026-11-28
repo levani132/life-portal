@@ -39,7 +39,9 @@ export type SecurityEventType =
   | 'account_deleted'
   /** Spec 039. */
   | 'account_suspended'
-  | 'account_restored';
+  | 'account_restored'
+  /** The developer set a temporary password on the person's request (2026-11-29). */
+  | 'password_set_by_admin';
 
 /**
  * A security event (issue #27 S2), kept 90 days. Never an email, a password, a token or a raw IP:

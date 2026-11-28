@@ -23,6 +23,7 @@ import type { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto';
 import { RATE_RULES } from './security/rate-limit-rules';
 import { MAILER, type Mailer } from '../mail/mailer';
 import { accountSuspendedEmail,
+  passwordSetByAdminEmail,
   pageSuspendedEmail, supportAddress } from './emails';
 import { PASSWORD_MESSAGES, passwordProblem } from './security/password-policy';
 import { SecurityService, type RequestContext } from './security/security.service';
@@ -206,6 +207,25 @@ export class AuthService {
     await user.save();
     await this.sessions.revokeAll(userId, 'password_change', sessionId);
     await this.security.record('password_changed', ctx, userId);
+    return { success: true };
+  }
+
+  /**
+   * The developer sets a temporary password, on the person's request (owner, 2026-11-29): the
+   * usual rules apply, every device is signed out, the security log records it and the person is
+   * emailed. Never the developer's own account, never a page. Who may do this is the caller's check.
+   */
+  async setPasswordAsAdmin(personId: string, password: string, ctx: RequestContext = {}): Promise<{ success: true }> {
+    if (!Types.ObjectId.isValid(personId)) throw new BadRequestException('Unknown account.');
+    if (personId === this.config.developerUserId) throw new BadRequestException('Change your own password in Settings → Account.');
+    const user = await this.userModel.findById(personId).select('+passwordHash email name kind');
+    if (!user || user.kind === 'page') throw new BadRequestException('Unknown account.');
+    assertPasswordPolicy(password, user.email);
+    user.passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    await user.save();
+    await this.sessions.revokeAll(personId, 'password_reset');
+    await this.security.record('password_set_by_admin', ctx, personId);
+    if (this.mailer) void this.mailer.send(passwordSetByAdminEmail(user.email, user.name, supportAddress(this.config.mail?.from))).catch(() => undefined);
     return { success: true };
   }
 

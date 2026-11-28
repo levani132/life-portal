@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: Emails and temporary passwords in Menu → People
+
+- The developer sees each person's email and whether they sign in with a password or Google, and
+  can search by email.
+- **Set password** sets a temporary one when someone asks: they are signed out everywhere and
+  emailed, and it is recorded in their security log. The privacy policy says so.
+
 ## 2026-11-29: The name centred on a friend's portal
 
 - On the portal of a friend (or someone you asked), the @username and the Friends chip share one

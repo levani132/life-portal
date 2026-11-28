@@ -274,18 +274,25 @@ export class PagesService {
     if (text) {
       const byUsername = await this.social.idsByUsernamePrefix(text.toLowerCase().replace(/^@/, ''));
       const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter['$or'] = [{ name: { $regex: escaped, $options: 'i' } }, { _id: { $in: byUsername.filter((id) => isValidObjectId(id)) } }];
+      filter['$or'] = [
+        { name: { $regex: escaped, $options: 'i' } },
+        { _id: { $in: byUsername.filter((id) => isValidObjectId(id)) } },
+        // The developer can find a person by the address they sign in with (2026-11-29).
+        ...(pages ? [] : [{ email: { $regex: escaped, $options: 'i' } }]),
+      ];
     }
     const rows = await this.users
       .find(filter)
       .sort({ createdAt: -1 })
       .skip(query.skip ?? 0)
       .limit(ADMIN_PAGE_SIZE + 1)
-      .select('name kind suspendedAt pageLimit official aiManaged managers assistantCaps')
-      .lean<PageRow[]>();
+      .select('name kind suspendedAt pageLimit official aiManaged managers assistantCaps email +passwordHash')
+      .lean<(PageRow & { email?: string; passwordHash?: string })[]>();
     const shown = rows.slice(0, ADMIN_PAGE_SIZE);
     const ids = shown.map((row) => String(row._id));
     const managerIds = [...new Set(shown.flatMap((row) => row.managers ?? []))];
+    // How each person signs in: a password, Google, or both. Never the hash itself.
+    const google = pages ? new Set<string>() : new Set((await this.users.db.collection('user_identities').find({ userId: { $in: ids }, provider: 'google' }).project({ userId: 1 }).toArray()).map((row) => String(row['userId'])));
     const [profiles, managers, created] = await Promise.all([
       this.social.summaries(ids),
       managerIds.length ? this.users.find({ _id: { $in: managerIds } }).select('name').lean<{ _id: Types.ObjectId; name: string }[]>() : Promise.resolve([] as { _id: Types.ObjectId; name: string }[]),
@@ -315,6 +322,8 @@ export class PagesService {
               ...(row.assistantCaps ? { assistantCaps: row.assistantCaps } : {}),
               pagesCreated: createdBy.get(id) ?? 0,
               ...(id === this.config.developerUserId ? { developer: true as const } : {}),
+              ...(row.email ? { email: row.email } : {}),
+              signIn: [...(row.passwordHash ? (['password'] as const) : []), ...(google.has(id) ? (['google'] as const) : [])],
             },
       );
     }

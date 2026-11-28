@@ -259,3 +259,11 @@ Web: Menu → Manage pages → the page, "Managers" (invite by username, remove,
 show at the top of Menu with Accept and Decline. No assistant tools: managing who runs a page is
 a person's act, not the page's. Tested in `integration/co-managers.integration.ts`.
 
+### Emails and temporary passwords (2026-11-29)
+
+`GET /people-admin` adds, for people, `email` and `signIn` (`password`, `google`), and `q` also
+matches the email. `POST /auth/accounts/:id/password` (developer only) sets a temporary password
+through `AuthService.setPasswordAsAdmin()`: the password policy applies, every session ends
+(`password_reset`), the security log records `password_set_by_admin` and the person is emailed.
+Tested in `integration/admin-password.integration.ts`.
+

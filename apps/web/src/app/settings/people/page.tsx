@@ -15,7 +15,7 @@ import { AppShell, PageHeader } from '../../../components/app-shell';
 import { OfficialMark } from '../../../components/follow';
 import { PageMark } from '../../../components/identity-switcher';
 import { AssistantCapsEditor } from '../../../components/page-assistant';
-import { ErrorNote, Input, Spinner } from '../../../components/ui';
+import { ErrorNote, Field, Input, Modal, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { revalidate, useAction, useApi } from '../../../lib/hooks';
 
@@ -32,7 +32,8 @@ const PAGE_SIZE = 30;
 
 /**
  * People, developer only (spec 040): find an account or a page; set how many pages a person may
- * create; suspend or restore; mark a page official. Names only: no email, nothing they keep.
+ * create; suspend or restore; mark a page official. A person's email and how they sign in show here
+ * (owner, 2026-11-29), and a temporary password can be set on their request; nothing they keep.
  */
 function People() {
   const portal = useApi<PortalState>('/portal');
@@ -149,7 +150,16 @@ function Row({ account, pending, act }: { account: AdminAccount; pending: boolea
               ? ` · ${account.followerCount ?? 0} followers · run by ${(account.managers ?? []).join(', ') || 'nobody'}${account.aiManaged ? ' · AI' : ''}`
               : ` · ${account.pagesCreated ?? 0} pages created`}
           </p>
+          {/* For the developer alone (owner, 2026-11-29): the address they sign in with, and how. */}
+          {!page && account.email && (
+            <p className="text-xs text-ink-muted">
+              <span className="select-all break-all">{account.email}</span>
+              {' · '}
+              {account.signIn?.length ? account.signIn.map((way) => (way === 'google' ? 'Google' : 'password')).join(' and ') : 'no sign-in'}
+            </p>
+          )}
         </div>
+        {!account.developer && !page && <SetPassword account={account} />}
         {!account.developer && (
           <button
             type="button"
@@ -229,5 +239,52 @@ function PageLimit({ account, pending, act }: { account: AdminAccount; pending: 
         Set
       </button>
     </div>
+  );
+}
+
+/**
+ * Sets a temporary password on the person's request (owner, 2026-11-29). The usual rules apply (at
+ * least 10 characters); they are signed out everywhere, emailed, and it is in their security log.
+ */
+function SetPassword({ account }: { account: AdminAccount }) {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [done, setDone] = useState(false);
+  const action = useAction();
+  return (
+    <>
+      <button type="button" className="btn-ghost" onClick={() => { setOpen(true); setDone(false); }}>
+        Set password
+      </button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Set a password for ${account.name}`}
+        submitLabel={done ? 'Close' : 'Set password'}
+        pending={action.pending}
+        error={action.error}
+        onSubmit={() => {
+          if (done) return setOpen(false);
+          void action.run(async () => {
+            await api.post(`/auth/accounts/${account.id}/password`, { password });
+            setPassword('');
+            setDone(true);
+          }, { revalidate: false });
+        }}
+      >
+        {done ? (
+          <p className="text-sm">Done. {account.name} is signed out everywhere and has been emailed. Ask them to change it after signing in.</p>
+        ) : (
+          <>
+            <p className="text-sm text-ink-muted">
+              Only when they asked. They are signed out on every device and emailed, and it is recorded in their security log.
+            </p>
+            <Field label="Temporary password" hint="At least 10 characters and not a common one (Password123 is refused), e.g. Temporary-2026.">
+              <Input value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="off" required minLength={10} />
+            </Field>
+          </>
+        )}
+      </Modal>
+    </>
   );
 }

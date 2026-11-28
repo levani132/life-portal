@@ -3033,3 +3033,13 @@ ends (more than half shown comes in, else it hides; near the top it always comes
 `--header-offset` follows it every frame. The timer sticks at `max(header offset, top chrome)` with
 a fixed size, and covers the status bar with a band drawn above it only while it is stuck.
 
+## 2026-11-29: The developer sees people's emails and can set a temporary password
+
+Menu → People showed names only. The owner asked to see each person's email and to reset a
+password for someone who has lost it, as the app's administrator. Developer only, never the team
+group. The email and the sign-in methods (password, Google) are shown; the hash never leaves the
+API. A temporary password follows the same rules as any password (10 characters, not a common
+one), ends every session, is recorded in the person's security log (`password_set_by_admin`) and
+is emailed to them, so a reset they did not ask for is noticed. Never on the developer's own
+account or a page. The privacy policy says so (`LEGAL_VERSION` 2026-11-29).
+
