@@ -60,7 +60,7 @@ describe('the error log', () => {
     const rows: unknown[] = [];
     const events = { updateOne, find: () => ({ sort: () => ({ limit: () => ({ lean: () => Promise.resolve(rows) }) }) }) };
     const access = {
-      requireDeveloper: (userId: string) => {
+      requireTeam: async (userId: string) => {
         if (userId !== 'dev') throw new ForbiddenException();
       },
     };

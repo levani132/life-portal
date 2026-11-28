@@ -151,6 +151,12 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   gesture is never a swipe. At rest no tab may have a transform, because modals are
   `position: fixed` inside it. A swipe that starts in anything that scrolls sideways belongs to
   that element; mark other sideways gestures with `data-no-tab-swipe`.
+- **Every piece of work goes on the team board** (owner, 2026-11-28; spec 049,
+  `docs/modules/team.md`). Create or pick up its task (`LP-<n>`) when you start, name `LP-<n>` in
+  every commit message so the commit, its CI and its deploys link to it, and when it is pushed move
+  it to **To test** with a short description of what to check. Through the connector's
+  `create_team_task` / `update_team_task` / `comment_on_team_task` when it is connected; otherwise
+  say in the reply which tasks to create or move.
 - **Every dialog opens like a folder, on `<body>`** (owner, 2026-11-28). Use `Modal` (a dialog
   with a title) or `FolderSheet` (a panel grown from a rect): both grow out of what was tapped
   (`lib/tap-origin.ts`) over a blurred screen, and both are portalled to `<body>`. Never render a

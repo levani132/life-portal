@@ -10,6 +10,10 @@ export interface RoadmapStep {
   /** One sentence: what it is. */
   summary: string;
   points?: string[];
+  /** Spec 049: the board's epic this step is, by key; its progress then comes from the board. */
+  epic?: string;
+  /** Filled in when read: the epic's tasks, counted. */
+  progress?: import('./team').EpicProgress;
 }
 
 export interface Roadmap {

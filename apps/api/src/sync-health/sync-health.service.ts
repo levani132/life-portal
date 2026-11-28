@@ -75,9 +75,9 @@ export class SyncHealthService {
       .catch((error: unknown) => this.logger.warn(`could not count a write: ${(error as Error).message}`));
   }
 
-  /** Developer only. */
+  /** The team (spec 049). */
   async report(userId: string, range: number, now = new Date()): Promise<SyncHealthReport> {
-    this.access.requireDeveloper(userId);
+    await this.access.requireTeam(userId);
     if (!SYNC_HEALTH_RANGES.includes(range as SyncHealthRange)) throw new BadRequestException('Unknown range.');
     const to = now.toISOString().slice(0, 10);
     const from = addDays(to, -(range - 1));

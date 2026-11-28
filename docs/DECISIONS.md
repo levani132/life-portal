@@ -3010,3 +3010,16 @@ screen. The owner made this the rule for every dialog. The few hand-made full-sc
 post composer, the share sheet, the photo viewer, the new plan editor) are already outside any
 card and keep their own entrances for now.
 
+## 2026-11-28: The team's work is tracked in the app, not on GitHub
+
+A tester joins. The owner wants every piece of work logged and marked for testing, a roadmap that
+follows the work, and the commits, checks and deploys behind each task, visible to developers
+only. Built into the app (spec 049) rather than an outside tracker, because the roadmap and the
+team role already live here and an assistant can log its work through the existing connector. A
+`team` group sees every feature and the team's screens but not moderation or people
+administration: testing does not need other people's data. 30 whole-workflow test tasks start the
+board instead of one per feature, so a test reads like something a person does. GitHub reaches
+the board through a signed webhook (Vercel's deploys come with it); Render, which does not report
+deploys to GitHub, is asked with a key pasted in the app. Both secrets are sealed and never shown
+again.
+

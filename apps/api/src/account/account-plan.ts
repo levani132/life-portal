@@ -122,6 +122,14 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   error_events: noPerson('Scrubbed error counts.'),
   sync_health_daily: noPerson('Daily counters with no account.'),
   dev_mail: noPerson('Development only; never written in production.'),
+
+  // ---- the team's board (spec 049): work on the app, shared by the team
+  team_epics: noPerson('The app’s areas of work.'),
+  team_tasks: { kind: 'custom', how: 'Shared work on the app: the account is taken off as assignee and reporter; the task stays.' },
+  team_task_comments: { kind: 'custom', how: 'The account’s own comments are deleted; the rest of the task stays.' },
+  team_counters: noPerson('The next task number.'),
+  team_commits: noPerson('Commits to the app’s own repository and their deploys.'),
+  team_settings: noPerson('One row: the board’s links to GitHub and Render.'),
 };
 
 /** Collections whose rows may point at stored files that go with the account. */

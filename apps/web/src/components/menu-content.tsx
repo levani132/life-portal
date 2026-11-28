@@ -13,6 +13,8 @@ import {
   Palette,
   Map,
   Bug,
+  GitBranch,
+  KanbanSquare,
   BarChart3,
   Database,
 } from 'lucide-react';
@@ -20,6 +22,7 @@ import { MODULES, type PortalState } from '@life-portal/shared-types';
 import { useAuth } from '../lib/auth-context';
 import { useApi } from '../lib/hooks';
 import { IdentitySwitcher } from './identity-switcher';
+import { isTeam, openBugReport } from '../lib/team';
 export function MenuContent() {
   const { logout } = useAuth();
   const { data } = useApi<PortalState>('/portal');
@@ -64,8 +67,22 @@ export function MenuContent() {
           },
         ]
       : []),
+    // Spec 049: the team's screens. Moderation and people administration stay the developer's.
+    ...(isTeam(data?.cohort) && !data?.page
+      ? [
+          { href: '/settings/tasks', label: 'Tasks', icon: KanbanSquare },
+          ...(data?.cohort !== 'developer'
+            ? [
+                { href: '/settings/roadmap', label: 'Roadmap', icon: Map },
+                { href: '/settings/errors', label: 'Errors', icon: Bug },
+                { href: '/settings/sync-health', label: 'Sync health', icon: Flag },
+              ]
+            : []),
+        ]
+      : []),
     ...(data?.cohort === 'developer'
       ? [
+          { href: '/settings/team-integrations', label: 'Team integrations', icon: GitBranch },
           { href: '/settings/access', label: 'Feature access', icon: Flag },
           { href: '/settings/sync-health', label: 'Sync health', icon: Flag },
           { href: '/settings/people', label: 'People', icon: Users },
@@ -130,6 +147,13 @@ export function MenuContent() {
             <ChevronRight size={18} className="text-ink-faint" />
           </Link>
         ))}
+        {/* Spec 049: the team reports a bug from here too (and by shaking the phone). */}
+        {isTeam(data?.cohort) && (
+          <button type="button" onClick={() => openBugReport()} className="flex min-h-16 w-full items-center gap-3 px-5 py-4 text-left hover:bg-surface-raised">
+            <Bug size={20} className="text-accent" />
+            <span className="flex-1">Report a bug</span>
+          </button>
+        )}
       </div>
       <h2 className="mb-3 mt-8 text-sm font-semibold">Your modules</h2>
       <div className="grid gap-3 sm:grid-cols-2">

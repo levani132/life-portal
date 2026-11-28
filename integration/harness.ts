@@ -74,7 +74,7 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
   const { configureApp } = await import('../apps/api/src/app/configure-app');
   const { loadConfig } = await import('../apps/api/src/config/configuration');
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error'] });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error'], rawBody: true });
   configureApp(app, loadConfig());
   await app.listen(0, '127.0.0.1');
   const address = app.getHttpServer().address() as { port: number };

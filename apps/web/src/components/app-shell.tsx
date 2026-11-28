@@ -2,6 +2,8 @@
 import { Wordmark } from './wordmark';
 import { ActAsLinks, IdentitySwitcher, switchToOtherIdentity } from './identity-switcher';
 import { actingPageId } from '../lib/identity';
+import { isTeam } from '../lib/team';
+import { BugReporter } from './bug-report';
 import { FolderSheet } from './folder-sheet';
 import { Avatar } from './avatar';
 import { useSocialApi } from '../lib/social-hooks';
@@ -305,6 +307,9 @@ function Portal({ children }: { children: ReactNode }) {
       </nav>
       {/* Always in the tree (the shell's tree never changes shape); open only after a long press. */}
       <IdentityFolder from={choosingIdentity} onClose={() => setChoosingIdentity(null)} />
+      {/* Spec 049: the team reports bugs from anywhere (Menu, the board, a shake). Always in the
+          tree; it renders nothing for anyone else. */}
+      <BugReporter enabled={isTeam(portal.data.cohort) && !isPage} />
     </div>
   );
 }

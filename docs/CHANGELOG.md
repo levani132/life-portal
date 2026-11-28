@@ -2,6 +2,20 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-28: The team's board
+
+- A new **Team** group (Menu → Feature access → an account's group): every feature, and Menu →
+  Tasks, Roadmap, Errors and Sync health.
+- **Tasks**: a board with To do, In progress, To test, Testing and Done, grouped by epic, starting
+  with 30 test tasks that cover the app. Open a task to change it, comment, see its commits with
+  their checks and deploys, or report a bug found on it.
+- **Report a bug** from Menu, from a task, or by shaking the phone (switch it on in the report
+  sheet). It lands on the board with the screen it came from.
+- The roadmap shows each step's progress from the board.
+- Menu → Team integrations (developer): connect GitHub (commits, checks, Vercel) and paste a Render
+  key (the API's deploys).
+- Assistants can log their work on the board through the connector.
+
 ## 2026-11-28: Wallpaper in light mode
 
 - In light mode a portal's wallpaper now fades into the light page colour instead of turning a

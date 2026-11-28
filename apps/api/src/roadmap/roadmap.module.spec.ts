@@ -3,16 +3,19 @@ import { ROADMAP } from './roadmap.data';
 import { RoadmapController } from './roadmap.module';
 
 const access = {
-  requireDeveloper: (userId: string) => {
-    if (userId !== 'dev') throw new ForbiddenException('Developer access required.');
+  requireTeam: async (userId: string) => {
+    if (userId !== 'dev') throw new ForbiddenException('Team access required.');
   },
 };
+const team = { progress: async () => new Map([['portal', { total: 4, done: 1, testing: 2, inProgress: 1 }]]) };
 
 describe('roadmap', () => {
-  it('is for the developer only', () => {
-    const controller = new RoadmapController(access as never);
-    expect(controller.read('dev')).toBe(ROADMAP);
-    expect(() => controller.read('ana')).toThrow(ForbiddenException);
+  it('is for the team only, with each step’s epic progress from the board', async () => {
+    const controller = new RoadmapController(access as never, team as never);
+    const read = await controller.read('dev');
+    expect(read.steps.length).toBe(ROADMAP.steps.length);
+    expect(read.steps.find((step) => step.epic === 'portal')?.progress).toEqual({ total: 4, done: 1, testing: 2, inProgress: 1 });
+    await expect(controller.read('ana')).rejects.toThrow(ForbiddenException);
   });
 
   it('has an order, with something done and something next', () => {

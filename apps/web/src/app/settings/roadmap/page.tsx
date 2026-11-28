@@ -8,6 +8,7 @@ import { formatDay } from '@life-portal/shared-domain';
 import { AppShell } from '../../../components/app-shell';
 import { ErrorNote, Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
+import { isTeam } from '../../../lib/team';
 
 export default function RoadmapPage() {
   return (
@@ -34,10 +35,10 @@ const ORDER: RoadmapStatus[] = ['done', 'built', 'partial', 'next', 'later'];
  */
 function RoadmapView() {
   const portal = useApi<PortalState>('/portal');
-  const allowed = portal.data?.cohort === 'developer';
+  const allowed = isTeam(portal.data?.cohort);
   const roadmap = useApi<Roadmap>(allowed ? '/roadmap' : null);
   if (!portal.data) return <Spinner />;
-  if (!allowed) return <ErrorNote message="The roadmap is for the developer." />;
+  if (!allowed) return <ErrorNote message="The roadmap is for the team." />;
   if (roadmap.error) return <ErrorNote message={(roadmap.error as Error).message} />;
   if (!roadmap.data) return <Spinner />;
   const data = roadmap.data;
@@ -173,6 +174,19 @@ function Step({ step, number }: { step: RoadmapStep; number: number }) {
               </span>
             </span>
             <span className="mt-1 block text-[13px] leading-snug text-ink-muted">{step.summary}</span>
+            {/* Spec 049: the step's epic on the team board, counted. */}
+            {step.progress && step.progress.total > 0 && (
+              <span className="mt-2 block">
+                <span className="flex h-1.5 overflow-hidden rounded-full bg-border" aria-hidden>
+                  <span className="bg-success-solid" style={{ width: `${(step.progress.done / step.progress.total) * 100}%` }} />
+                  <span className="bg-info-solid" style={{ width: `${(step.progress.testing / step.progress.total) * 100}%` }} />
+                  <span className="bg-warning-solid" style={{ width: `${(step.progress.inProgress / step.progress.total) * 100}%` }} />
+                </span>
+                <span className="mt-1 block text-[11px] text-ink-faint tabular">
+                  {step.progress.done} of {step.progress.total} tasks done · {step.progress.testing} in testing · {step.progress.inProgress} in progress
+                </span>
+              </span>
+            )}
           </span>
           {hasPoints && <ChevronDown className={clsx('mt-1 h-4 w-4 shrink-0 text-ink-faint transition-transform duration-200', open && 'rotate-180')} aria-hidden />}
         </button>

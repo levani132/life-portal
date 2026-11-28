@@ -23,6 +23,7 @@ export function resolveFeatureAccess(
       DEFAULT_OFF_FEATURES.includes(id)
         ? overrides[id] === true
         : cohort === 'developer' ||
+          cohort === 'team' ||
           (id !== 'epam' &&
             (overrides[id] ?? (cohort === 'internal' || id === 'nutrition'))),
     ]),

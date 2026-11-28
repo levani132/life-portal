@@ -1,0 +1,124 @@
+/**
+ * Spec 049: the team's board. Tasks move To do → In progress → To test → Testing → Done; a failed
+ * test sends one back to To do with a bug linked. Only the developer and accounts in the `team`
+ * group see any of it.
+ */
+export const TEAM_TASK_STATUSES = ['todo', 'inProgress', 'toTest', 'testing', 'done'] as const;
+export type TeamTaskStatus = (typeof TEAM_TASK_STATUSES)[number];
+export const TEAM_TASK_STATUS_LABELS: Record<TeamTaskStatus, string> = {
+  todo: 'To do',
+  inProgress: 'In progress',
+  toTest: 'To test',
+  testing: 'Testing',
+  done: 'Done',
+};
+export const TEAM_TASK_KINDS = ['feature', 'bug', 'test', 'chore'] as const;
+export type TeamTaskKind = (typeof TEAM_TASK_KINDS)[number];
+
+export interface TeamPerson {
+  id: string;
+  name: string;
+}
+
+export interface TeamEpic {
+  id: string;
+  /** Stable, lowercase: `portal`, `food`. What a roadmap step names. */
+  key: string;
+  name: string;
+  description?: string;
+  order: number;
+}
+
+/** Where the work behind a task is: one commit, its checks and where it is live. */
+export interface TeamTaskCommit {
+  sha: string;
+  message: string;
+  url?: string;
+  at: string;
+  /** The GitHub Actions run for it. */
+  ci?: 'pending' | 'success' | 'failure';
+  /** Vercel (the web app), from GitHub's deployment statuses. */
+  web?: 'building' | 'ready' | 'failed';
+  /** Render (the API), from Render's own deploy list. */
+  api?: 'building' | 'live' | 'failed';
+}
+
+/** What the app knew when a bug was reported: never an account's data, only where and on what. */
+export interface BugContext {
+  path?: string;
+  viewport?: string;
+  theme?: string;
+  userAgent?: string;
+  standalone?: boolean;
+}
+
+export interface TeamTaskSummary {
+  id: string;
+  /** `LP-12`: what a commit message mentions to link itself. */
+  ref: string;
+  number: number;
+  title: string;
+  kind: TeamTaskKind;
+  status: TeamTaskStatus;
+  epicId?: string;
+  assignee?: TeamPerson;
+  updatedAt: string;
+  /** The latest commit's state, so a card can show it without opening. */
+  latestCommit?: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api'>;
+  commentCount: number;
+}
+
+export interface TeamTaskComment {
+  id: string;
+  author?: TeamPerson;
+  /** Written through an assistant connector. */
+  viaAssistant?: true;
+  text: string;
+  createdAt: string;
+}
+
+export interface TeamTask extends TeamTaskSummary {
+  description: string;
+  reporter?: TeamPerson;
+  createdAt: string;
+  statusChangedAt: string;
+  /** The task this bug was found on, and the bugs found on this one. */
+  foundIn?: Pick<TeamTaskSummary, 'id' | 'ref' | 'title'>;
+  bugs: Pick<TeamTaskSummary, 'id' | 'ref' | 'title' | 'status'>[];
+  context?: BugContext;
+  commits: TeamTaskCommit[];
+  comments: TeamTaskComment[];
+}
+
+export interface TeamBoard {
+  epics: TeamEpic[];
+  tasks: TeamTaskSummary[];
+  people: TeamPerson[];
+}
+
+export interface TeamTaskInput {
+  title: string;
+  description?: string;
+  kind?: TeamTaskKind;
+  status?: TeamTaskStatus;
+  epicId?: string | null;
+  assigneeId?: string | null;
+  foundInId?: string;
+  context?: BugContext;
+}
+
+/** Spec 049: where the board's links to outside services stand. Never a key or a secret. */
+export interface TeamIntegrations {
+  /** The webhook's address is the API's own, `<API>/team/github`: the web app knows it. */
+  github: { connected: boolean; lastEventAt?: string };
+  render: { connected: boolean; serviceId?: string; serviceName?: string; lastCheckedAt?: string; error?: string };
+}
+
+/** Per epic, for the roadmap: how far its tasks are. */
+export interface EpicProgress {
+  total: number;
+  done: number;
+  /** Waiting for a test or being tested. */
+  testing: number;
+  inProgress: number;
+}

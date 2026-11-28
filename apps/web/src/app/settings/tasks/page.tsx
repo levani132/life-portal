@@ -1,0 +1,378 @@
+'use client';
+
+import clsx from 'clsx';
+import { useMemo, useState } from 'react';
+import { Bug, CheckCircle2, CircleDot, ExternalLink, GitCommitHorizontal, Plus } from 'lucide-react';
+import {
+  TEAM_TASK_KINDS,
+  TEAM_TASK_STATUSES,
+  TEAM_TASK_STATUS_LABELS,
+  type PortalState,
+  type TeamBoard,
+  type TeamTask,
+  type TeamTaskCommit,
+  type TeamTaskKind,
+  type TeamTaskStatus,
+  type TeamTaskSummary,
+} from '@life-portal/shared-types';
+import { AppShell } from '../../../components/app-shell';
+import { PageHeader } from '../../../components/page-header';
+import { ErrorNote, Field, Input, Modal, Select, Spinner, Textarea } from '../../../components/ui';
+import { api } from '../../../lib/api';
+import { revalidate, useAction, useApi } from '../../../lib/hooks';
+import { isTeam, openBugReport } from '../../../lib/team';
+
+export default function TasksPage() {
+  return (
+    <AppShell>
+      <Board />
+    </AppShell>
+  );
+}
+
+const KIND_LABEL: Record<TeamTaskKind, string> = { feature: 'Feature', bug: 'Bug', test: 'Test', chore: 'Chore' };
+/** Class names in full, for Tailwind. */
+const KIND_CHIP: Record<TeamTaskKind, string> = {
+  feature: 'bg-accent-solid/15 text-accent',
+  bug: 'bg-danger-solid/15 text-danger',
+  test: 'bg-info-solid/15 text-info',
+  chore: 'bg-ink-faint/15 text-ink-muted',
+};
+const STATUS_DOT: Record<TeamTaskStatus, string> = {
+  todo: 'bg-ink-faint',
+  inProgress: 'bg-warning-solid',
+  toTest: 'bg-info-solid',
+  testing: 'bg-special-solid',
+  done: 'bg-success-solid',
+};
+
+/**
+ * Spec 049: the team's board. One column per status, side by side and scrolled sideways on a
+ * phone; each card opens the task with its commits, deploys, bugs and comments.
+ */
+function Board() {
+  const portal = useApi<PortalState>('/portal');
+  const allowed = isTeam(portal.data?.cohort);
+  const board = useApi<TeamBoard>(allowed ? '/team/board' : null);
+  const [epic, setEpic] = useState<string>('all');
+  const [open, setOpen] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const tasks = useMemo(() => (board.data?.tasks ?? []).filter((task) => epic === 'all' || task.epicId === epic), [board.data, epic]);
+  if (!portal.data) return <Spinner />;
+  if (!allowed) return <ErrorNote message="The board is for the team." />;
+  if (board.error) return <ErrorNote message="The board could not be loaded." />;
+  if (!board.data) return <Spinner label="Opening the board…" />;
+  const epicName = new Map(board.data.epics.map((each) => [each.id, each.name]));
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader
+        title="Tasks"
+        actions={
+          <div className="flex gap-2">
+            <button type="button" className="btn-ghost" onClick={openBugReport}>
+              <Bug size={16} aria-hidden /> Bug
+            </button>
+            <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
+              <Plus size={16} aria-hidden /> Task
+            </button>
+          </div>
+        }
+      />
+      <div className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1" data-no-tab-swipe>
+        {[{ id: 'all', name: 'All' }, ...board.data.epics].map((each) => (
+          <button
+            key={each.id}
+            type="button"
+            aria-pressed={epic === each.id}
+            onClick={() => setEpic(each.id)}
+            className={clsx('shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium', epic === each.id ? 'border-accent-solid bg-accent-solid/15 text-accent' : 'border-border text-ink-muted')}
+          >
+            {each.name}
+          </button>
+        ))}
+      </div>
+      <div className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-4" data-no-tab-swipe>
+        {TEAM_TASK_STATUSES.map((status) => {
+          const column = tasks.filter((task) => task.status === status);
+          return (
+            <section key={status} aria-label={TEAM_TASK_STATUS_LABELS[status]} className="w-[82%] max-w-xs shrink-0 snap-start rounded-2xl bg-ink/5 p-2 sm:w-72">
+              <h2 className="flex items-center gap-2 px-1.5 pb-2 pt-1 text-sm font-semibold">
+                <span className={clsx('h-2 w-2 rounded-full', STATUS_DOT[status])} aria-hidden />
+                {TEAM_TASK_STATUS_LABELS[status]}
+                <span className="ml-auto text-xs font-normal text-ink-faint tabular">{column.length}</span>
+              </h2>
+              <ul className="space-y-2">
+                {column.map((task) => (
+                  <li key={task.id}>
+                    <Card task={task} epic={task.epicId ? epicName.get(task.epicId) : undefined} onOpen={() => setOpen(task.ref)} />
+                  </li>
+                ))}
+                {column.length === 0 && <li className="px-1.5 py-4 text-center text-xs text-ink-faint">Nothing here.</li>}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+      {open && <TaskSheet taskRef={open} board={board.data} onClose={() => setOpen(null)} onOpen={setOpen} />}
+      <NewTask open={creating} board={board.data} epicId={epic === 'all' ? undefined : epic} onClose={() => setCreating(false)} onCreated={(ref) => {
+        setCreating(false);
+        setOpen(ref);
+      }} />
+    </div>
+  );
+}
+
+function Card({ task, epic, onOpen }: { task: TeamTaskSummary; epic?: string; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="card w-full p-3 text-left transition active:scale-[0.98]">
+      <span className="flex items-center gap-1.5 text-[11px] text-ink-faint">
+        <span className="font-semibold tabular">{task.ref}</span>
+        <span className={clsx('rounded-full px-1.5 py-0.5 font-semibold', KIND_CHIP[task.kind])}>{KIND_LABEL[task.kind]}</span>
+        {epic && <span className="truncate">{epic}</span>}
+      </span>
+      <span className="mt-1 block text-sm font-medium leading-snug">{task.title}</span>
+      <span className="mt-2 flex items-center gap-2 text-[11px] text-ink-faint">
+        {task.assignee && <span className="truncate">{task.assignee.name}</span>}
+        {task.commentCount > 0 && <span className="tabular">{task.commentCount} comment{task.commentCount === 1 ? '' : 's'}</span>}
+        {task.latestCommit && <CommitBadges commit={task.latestCommit} small />}
+      </span>
+    </button>
+  );
+}
+
+/** A commit's checks and deploys: CI (GitHub), web (Vercel), API (Render). */
+function CommitBadges({ commit, small = false }: { commit: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api'>; small?: boolean }) {
+  const part = (label: string, state: string | undefined, good: string[], bad: string[]) =>
+    state ? (
+      <span
+        key={label}
+        title={`${label}: ${state}`}
+        className={clsx('rounded px-1 font-semibold', good.includes(state) ? 'bg-success-solid/15 text-success' : bad.includes(state) ? 'bg-danger-solid/15 text-danger' : 'bg-warning-solid/15 text-warning')}
+      >
+        {label}
+      </span>
+    ) : null;
+  return (
+    <span className={clsx('ml-auto flex shrink-0 items-center gap-1', small ? 'text-[10px]' : 'text-[11px]')}>
+      {!small && <span className="font-mono text-ink-faint">{commit.sha.slice(0, 7)}</span>}
+      {part('CI', commit.ci, ['success'], ['failure'])}
+      {part('Web', commit.web, ['ready'], ['failed'])}
+      {part('API', commit.api, ['live'], ['failed'])}
+    </span>
+  );
+}
+
+function TaskSheet({ taskRef, board, onClose, onOpen }: { taskRef: string; board: TeamBoard; onClose: () => void; onOpen: (ref: string) => void }) {
+  const task = useApi<TeamTask>(`/team/tasks/${taskRef}`);
+  const action = useAction();
+  const [comment, setComment] = useState('');
+  const [editing, setEditing] = useState<{ title: string; description: string } | null>(null);
+  const save = (patch: Record<string, unknown>) =>
+    void action.run(async () => {
+      await api.patch(`/team/tasks/${taskRef}`, patch);
+      await Promise.all([revalidate(`/team/tasks/${taskRef}`), revalidate('/team/board')]);
+    });
+  const data = task.data;
+  return (
+    <Modal open onClose={onClose} title={data ? `${data.ref} · ${KIND_LABEL[data.kind]}` : taskRef} wide>
+      {!data ? (
+        <Spinner />
+      ) : (
+        <div className="space-y-4">
+          {editing ? (
+            <div className="space-y-2">
+              <Input aria-label="Title" value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} />
+              <Textarea aria-label="Description" rows={6} value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} />
+              <div className="flex justify-end gap-2">
+                <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={action.pending || !editing.title.trim()}
+                  onClick={() => {
+                    save({ title: editing.title, description: editing.description });
+                    setEditing(null);
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="block w-full text-left" onClick={() => setEditing({ title: data.title, description: data.description })}>
+              <h3 className="text-lg font-semibold leading-snug">{data.title}</h3>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-ink-muted">{data.description || 'No description. Tap to add one.'}</p>
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Status">
+              <Select value={data.status} onChange={(event) => save({ status: event.target.value })}>
+                {TEAM_TASK_STATUSES.map((status) => <option key={status} value={status}>{TEAM_TASK_STATUS_LABELS[status]}</option>)}
+              </Select>
+            </Field>
+            <Field label="Kind">
+              <Select value={data.kind} onChange={(event) => save({ kind: event.target.value })}>
+                {TEAM_TASK_KINDS.map((kind) => <option key={kind} value={kind}>{KIND_LABEL[kind]}</option>)}
+              </Select>
+            </Field>
+            <Field label="Epic">
+              <Select value={data.epicId ?? ''} onChange={(event) => save({ epicId: event.target.value || null })}>
+                <option value="">None</option>
+                {board.epics.map((epic) => <option key={epic.id} value={epic.id}>{epic.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Assignee">
+              <Select value={data.assignee?.id ?? ''} onChange={(event) => save({ assigneeId: event.target.value || null })}>
+                <option value="">Nobody</option>
+                {board.people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+              </Select>
+            </Field>
+          </div>
+          {action.error && <ErrorNote message={action.error} />}
+
+          {data.foundIn && (
+            <p className="text-sm">
+              Found while testing{' '}
+              <button type="button" className="font-medium text-accent" onClick={() => onOpen(data.foundIn!.ref)}>{data.foundIn.ref} {data.foundIn.title}</button>
+            </p>
+          )}
+          {data.bugs.length > 0 && (
+            <section>
+              <h4 className="label">Bugs found on it</h4>
+              <ul className="space-y-1">
+                {data.bugs.map((bug) => (
+                  <li key={bug.id}>
+                    <button type="button" className="flex items-center gap-2 text-sm" onClick={() => onOpen(bug.ref)}>
+                      <span className={clsx('h-2 w-2 rounded-full', STATUS_DOT[bug.status])} aria-hidden />
+                      <span className="font-semibold tabular">{bug.ref}</span> {bug.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <button type="button" className="btn-ghost w-full" onClick={() => openBugReport({ foundInId: data.id, foundInRef: data.ref })}>
+            <Bug size={16} aria-hidden /> Report a bug found on this
+          </button>
+
+          {data.context && (
+            <section className="rounded-xl bg-ink/5 p-3 text-xs text-ink-muted">
+              <h4 className="mb-1 font-semibold text-ink">Where it was seen</h4>
+              {data.context.path && <p>Screen: <span className="font-mono">{data.context.path}</span></p>}
+              {data.context.viewport && <p>Screen size: {data.context.viewport}{data.context.standalone ? ' · installed app' : ' · browser'}{data.context.theme ? ` · ${data.context.theme}` : ''}</p>}
+              {data.context.userAgent && <p className="break-words">{data.context.userAgent}</p>}
+            </section>
+          )}
+
+          <section>
+            <h4 className="label flex items-center gap-1.5"><GitCommitHorizontal size={14} aria-hidden /> Work</h4>
+            {data.commits.length === 0 ? (
+              <p className="text-xs text-ink-faint">No commits yet. A commit links itself by naming {data.ref} in its message.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {data.commits.map((commit) => (
+                  <li key={commit.sha} className="flex items-start gap-2 py-2 text-sm">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{commit.message.split('\n')[0] || commit.sha}</span>
+                      <span className="text-xs text-ink-faint">{new Date(commit.at).toLocaleString()}</span>
+                    </span>
+                    <CommitBadges commit={commit} />
+                    {commit.url && (
+                      <a href={commit.url} target="_blank" rel="noreferrer" aria-label="Open the commit" className="text-ink-faint">
+                        <ExternalLink size={14} />
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <h4 className="label">Comments</h4>
+            <ul className="space-y-2">
+              {data.comments.map((each) => (
+                <li key={each.id} className="rounded-xl bg-ink/5 px-3 py-2 text-sm">
+                  <span className="block text-xs text-ink-faint">
+                    {each.author?.name ?? 'Former team member'}
+                    {each.viaAssistant ? ' · via assistant' : ''} · {new Date(each.createdAt).toLocaleString()}
+                  </span>
+                  <span className="whitespace-pre-wrap">{each.text}</span>
+                </li>
+              ))}
+            </ul>
+            <form
+              className="mt-2 flex items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!comment.trim()) return;
+                void action
+                  .run(async () => {
+                    await api.post(`/team/tasks/${taskRef}/comments`, { text: comment });
+                    await Promise.all([revalidate(`/team/tasks/${taskRef}`), revalidate('/team/board')]);
+                  })
+                  .then((ok) => ok && setComment(''));
+              }}
+            >
+              <Textarea aria-label="Comment" rows={2} placeholder="Add a comment" value={comment} onChange={(event) => setComment(event.target.value)} />
+              <button type="submit" className="btn-primary shrink-0" disabled={action.pending || !comment.trim()}>Send</button>
+            </form>
+          </section>
+
+          <p className="flex items-center gap-1.5 text-xs text-ink-faint">
+            {data.status === 'done' ? <CheckCircle2 size={13} aria-hidden /> : <CircleDot size={13} aria-hidden />}
+            {TEAM_TASK_STATUS_LABELS[data.status]} since {new Date(data.statusChangedAt).toLocaleDateString()}
+            {data.reporter ? ` · created by ${data.reporter.name}` : ''}
+          </p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function NewTask({ open, board, epicId, onClose, onCreated }: { open: boolean; board: TeamBoard; epicId?: string; onClose: () => void; onCreated: (ref: string) => void }) {
+  const action = useAction();
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [kind, setKind] = useState<TeamTaskKind>('feature');
+  const [epic, setEpic] = useState(epicId ?? '');
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="New task"
+      submitLabel="Add"
+      pending={action.pending}
+      error={action.error}
+      onSubmit={() =>
+        void action.run(async () => {
+          const made = await api.post<TeamTask>('/team/tasks', { title, description, kind, ...(epic ? { epicId: epic } : {}) });
+          await revalidate('/team/board');
+          setTitle('');
+          setDescription('');
+          onCreated(made.ref);
+        })
+      }
+    >
+      <Field label="Title">
+        <Input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={200} />
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Kind">
+          <Select value={kind} onChange={(event) => setKind(event.target.value as TeamTaskKind)}>
+            {TEAM_TASK_KINDS.map((each) => <option key={each} value={each}>{KIND_LABEL[each]}</option>)}
+          </Select>
+        </Field>
+        <Field label="Epic">
+          <Select value={epic} onChange={(event) => setEpic(event.target.value)}>
+            <option value="">None</option>
+            {board.epics.map((each) => <option key={each.id} value={each.id}>{each.name}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <Field label="Description">
+        <Textarea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What it is, and what to check." />
+      </Field>
+    </Modal>
+  );
+}

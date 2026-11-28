@@ -13,6 +13,7 @@ import { formatDay } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { ErrorNote, Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
+import { isTeam } from '../../../lib/team';
 
 export default function SyncHealthPage() {
   return (
@@ -40,7 +41,7 @@ const percent = (part: number, whole: number) => (whole ? `${Math.round((part / 
 function SyncHealth() {
   const portal = useApi<PortalState>('/portal');
   const [range, setRange] = useState<SyncHealthRange>(7);
-  const allowed = portal.data?.cohort === 'developer';
+  const allowed = isTeam(portal.data?.cohort);
   const report = useApi<SyncHealthReport>(allowed ? `/sync-health?range=${range}` : null);
   if (!portal.data) return <Spinner />;
   if (!allowed) return <ErrorNote message="Sync health is available to the developer." />;

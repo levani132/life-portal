@@ -11,7 +11,8 @@ async function bootstrap() {
   // message rather than midway through dependency injection.
   const config = loadConfig();
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // `rawBody`: GitHub's webhook (spec 049) is checked against the exact bytes it signed.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   configureApp(app, config);
 
   await app.listen(config.port);

@@ -83,6 +83,7 @@ export const ROADMAP: Roadmap = {
     },
     {
       title: 'Your portal',
+      epic: 'portal',
       status: 'built',
       summary: 'Built 2026-11-26/27 (spec 046). A person’s profile is their portal: their widgets, shown to others as far as they choose, at lifeportal.one/@username.',
       points: [
@@ -98,6 +99,7 @@ export const ROADMAP: Roadmap = {
     },
     {
       title: 'Pages',
+      epic: 'pages',
       status: 'built',
       summary: 'Accounts that are not people: managed by one or more people, publishing content and nothing else. In use.',
       points: [
@@ -112,6 +114,7 @@ export const ROADMAP: Roadmap = {
     },
     {
       title: 'Assistants that run pages',
+      epic: 'assistants',
       status: 'done',
       summary: 'A connected assistant can do everything a page can do, on pages marked as run with AI, with the person’s consent.',
       points: [

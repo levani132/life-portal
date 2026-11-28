@@ -12,6 +12,7 @@ import { FollowsModule } from '../follows/follows.module';
 import { ImageCheckModule } from '../moderation/image-checker';
 import { ErrorsModule } from '../errors/errors.module';
 import { RoadmapModule } from '../roadmap/roadmap.module';
+import { TeamModule } from '../team/team.module';
 import { ThemesModule } from '../themes/themes.module';
 import { AccessModule, ModuleAccessGuard } from '../access/access.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -83,6 +84,7 @@ import { IdempotencyModule } from '../idempotency/idempotency.module';
     McpModule,
     ThemesModule,
     RoadmapModule,
+    TeamModule,
     ErrorsModule,
     AccountModule,
     UsageModule,

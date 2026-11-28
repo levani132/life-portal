@@ -208,6 +208,10 @@ export class AccountService {
     await this.store.deleteMany('food_posts', { userId });
     await this.store.deleteMany('social_connections', { $or: [{ lowId: userId }, { highId: userId }] });
     await this.store.deleteMany('follows', { $or: [{ followerId: userId }, { pageId: userId }] });
+    // Spec 049: the team's board keeps its tasks, without the account on them.
+    await this.store.updateMany('team_tasks', { assigneeId: userId }, { $unset: { assigneeId: 1 } });
+    await this.store.updateMany('team_tasks', { reporterId: userId }, { $unset: { reporterId: 1 } });
+    await this.store.deleteMany('team_task_comments', { authorId: userId });
     // Spec 045: invitations to or from the account, and those of a page being deleted.
     await this.store.deleteMany('page_invites', { $or: [{ personId: userId }, { invitedBy: userId }, { pageId: userId }] });
     const conversationIds = (await this.store.find('conversations', { memberIds: userId })).map((row) => String(row['_id']));

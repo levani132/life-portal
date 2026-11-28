@@ -290,3 +290,10 @@ on a server made for it, a GET gets 405 (no listening stream, which clients acce
 200. Another account's session is still a 404. Checked with fifteen simulated workers on one
 account through the real API: every call answered.
 
+## The team's board (spec 049)
+
+For accounts in the team (and the developer), the connector also carries `list_team_board`,
+`get_team_task`, `create_team_task`, `update_team_task` and `comment_on_team_task`
+(`TeamService.tools()`). Each checks the team itself; anyone else gets 403. See
+`docs/modules/team.md`.
+

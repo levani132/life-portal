@@ -1,3 +1,4 @@
+import { TeamService } from '../team/team.module';
 import { AccessService } from '../access/access.module';
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -37,6 +38,7 @@ export class McpService {
     private readonly nutrition: NutritionService,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly pageAssistant: PageAssistantService,
+    private readonly team: TeamService,
   ) {}
 
   /** Generate a long-lived MCP token for AI assistants. */
@@ -369,6 +371,9 @@ export class McpService {
     // Spec 041: the tools for pages check their own consent.
     const forPage = await this.pageAssistant.call(userId, tool, args);
     if (forPage) return forPage;
+    // Spec 049: the team's board; each call checks the person is in the team.
+    const forTeam = await this.team.call(userId, tool, args);
+    if (forTeam) return forTeam;
 
     await this.access.require(userId, 'nutrition');
     switch (tool) {

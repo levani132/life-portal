@@ -8,6 +8,7 @@ import { formatDay } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { EmptyState, ErrorNote, Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
+import { isTeam } from '../../../lib/team';
 
 export default function ErrorsPage() {
   return (
@@ -26,7 +27,7 @@ const RANGE_LABEL: Record<ErrorRange, string> = { 1: 'Today', 7: '7 days', 30: '
  */
 function Errors() {
   const portal = useApi<PortalState>('/portal');
-  const allowed = portal.data?.cohort === 'developer';
+  const allowed = isTeam(portal.data?.cohort);
   const [range, setRange] = useState<ErrorRange>(7);
   const report = useApi<ErrorReport>(allowed ? `/errors?range=${range}` : null, { revalidateOnFocus: true });
   if (!portal.data) return <Spinner />;

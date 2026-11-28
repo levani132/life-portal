@@ -57,8 +57,9 @@ export class User {
   roles!: string[];
 
   // Missing on legacy accounts; resolved as internal without changing stored data.
-  @Prop({ type: String, enum: ['production', 'internal'] })
-  cohort?: 'production' | 'internal';
+  // Spec 049: `team` is the testers and developers who work on the app with its owner.
+  @Prop({ type: String, enum: ['production', 'internal', 'team'] })
+  cohort?: 'production' | 'internal' | 'team';
 
   @Prop({ type: Object, default: {} })
   featureOverrides?: Partial<FeatureAccess>;

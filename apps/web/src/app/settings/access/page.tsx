@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import {
-  COHORTS,
+  POLICY_COHORTS,
   FEATURES,
   type AccessUser,
   type CohortPolicy,
@@ -51,7 +51,7 @@ function Access() {
           value={target}
           onChange={(event) => setTarget(event.target.value)}
         >
-          {COHORTS.map((cohort) => (
+          {POLICY_COHORTS.map((cohort) => (
             <option key={cohort} value={`cohort:${cohort}`}>
               {cohort === 'production'
                 ? 'All production users'
@@ -103,7 +103,7 @@ function AccessEditor({
   onSaved: () => Promise<void>;
 }) {
   const [cohort, setCohort] = useState<UserCohort>(
-    policy?.cohort ?? (user?.cohort === 'internal' ? 'internal' : 'production'),
+    policy?.cohort ?? (user?.cohort === 'internal' || user?.cohort === 'team' ? user.cohort : 'production'),
   );
   // A group always has a concrete value per feature; only an individual can inherit.
   const [overrides, setOverrides] = useState<Partial<FeatureAccess>>(
@@ -145,6 +145,8 @@ function AccessEditor({
             >
               <option value="production">Production</option>
               <option value="internal">Internal</option>
+              {/* Spec 049: every feature, the board, roadmap, errors and sync health; no moderation or people admin. */}
+              <option value="team">Team (developers and testers)</option>
             </Select>
           </Field>
         )}

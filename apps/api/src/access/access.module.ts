@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   CanActivate,
   Controller,
@@ -34,6 +35,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   COHORTS,
+  POLICY_COHORTS,
   DEFAULT_OFF_FEATURES,
   type AccessUser,
   type CohortPolicy,
@@ -94,6 +96,7 @@ class FeatureOverridesDto {
   projects?: boolean;
 }
 class UpdateAccessDto {
+  /** A group policy is only for `POLICY_COHORTS`; an account may also be put in `team`. */
   @IsIn(COHORTS) cohort!: UserCohort;
   /** Replaces overrides, so an empty object restores cohort defaults. */
   @IsDefined()
@@ -121,11 +124,14 @@ export class AccessService {
         : (user.cohort ?? 'internal');
     // The developer has every feature, except default-off ones (#11), which follow the internal
     // group's policy: turning measurement on for internal accounts is what turns it on there.
+    // Spec 049: the team group has the developer's features: no policy of its own, and the
+    // default-off ones follow the internal group's switch.
+    const likeDeveloper = cohort === 'developer' || cohort === 'team';
     const policy = await this.policies
-      .findOne({ cohort: cohort === 'developer' ? 'internal' : cohort })
+      .findOne({ cohort: likeDeveloper ? 'internal' : cohort })
       .lean();
     const overrides =
-      cohort === 'developer'
+      likeDeveloper
         ? Object.fromEntries(
             DEFAULT_OFF_FEATURES.map((id) => [id, policy?.overrides?.[id]]),
           )
@@ -153,9 +159,10 @@ export class AccessService {
     for (const user of users) {
       const id = String(user._id);
       const cohort: UserCohort | 'developer' = id === this.config.developerUserId ? 'developer' : (user.cohort ?? 'internal');
-      const policy = policyOf.get(cohort === 'developer' ? 'internal' : cohort);
+      const likeDeveloper = cohort === 'developer' || cohort === 'team';
+      const policy = policyOf.get(likeDeveloper ? 'internal' : cohort);
       const overrides =
-        cohort === 'developer'
+        likeDeveloper
           ? Object.fromEntries(DEFAULT_OFF_FEATURES.map((feature) => [feature, policy?.[feature]]))
           : { ...policy, ...user.featureOverrides };
       const access = user.kind === 'page' ? pageAccess() : resolveFeatureAccess(cohort, overrides);
@@ -189,6 +196,27 @@ export class AccessService {
     if (!id || !isValidObjectId(id)) return undefined;
     return (await this.users.findById(id).select('email').lean())?.email;
   }
+  /** Spec 049: the developer, or an account in the team group. */
+  async isTeam(userId: string): Promise<boolean> {
+    if (this.config.developerUserId && userId === this.config.developerUserId) return true;
+    if (!isValidObjectId(userId)) return false;
+    const user = await this.users.findById(userId).select('cohort kind suspendedAt').lean();
+    return !!user && user.kind !== 'page' && !user.suspendedAt && user.cohort === 'team';
+  }
+  /** Spec 049: the team's screens (the board, the roadmap, the error log, sync health). */
+  async requireTeam(userId: string) {
+    if (!(await this.isTeam(userId))) throw new ForbiddenException('Team access required.');
+  }
+  /** The accounts in the team, the developer first, for assigning tasks. */
+  async teamPeople(): Promise<{ id: string; name: string }[]> {
+    const rows = await this.users
+      .find({ $or: [{ cohort: 'team' }, ...(this.config.developerUserId && isValidObjectId(this.config.developerUserId) ? [{ _id: this.config.developerUserId }] : [])], kind: { $ne: 'page' } })
+      .select('name')
+      .lean();
+    return rows
+      .map((row) => ({ id: String(row._id), name: row.name }))
+      .sort((a, b) => (a.id === this.config.developerUserId ? -1 : b.id === this.config.developerUserId ? 1 : a.name.localeCompare(b.name)));
+  }
   requireDeveloper(userId: string) {
     if (!this.config.developerUserId || userId !== this.config.developerUserId)
       throw new ForbiddenException('Developer access required.');
@@ -198,7 +226,7 @@ export class AccessService {
     const policies = await this.policies.find().lean();
     // Resolved, so the admin sees and owns a concrete value for every feature. A feature the
     // admin has never saved for a group shows (and behaves as) the code fallback until saved.
-    return COHORTS.map((cohort) => ({
+    return POLICY_COHORTS.map((cohort) => ({
       cohort,
       access: resolveFeatureAccess(
         cohort,
@@ -208,6 +236,7 @@ export class AccessService {
   }
   async updatePolicy(userId: string, dto: UpdateAccessDto) {
     this.requireDeveloper(userId);
+    if (!(POLICY_COHORTS as readonly string[]).includes(dto.cohort)) throw new BadRequestException('The team group has no policy: it gets every feature.');
     await this.policies.findOneAndUpdate(
       { cohort: dto.cohort },
       { $set: { overrides: dto.overrides } },

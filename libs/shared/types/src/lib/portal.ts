@@ -11,7 +11,12 @@ export const MODULE_IDS = [
   'training',
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
-export const COHORTS = ['production', 'internal'] as const;
+export const COHORTS = ['production', 'internal', 'team'] as const;
+/**
+ * The groups that have a feature policy. `team` (spec 049) has none: it gets every feature the
+ * developer gets, plus the team's screens, but no moderation or people administration.
+ */
+export const POLICY_COHORTS = ['production', 'internal'] as const;
 export type UserCohort = (typeof COHORTS)[number];
 export const FEATURE_IDS = [
   ...MODULE_IDS,

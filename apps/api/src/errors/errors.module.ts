@@ -110,9 +110,9 @@ export class ErrorsService {
     }
   }
 
-  /** Developer only: each kind of error over the last `range` days, most frequent first. */
+  /** The team (spec 049): each kind of error over the last `range` days, most frequent first. */
   async report(userId: string, range: number, now = new Date()): Promise<ErrorReport> {
-    this.access.requireDeveloper(userId);
+    await this.access.requireTeam(userId);
     if (!ERROR_RANGES.includes(range as ErrorRange)) throw new BadRequestException('Unknown range.');
     const to = now.toISOString().slice(0, 10);
     const from = addDays(to, -(range - 1));

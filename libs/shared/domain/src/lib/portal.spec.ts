@@ -26,6 +26,12 @@ describe('portal policy', () => {
       Object.entries(developer).every(([id, on]) => on || id === 'forYouMetrics'),
     ).toBe(true);
   });
+  it('gives the team group every feature the developer has, measurement still following its switch (spec 049)', () => {
+    const team = resolveFeatureAccess('team', { nutrition: false, social: false });
+    expect(team).toEqual(resolveFeatureAccess('developer', { nutrition: false, social: false }));
+    expect(team.nutrition && team.social && team.epam).toBe(true);
+    expect(team.forYouMetrics).toBe(false);
+  });
   it('keeps measurement off for every cohort and the developer until turned on (#11)', () => {
     for (const cohort of ['production', 'internal', 'developer'] as const) {
       expect(resolveFeatureAccess(cohort).forYouMetrics).toBe(false);
