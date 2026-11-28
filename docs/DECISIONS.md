@@ -3023,3 +3023,13 @@ the board through a signed webhook (Vercel's deploys come with it); Render, whic
 deploys to GitHub, is asked with a key pasted in the app. Both secrets are sealed and never shown
 again.
 
+## 2026-11-29: The header follows the scroll; sticky content never resizes
+
+Two bugs in one recording of a workout. Near the top, hiding the header gave the rest timer a
+padding the size of the status bar while it was still in the page's flow, so a gap opened above
+it. Mid-page, every small scroll up flipped the whole header in or out. The header now slides by
+exactly the scroll distance, clamped to its height, and settles when the finger lifts or momentum
+ends (more than half shown comes in, else it hides; near the top it always comes in).
+`--header-offset` follows it every frame. The timer sticks at `max(header offset, top chrome)` with
+a fixed size, and covers the status bar with a band drawn above it only while it is stuck.
+

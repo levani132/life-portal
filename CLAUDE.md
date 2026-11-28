@@ -162,9 +162,11 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   (`lib/tap-origin.ts`) over a blurred screen, and both are portalled to `<body>`. Never render a
   `fixed` dialog in place: a glass card (`backdrop-filter`) or a transformed tab becomes its box
   and traps it inside (the badge dialog opened inside the portal's header card).
-- **The app's header is glass and hides while scrolling down, on every page** (owner,
-  2026-11-28). Anything sticky follows `--header-offset` / `--header-band` (see the rest timer);
-  never assume the header is there or that it is opaque.
+- **The app's header is glass and follows the scroll, on every page** (owner, 2026-11-28/29). It
+  slides with the finger between shown and hidden and, when the finger lifts, finishes the way it
+  was going (half shown or more comes in). `--header-offset` is how much of it shows, updated every
+  frame; anything sticky sits at `max(var(--header-offset), var(--top-chrome))` and must never
+  change its own size with it (see the rest timer). Never assume the header is there or opaque.
 - **Top chrome starts at `var(--top-chrome)` (or `var(--chat-top)`), not `env(safe-area-inset-top)`.** In the installed
   iOS app it adds room for the blur iOS 26 draws over the top of web apps; content placed in that
   band looks out of focus and nothing turns the blur off. See `docs/DECISIONS.md`.

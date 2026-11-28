@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: A header that follows your finger
+
+- The header slides with your scroll instead of jumping: a small scroll up shows a little of it,
+  and when you lift your finger it finishes showing (if half or more was shown) or hides again.
+- During a workout, the rest timer no longer opens an empty gap above itself when the header hides
+  near the top; it stays right under the header, or under the clock when the header is gone.
+
 ## 2026-11-28: The team's board
 
 - A new **Team** group (Menu → Feature access → an account's group): every feature, and Menu →

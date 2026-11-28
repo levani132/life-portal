@@ -19,3 +19,44 @@ test('training opens, and a workout started today shows its exercises', async ({
   await expect(page.getByText(list[0].name).first()).toBeVisible();
   await snap(page, '04-workout');
 });
+
+test('while resting, the header follows the scroll and the timer never grows a gap', async ({ page }) => {
+  const ana = await account('Ana');
+  const session = await call<{ id: string }>(ana, 'POST', '/training/sessions', { requestId: randomUUID(), day: today() });
+  let first = '';
+  for (const name of ['E2E squat', 'E2E press', 'E2E row', 'E2E curl', 'E2E dip', 'E2E lunge']) {
+    const exercise = await call<{ id: string }>(ana, 'POST', '/training/exercises', { name, primaryMuscles: ['quadriceps'], equipmentType: 'barbell', measure: 'weight_reps' });
+    const added = await call<{ id: string }>(ana, 'POST', `/training/sessions/${session.id}/exercises`, { requestId: randomUUID(), exerciseId: exercise.id });
+    first ||= added.id;
+  }
+  await call(ana, 'POST', `/training/sessions/${session.id}/exercises/${first}/sets`, { requestId: randomUUID(), reps: 5, weightGrams: 60_000 });
+  await signIn(page, ana);
+  await page.goto('/training');
+  const timer = page.getByTestId('rest-timer').filter({ visible: true }).first();
+  await expect(timer).toBeVisible();
+  const header = page.locator('header.portal-header').first();
+  const height = async () => (await timer.boundingBox())!.height;
+  const shift = () => header.evaluate((node) => new DOMMatrix(getComputedStyle(node).transform).m42);
+
+  // Scrolling from the top hides the header; the timer keeps its size (no gap above it).
+  const before = await height();
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(400);
+  expect(Math.abs((await height()) - before)).toBeLessThan(1);
+
+  // Far down, the header is gone; a small scroll back shows a little and then hides again.
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(400);
+  const full = (await header.boundingBox())!.height;
+  expect(await shift()).toBeCloseTo(-full, 0);
+  await page.mouse.wheel(0, -12);
+  await page.waitForTimeout(400);
+  expect(await shift()).toBeCloseTo(-full, 0);
+  // A bigger one brings it all the way in.
+  await page.mouse.wheel(0, -(full * 0.7));
+  await page.waitForTimeout(500);
+  expect(Math.abs(await shift())).toBeLessThan(1);
+  // The timer sits right under it.
+  expect(Math.abs((await timer.boundingBox())!.y - (await header.boundingBox())!.height)).toBeLessThan(2);
+  await snap(page, '04-rest-timer-header');
+});

@@ -14,7 +14,7 @@ import { HealthSyncBridge } from './apple-health';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   ChevronLeft,
   Home,
@@ -100,13 +100,10 @@ function Portal({ children }: { children: ReactNode }) {
     if (!loading && !user) router.replace('/login');
     else if (needsSetup && pathname !== '/setup') router.replace('/setup');
   }, [loading, user, needsSetup, pathname, router]);
-  const [scrolledDown, revealChrome] = useScrolledDown(pathname);
+  const [scrolledDown, revealChrome, revealedCount] = useScrolledDown(pathname);
   // Long-pressing the profile tab opens "Using the app as" here.
   // The tab's place on screen: the chooser grows out of it, like a portal widget's folder.
   const [choosingIdentity, setChoosingIdentity] = useState<DOMRect | null>(null);
-  // The header gets out of the way on every page while scrolling down, and comes back on the way
-  // up (owner, 2026-11-28; it was the feed only).
-  const chromeHidden = scrolledDown;
   // iOS can leave the screen shifted after the keyboard: the bar and header follow it.
   useViewportDrift();
   const unreadMessages = useUnreadMessages(portal.data?.access ?? NO_ACCESS);
@@ -157,7 +154,7 @@ function Portal({ children }: { children: ReactNode }) {
     <div className="min-h-screen">
       {/* A conversation has its own header (back, the person, mute), and only that. */}
       {!inChat && (
-        <ScrollHeader hidden={chromeHidden} onReveal={revealChrome}>
+        <ScrollHeader revealed={revealedCount} onReveal={revealChrome}>
           {/* Name in the middle, Activity on the right. New posts start from the tab bar. */}
           <div className="header-row mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-2 py-2">
             {/* Spec 027: the sync state, when there is one. Empty and the same size otherwise. */}
@@ -352,58 +349,131 @@ function useScrolledDown(pathname: string) {
       cancelAnimationFrame(frame);
     };
   }, [pathname]);
-  return [hidden, () => setHidden(false)] as const;
+  const [revealed, setRevealed] = useState(0);
+  const reveal = useCallback(() => {
+    setHidden(false);
+    setRevealed((count) => count + 1);
+  }, []);
+  return [hidden, reveal, revealed] as const;
 }
 
 function ScrollHeader({
   children,
-  hidden,
+  revealed,
   onReveal,
 }: {
   children: ReactNode;
-  hidden: boolean;
+  /** Bumped when something asks for the header (focus, a tab swipe): it slides fully in. */
+  revealed: number;
   onReveal: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   // At the very top nothing is under the header, so it is fully clear: a blurred, tinted band over
   // a portal's wallpaper ended in a hard line. The glass comes on once the page scrolls under it.
   const [atTop, setAtTop] = useState(true);
+  /** How far the header is slid up, 0 (all of it shows) to its height (gone). */
+  const shift = useRef(0);
+  const height = useRef(0);
+  const pathname = usePathname();
+
+  /**
+   * Places the header and tells sticky content where it ends: `--header-offset` is how much of it
+   * still shows. `settle` animates the last part (and lets the rest timer follow,
+   * `html[data-header-settling]`); while the finger moves it follows exactly, without animation.
+   */
+  const place = useCallback((settle: boolean) => {
+    const node = ref.current;
+    const root = document.documentElement;
+    if (!node) return;
+    node.style.transition = settle ? 'transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1), background-color 200ms' : '';
+    node.style.transform = shift.current ? `translateY(${-shift.current}px)` : '';
+    if (settle) {
+      root.dataset.headerSettling = '';
+      window.setTimeout(() => delete root.dataset.headerSettling, 240);
+    }
+    root.style.setProperty('--header-offset', `${Math.max(0, height.current - shift.current)}px`);
+    root.style.setProperty('--header-band', shift.current >= height.current ? 'var(--top-chrome)' : '0px');
+  }, []);
+
+  // The header follows the scroll, pixel for pixel, between shown and hidden (owner, 2026-11-29):
+  // a small scroll up shows a little of it, not all of it at once. When the finger lifts (and any
+  // momentum ends), it finishes the way it was going: more than half shown comes in, less goes.
   useEffect(() => {
+    let lastY = Math.max(0, window.scrollY);
     let frame = 0;
+    let settleTimer = 0;
+    let touching = false;
+    const settle = () => {
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        if (touching) return;
+        const full = height.current;
+        if (shift.current <= 0 || shift.current >= full) return;
+        shift.current = shift.current < full / 2 || window.scrollY < full ? 0 : full;
+        place(true);
+      }, 140);
+    };
     const update = () => {
       frame = 0;
-      setAtTop(window.scrollY <= 2);
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const y = Math.min(Math.max(0, window.scrollY), Math.max(0, max));
+      setAtTop(y <= 2);
+      const delta = y - lastY;
+      lastY = y;
+      const next = y <= 0 ? 0 : Math.min(height.current, Math.max(0, shift.current + delta));
+      if (next !== shift.current) {
+        shift.current = next;
+        place(false);
+      }
+      settle();
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const down = () => {
+      touching = true;
+      window.clearTimeout(settleTimer);
+    };
+    const up = () => {
+      touching = false;
+      settle();
+    };
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('touchstart', down, { passive: true });
+    window.addEventListener('touchend', up, { passive: true });
+    window.addEventListener('touchcancel', up, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('touchstart', down);
+      window.removeEventListener('touchend', up);
+      window.removeEventListener('touchcancel', up);
+      window.clearTimeout(settleTimer);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, []);
-  // Where the visible header ends, for content that sticks under it (the workout's rest timer).
-  // `--header-offset` is the header's height while it shows and 0 once it hides; `--header-band`
-  // is the safe-area band such content must then fill itself, on a solid background, because
-  // the iOS status bar shows through hollow over anything pinned at the very top.
+  }, [place]);
+
+  // A new page, or something asking for the header: it comes all the way in.
   useEffect(() => {
-    const root = document.documentElement;
+    if (!shift.current) return;
+    shift.current = 0;
+    place(true);
+  }, [revealed, pathname, place]);
+
+  // Issue #32: the real (fractional) height. `offsetHeight` rounds, and rounding down left a
+  // hairline above the stuck timer that content showed through.
+  useEffect(() => {
     const node = ref.current;
-    const apply = () => {
-      // Issue #32: the real (fractional) height. `offsetHeight` rounds, and rounding down left a
-      // hairline above the stuck timer that content showed through.
-      const height = !hidden && node ? node.getBoundingClientRect().height : 0;
-      root.style.setProperty('--header-offset', `${height}px`);
-      root.style.setProperty('--header-band', height ? '0px' : 'var(--top-chrome)');
+    const measure = () => {
+      height.current = node ? node.getBoundingClientRect().height : 0;
+      shift.current = Math.min(shift.current, height.current);
+      place(false);
     };
-    apply();
-    const observer =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     if (node) observer?.observe(node);
     return () => observer?.disconnect();
-  }, [hidden]);
+  }, [place]);
   useEffect(
     () => () => {
       document.documentElement.style.removeProperty('--header-offset');
@@ -415,13 +485,12 @@ function ScrollHeader({
     <header
       ref={ref}
       onFocusCapture={onReveal}
-      // Follows a shifted screen (see `lib/viewport-drift.ts`), on top of its own hide transform.
+      // Follows a shifted screen (see `lib/viewport-drift.ts`), on top of its own slide.
       style={{ translate: '0 var(--vv-top-shift, 0px)' }}
       className={clsx(
         // Glass: what scrolls under it shows through, blurred (owner, 2026-11-28).
-        'portal-header sticky top-0 z-40 pt-[var(--top-chrome)] transition-[transform,background-color,backdrop-filter] duration-200',
+        'portal-header sticky top-0 z-40 pt-[var(--top-chrome)] [transition:background-color_200ms]',
         atTop ? 'bg-transparent' : 'bg-surface/60 backdrop-blur-xl backdrop-saturate-150',
-        hidden && '-translate-y-full',
       )}
     >
       {children}

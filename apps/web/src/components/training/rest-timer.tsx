@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatDuration } from '../../lib/training';
 import { restLeft, useRestControls } from '../../lib/training-workout';
 
@@ -10,10 +10,12 @@ import { restLeft, useRestControls } from '../../lib/training-workout';
  *
  * It sticks under the app header while you scroll the workout (issue #4). It is one element that
  * is `position: sticky`, never a second copy, so the countdown keeps its state and no duplicate
- * can appear. It sits at `--header-offset` (published by the header) on a solid band; with no
- * header showing it fills the safe-area band itself (`--header-band`) rather than leave the iOS
- * status bar hollow. Keep it a direct child of the workout's list, not inside a card: a sticky
- * element only sticks within its parent.
+ * can appear. It sticks at whichever is lower: where the header ends (`--header-offset`, which
+ * follows the header as it slides) or below the status bar (`--top-chrome`). Its own size never
+ * changes (a padding that grew when the header hid opened a gap above it, owner 2026-11-29); once
+ * it is stuck, a solid band above it covers the status bar so nothing scrolls under the clock.
+ * Keep it a direct child of the workout's list, not inside a card: a sticky element only sticks
+ * within its parent.
  *
  * Spec 025: −15 s / +15 s change this rest only, and Skip ends it (it used to say Hide). Both
  * are shared with the pinned workout bar through `useRestControls`. Mid-way through a superset
@@ -28,10 +30,13 @@ export function RestTimer({ since, seconds, next }: { since?: string; seconds: n
     return () => clearInterval(timer);
   }, [since]);
 
+  const stuck = useStuck();
   const band = (children: React.ReactNode) => (
     <div
+      ref={stuck.ref}
       data-testid="rest-timer"
-      className="sticky top-[var(--header-offset,0px)] z-30 -mx-4 bg-surface px-4 pb-2 pt-[calc(var(--header-band,var(--top-chrome))+0.5rem)]"
+      data-stuck={stuck.value || undefined}
+      className="sticky top-[max(var(--header-offset,0px),var(--top-chrome,0px))] z-30 -mx-4 bg-surface px-4 pb-2 pt-2 [html[data-header-settling]_&]:transition-[top] [html[data-header-settling]_&]:duration-200 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:hidden before:h-[var(--top-chrome,0px)] before:bg-surface before:content-[''] data-[stuck]:before:block"
     >
       {children}
     </div>
@@ -92,4 +97,31 @@ export function RestTimer({ since, seconds, next }: { since?: string; seconds: n
       )}
     </div>,
   );
+}
+
+/** Whether the timer is resting at its sticky place (so the band above it should cover the status bar). */
+function useStuck() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [value, setValue] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const node = ref.current;
+      if (!node) return;
+      const styles = getComputedStyle(node);
+      const top = parseFloat(styles.top) || 0;
+      setValue(node.getBoundingClientRect().top <= top + 0.5 && window.scrollY > 0);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
+  return { ref, value };
 }
