@@ -34,7 +34,7 @@ export type FoodUnit = (typeof FOOD_UNITS)[number];
 export const FOOD_ENTRY_MODES = ['per_serving', 'per_100'] as const;
 export type FoodEntryMode = (typeof FOOD_ENTRY_MODES)[number];
 
-export const FOOD_SOURCES = ['manual', 'openfoodfacts', 'imported'] as const;
+export const FOOD_SOURCES = ['manual', 'openfoodfacts', 'imported', 'usda'] as const;
 export type FoodSource = (typeof FOOD_SOURCES)[number];
 
 export const FOOD_VISIBILITY = ['private', 'public'] as const;
@@ -527,6 +527,10 @@ export interface FoodLookupResult {
   imageUrl?: string;
   /** ODbL notice and source URL, rendered wherever the result is shown. */
   attribution: string;
+  /** The catalogue row (spec 050): `POST /nutrition/foods/world/:id` adds it to one's foods. */
+  worldId?: string;
+  /** Where the catalogue got it: Open Food Facts (packaged) or USDA (basic foods). */
+  worldSource?: WorldFoodSource;
 }
 
 export interface FoodLookupStatus {
@@ -537,6 +541,31 @@ export interface FoodLookupStatus {
 
 export interface FoodLookupResponse extends FoodLookupStatus {
   results: FoodLookupResult[];
+}
+
+// ------------------------------------------------------------------ world foods (spec 050)
+
+export const WORLD_FOOD_SOURCES = ['off', 'usda'] as const;
+export type WorldFoodSource = (typeof WORLD_FOOD_SOURCES)[number];
+
+export type WorldImportStatus = 'idle' | 'running' | 'paused' | 'done' | 'failed';
+
+/** Developer only: how big the shared catalogue is and where the USDA import has got to. */
+export interface WorldFoodStats {
+  total: number;
+  bySource: Record<WorldFoodSource, number>;
+  /** Rows someone has added to their foods at least once. */
+  used: number;
+  usda: {
+    status: WorldImportStatus;
+    /** The next page to ask for. */
+    page: number;
+    imported: number;
+    /** Whether a real key is set; without one the public demo key is used (slow, but it finishes). */
+    keySet: boolean;
+    error?: string;
+    updatedAt?: string;
+  };
 }
 
 export interface BarcodeLookupResponse extends FoodLookupStatus {

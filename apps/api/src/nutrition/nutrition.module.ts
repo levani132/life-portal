@@ -66,6 +66,7 @@ import {
 import { BrandsController, BrandsService, FoodBrandRow, FoodBrandSchema } from './brands';
 import { NutritionService } from './nutrition.service';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
+import { WorldFoodImportRow, WorldFoodImportSchema, WorldFoodRow, WorldFoodSchema, WorldFoodsController, WorldFoodsService } from './world-foods';
 import { ForPages } from '../auth/acting';
 
 @RequireModule('nutrition')
@@ -122,6 +123,13 @@ export class NutritionController {
   @Get('foods/lookup/barcode/:code')
   lookupBarcode(@Param('code') code: string) {
     return this.nutrition.barcodeLookup(code);
+  }
+
+  /** Spec 050: a world catalogue product added to one's foods (or the food already made from it). */
+  @ForPages()
+  @Post('foods/world/:id')
+  addWorldFood(@CurrentUser('userId') userId: string, @Param('id') id: string) {
+    return this.nutrition.addWorldFood(userId, id);
   }
 
   @ForPages()
@@ -389,6 +397,8 @@ export class NutritionController {
       { name: WeighIn.name, schema: WeighInSchema },
       { name: CheatMeal.name, schema: CheatMealSchema },
       { name: User.name, schema: UserSchema },
+      { name: WorldFoodRow.name, schema: WorldFoodSchema },
+      { name: WorldFoodImportRow.name, schema: WorldFoodImportSchema },
     ]),
   ],
   controllers: [
@@ -396,6 +406,7 @@ export class NutritionController {
     BrandsController,
     // Before the main controller for the same reason.
     MealPlansController,
+    WorldFoodsController,
     NutritionController,
     HealthController,
     HealthShortcutSettingsController,
@@ -407,6 +418,7 @@ export class NutritionController {
     NutritionService,
     BrandsService,
     OpenFoodFactsProvider,
+    WorldFoodsService,
     NutritionPublicationService,
     MealPlansService,
   ],

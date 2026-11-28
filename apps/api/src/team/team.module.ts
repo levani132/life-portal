@@ -590,6 +590,15 @@ export class TeamService implements OnModuleInit {
         },
       },
       {
+        name: 'create_team_epic',
+        description: 'Add an epic (an area of work) to the team board. Answers with its key, for create_team_task’s epic.',
+        shape: { name: z.string().min(1).max(60), description: z.string().max(300).optional() },
+        run: async (personId, args) => {
+          const epic = await this.createEpic(personId, { name: String(args['name']), ...(args['description'] ? { description: String(args['description']) } : {}) } as EpicDto);
+          return { key: epic.key, name: epic.name };
+        },
+      },
+      {
         name: 'get_team_task',
         description: 'One task from the team board, with its description, comments, linked bugs and the commits that name it (with CI and deploy state).',
         shape: { ref },

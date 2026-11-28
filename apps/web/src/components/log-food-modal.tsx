@@ -124,9 +124,11 @@ export function LogFoodModal({
     // `initialFood` by id: the list re-creates the object on every read.
   }, [open, entry, initialSlot, day, clearError, initialFood?.id]);
 
+  // A food just added from the world database (spec 050) is chosen before the list refetches.
+  const [added, setAdded] = useState<FoodWithUsage | undefined>();
   const food = useMemo(
-    () => foods.find((row) => row.id === foodId),
-    [foods, foodId],
+    () => foods.find((row) => row.id === foodId) ?? (added?.id === foodId ? added : undefined),
+    [foods, foodId, added],
   );
   // When editing, the entry's frozen snapshot is the truth, not the food's current numbers.
   const facts = entry?.facts ?? food;
@@ -184,6 +186,7 @@ export function LogFoodModal({
   };
 
   const pickFood = (picked: FoodWithUsage) => {
+    if (!foods.some((row) => row.id === picked.id)) setAdded(picked);
     setFoodId(picked.id);
     // A fresh pick starts at one serving, so the rings show something straight away. A switch
     // keeps the servings already typed and works the amount out for the new serving size.

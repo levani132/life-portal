@@ -49,6 +49,12 @@ export interface AppConfig {
    * hard-coded, so nothing personal ships in the repo.
    */
   offUserAgent: string;
+  /**
+   * USDA FoodData Central key (spec 050), for the developer's import of basic foods. Free from
+   * api.data.gov; absent means the public `DEMO_KEY`, which allows about 30 requests an hour, so
+   * the import still finishes, a page an hour at a time.
+   */
+  usdaApiKey: string;
   /** Skips the scheduled quote refresh — useful locally and in tests. */
   disableSchedules: boolean;
   /**
@@ -321,6 +327,7 @@ export function loadConfig(): AppConfig {
     webProxySecret: webProxySecret(process.env['WEB_PROXY_SECRET']),
     finnhubApiKey: process.env['FINNHUB_API_KEY']?.trim() || undefined,
     offUserAgent: openFoodFactsUserAgent(),
+    usdaApiKey: process.env['USDA_API_KEY']?.trim() || 'DEMO_KEY',
     disableSchedules: process.env['DISABLE_SCHEDULES'] === 'true',
     push: pushConfig(process.env),
     storage: storageConfig(process.env),

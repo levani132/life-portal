@@ -41,7 +41,8 @@ Last reviewed: 2026-11-22.
 
 | Service | What it is | Why we have it | Plan | Set up in |
 |---|---|---|---|---|
-| **Open Food Facts** | Public food database | Barcode lookups. No account; it asks for a contact address in the request header | Free | `OFF_CONTACT_EMAIL` or `OFF_USER_AGENT` on Render |
+| **Open Food Facts** | Public food database | Food search and barcode lookups; every product it returns is kept in the world catalogue (spec 050). No account; it asks for a contact address in the request header | Free (ODbL: attribution shown) | `OFF_CONTACT_EMAIL` or `OFF_USER_AGENT` on Render |
+| **USDA FoodData Central** | US government food database | The world catalogue's basic foods, imported once by the developer (spec 050). Receives nothing about anyone | Free, public domain; 1,000 requests an hour with a key | `USDA_API_KEY` on Render (free from api.data.gov); without it the demo key is used |
 | **Finnhub** | Share prices | Daily quotes for the owner's money modules | Free, 60 calls a minute | `FINNHUB_API_KEY` on Render |
 
 ## Working tools

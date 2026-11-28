@@ -77,9 +77,12 @@ All under `/api/nutrition`, all JWT-guarded and user-scoped.
 | `GET` | `/summary` | The dashboard card's figures. Consumed by `DashboardService`. |
 | `GET`/`POST` | `/foods` | List (picker order) / create. Create accepts `imageMediaId`: a finished upload of the caller's from `POST /api/media`. |
 | `PATCH`/`DELETE` | `/foods/:id` | Update / delete-or-archive. Update accepts `imageMediaId` (replace) or `removeImage: true`. |
-| `GET` | `/foods/lookup?q=` | Open Food Facts search. Declared before `/foods/:id` so the literal path wins. |
-| `GET` | `/foods/lookup/barcode/:code` | Barcode lookup. |
-| `POST` | `/foods/import` | `{ code }` → an owned food row. |
+| `GET` | `/foods/lookup?q=` | World catalogue search, then Open Food Facts within the budget (spec 050). Declared before `/foods/:id` so the literal path wins. Results carry `worldId` and `worldSource`. |
+| `GET` | `/foods/lookup/barcode/:code` | Barcode lookup: the catalogue, then Open Food Facts (kept). |
+| `POST` | `/foods/world/:id` | A catalogue row → the caller's own food, or the one already made from it. Answers a `FoodWithUsage`. |
+| `POST` | `/foods/import` | `{ code }` → an owned food row (barcode, through the catalogue). |
+| `GET` | `/world/stats` | Developer only: catalogue size and the USDA import. |
+| `POST` | `/world/usda`, `/world/usda/restart` | Developer only: start or carry on the USDA import; restart from page 0. |
 | `GET` | `/foods/public?q=&limit=&skip=` | List public foods from other users available to import. |
 | `POST` | `/foods/import-public/:id` | Import a public food from another user into own database. |
 | `GET`/`POST` | `/entries` | List by `?day=` or `?from=&to=` / log a meal. Create accepts `id` (spec 029: chosen on the device; 409 `ID_TAKEN` if any user has it). A missing food is 404 `FOOD_GONE`. |
@@ -250,6 +253,37 @@ gracefully).
 - Data is ODbL; the attribution string travels with every result and is rendered on import.
 - A missing nutriment is imported as **absent**, never as zero, and a product with no calorie
   figure is refused with an explanation rather than stored as 0 kcal.
+
+## The world food catalogue (spec 050)
+
+`world_foods` (`world-foods.ts`) is one shared catalogue with **no `userId`**, like Training's
+catalogue, so it cannot use `OwnedCrudService`. A row is `source` (`off` or `usda`) + `ref` (unique
+together), an optional `barcode`, name, brand, unit, serving, the per-100 facts, `attribution`,
+`words` (lower-cased, accent-free words of name and brand: a search matches the start of each,
+`$all` over an index) and `uses` (how many times anyone added it: a count, never who). Only rows
+with a calorie figure are kept.
+
+- **It grows with use.** Every Open Food Facts product a search or a scan returns is upserted
+  (refreshing the facts of a row it already had), so the next person is answered from Mongo.
+- **Search** reads the catalogue first (most used, then shortest name); with fewer than 8 hits it
+  also asks Open Food Facts, but only within a **server-wide budget** (8 searches and 12 product
+  reads a sliding minute, under OFF's per-address limits that every person shares). Past the
+  budget the catalogue's hits are answered alone, with a reason when there are none.
+- **Adding** (`POST /foods/world/:id`) copies the row into the caller's own `foods` row
+  (`source: 'openfoodfacts'` or `'usda'`, `sourceRef` = the ref, attribution with its URL), exactly
+  as importing always did: the catalogue is never anyone's record and a correction there never
+  moves a past meal. Adding again answers the food already made from it (not archived).
+- **USDA FoodData Central**: Foundation and SR Legacy (about 8,000 basic foods), imported by the
+  developer from Menu → Team integrations, in the background, 200 a page. `world_food_imports`
+  keeps the next page, so a rate limit or a restart pauses it and an hourly job carries on.
+  `USDA_API_KEY` (free from api.data.gov) or, without it, the public `DEMO_KEY` (about 30 pages an
+  hour; it still finishes). The key is sent only to USDA and never logged. Energy is nutrient 208,
+  else the Atwater 957/958, else kJ 268 ÷ 4.184; a food with none is skipped.
+- On the web the log sheet's food search shows "World database" results under the person's own
+  foods from three letters (400 ms debounce, online only, nothing kept on the device); products
+  they already added show as their own food. Assistants: `search_food_catalogue`,
+  `add_catalogue_food`, `add_page_catalogue_food`.
+- Past a threshold of people the plan is to buy a commercial database (owner, 2026-11-29).
 
 ## Open questions
 

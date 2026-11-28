@@ -106,6 +106,10 @@ describe('the team board', () => {
     const read = (await call('get_team_task', { ref })).body.result as unknown as TeamTask;
     expect(read.comments[0]).toMatchObject({ text: 'Pushed in abc1234.', viaAssistant: true });
     expect((await call('update_team_task', { ref, status: 'done' })).body.result).toMatchObject({ status: 'done' });
+    // An epic made by the assistant takes tasks by its key.
+    const epic = (await call('create_team_epic', { name: 'Barcode scanner' })).body.result;
+    expect(epic).toMatchObject({ key: 'barcode-scanner' });
+    expect((await call('create_team_task', { title: 'Camera view', epic: 'barcode-scanner' })).status).toBe(201);
     expect((await (await connector(stranger))('list_team_board')).status).toBe(403);
   });
 });

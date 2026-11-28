@@ -3051,3 +3051,22 @@ build filter on the service now lists the paths the API is built from, and work 
 batches rather than after every small step. The service was also on the paid Starter instance;
 the owner intends to run on the Free instance until launch.
 
+
+---
+
+## 2026-11-29 · A world food catalogue that grows with use, instead of buying a database now
+
+Spec 050. `world_foods` keeps every Open Food Facts product any search or scan returns, plus the
+USDA's basic foods imported once; searches read it first and ask Open Food Facts only when it has
+fewer than 8 hits, within a server-wide budget.
+
+**Why:** the owner chose free open data now and a paid database past a threshold of people.
+Open Food Facts allows about 10 searches a minute per address, and every person shares the
+server's, so searching it live for everyone would hit the limit with a handful of people; keeping
+what it answers means popular products are asked for once. Adding a catalogue row still copies it
+into the person's own food (as importing always did), so the catalogue is a cache of public data,
+never anyone's record, and holds no account: it is `kept` on account deletion.
+
+**Cost:** coverage is whatever Open Food Facts has (thin outside Europe and the US) until the
+paid database; a product corrected in Open Food Facts is refreshed only when it is returned again.
+The privacy policy now says search words go to Open Food Facts.

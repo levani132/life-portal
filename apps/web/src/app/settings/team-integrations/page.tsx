@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
-import type { PortalState, TeamIntegrations } from '@life-portal/shared-types';
+import type { PortalState, TeamIntegrations, WorldFoodStats } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { PageHeader } from '../../../components/page-header';
 import { ErrorNote, Field, Input, Select, Spinner } from '../../../components/ui';
@@ -34,6 +34,7 @@ function Integrations() {
       <PageHeader title="Team integrations" />
       <GithubCard state={state.data.github} />
       <RenderCard state={state.data.render} />
+      <WorldFoodsCard />
     </div>
   );
 }
@@ -186,6 +187,61 @@ function RenderCard({ state }: { state: TeamIntegrations['render'] }) {
           Disconnect Render
         </button>
       )}
+    </section>
+  );
+}
+
+/**
+ * Spec 050: the shared food catalogue. It grows by itself from every search and scan; the USDA's
+ * basic foods (about 8,000) are imported once from here, in the background, carrying on by itself
+ * after a limit or a restart.
+ */
+function WorldFoodsCard() {
+  const action = useAction();
+  const stats = useApi<WorldFoodStats>('/nutrition/world/stats', { refreshInterval: (latest) => (latest?.usda.status === 'running' ? 5000 : 0) });
+  const data = stats.data;
+  if (!data) return null;
+  const usda = data.usda;
+  const status: Record<string, string> = {
+    idle: 'Not imported yet',
+    running: `Importing · page ${usda.page + 1}`,
+    paused: 'Paused',
+    done: 'Imported',
+    failed: 'Stopped',
+  };
+  return (
+    <section className="card space-y-3 p-5">
+      <h2 className="font-semibold">World food database</h2>
+      <p className="text-sm text-ink-muted">
+        <strong className="tabular text-ink">{data.total.toLocaleString()}</strong> foods: {data.bySource.off.toLocaleString()} from Open Food Facts
+        (kept from searches and scans), {data.bySource.usda.toLocaleString()} from USDA. {data.used.toLocaleString()} added to someone’s foods.
+      </p>
+      <Status ok={usda.status === 'done'}>
+        USDA basic foods: {status[usda.status]}
+        {usda.imported > 0 && ` · ${usda.imported.toLocaleString()} foods`}
+      </Status>
+      {usda.error && <p className="text-xs text-warning">{usda.error}</p>}
+      {!usda.keySet && (
+        <p className="text-xs text-ink-muted">
+          No USDA_API_KEY on Render, so the public demo key is used: about 30 pages an hour, so it finishes over a couple of hours. A free key from api.data.gov makes it a few minutes.
+        </p>
+      )}
+      {action.error && <ErrorNote message={action.error} />}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={action.pending || usda.status === 'running'}
+          onClick={() =>
+            void action.run(async () => {
+              await api.post('/nutrition/world/usda');
+              await revalidate('/nutrition/world/stats');
+            })
+          }
+        >
+          {usda.status === 'idle' ? 'Import USDA foods' : usda.status === 'done' ? 'Import again' : 'Carry on'}
+        </button>
+      </div>
     </section>
   );
 }

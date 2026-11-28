@@ -27,7 +27,7 @@ polled every two minutes (`@Cron`) once a key and service are chosen there.
 ## Assistants
 
 The connector (`docs/modules/mcp.md`) carries `list_team_board`, `get_team_task`,
-`create_team_task`, `update_team_task` and `comment_on_team_task` for team members. An assistant
+`create_team_task`, `update_team_task`, `comment_on_team_task` and `create_team_epic` for team members; the board also has a **+ Epic** chip. An assistant
 working on the app creates a task for its work, names `LP-<n>` in its commits, moves it to `toTest`
 with what to check, and comments with details.
 

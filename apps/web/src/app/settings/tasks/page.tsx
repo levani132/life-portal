@@ -9,6 +9,7 @@ import {
   TEAM_TASK_STATUS_LABELS,
   type PortalState,
   type TeamBoard,
+  type TeamEpic,
   type TeamTask,
   type TeamTaskCommit,
   type TeamTaskKind,
@@ -55,6 +56,7 @@ function Board() {
   const allowed = isTeam(portal.data?.cohort);
   const board = useApi<TeamBoard>(allowed ? '/team/board' : null);
   const [epic, setEpic] = useState<string>('all');
+  const [newEpic, setNewEpic] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const tasks = useMemo(() => (board.data?.tasks ?? []).filter((task) => epic === 'all' || task.epicId === epic), [board.data, epic]);
@@ -90,7 +92,11 @@ function Board() {
             {each.name}
           </button>
         ))}
+        <button type="button" onClick={() => setNewEpic(true)} className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-xs font-medium text-ink-muted">
+          <Plus size={12} aria-hidden /> Epic
+        </button>
       </div>
+      <NewEpic open={newEpic} onClose={() => setNewEpic(false)} onCreated={(id) => { setNewEpic(false); setEpic(id); }} />
       <div className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-4" data-no-tab-swipe>
         {TEAM_TASK_STATUSES.map((status) => {
           const column = tasks.filter((task) => task.status === status);
@@ -372,6 +378,38 @@ function NewTask({ open, board, epicId, onClose, onCreated }: { open: boolean; b
       </div>
       <Field label="Description">
         <Textarea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What it is, and what to check." />
+      </Field>
+    </Modal>
+  );
+}
+
+function NewEpic({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
+  const action = useAction();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="New epic"
+      submitLabel="Add"
+      pending={action.pending}
+      error={action.error}
+      onSubmit={() =>
+        void action.run(async () => {
+          const made = await api.post<TeamEpic>('/team/epics', { name, ...(description.trim() ? { description } : {}) });
+          await revalidate('/team/board');
+          setName('');
+          setDescription('');
+          onCreated(made.id);
+        })
+      }
+    >
+      <Field label="Name">
+        <Input value={name} onChange={(event) => setName(event.target.value)} required maxLength={60} placeholder="e.g. Barcode scanner" />
+      </Field>
+      <Field label="Description">
+        <Textarea rows={3} maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="The area of work, in a sentence." />
       </Field>
     </Modal>
   );

@@ -149,12 +149,14 @@ export const ROADMAP: Roadmap = {
     },
     {
       title: 'A world food database',
-      status: 'next',
-      summary: 'A new person should find “banana” or a supermarket yoghurt without typing its label in. The biggest gap a stranger meets in Food.',
+      status: 'partial',
+      epic: 'food',
+      summary: 'A new person finds “banana” or a supermarket yoghurt without typing its label in.',
       points: [
-        'Open data first: USDA FoodData Central for basics, Open Food Facts (already used for barcodes) for packaged food',
-        'Searched beside the person’s own foods; saving one makes it theirs, as public foods do now',
-        'Licences and attribution checked before anything is imported',
+        'Done: one shared catalogue, searched under the person’s own foods when logging; tapping a result makes it their food',
+        'Done: every Open Food Facts product anyone searches or scans is kept, so the catalogue grows with use and the next person is answered without asking again',
+        'Done: USDA FoodData Central’s basic foods (about 8,000), imported once by the developer',
+        'Later, past a threshold of people: a paid database for wider coverage',
       ],
     },
     {
@@ -175,6 +177,7 @@ export const ROADMAP: Roadmap = {
     },
     {
       title: 'Groups and challenges',
+      epic: 'social',
       status: 'next',
       summary: 'Streaks and targets among friends; a challenge sees a score, never the diary. Plans make this easy: “follow this plan for 30 days”.',
       points: [
@@ -210,6 +213,7 @@ export const ROADMAP: Roadmap = {
     {
       title: 'Training and sports, the rest',
       status: 'partial',
+      epic: 'training',
       summary: 'Training is built and on; what is left is social and outdoors.',
       points: ['Done: logging, plans, the workout flow, levels, ranks, tournaments, sharing and copying', 'Done: an exercise’s rows are its plan, finished exercises fold away', 'To come: friend leaderboards; GPS needs the native app'],
     },
@@ -228,7 +232,7 @@ export const ROADMAP: Roadmap = {
     { title: 'Screen tests are few', detail: 'Every push runs the checks, the API against a real database, and screen tests of the key flows at phone size with screenshots. They cover sign-in, food, recipes, plans, training, posts and pages; most screens are still checked by hand.' },
     { title: 'Real-device checks', detail: 'Push, messages and swiping on an iPhone.' },
     { title: 'Free hosting until 1 January', detail: '512 MB database and a web host whose free plan does not allow commercial use. Paid plans from 1 January, within about $30 a month; 100 pages fit in the free database until then.' },
-    { title: 'A food database for strangers', detail: 'Today a person finds only their own foods, public foods and barcodes. See the world food database step.' },
+    { title: 'A food database for strangers', detail: 'The world catalogue is USDA basics plus whatever Open Food Facts has; packaged food outside Europe and the US is thin until a paid database is bought.' },
     { title: 'Video plays only where its codec does', detail: 'No transcoding yet.' },
     { title: 'Money modules are built for one person', detail: 'Decide whether they stay yours or become a product.' },
     { title: 'Brand logos', detail: 'Other companies’ trademarks: check their use before the app is commercial.' },

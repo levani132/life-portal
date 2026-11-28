@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { account, call, expect, signIn, snap, test, today } from '../support';
+import { account, call, db, expect, signIn, snap, test, today } from '../support';
 
 const food = (name: string, kcal: number, protein: number) => ({
   name,
@@ -67,4 +67,44 @@ test('makes a recipe with a new food from inside the recipe editor', async ({ pa
   await page.getByRole('button', { name: 'New food' }).click();
   await expect(page.getByRole('dialog').last()).toBeVisible();
   await snap(page, '02-recipe-editor-new-food');
+});
+
+test('finds a food in the world database, adds it and logs it (spec 050)', async ({ page }) => {
+  const ana = await account('Ana');
+  const word = `zorbo${randomUUID().slice(0, 6)}`;
+  // Eight catalogue rows, so the search is answered from the catalogue without asking Open Food Facts.
+  await (await db()).collection('world_foods').insertMany(
+    Array.from({ length: 8 }, (_, index) => ({
+      source: 'usda',
+      ref: `e2e-${word}-${index}`,
+      name: index === 0 ? `${word} oats, raw` : `${word} oats variety ${index}`,
+      unit: 'g',
+      servingSize: 100,
+      energyKcalPer100: 380 + index,
+      proteinMgPer100: 13_000,
+      fatMgPer100: 7_000,
+      carbMgPer100: 60_000,
+      attribution: 'Source: USDA FoodData Central (public domain).',
+      words: [word, 'oats', ...(index === 0 ? ['raw'] : ['variety', String(index)])],
+      uses: index === 0 ? 5 : 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })),
+  );
+
+  await signIn(page, ana);
+  await page.goto('/nutrition');
+  await page.getByRole('button', { name: 'Log food' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Search foods' }).fill(`${word} oat`);
+  const world = dialog.getByTestId('world-foods');
+  await expect(world.getByRole('button', { name: new RegExp(`Add ${word} oats, raw`) })).toBeVisible();
+  await snap(page, '02-world-search');
+  await world.getByRole('button', { name: new RegExp(`Add ${word} oats, raw`) }).click();
+  await expect(dialog.getByRole('button', { name: new RegExp(`Food: ${word} oats, raw`) })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Record meal' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(`${word} oats, raw`).first()).toBeVisible();
+  const foods = await call<{ name: string; source: string }[]>(ana, 'GET', '/nutrition/foods');
+  expect(foods.find((row) => row.name === `${word} oats, raw`)?.source).toBe('usda');
 });

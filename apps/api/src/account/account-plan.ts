@@ -130,6 +130,8 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   team_counters: noPerson('The next task number.'),
   team_commits: noPerson('Commits to the app’s own repository and their deploys.'),
   team_settings: noPerson('One row: the board’s links to GitHub and Render.'),
+  world_foods: noPerson('The shared food catalogue: products from Open Food Facts and USDA, no account.'),
+  world_food_imports: noPerson('Where the USDA import has got to.'),
 };
 
 /** Collections whose rows may point at stored files that go with the account. */

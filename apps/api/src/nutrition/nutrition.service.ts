@@ -31,6 +31,7 @@ import type {
   DayTotals,
   Food as FoodDto,
   FoodLookupResponse,
+  FoodLookupResult,
   FoodWithUsage,
   MealEntry as MealEntryDto,
   NutritionOverview,
@@ -75,6 +76,7 @@ import {
 } from '@life-portal/shared-domain';
 import { BrandsService } from './brands';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
+import { WorldFoodsService } from './world-foods';
 import {
   CheatMeal,
   Food,
@@ -156,6 +158,8 @@ export class NutritionService {
      * plans file imports this service, and the class would make the import circular.
      */
     @Optional() @InjectModel('MealPlanRecord') private readonly mealPlans?: Model<FollowedPlanRow>,
+    /** Spec 050: the shared catalogue every lookup goes through. Optional for hand-built tests. */
+    @Optional() private readonly world?: WorldFoodsService,
   ) {}
 
   /** The plans followed, as their rules need them. */
@@ -451,20 +455,21 @@ export class NutritionService {
 
   // ---------------------------------------------------------------- lookup
 
+  /** Spec 050: the world catalogue, then Open Food Facts within the server's budget. */
   async searchLookup(query: string): Promise<FoodLookupResponse> {
-    return this.lookup.search(query ?? '');
+    return this.world ? this.world.search(query ?? '') : this.lookup.search(query ?? '');
   }
 
   async barcodeLookup(code: string): Promise<BarcodeLookupResponse> {
-    return this.lookup.byBarcode(code);
+    return this.world ? this.world.byBarcode(code) : this.lookup.byBarcode(code);
   }
 
   /**
-   * Imports a product as the owner's own food row. From then on it is theirs and editable — the
-   * import is a starting point, not a live link to somebody else's database.
+   * Imports a product by its barcode as the owner's own food row. From then on it is theirs and
+   * editable — the import is a starting point, not a live link to somebody else's database.
    */
   async importFood(userId: string, code: string): Promise<FoodDto> {
-    const found = await this.lookup.byBarcode(code);
+    const found = await this.barcodeLookup(code);
     if (!found.result) {
       throw new BadRequestException(
         found.reason ??
@@ -477,11 +482,34 @@ export class NutritionService {
         `"${result.name}" has no calorie figure in Open Food Facts, so it cannot be imported as-is. Add it by hand from the packet.`,
       );
     }
+    if (result.worldId && this.world) return this.addWorldFood(userId, result.worldId);
+    return foodJson(await this.createFromLookup(userId, result, 'off'));
+  }
 
+  /**
+   * Spec 050: a catalogue product added to one's foods. Adding the same product again answers
+   * with the food already made from it (unless that was deleted), so a second tap in search
+   * never makes a duplicate.
+   */
+  async addWorldFood(userId: string, worldId: string): Promise<FoodWithUsage> {
+    if (!this.world) throw new NotFoundException('The food catalogue is not available.');
+    const row = await this.world.get(worldId);
+    const source = row.source === 'usda' ? 'usda' : 'openfoodfacts';
+    const existing = await this.foods.findOne({ userId, source, sourceRef: row.ref, archived: false });
+    const doc = existing ?? (await this.createFromLookup(userId, { ...row, code: row.ref } as unknown as FoodLookupResult, row.source));
+    if (!existing) await this.world.used(worldId);
+    const food = await this.withImage(foodJson(doc), doc.image);
+    const used = (await this.usageByFood(userId)).get(food.id);
+    const withUsage: FoodWithUsage = { ...food, perServing: perServingTotals(food), useCount: used?.useCount ?? 0 };
+    if (used?.lastUsedDay) withUsage.lastUsedDay = used.lastUsedDay;
+    return withUsage;
+  }
+
+  private async createFromLookup(userId: string, result: FoodLookupResult, from: 'off' | 'usda') {
     // Use user's default visibility
     const profile = await this.profile(userId);
-
-    const created = await this.foods.create({
+    const url = result.attribution.match(/https?:\/\/\S+$/)?.[0];
+    return this.foods.create({
       userId,
       name: result.name,
       brand: result.brand,
@@ -489,9 +517,10 @@ export class NutritionService {
       servingSize: result.servingSize ?? 100,
       entryMode: 'per_100',
       favourite: false,
-      barcode: /^\d+$/.test(result.code) ? result.code : undefined,
-      source: 'openfoodfacts',
+      barcode: from === 'off' && /^\d+$/.test(result.code) ? result.code : undefined,
+      source: from === 'usda' ? 'usda' : 'openfoodfacts',
       sourceRef: result.code,
+      ...(url ? { attribution: { label: from === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts · ODbL', url } } : {}),
       archived: false,
       visibility: profile.defaultFoodVisibility,
       energyKcalPer100: result.energyKcalPer100,
@@ -502,8 +531,7 @@ export class NutritionService {
       sugarMgPer100: result.sugarMgPer100,
       satFatMgPer100: result.satFatMgPer100,
       sodiumMgPer100: result.sodiumMgPer100,
-    } as never);
-    return foodJson(created);
+    } as never) as unknown as Promise<Food & { _id: unknown; image?: Food['image']; toJSON(): unknown }>;
   }
 
   /** Explicit one-time private baseline, with a per-row marker safe across concurrent requests. */

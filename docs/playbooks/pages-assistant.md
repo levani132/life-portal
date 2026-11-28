@@ -149,9 +149,11 @@ A. Pages that are due. By these dates this many of YOUR PAGES must exist, in lis
 
 B. Library. A page needs things to attach. Keep at least 12 foods and 6 recipes on a food page,
    at least 3 plans on a training page, both on a mixed page. Add what this week's posts need.
-   - Foods: create_page_food. Numbers are per 100 g or 100 ml, macros in milligrams
-     (20 g protein = 20000). Use values you are confident are correct for the food as normally
-     sold or cooked. If you are not sure, do not create it.
+   - Foods: first search_food_catalogue (USDA basic foods and Open Food Facts products, by name
+     or barcode) and add a match with add_page_catalogue_food: those numbers come from a source.
+     Only when nothing fits, create_page_food. Numbers are per 100 g or 100 ml, macros in
+     milligrams (20 g protein = 20000). Use values you are confident are correct for the food as
+     normally sold or cooked. If you are not sure, do not create it.
    - Recipes: create_page_recipe from the page's own foods, with real amounts, and the method as
      steps.
    - Meal plans: create_page_meal_plan. Use what fits the page (see WHAT THE APP CAN DO): named

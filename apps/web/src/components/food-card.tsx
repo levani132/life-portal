@@ -42,7 +42,9 @@ export function FoodCard({
   const source =
     food.source === 'openfoodfacts'
       ? 'Open Food Facts'
-      : food.source === 'imported'
+      : food.source === 'usda'
+        ? 'USDA'
+        : food.source === 'imported'
         ? 'From a friend'
         : undefined;
 

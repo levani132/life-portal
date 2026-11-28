@@ -716,6 +716,43 @@ export class PageAssistantService {
           }),
       },
       {
+        name: 'search_food_catalogue',
+        description:
+          'Search the world food database (spec 050): USDA basic foods and Open Food Facts products, by name or by a barcode. Numbers are per 100 g or 100 ml, macros in milligrams. Prefer this to typing numbers in: add a result with add_page_catalogue_food.',
+        shape: { q: z.string().max(80).optional(), barcode: z.string().max(32).optional() },
+        run: async (personId, args) => {
+          await this.access.require(personId, 'nutrition');
+          const found = args['barcode']
+            ? await this.nutrition.barcodeLookup(String(args['barcode']))
+            : await this.nutrition.searchLookup(String(args['q'] ?? ''));
+          const results = 'results' in found ? found.results : found.result ? [found.result] : [];
+          return {
+            ...(found.reason ? { note: found.reason } : {}),
+            results: results.filter((row) => row.worldId).map((row) => ({ worldId: row.worldId, source: row.worldSource, name: row.name, brand: row.brand, unit: row.unit, servingSize: row.servingSize, energyKcalPer100: row.energyKcalPer100, proteinMgPer100: row.proteinMgPer100, fatMgPer100: row.fatMgPer100, carbMgPer100: row.carbMgPer100 })),
+          };
+        },
+      },
+      {
+        name: 'add_catalogue_food',
+        description: 'Add a world database food (a worldId from search_food_catalogue) to the person’s own foods, so log_meal can use it. Adding the same one again returns the food already made from it.',
+        shape: { worldId: id },
+        run: async (personId, args) => {
+          await this.access.require(personId, 'nutrition');
+          const food = await this.nutrition.addWorldFood(personId, String(args['worldId']));
+          return { id: food.id, name: food.name, unit: food.unit, servingSize: food.servingSize, perServing: food.perServing };
+        },
+      },
+      {
+        name: 'add_page_catalogue_food',
+        description: 'Add a world database food (a worldId from search_food_catalogue) to a page’s library. Adding the same one again returns the food already made from it.',
+        shape: { pageId, worldId: id },
+        run: (personId, args) =>
+          this.counted(personId, args, 'library', 'add_page_catalogue_food', async (page) => {
+            const food = await this.nutrition.addWorldFood(page, String(args['worldId']));
+            return { result: { id: food.id, name: food.name }, targetId: food.id };
+          }),
+      },
+      {
         name: 'update_page_food',
         description: 'Change a food in a page’s library. Send the whole food again.',
         shape: { pageId, foodId: id, ...food },

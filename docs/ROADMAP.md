@@ -237,11 +237,10 @@ three have moved into the numbered steps, because friends already use the app.
    adherence matched from the diary, programmes followed in one tap, recipes in portions.
    **Next for plans:** what a creator sees (see the open decision), logging from a plan offline,
    a plan's updates reaching people who follow a copy, paid plans with payments (step 13).
-   **10a. A world food database.** A stranger cannot find "banana" without typing its label.
-   Open data first: USDA FoodData Central for basics and Open Food Facts (already used for
-   barcodes) for packaged food, searched beside the person's own foods; saving one makes it
-   theirs. Licences and attribution checked before importing. Ahead of the AI meal guess, which
-   is better with it.
+   **10a. A world food database (built, spec 050).** One shared catalogue searched under the
+   person's own foods: USDA FoodData Central's basic foods imported once, and every Open Food
+   Facts product anyone searches or scans kept, so it grows with use. Tapping one makes it the
+   person's food. Past a threshold of people, a paid database for wider coverage.
    **10b. A barcode scanner.** Point the camera at a packet. Today a code can only be typed in
    (Open Food Facts lookup). In the browser, with the camera the post page already uses; iPhone
    Safari has no built-in barcode reader, so a small open-source reader does it. The code is

@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import type { AssistantActivity, AssistantUpcoming, MyPages, PageSummary } from '@life-portal/shared-types';
+import { OpenFoodFactsProvider } from '../apps/api/src/nutrition/openfoodfacts.provider';
 import { startApi, type Account, type TestApi } from './harness';
 
 let api: TestApi;
@@ -299,6 +300,27 @@ describe('the assistant for pages', () => {
     expect((await api.call<{ pages: unknown[] }>(beka, 'GET', '/page-assistant/overview')).body.pages).toHaveLength(1);
     // Marking every page official at once is the owner's alone.
     expect((await api.call(ana, 'PUT', '/page-assistant/official', {})).status).toBe(403);
+  });
+
+  it('adds world database foods to a page and to the person (spec 050)', async () => {
+    api.app.get(OpenFoodFactsProvider).search = async () => ({
+      available: true,
+      results: [{ code: '5901234123457', name: 'Bot skyr', unit: 'g', servingSize: 150, energyKcalPer100: 63, proteinMgPer100: 11_000, attribution: 'Source: Open Food Facts (ODbL). https://world.openfoodfacts.org/product/5901234123457' }],
+    });
+    const ana = await api.account('ana');
+    await allow(ana);
+    const call = await connector(ana);
+    const pageId = String((await call('create_page', { name: 'Catalogue deli', username: name('cat') })).body.result?.['id']);
+    const found = (await call('search_food_catalogue', { q: 'bot skyr' })).body.result as unknown as { results: { worldId: string; name: string }[] };
+    expect(found.results[0]).toMatchObject({ name: 'Bot skyr' });
+    const worldId = found.results[0].worldId;
+    const forPage = await call('add_page_catalogue_food', { pageId, worldId });
+    expect(forPage.status).toBe(201);
+    const library = (await call('list_page_foods', { pageId })).body.result as unknown as { name: string }[];
+    expect(library.map((row) => row.name)).toContain('Bot skyr');
+    const own = (await call('add_catalogue_food', { worldId })).body.result as unknown as { id: string; perServing: { energyKcal: number } };
+    expect(own.perServing.energyKcal).toBe(95);
+    expect((await api.call<{ id: string }[]>(ana, 'GET', '/nutrition/foods')).body.map((row) => row.id)).toContain(own.id);
   });
 
   it('writes plans with rules, food options and programmes (spec 043)', async () => {

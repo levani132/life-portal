@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: A world food database
+
+- Searching for a food when logging now also shows **World database** results under your own
+  foods: about 8,000 basic foods from USDA and the packaged products of Open Food Facts. Tap one
+  and it becomes your food, ready to log.
+- Every product anyone searches for or scans is kept, so the database grows and answers faster.
+- The new-food form's search uses the same database, USDA foods included.
+- Team board: **+ Epic** beside the epic filter, and assistants can add epics.
+
 ## 2026-11-29: Emails and temporary passwords in Menu → People
 
 - The developer sees each person's email and whether they sign in with a password or Google, and

@@ -1,9 +1,11 @@
 'use client';
 
 import clsx from 'clsx';
-import { ChevronDown, Plus, Search, X } from 'lucide-react';
+import { ChevronDown, Globe2, Plus, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { FoodWithUsage } from '@life-portal/shared-types';
+import type { FoodLookupResponse, FoodLookupResult, FoodWithUsage } from '@life-portal/shared-types';
+import { api, NetworkError } from '../lib/api';
+import { revalidate } from '../lib/hooks';
 import { mgToG } from '@life-portal/shared-domain';
 import { MACRO_TEXT } from '../lib/macro-colors';
 import { brandKey } from '@life-portal/shared-domain';
@@ -52,6 +54,28 @@ export function FoodCombobox({
   }, [foods, query, brand]);
 
   useEffect(() => setActive(0), [query, brand]);
+
+  // Spec 050: past three letters, the world catalogue (and Open Food Facts behind it) answers
+  // under the person's own foods. Products they already added are shown as their own food.
+  const world = useWorldSearch(open && !brand ? query : '');
+  const ownRefs = useMemo(() => new Set(foods.map((food) => food.sourceRef).filter(Boolean)), [foods]);
+  const worldResults = (world.results ?? []).filter((result) => result.worldId && !ownRefs.has(result.code));
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const addWorld = async (result: FoodLookupResult) => {
+    if (adding || !result.worldId) return;
+    setAdding(result.worldId);
+    setAddError(null);
+    try {
+      const food = await api.post<FoodWithUsage>(`/nutrition/foods/world/${result.worldId}`);
+      void revalidate('/nutrition');
+      choose(food);
+    } catch (caught) {
+      setAddError(caught instanceof NetworkError ? 'Adding a food from the world database needs a connection.' : caught instanceof Error ? caught.message : 'It could not be added.');
+    } finally {
+      setAdding(null);
+    }
+  };
 
   // A press anywhere outside closes the list. Pointer events rather than blur, because iOS does
   // not focus a tapped button, so a blur would close the list before the tap could choose.
@@ -191,7 +215,7 @@ export function FoodCombobox({
           role="listbox"
           className="mt-1.5 max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface p-1 shadow-lg"
         >
-          {matches.length === 0 && (
+          {matches.length === 0 && worldResults.length === 0 && !world.searching && (
             <li className="px-3 py-4 text-center text-sm text-ink-faint">
               {foods.length === 0
                 ? 'No foods yet. Add one and it will be here for good.'
@@ -240,6 +264,54 @@ export function FoodCombobox({
               </button>
             </li>
           ))}
+          {(worldResults.length > 0 || world.searching || world.note || addError) && (
+            <li className={clsx(matches.length > 0 && 'border-t border-border pt-1')} data-testid="world-foods">
+              <p className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                <Globe2 size={12} aria-hidden /> World database
+                {world.searching && <span className="font-normal normal-case tracking-normal">· searching…</span>}
+              </p>
+              {(addError || (worldResults.length === 0 && world.note)) && (
+                <p className="px-2 pb-1.5 text-xs text-warning">{addError ?? world.note}</p>
+              )}
+              <ul>
+                {worldResults.map((result) => (
+                  <li key={result.worldId}>
+                    <button
+                      type="button"
+                      disabled={!!adding}
+                      onClick={() => void addWorld(result)}
+                      aria-label={`Add ${result.name}${result.brand ? `, ${result.brand}` : ''}, ${result.energyKcalPer100} kcal per 100 ${result.unit}`}
+                      className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-surface-raised disabled:opacity-60"
+                    >
+                      {result.imageUrl ? (
+                        <img src={result.imageUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-surface-raised object-cover" loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-ink-faint">
+                          <Globe2 size={16} aria-hidden />
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm text-ink">{result.name}</span>
+                        <span className="block truncate text-xs text-ink-faint">
+                          {[result.brand, result.worldSource === 'usda' ? 'USDA' : 'Open Food Facts'].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="tabular block text-sm font-medium text-ink">
+                          {adding === result.worldId ? '…' : result.energyKcalPer100}
+                          <span className="ml-0.5 text-[10px] font-normal text-ink-faint">kcal</span>
+                        </span>
+                        <span className="tabular block text-[10px] text-ink-faint">per 100 {result.unit}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {worldResults.length > 0 && (
+                <p className="px-2 pb-1 text-[10px] leading-snug text-ink-faint">Open Food Facts (ODbL, check the packet) · USDA FoodData Central</p>
+              )}
+            </li>
+          )}
           {onCreate && (
             <li className="border-t border-border pt-1">
               <button
@@ -261,6 +333,42 @@ export function FoodCombobox({
       )}
     </div>
   );
+}
+
+const WORLD_MIN_QUERY = 3;
+const WORLD_DEBOUNCE_MS = 400;
+
+/** The world catalogue for what is typed, debounced; online only, nothing about it is kept. */
+function useWorldSearch(query: string): { results?: FoodLookupResult[]; searching: boolean; note?: string } {
+  const [state, setState] = useState<{ results?: FoodLookupResult[]; searching: boolean; note?: string }>({ searching: false });
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < WORLD_MIN_QUERY) {
+      setState({ searching: false });
+      return;
+    }
+    let cancelled = false;
+    setState((previous) => ({ ...previous, searching: true }));
+    const timer = setTimeout(() => {
+      api
+        .get<FoodLookupResponse>(`/nutrition/foods/lookup?q=${encodeURIComponent(trimmed)}`)
+        .then((response) => {
+          if (!cancelled) setState({ results: response.results, searching: false, note: response.reason });
+        })
+        .catch((caught: unknown) => {
+          if (!cancelled)
+            setState({
+              searching: false,
+              note: caught instanceof NetworkError ? 'Searching the world database needs a connection. Your own foods work offline.' : 'The world database could not be reached.',
+            });
+        });
+    }, WORLD_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  return state;
 }
 
 function servingText(food: FoodWithUsage) {

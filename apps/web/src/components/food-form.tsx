@@ -436,9 +436,11 @@ function LookupTab({
     };
   }, [query, available]);
 
-  const importByCode = (code: string) =>
+  /** A catalogue row (spec 050) by its id, which also covers USDA foods; a typed barcode by code. */
+  const importByCode = (code: string, worldId?: string) =>
     void run(async () => {
-      await api.post('/nutrition/foods/import', { code });
+      if (worldId) await api.post(`/nutrition/foods/world/${worldId}`);
+      else await api.post('/nutrition/foods/import', { code });
     }).then((ok) => {
       if (ok) onImported();
     });
@@ -492,7 +494,7 @@ function LookupTab({
         <>
           <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border">
             {status.results.map((result) => (
-              <li key={result.code} className="flex items-center justify-between gap-3 px-3 py-2">
+              <li key={result.worldId ?? result.code} className="flex items-center justify-between gap-3 px-3 py-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm">{result.name}</p>
                   <p className="truncate text-xs text-ink-faint">
@@ -514,7 +516,7 @@ function LookupTab({
                     type="button"
                     className="btn-primary"
                     disabled={pending || result.energyKcalPer100 == null}
-                    onClick={() => importByCode(result.code)}
+                    onClick={() => importByCode(result.code, result.worldId)}
                   >
                     Import
                   </button>
@@ -523,7 +525,7 @@ function LookupTab({
             ))}
           </ul>
           <p className="text-[11px] leading-snug text-ink-faint">
-            {status.results[0]?.attribution}
+            Packaged foods from Open Food Facts (ODbL, crowd-sourced: check against the packet); basic foods from USDA FoodData Central.
           </p>
         </>
       )}
