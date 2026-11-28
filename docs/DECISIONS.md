@@ -3043,3 +3043,11 @@ one), ends every session, is recorded in the person's security log (`password_se
 is emailed to them, so a reset they did not ask for is noticed. Never on the developer's own
 account or a page. The privacy policy says so (`LEGAL_VERSION` 2026-11-29).
 
+## 2026-11-29: Render builds only when the API changes, and pushes are batched
+
+Render rebuilt the API (about 2.5 minutes) on every push to `main`, including web-only and
+docs-only ones, and about 45 pushes in three days used the month's 500 free pipeline minutes. A
+build filter on the service now lists the paths the API is built from, and work is pushed in
+batches rather than after every small step. The service was also on the paid Starter instance;
+the owner intends to run on the Free instance until launch.
+
