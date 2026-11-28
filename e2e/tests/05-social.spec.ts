@@ -212,3 +212,22 @@ test('someone else’s portal: their wallpaper, and the buttons beside their pho
   await page.waitForTimeout(300);
   await snap(page, '05-portal-someone-else');
 });
+
+test('a friend’s portal: the name stays at the middle of the photo, with a long username and the chip', async ({ page }) => {
+  const ana = await account('Ana');
+  const beka = await account('Beka');
+  // A profile is made on first read.
+  await call(ana, 'GET', '/social/me');
+  await call(beka, 'GET', '/social/me');
+  await call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
+  await call(beka, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
+  await signIn(page, beka);
+  await page.goto(`/people/${ana.id}`);
+  await expect(page.getByText('Friends', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  const photo = (await page.locator('section').filter({ visible: true }).first().locator('img, span.rounded-full').first().boundingBox())!;
+  const name = (await page.getByRole('heading', { level: 1, name: 'Ana' }).filter({ visible: true }).first().boundingBox())!;
+  // The name's middle is within a few pixels of the photo's.
+  expect(Math.abs(name.y + name.height / 2 - (photo.y + photo.height / 2))).toBeLessThan(6);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '05-portal-friend');
+});

@@ -461,7 +461,7 @@ export function ProfileView({ userId }: { userId?: string }) {
         {!wallpaper && (
           <div
             aria-hidden
-            className="absolute inset-x-0 top-0 h-[6.75rem] rounded-t-xl bg-gradient-to-br from-accent/30 via-special-solid/15 to-success-solid/10"
+            className="absolute inset-x-0 top-0 h-[7rem] rounded-t-xl bg-gradient-to-br from-accent/30 via-special-solid/15 to-success-solid/10"
           />
         )}
         <div aria-hidden className="h-14" />
@@ -501,8 +501,10 @@ export function ProfileView({ userId }: { userId?: string }) {
                 {person.official && <OfficialMark className="ml-1.5" />}
                 {person.isPage && <PageMark className="ml-2" ai={person.aiManaged} />}
               </h1>
-              <p className="row-start-3 mt-0.5 flex min-w-0 flex-wrap items-start gap-x-2 self-start text-sm text-ink-faint">
-                <span className="truncate">@{person.username}</span>
+              {/* One line: a long username is cut short, so the chip never wraps under it (two
+                  lines here made the lower track taller and pushed the name below the centre). */}
+              <p className="row-start-3 mt-0.5 flex min-w-0 items-center gap-x-2 self-start text-sm text-ink-faint">
+                <span className="min-w-0 truncate">@{person.username}</span>
                 {!person.isPage && <RelationshipChip person={person} />}
               </p>
             </div>
@@ -636,8 +638,8 @@ function RelationshipChip({ person }: { person: SocialPerson }) {
     <span
       className={
         person.relationship === 'friends'
-          ? 'rounded-full bg-success-solid/10 px-2 py-0.5 text-[11px] font-medium text-success'
-          : 'rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted'
+          ? 'shrink-0 rounded-full bg-success-solid/10 px-2 py-0.5 text-[11px] font-medium text-success'
+          : 'shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted'
       }
     >
       {label}

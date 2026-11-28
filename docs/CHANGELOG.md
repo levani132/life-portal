@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: The name centred on a friend's portal
+
+- On the portal of a friend (or someone you asked), the @username and the Friends chip share one
+  line again (a long username is cut short), so the name sits at the middle of the photo and the
+  coloured band ends right under them.
+
 ## 2026-11-29: A header that follows your finger
 
 - The header slides with your scroll instead of jumping: a small scroll up shows a little of it,
