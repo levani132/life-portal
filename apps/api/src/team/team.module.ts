@@ -395,12 +395,13 @@ export class TeamService implements OnModuleInit {
 
   // ---- integrations
 
-  async integrations(userId: string): Promise<TeamIntegrations> {
+  async integrations(userId: string, apiOrigin: string): Promise<TeamIntegrations> {
     await this.access.requireTeam(userId);
     const row = await this.settings.findOne({ key: SETTINGS_KEY }).lean();
     return {
       github: {
         connected: !!row?.githubSecret,
+        webhookUrl: `${apiOrigin}/api/team/github`,
         ...(row?.githubLastEventAt ? { lastEventAt: isoOf(row.githubLastEventAt) } : {}),
       },
       render: {
@@ -730,8 +731,10 @@ export class TeamController {
     return this.team.updateEpic(userId, id, dto);
   }
 
-  @Get('integrations') @Header('Cache-Control', 'no-store') integrations(@CurrentUser('userId') userId: string) {
-    return this.team.integrations(userId);
+  @Get('integrations') @Header('Cache-Control', 'no-store') integrations(@CurrentUser('userId') userId: string, @Req() req: { protocol: string; get(name: string): string | undefined }) {
+    // The API's own host as it was reached (Vercel's rewrite sends the Render host), so GitHub
+    // calls Render directly, without the web app's proxy in between.
+    return this.team.integrations(userId, `${req.protocol}://${req.get('host') ?? 'localhost'}`);
   }
   @Post('integrations/github') @Header('Cache-Control', 'no-store') connectGithub(@CurrentUser('userId') userId: string) {
     return this.team.connectGithub(userId);

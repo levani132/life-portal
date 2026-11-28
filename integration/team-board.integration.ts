@@ -72,7 +72,10 @@ describe('the team board', () => {
     expect((await api.call(tester, 'POST', '/team/integrations/github')).status).toBe(403);
     const { secret } = (await api.call<{ secret: string }>(owner, 'POST', '/team/integrations/github')).body;
     expect(secret).toMatch(/^[0-9a-f]{48}$/);
-    expect(JSON.stringify((await api.call<TeamIntegrations>(tester, 'GET', '/team/integrations')).body)).not.toContain(secret);
+    const integrations = (await api.call<TeamIntegrations>(tester, 'GET', '/team/integrations')).body;
+    expect(JSON.stringify(integrations)).not.toContain(secret);
+    // The full address on the API's own host, to paste into GitHub.
+    expect(integrations.github.webhookUrl).toBe(`${api.url}/team/github`);
 
     const task = (await api.call<TeamTask>(owner, 'POST', '/team/tasks', { title: 'Linked work' })).body;
     const deliver = async (event: string, payload: unknown, key = secret) => {

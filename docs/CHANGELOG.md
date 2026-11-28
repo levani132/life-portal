@@ -19,7 +19,8 @@ User-visible changes. Newest first.
 - **Report a bug** from Menu, from a task, or by shaking the phone (switch it on in the report
   sheet). It lands on the board with the screen it came from.
 - The roadmap shows each step's progress from the board.
-- Menu → Team integrations (developer): connect GitHub (commits, checks, Vercel) and paste a Render
+- Menu → Team integrations (developer): connect GitHub (commits, checks, Vercel; the webhook address
+  shown is the API's own, on Render) and paste a Render
   key (the API's deploys).
 - Assistants can log their work on the board through the connector.
 

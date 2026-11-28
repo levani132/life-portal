@@ -6,7 +6,7 @@ import type { PortalState, TeamIntegrations } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { PageHeader } from '../../../components/page-header';
 import { ErrorNote, Field, Input, Select, Spinner } from '../../../components/ui';
-import { API_URL, api } from '../../../lib/api';
+import { api } from '../../../lib/api';
 import { revalidate, useAction, useApi } from '../../../lib/hooks';
 
 export default function TeamIntegrationsPage() {
@@ -50,7 +50,8 @@ function Status({ ok, children }: { ok: boolean; children: React.ReactNode }) {
 function GithubCard({ state }: { state: TeamIntegrations['github'] }) {
   const action = useAction();
   const [secret, setSecret] = useState<string | null>(null);
-  const url = `${API_URL}/team/github`;
+  // The API's own address (Render): GitHub calls it directly, not through lifeportal.one.
+  const url = state.webhookUrl;
   return (
     <section className="card space-y-3 p-5">
       <h2 className="font-semibold">GitHub (commits, CI and Vercel)</h2>

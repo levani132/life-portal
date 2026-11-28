@@ -109,8 +109,11 @@ export interface TeamTaskInput {
 
 /** Spec 049: where the board's links to outside services stand. Never a key or a secret. */
 export interface TeamIntegrations {
-  /** The webhook's address is the API's own, `<API>/team/github`: the web app knows it. */
-  github: { connected: boolean; lastEventAt?: string };
+  /**
+   * The webhook's full address on the API's own host (Render), never the web app's: the web app
+   * reaches the API through a relative `/api`, so only the API knows its address.
+   */
+  github: { connected: boolean; webhookUrl: string; lastEventAt?: string };
   render: { connected: boolean; serviceId?: string; serviceName?: string; lastCheckedAt?: string; error?: string };
 }
 
