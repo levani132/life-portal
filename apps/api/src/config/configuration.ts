@@ -63,7 +63,8 @@ export interface AppConfig {
   /**
    * Keyless sign-in to Anthropic (workload identity federation): Render sets
    * `ANTHROPIC_IDENTITY_TOKEN_FILE` when `ANTHROPIC_FEDERATION_RULE_ID` is set, and the SDK
-   * exchanges that token itself. True when the rule and organization ids are present.
+   * exchanges that token itself. True when the rule, the organization id and the token are
+   * present. Render provides the token only on a Pro workspace (render.com/docs/oidc).
    */
   anthropicFederation: boolean;
   openaiApiKey?: string;
@@ -341,7 +342,13 @@ export function loadConfig(): AppConfig {
     offUserAgent: openFoodFactsUserAgent(),
     usdaApiKey: process.env['USDA_API_KEY']?.trim() || 'DEMO_KEY',
     anthropicApiKey: process.env['ANTHROPIC_API_KEY']?.trim() || undefined,
-    anthropicFederation: !!(process.env['ANTHROPIC_FEDERATION_RULE_ID']?.trim() && process.env['ANTHROPIC_ORGANIZATION_ID']?.trim()),
+    // Render writes the token file only on a Pro workspace or higher; without it the rule alone
+    // cannot sign in, so it does not count.
+    anthropicFederation: !!(
+      process.env['ANTHROPIC_FEDERATION_RULE_ID']?.trim() &&
+      process.env['ANTHROPIC_ORGANIZATION_ID']?.trim() &&
+      (process.env['ANTHROPIC_IDENTITY_TOKEN_FILE']?.trim() || process.env['ANTHROPIC_IDENTITY_TOKEN']?.trim())
+    ),
     openaiApiKey: process.env['OPENAI_API_KEY']?.trim() || undefined,
     disableSchedules: process.env['DISABLE_SCHEDULES'] === 'true',
     push: pushConfig(process.env),

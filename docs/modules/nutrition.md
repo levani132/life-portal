@@ -314,9 +314,10 @@ search. Frames never leave the device.
 `GET admin`, `PUT admin/model` (`{ model }`, absent = off), `POST admin/compare`
 (`{ photo, models }` → one row per model with its items, tokens, cost and time).
 
-- Anthropic signs in without a key on Render (workload identity federation: the SDK reads
-  `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and the token file Render provides);
-  `ANTHROPIC_API_KEY` also works and wins when both are set (`AppConfig.anthropicFederation`).
+- Anthropic: `ANTHROPIC_API_KEY`, or keyless sign-in (workload identity federation: the SDK reads
+  `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and the token file Render provides
+  only on a Pro workspace). `AppConfig.anthropicFederation` counts only with the token present, so
+  a rule without one shows "missing" instead of failing every call. A key wins when both are set.
 - Providers: `AnthropicGuesser` (official SDK, `output_config` JSON schema, effort `low`) and
   `OpenAiGuesser` (Responses API by HTTP, strict `json_schema`, `reasoning.effort: low`,
   `store: false`). A provider without its key is not offered. Errors become plain messages.
