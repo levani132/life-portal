@@ -1,0 +1,356 @@
+'use client';
+
+import clsx from 'clsx';
+import { Images, Search, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { BarcodeLookupResponse, FoodWithUsage, MealSlot } from '@life-portal/shared-types';
+import { perServingTotals } from '@life-portal/shared-domain';
+import { api, NetworkError } from '../lib/api';
+import { barcodeReader, frameFrom } from '../lib/barcode-reader';
+import { acquireCamera, releaseCamera } from '../lib/camera-stream';
+import { rememberCaptureMode } from '../lib/capture';
+import { revalidate } from '../lib/hooks';
+import { mealContextNow } from '../lib/local-day';
+import { captureFrame, prepareImage, type PreparedMedia } from '../lib/media';
+import { useNutritionDay } from '../lib/nutrition-offline';
+import { FoodForm } from './food-form';
+import { LogFoodModal } from './log-food-modal';
+
+/** How often a frame is read for a barcode. */
+const SCAN_EVERY_MS = 280;
+/** The same code is not acted on again this soon after its sheet closes. */
+const SAME_CODE_PAUSE_MS = 4000;
+
+type Found =
+  | { kind: 'looking'; code: string }
+  | { kind: 'missing'; code: string; name?: string; note?: string; unanswered?: boolean }
+  | { kind: 'offline'; code: string }
+  | { kind: 'photo'; media: PreparedMedia };
+
+/**
+ * Spec 051: the Food camera, the centre button's default. Point it at a packet and the barcode is
+ * read on its own (no button), looked up in the person's foods, then the world database, and its
+ * log sheet opens with the food chosen. The shutter takes a photo of a meal for the meal reader
+ * (AI, LP-37); until that is built the photo leads to search. Search is one tap for anyone who
+ * would rather type. Logging stays on this screen, so a basket of packets is quick to scan.
+ */
+export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const library = useRef<HTMLInputElement>(null);
+  const lastCode = useRef<{ code: string; at: number } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [found, setFound] = useState<Found | null>(null);
+  const [logging, setLogging] = useState<{ slot: MealSlot; food?: FoodWithUsage } | null>(null);
+  const [adding, setAdding] = useState<{ code: string; name?: string } | null>(null);
+  const [logged, setLogged] = useState<string | null>(null);
+
+  const [dayStartHour, setDayStartHour] = useState(4);
+  const now = useMemo(() => mealContextNow(dayStartHour), [dayStartHour]);
+  const { data: day } = useNutritionDay(`/nutrition?today=${now.day}&day=${now.day}`);
+  useEffect(() => {
+    if (day && day.profile.dayStartHour !== dayStartHour) setDayStartHour(day.profile.dayStartHour);
+  }, [day, dayStartHour]);
+  const foods = useMemo(() => day?.foods ?? [], [day]);
+  const foodsRef = useRef(foods);
+  foodsRef.current = foods;
+
+  // The camera, while nothing covers it.
+  const covered = !!logging || !!adding || found?.kind === 'photo';
+  useEffect(() => {
+    let cancelled = false;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setFailed('This browser cannot open the camera here.');
+      return;
+    }
+    void acquireCamera('environment')
+      .then(async (stream) => {
+        if (cancelled || !video.current) return;
+        video.current.srcObject = stream;
+        await video.current.play().catch(() => undefined);
+        setReady(true);
+        setFailed(null);
+      })
+      .catch(() => !cancelled && setFailed('Camera access was not allowed. You can still search, or choose a photo.'));
+    return () => {
+      cancelled = true;
+      releaseCamera();
+    };
+  }, []);
+
+  const onCode = useCallback(
+    async (code: string) => {
+      const recent = lastCode.current;
+      if (recent && recent.code === code && Date.now() - recent.at < SAME_CODE_PAUSE_MS) return;
+      lastCode.current = { code, at: Date.now() };
+      navigator.vibrate?.(25);
+      setLogged(null);
+      // The person's own food first: it works offline and keeps their own numbers.
+      const own = foodsRef.current.find((food) => food.barcode === code && !food.archived);
+      if (own) {
+        setLogging({ slot: mealContextNow(dayStartHour).slot, food: own });
+        return;
+      }
+      setFound({ kind: 'looking', code });
+      try {
+        const lookup = await api.get<BarcodeLookupResponse>(`/nutrition/foods/lookup/barcode/${code}`);
+        if (lookup.result?.worldId) {
+          const food = await api.post<FoodWithUsage>(`/nutrition/foods/world/${lookup.result.worldId}`);
+          void revalidate('/nutrition');
+          setFound(null);
+          setLogging({ slot: mealContextNow(dayStartHour).slot, food });
+          return;
+        }
+        setFound({
+          kind: 'missing',
+          code,
+          name: lookup.result?.name,
+          note: lookup.result ? `“${lookup.result.name}” has no calorie figure in the database.` : lookup.available ? undefined : lookup.reason,
+          unanswered: !lookup.result && !lookup.available,
+        });
+      } catch (caught) {
+        setFound(caught instanceof NetworkError ? { kind: 'offline', code } : { kind: 'missing', code, note: caught instanceof Error ? caught.message : undefined });
+      }
+    },
+    [dayStartHour],
+  );
+
+  // Reading barcodes: a frame every few hundred milliseconds while the camera is in view.
+  const scanning = ready && !failed && !covered && !found;
+  useEffect(() => {
+    if (!scanning) return;
+    let stopped = false;
+    let timer = 0;
+    const tick = async () => {
+      if (stopped) return;
+      try {
+        const read = await barcodeReader();
+        canvas.current ??= document.createElement('canvas');
+        const frame = video.current ? frameFrom(video.current, canvas.current) : null;
+        const code = frame ? await read(frame) : null;
+        if (code && !stopped) {
+          void onCode(code);
+          return;
+        }
+      } catch {
+        // A reader that cannot load leaves the shutter and search; nothing to tell here.
+      }
+      if (!stopped) timer = window.setTimeout(() => void tick(), SCAN_EVERY_MS);
+    };
+    timer = window.setTimeout(() => void tick(), SCAN_EVERY_MS);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [scanning, onCode]);
+
+  async function takePhoto() {
+    if (!video.current?.videoWidth) return;
+    setFound({ kind: 'photo', media: await captureFrame(video.current, false) });
+  }
+
+  const closeSheet = () => {
+    setLogging(null);
+    // Pointing at the same packet again does not reopen it straight away.
+    if (lastCode.current) lastCode.current = { ...lastCode.current, at: Date.now() };
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 overflow-hidden bg-black text-white" data-no-tab-swipe>
+      <video ref={video} playsInline muted autoPlay className="absolute inset-0 h-full w-full object-cover" />
+
+      {/* Where to aim: the band the reader looks at. */}
+      {!failed && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div
+            className={clsx(
+              'relative aspect-[3/2] w-[78%] max-w-sm rounded-3xl border-2 transition-colors',
+              found?.kind === 'looking' ? 'border-success-solid' : 'border-white/70',
+            )}
+            style={{ boxShadow: '0 0 0 100vmax rgb(0 0 0 / 0.35)' }}
+          >
+            {scanning && <span className="scan-line absolute inset-x-4 top-1/2 h-0.5 rounded-full bg-white/80" aria-hidden />}
+          </div>
+        </div>
+      )}
+
+      <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[calc(var(--top-chrome,env(safe-area-inset-top))+0.5rem)]">
+        <button type="button" aria-label="Close" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur">
+          <X size={20} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setLogging({ slot: mealContextNow(dayStartHour).slot })}
+          className="flex h-10 items-center gap-2 rounded-full bg-black/40 px-4 text-sm font-semibold backdrop-blur"
+        >
+          <Search size={16} aria-hidden /> Search
+        </button>
+      </div>
+
+      <p className="pointer-events-none absolute inset-x-0 top-[calc(50%+min(39vw,12rem)/1.5+1rem)] px-8 text-center text-sm font-medium text-white/90 [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]">
+        {found?.kind === 'looking'
+          ? `Found ${found.code}…`
+          : logged
+            ? `Logged ${logged}. Scan the next one.`
+            : 'Point at a barcode, or take a photo of your meal'}
+      </p>
+
+      {failed && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-8 text-center">
+          <p className="text-sm text-white/80">{failed}</p>
+        </div>
+      )}
+
+      {(found?.kind === 'missing' || found?.kind === 'offline') && (
+        <div className="absolute inset-x-3 bottom-40 rounded-3xl bg-surface p-4 text-ink shadow-2xl" role="dialog" aria-label="Barcode not found">
+          <p className="font-semibold">{found.kind === 'offline' ? 'No connection' : found.unanswered ? 'Could not look it up' : 'Not in the database yet'}</p>
+          <p className="mt-1 text-sm text-ink-muted">
+            {found.kind === 'offline'
+              ? `Looking up ${found.code} needs a connection. Your own foods work offline: search for it.`
+              : (found.note ?? `Nobody has added ${found.code} yet. Add it once from the packet and the next scan finds it.`)}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {found.kind === 'missing' && (
+              <button type="button" className="btn-primary" onClick={() => setAdding({ code: found.code, name: found.name })}>
+                Add it
+              </button>
+            )}
+            <button type="button" className="btn-ghost" onClick={() => setLogging({ slot: mealContextNow(dayStartHour).slot })}>
+              Search
+            </button>
+            <button type="button" className="btn-ghost" onClick={() => setFound(null)}>
+              Scan again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {found?.kind === 'photo' && (
+        <div className="absolute inset-0 flex flex-col bg-black/80 backdrop-blur" role="dialog" aria-label="Meal photo">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, never uploaded. */}
+          <img src={found.media.previewUrl} alt="Your meal" className="mx-auto mt-[calc(var(--top-chrome,env(safe-area-inset-top))+4rem)] max-h-[45vh] rounded-3xl object-contain" />
+          <div className="mx-4 mt-6 rounded-3xl bg-surface p-4 text-ink">
+            <p className="flex items-center gap-2 font-semibold">
+              <Sparkles size={18} className="text-accent" aria-hidden /> Reading meals from a photo is next
+            </p>
+            <p className="mt-1 text-sm text-ink-muted">
+              Soon this photo becomes a labelled estimate you check and log. For now, find what you ate by search.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  URL.revokeObjectURL(found.media.previewUrl);
+                  setFound(null);
+                  setLogging({ slot: mealContextNow(dayStartHour).slot });
+                }}
+              >
+                Search
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  URL.revokeObjectURL(found.media.previewUrl);
+                  setFound(null);
+                }}
+              >
+                Retake
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="absolute inset-x-0 bottom-0 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+        <div className="mb-4 flex justify-center gap-6 text-xs font-semibold uppercase tracking-widest" role="tablist" aria-label="Camera mode">
+          <span role="tab" aria-selected className="text-warning-solid">
+            Food
+          </span>
+          {onPost && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              className="font-semibold uppercase tracking-widest text-white/70"
+              onClick={() => {
+                rememberCaptureMode('post');
+                onPost();
+              }}
+            >
+              Post
+            </button>
+          )}
+        </div>
+        <div className="flex items-center justify-around px-6">
+          <button
+            type="button"
+            aria-label="Choose a photo of your meal"
+            onClick={() => library.current?.click()}
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 backdrop-blur"
+          >
+            <Images size={21} />
+          </button>
+          <button
+            type="button"
+            aria-label="Take a photo of your meal"
+            disabled={!ready || !!failed}
+            onClick={() => void takePhoto()}
+            className="relative flex h-[76px] w-[76px] items-center justify-center disabled:opacity-40"
+          >
+            <span className="absolute inset-0 rounded-full border-[5px] border-white/60" aria-hidden />
+            <span className="block h-[60px] w-[60px] rounded-full bg-white" />
+          </button>
+          <span className="h-11 w-11" aria-hidden />
+        </div>
+      </div>
+      <input
+        ref={library}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) void prepareImage(file).then((media) => setFound({ kind: 'photo', media }));
+        }}
+      />
+
+      {logging && (
+        <LogFoodModal
+          open
+          onClose={closeSheet}
+          foods={foods}
+          day={now.day}
+          today={now.day}
+          slot={logging.slot}
+          food={logging.food}
+          onLogged={() => {
+            setLogged(logging.food?.name ?? 'your meal');
+            closeSheet();
+          }}
+        />
+      )}
+      {adding && (
+        <FoodForm
+          open
+          onClose={() => {
+            setAdding(null);
+            setFound(null);
+          }}
+          lookupAvailable={false}
+          initialName={adding.name}
+          initialBarcode={adding.code}
+          onSaved={(food) => {
+            setAdding(null);
+            setFound(null);
+            void revalidate('/nutrition');
+            if (food) setLogging({ slot: mealContextNow(dayStartHour).slot, food: { ...food, perServing: perServingTotals(food), useCount: 0 } });
+          }}
+        />
+      )}
+    </div>
+  );
+}

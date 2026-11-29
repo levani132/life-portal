@@ -100,8 +100,11 @@ export function PostComposer({
   initialSource,
   initialTraining,
   defaultAudience,
+  onFood,
 }: {
   onClose: () => void;
+  /** Spec 051: switch to the Food camera (shown when the person has Food). */
+  onFood?: () => void;
   /** Where to go once something was saved or posted. */
   onDone?: (path: string) => void;
   initialSource?: PostSelection;
@@ -521,7 +524,20 @@ export function PostComposer({
           >
             <X size={22} />
           </button>
-          <h2 className="flex-1 text-center text-base font-semibold">New post</h2>
+          {onFood ? (
+            <div className="flex flex-1 justify-center">
+              <div className="flex rounded-full bg-ink/5 p-0.5 text-sm font-semibold" role="tablist" aria-label="Camera mode">
+                <button type="button" role="tab" aria-selected={false} aria-label="Switch to the Food camera" onClick={onFood} className="rounded-full px-3 py-1 text-ink-muted">
+                  Food
+                </button>
+                <h2 role="tab" aria-selected className="rounded-full bg-surface px-3 py-1 shadow-sm">
+                  New post
+                </h2>
+              </div>
+            </div>
+          ) : (
+            <h2 className="flex-1 text-center text-base font-semibold">New post</h2>
+          )}
           {newFood ? (
             <span className="h-10 w-16" />
           ) : (
@@ -812,19 +828,32 @@ export function PostComposer({
                   camera === 'full' ? 'pt-[calc(var(--top-chrome)+0.5rem)]' : 'pt-2',
                 )}
               >
-                {camera === 'full' ? (
-                  <button
-                    type="button"
-                    aria-label="Close"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={onClose}
-                    className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40"
-                  >
-                    <X size={22} />
-                  </button>
-                ) : (
-                  <span className="h-10 w-10" />
-                )}
+                <span className="flex items-center gap-2">
+                  {camera === 'full' ? (
+                    <button
+                      type="button"
+                      aria-label="Close"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={onClose}
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40"
+                    >
+                      <X size={22} />
+                    </button>
+                  ) : (
+                    <span className="h-10 w-10" />
+                  )}
+                  {onFood && camera === 'full' && (
+                    <button
+                      type="button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={onFood}
+                      aria-label="Switch to the Food camera"
+                      className="flex h-10 items-center rounded-full bg-black/40 px-3 text-xs font-semibold uppercase tracking-widest"
+                    >
+                      Food
+                    </button>
+                  )}
+                </span>
                 <span aria-hidden className="h-1.5 w-10 rounded-full bg-white/70" />
                 <button
                   type="button"

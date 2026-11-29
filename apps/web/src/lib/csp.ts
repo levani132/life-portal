@@ -7,6 +7,7 @@
  *   (the experimental SRI option was tried in a production build and left them uncovered). A
  *   nonce means every page renders on request; see `docs/DECISIONS.md`.
  * - **`'unsafe-eval'` only in development**, where React needs it; never in production.
+ *   `'wasm-unsafe-eval'` always (spec 051): the barcode reader is WebAssembly; it permits no JS eval.
  * - **Network:** this origin, the API's origin when it is another site (before #29's switch),
  *   and the storage origin for photo uploads and signed reads.
  * - **Styles allow inline**: React `style={{…}}` attributes and Next's style tags need it, and
@@ -59,7 +60,9 @@ export function buildCsp({ nonce, dev, apiUrl, storageOrigin }: CspInput): strin
   const api = apiOrigin(apiUrl);
   const directives: [string, string][] = [
     ['default-src', "'self'"],
-    ['script-src', extra("'self'", `'nonce-${nonce}'`, "'strict-dynamic'", dev ? "'unsafe-eval'" : undefined)],
+    // Spec 051: `'wasm-unsafe-eval'` lets the barcode reader's WebAssembly compile. It allows
+    // WebAssembly only; JavaScript `eval` stays refused in production.
+    ['script-src', extra("'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'", dev ? "'unsafe-eval'" : undefined)],
     ['style-src', "'self' 'unsafe-inline'"],
     ['img-src', extra("'self'", 'data:', 'blob:', storageOrigin)],
     ['media-src', extra("'self'", 'blob:', storageOrigin)],

@@ -241,11 +241,11 @@ three have moved into the numbered steps, because friends already use the app.
    person's own foods: USDA FoodData Central's basic foods imported once, and every Open Food
    Facts product anyone searches or scans kept, so it grows with use. Tapping one makes it the
    person's food. Past a threshold of people, a paid database for wider coverage.
-   **10b. A barcode scanner.** Point the camera at a packet. Today a code can only be typed in
-   (Open Food Facts lookup). In the browser, with the camera the post page already uses; iPhone
-   Safari has no built-in barcode reader, so a small open-source reader does it. The code is
-   looked up in the person's foods, then the food database, then Open Food Facts; one that is
-   not found offers to make the food, keeping the code for next time.
+   **10b. A barcode scanner and the Food camera (built, spec 051).** The centre button opens the
+   Food camera (Post is its other mode, remembered per device). A barcode is read on its own, on
+   the device, and looked up in the person's foods, then the world database, then Open Food
+   Facts; one nobody has offers to make the food with the code kept. The shutter is for the AI
+   meal guess (step 10c).
 11. **The desktop version.** The app is designed for a phone and merely works on a wide screen.
     Making it good there is a long piece of work, done in parts (asked for 2026-11-22):
     - **Navigation in the header** instead of the bottom tabs, which belong to a thumb.

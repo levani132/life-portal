@@ -127,8 +127,12 @@ export function LogFoodModal({
   // A food just added from the world database (spec 050) is chosen before the list refetches.
   const [added, setAdded] = useState<FoodWithUsage | undefined>();
   const food = useMemo(
-    () => foods.find((row) => row.id === foodId) ?? (added?.id === foodId ? added : undefined),
-    [foods, foodId, added],
+    () =>
+      foods.find((row) => row.id === foodId) ??
+      (added?.id === foodId ? added : undefined) ??
+      // A food just scanned (spec 051) may arrive before the list has it.
+      (initialFood?.id === foodId ? initialFood : undefined),
+    [foods, foodId, added, initialFood],
   );
   // When editing, the entry's frozen snapshot is the truth, not the food's current numbers.
   const facts = entry?.facts ?? food;

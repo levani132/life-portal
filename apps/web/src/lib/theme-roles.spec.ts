@@ -61,6 +61,8 @@ describe('colour roles', () => {
     'app/posts/[id]/opengraph-image.tsx',
     'components/google-button.tsx',
     'components/log-food-modal.tsx',
+    // The cameras: a live picture is dark whatever the theme, and so are their controls.
+    'components/food-camera.tsx',
     'components/post-camera.tsx',
     'components/post-composer.tsx',
     'components/post-share-sheet.tsx',

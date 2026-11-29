@@ -3,6 +3,7 @@ import { Wordmark } from './wordmark';
 import { ActAsLinks, IdentitySwitcher, switchToOtherIdentity } from './identity-switcher';
 import { actingPageId } from '../lib/identity';
 import { isTeam } from '../lib/team';
+import { isCaptureRoute, lastCaptureMode } from '../lib/capture';
 import { BugReporter } from './bug-report';
 import { FolderSheet } from './folder-sheet';
 import { Avatar } from './avatar';
@@ -91,6 +92,9 @@ function Portal({ children }: { children: ReactNode }) {
   );
   // Spec 040: a page has no badges, workouts or health data, so nothing asks for them.
   const isPage = !!portal.data?.page;
+  // Spec 051: which camera mode the centre button opens; read after mount (it lives on the device).
+  const [captureMode, setCaptureMode] = useState<'food' | 'post'>('food');
+  useEffect(() => setCaptureMode(lastCaptureMode()), [pathname]);
   // The same read as the profile screen, so the tab's photo costs no extra request.
   const me = useSocialApi<SocialProfile>(user && portal.data?.access.social ? '/social/me?preview=normal' : null);
   useBadgeCheckOnStart(!!portal.data && !isPage, !!portal.data?.access.nutrition);
@@ -135,7 +139,7 @@ function Portal({ children }: { children: ReactNode }) {
       canPost);
   // A conversation and the new post page own the whole screen: no header, no tabs, and no
   // pull-to-refresh fighting their own gestures.
-  const inChat = /^\/messages\/[^/]+/.test(pathname) || pathname === '/new';
+  const inChat = /^\/messages\/[^/]+/.test(pathname) || isCaptureRoute(pathname);
   // Pages reached from your profile (its menu, settings, your friends) keep the last tab lit.
   // `/people/<you>` redirects to `/profile`; someone else's profile lights no tab.
   const inMenu =
@@ -148,7 +152,10 @@ function Portal({ children }: { children: ReactNode }) {
   const tabs = tabsFor(portal.data.access, pathname, inMenu, isPage);
   const current = tabs.findIndex((tab) => tab.href === pathname);
   // The bar's cells (the tabs, with New post in the middle) and which one the pill sits under.
-  const bar = withNewPost(tabs, canPost);
+  // Spec 051: the centre button is the camera: Food (logging) for a person with Food, Post too.
+  // A page cannot log food, so as a page it is the new post page alone.
+  const canLog = !!portal.data.access.nutrition && !isPage;
+  const bar = withNewPost(tabs, canPost || canLog);
   const barIndex = bar.findIndex((tab) => tab !== NEW_POST && tab.active);
   return (
     <div className="min-h-screen">
@@ -251,9 +258,9 @@ function Portal({ children }: { children: ReactNode }) {
             tab === NEW_POST ? (
               <Link
                 key="new"
-                href="/new"
+                href={canLog && (!canPost || captureMode === 'food') ? '/log' : '/new'}
                 scroll={false}
-                aria-label="New post"
+                aria-label={canLog ? 'Log food or post' : 'New post'}
                 className="tab-cell relative z-10 flex min-h-[3.25rem] flex-1 items-center justify-center"
               >
                 <span className="tab-new flex h-10 w-10 items-center justify-center rounded-full bg-ink text-surface shadow-sm transition-transform duration-150 active:scale-90">
@@ -502,7 +509,7 @@ const NO_ACCESS = {} as PortalState['access'];
 
 /** The page padding for a route. The tab pager's previews use it too, so they line up exactly. */
 function mainClassFor(pathname: string): string {
-  const chat = /^\/messages\/[^/]+/.test(pathname) || pathname === '/new';
+  const chat = /^\/messages\/[^/]+/.test(pathname) || isCaptureRoute(pathname);
   // A portal sits close to the screen's edges, like a phone's home screen (owner, 2026-11-28).
   // `--page-gutter` is the side padding, so edge-to-edge content (the feed) can bleed by it exactly.
   const portal = pathname === '/profile' || pathname.startsWith('/people/');
@@ -709,6 +716,7 @@ function tabsFor(
     '/friends',
     '/people',
     '/new',
+    '/log',
     '/wall',
     '/posts',
     '/messages',

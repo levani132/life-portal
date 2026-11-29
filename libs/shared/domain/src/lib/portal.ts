@@ -58,6 +58,8 @@ export function moduleForPath(path: string): FeatureId | undefined {
       people: 'social',
       profile: 'social',
       nutrition: 'nutrition',
+      // Spec 051: the Food camera (scan a barcode, or a photo for the meal reader).
+      log: 'nutrition',
       training: 'training',
       cashflow: 'money',
       spending: 'money',

@@ -1059,3 +1059,18 @@ html[data-wallpaper] .portal-header .wordmark-title {
   display: none;
 }
 
+
+/* Spec 051: the Food camera's scanning line, sweeping the band the reader looks at. */
+@keyframes scan-sweep {
+  0%, 100% { transform: translateY(-2.5rem); opacity: 0.4; }
+  50% { transform: translateY(2.5rem); opacity: 1; }
+}
+.scan-line {
+  animation-name: scan-sweep;
+  animation-duration: 1.8s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-line { animation-name: none; }
+}

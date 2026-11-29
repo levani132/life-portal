@@ -3070,3 +3070,24 @@ never anyone's record, and holds no account: it is `kept` on account deletion.
 **Cost:** coverage is whatever Open Food Facts has (thin outside Europe and the US) until the
 paid database; a product corrected in Open Food Facts is refreshed only when it is returned again.
 The privacy policy now says search words go to Open Food Facts.
+
+---
+
+## 2026-11-29 · The centre button is the Food camera, and the camera reads barcodes by itself
+
+Spec 051, owner's call. The + opens `/log`, a camera whose default mode is Food: any barcode in
+view is read without a button, and the shutter is for the AI meal reader. Post is the other mode;
+the last one used is remembered on the device (`lp.capture.mode`).
+
+**Why:** people log food several times a day and post a few times a week, and food is what sets
+the app apart from a feed. One camera with modes beats three entry points: posting already
+started at the camera. Separate "scan" and "meal" modes were dropped: pointing at a barcode is
+unambiguous, and pressing the shutter is the deliberate act.
+
+**How:** codes are read on the device: `BarcodeDetector` where it supports EAN-13 (Android), else
+zxing-wasm, pinned, with its WebAssembly copied to `public/zxing/` (a test fails when the version
+and the file disagree) rather than loaded from a CDN. That needed `'wasm-unsafe-eval'` in
+`script-src`: it lets WebAssembly compile and does not allow JavaScript `eval`.
+
+**Cost:** posting is one tap further away for people who mostly post, which the remembered mode
+softens. A page (which cannot log food) still gets the new post page.

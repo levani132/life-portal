@@ -4,6 +4,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '../../components/app-shell';
 import { PostComposer } from '../../components/post-composer';
 import { parseNewPostSource, parseNewPostTraining } from '../../lib/new-post';
+import { useEffect } from 'react';
+import type { PortalState } from '@life-portal/shared-types';
+import { rememberCaptureMode } from '../../lib/capture';
+import { useApi } from '../../lib/hooks';
 
 /**
  * The new post page. It sits outside the swiping tabs: the shell hides its header and tab bar
@@ -14,6 +18,14 @@ function NewPost() {
   const params = useSearchParams();
   const source = parseNewPostSource(params.get('source'));
   const training = parseNewPostTraining(params.get('training'));
+  // Spec 051: opened empty (the centre button), it is the camera's Post mode, with Food beside it.
+  const plain = !source && !training;
+  const portal = useApi<PortalState>('/portal').data;
+  // A page cannot log food (spec 040), so as a page there is no Food mode.
+  const canLog = !!portal?.access.nutrition && !portal.page;
+  useEffect(() => {
+    if (plain) rememberCaptureMode('post');
+  }, [plain]);
   const close = () => {
     if (window.history.length > 1) router.back();
     else router.replace('/');
@@ -25,6 +37,10 @@ function NewPost() {
       initialTraining={training}
       onClose={close}
       onDone={(path) => router.replace(path)}
+      onFood={plain && canLog ? () => {
+        rememberCaptureMode('food');
+        router.replace('/log');
+      } : undefined}
     />
   );
 }

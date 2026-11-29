@@ -293,6 +293,19 @@ with a calorie figure are kept.
   `add_catalogue_food`, `add_page_catalogue_food`.
 - Past a threshold of people the plan is to buy a commercial database (owner, 2026-11-29).
 
+## The Food camera (spec 051)
+
+`/log` (`components/food-camera.tsx`) is the centre button's default: a full-screen camera
+outside the tabs, like `/new`. It reads a band across the middle of the frame every ~280 ms
+(`lib/barcode-reader.ts`: `BarcodeDetector` when it has EAN-13, else zxing-wasm from
+`public/zxing/`) for EAN-13/8 and UPC-A/E. A code is looked up in the day's cached foods
+(`barcode`, so the person's own food wins and works offline), then
+`GET /foods/lookup/barcode/:code` (world catalogue, then Open Food Facts), and a hit is added with
+`POST /foods/world/:id` and opens `LogFoodModal` with it chosen. The same code is ignored for 4 s
+after its sheet closes. Not found: **Add it** opens `FoodForm` with `initialBarcode`, saved on the
+new food. The shutter/library photo is for the AI meal guess (LP-37); until then it leads to
+search. Frames never leave the device.
+
 ## Open questions
 
 - The owner's 11 starting foods live in `apps/api/src/seed/foods.ts`, keyed on name + brand.

@@ -59,6 +59,7 @@ export function FoodForm({
   lookupAvailable,
   lookupReason,
   initialName,
+  initialBarcode,
   onSaved,
 }: {
   open: boolean;
@@ -68,6 +69,8 @@ export function FoodForm({
   lookupReason?: string;
   /** Pre-fills a new food's name, e.g. with what was typed into a search. */
   initialName?: string;
+  /** Spec 051: a scanned code nobody has yet; saved on the new food so the next scan finds it. */
+  initialBarcode?: string;
   /** Receives the food when one was created or edited by hand (not from a lookup import). */
   onSaved?: (food?: Food) => void;
 }) {
@@ -148,6 +151,7 @@ export function FoodForm({
     sodiumMg: numbers.sodiumMg.trim() === '' ? undefined : Math.round(num(numbers.sodiumMg)),
     favourite,
     visibility,
+    ...(!editing && initialBarcode ? { barcode: initialBarcode } : {}),
   };
 
   /**

@@ -43,6 +43,7 @@ describe('portal policy', () => {
     expect(resolveFeatureAccess('internal').training).toBe(true);
     expect(resolveFeatureAccess('developer').training).toBe(true);
     expect(resolveFeatureAccess('production', { training: true }).training).toBe(true);
+    expect(moduleForPath('/log')).toBe('nutrition');
     expect(moduleForPath('/training')).toBe('training');
   });
   it('applies explicit false overrides and never adds new flags to a saved selection', () => {

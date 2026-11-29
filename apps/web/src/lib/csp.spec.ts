@@ -9,8 +9,9 @@ const base = { nonce: 'abc123', dev: false, apiUrl: '/api', storageOrigin: undef
 describe('buildCsp', () => {
   it('allows scripts only by nonce, with strict-dynamic and no eval in production', () => {
     const scripts = directive(buildCsp(base), 'script-src');
-    expect(scripts).toBe("'self' 'nonce-abc123' 'strict-dynamic'");
-    expect(buildCsp(base)).not.toContain('unsafe-eval');
+    expect(scripts).toBe("'self' 'nonce-abc123' 'strict-dynamic' 'wasm-unsafe-eval'");
+    // WebAssembly may compile (the barcode reader); JavaScript eval may not.
+    expect(scripts?.split(' ')).not.toContain("'unsafe-eval'");
   });
 
   it('allows eval and the hot-reload socket only in development', () => {

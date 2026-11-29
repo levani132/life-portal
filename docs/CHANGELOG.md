@@ -2,6 +2,17 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: The Food camera
+
+- The **+** in the middle of the tab bar now opens the **Food camera**. Point it at a packet's
+  barcode: it is read by itself, the food is found (your foods first, then the world database)
+  and its log sheet opens with one serving. Record it and scan the next one.
+- A code nobody has yet offers **Add it**: the new food keeps the code, so the next scan finds it.
+- **Search** at the top opens the usual log sheet. The shutter takes a photo of your meal: reading
+  it with AI comes next, so for now it leads to search.
+- **Post** is the camera's other mode (and the post page has a Food · New post switch). The +
+  opens whichever you used last.
+
 ## 2026-11-29: A world food database
 
 - Searching for a food when logging now also shows **World database** results under your own

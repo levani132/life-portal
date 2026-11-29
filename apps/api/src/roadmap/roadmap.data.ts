@@ -160,13 +160,14 @@ export const ROADMAP: Roadmap = {
       ],
     },
     {
-      title: 'A barcode scanner',
-      status: 'next',
-      summary: 'Point the camera at a packet and the food is found. Today a barcode can only be typed in.',
+      title: 'A barcode scanner and the Food camera',
+      status: 'done',
+      summary: 'The centre button opens the Food camera: point it at a packet and the food is found and ready to log, with no button to press.',
       points: [
-        'Scans in the browser with the camera the app already uses for posts; iPhone Safari has no built-in barcode reader, so a small open-source reader does it',
-        'Looks the code up in the person’s foods, then the food database, then Open Food Facts',
-        'A code that is not found offers to make the food, with the code saved on it for next time',
+        'Reads EAN and UPC codes on the device (the browser’s own reader on Android, an open-source WebAssembly reader on iPhone)',
+        'Looks the code up in the person’s foods, then the world food database, then Open Food Facts',
+        'A code nobody has offers to make the food, with the code saved on it for next time',
+        'The shutter takes a meal photo for the AI meal guess (next); Post is the camera’s other mode',
       ],
     },
     {

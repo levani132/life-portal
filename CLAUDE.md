@@ -383,6 +383,10 @@ that a figure you expect to be non-zero actually is.
   social + nutrition + foodPosts, current graph/audience checks and no-store responses.
   NutritionPublicationService alone projects owned nutrition facts and creates attributed
   private imports. Preserve idempotency keys and deletion tombstones; never log meals on import.
+- **The centre button is the Food camera (`/log`, spec 051); Post is its other mode.** Like `/new`
+  it is not a tab. Barcodes are read on the device; the zxing WebAssembly is served from
+  `apps/web/public/zxing/` at the pinned package version (a test checks), which is why CSP has
+  `'wasm-unsafe-eval'`, and never `'unsafe-eval'` in production.
 - **`/new` (the new post page) is not a tab.** It is a normal route the shell renders without
   header or nav, like a chat. Don't add it to the tab roots or it would stay mounted with a live
   camera. A food posted without "Save to my foods" is created `archived`; never list archived
