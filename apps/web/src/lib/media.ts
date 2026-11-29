@@ -383,3 +383,18 @@ export async function mealPhotoBase64(blob: Blob): Promise<string> {
   for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
   return btoa(binary);
 }
+
+/** Spec 052: a small thumbnail (data URL) of a comparison photo, kept in its saved run. */
+export async function mealThumbDataUrl(blob: Blob, edge = 160): Promise<string> {
+  const image = await decode(blob);
+  const width = 'naturalWidth' in image ? image.naturalWidth : image.width;
+  const height = 'naturalHeight' in image ? image.naturalHeight : image.height;
+  const result = await drawJpeg(image, width, height, edge);
+  if ('close' in image) image.close();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read the thumbnail.'));
+    reader.readAsDataURL(result.blob);
+  });
+}

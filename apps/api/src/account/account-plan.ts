@@ -135,6 +135,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   meal_guess_settings: noPerson('One row: which model the meal guess uses.'),
   meal_guess_daily: noPerson('Meal guesses a day by model: counts, tokens and cost, never a person.'),
   meal_guess_counts: machinery,
+  meal_guess_runs: owned,
 };
 
 /** Collections whose rows may point at stored files that go with the account. */

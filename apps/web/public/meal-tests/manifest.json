@@ -1,0 +1,100 @@
+[
+ {
+  "file": "english-breakfast.jpg",
+  "label": "Full English breakfast",
+  "expected": [
+   "bread|toast",
+   "bacon|ham",
+   "sausage",
+   "baked beans|beans",
+   "scrambled egg|egg",
+   "cucumber"
+  ],
+  "credit": "TorbeyCharbel, CC BY 4.0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Full_English_breakfast_on_a_plate.jpg). Resized."
+ },
+ {
+  "file": "spaghetti-bolognese.jpg",
+  "label": "Spaghetti bolognese with cheese",
+  "expected": [
+   "spaghetti|pasta|bolognese",
+   "cheese|parmesan"
+  ],
+  "credit": "JIP, CC BY-SA 3.0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Spaghetti_bolognese_at_restaurant_Persilja.jpg). Resized."
+ },
+ {
+  "file": "banana-oatmeal.jpg",
+  "label": "Two bowls of banana oatmeal",
+  "expected": [
+   "oat|porridge",
+   "banana",
+   "cacao|cocoa|chocolate|nib"
+  ],
+  "credit": "Ella Olsson from Stockholm, Sweden, CC BY 2.0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Banana_Oatmeal_Breakfast_Bowl_(44302857265).jpg). Resized."
+ },
+ {
+  "file": "cheeseburger-fries.jpg",
+  "label": "Cheeseburger, fries, ketchup and pickles",
+  "expected": [
+   "burger|bun",
+   "cheese",
+   "fries|chips|potato",
+   "ketchup",
+   "pickle|gherkin|cucumber"
+  ],
+  "credit": "Benreis, CC BY-SA 3.0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Cheeseburger_and_steak_fries_at_Rentier-Burger.jpg). Resized."
+ },
+ {
+  "file": "steak-fries.jpg",
+  "label": "Sirloin steak and fries",
+  "expected": [
+   "steak|beef",
+   "fries|chips|potato"
+  ],
+  "credit": "Ser Amantio di Nicolao, CC BY-SA 4.0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Longhorn_sirloin_steak_and_fries_(STEEEEEEEEEEEEEEEEEEEAK).jpg). Resized."
+ },
+ {
+  "file": "steak-salad-pasta-chips.jpg",
+  "label": "Steak with sauce, salad, pasta salad and chips",
+  "expected": [
+   "steak|beef",
+   "salad|lettuce|cucumber",
+   "pasta|fusilli",
+   "chips|fries|potato",
+   "sauce|gravy"
+  ],
+  "credit": "Brassluff, CC0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Roast_Steak,_Salad,_Pasta_and_Chips.jpg). Resized."
+ },
+ {
+  "file": "chicken-rice-vegetables.jpg",
+  "label": "Chicken, rice, and peas with carrots",
+  "expected": [
+   "chicken",
+   "rice",
+   "pea|carrot|vegetable"
+  ],
+  "credit": "HaJunkiyada, CC BY-SA 4.0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Liat_Portal_for_Foodie_Disorder_-_Grilled_chicken_with_rice_and_vegetables.jpg). Resized."
+ },
+ {
+  "file": "pancakes-berries.jpg",
+  "label": "Pancakes with berries and avocado",
+  "expected": [
+   "pancake",
+   "berr|blueberr|raspberr|strawberr",
+   "avocado|guacamole"
+  ],
+  "credit": "Daderot, CC0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Pancakes_with_berries,_plus_avocado_-_London,_UK.jpg). Resized."
+ },
+ {
+  "file": "caesar-salad.jpg",
+  "label": "Tuna and boiled egg Caesar salad",
+  "expected": [
+   "lettuce|salad|romaine",
+   "tuna",
+   "egg",
+   "crouton|bread",
+   "carrot",
+   "broccoli"
+  ],
+  "credit": "Sannidhishetty, CC BY-SA 4.0, via Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Tuna_%26_Boiled_Egg_Caesar_Salad.jpg). Resized."
+ }
+]

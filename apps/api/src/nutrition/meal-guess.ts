@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Injectable, Logger, Post, Put, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, HttpCode, Inject, Injectable, Logger, Post, Put, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import Anthropic from '@anthropic-ai/sdk';
 import { IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -14,6 +14,7 @@ import {
   type MealGuessItemRaw,
   type MealGuessModel,
   type MealGuessProvider,
+  type MealGuessRun,
   type MealGuessStatus,
   type MealGuessUsage,
 } from '@life-portal/shared-types';
@@ -57,6 +58,19 @@ export class MealGuessDailyRow {
 export const MealGuessDailySchema = SchemaFactory.createForClass(MealGuessDailyRow);
 MealGuessDailySchema.index({ day: 1, model: 1 }, { unique: true });
 
+/** Developer only: past comparison runs (spec 052), the developer's own test data. */
+@Schema({ collection: 'meal_guess_runs', timestamps: true, versionKey: false })
+export class MealGuessRunRow {
+  @Prop({ required: true }) userId!: string;
+  @Prop({ required: true }) batchId!: string;
+  @Prop({ required: true }) label!: string;
+  @Prop() thumb?: string;
+  @Prop({ type: [String], default: undefined }) expected?: string[];
+  @Prop({ type: Array, default: [] }) rows!: MealGuessComparisonRow[];
+}
+export const MealGuessRunSchema = SchemaFactory.createForClass(MealGuessRunRow);
+MealGuessRunSchema.index({ userId: 1, createdAt: -1 });
+
 @Schema({ collection: 'meal_guess_counts', timestamps: true, versionKey: false })
 export class MealGuessCountRow {
   @Prop({ required: true }) userId!: string;
@@ -77,6 +91,11 @@ export class MealGuessDto {
 export class MealGuessCompareDto {
   @IsString() @MaxLength(PHOTO_MAX_BASE64) photo!: string;
   @IsArray() @IsString({ each: true }) @IsIn(MEAL_GUESS_MODELS.map((model) => model.id), { each: true }) models!: string[];
+  /** Saved as a run when given: the batch it belongs to, a name, a thumbnail, what it shows. */
+  @IsOptional() @IsString() @MaxLength(40) batchId?: string;
+  @IsOptional() @IsString() @MaxLength(120) label?: string;
+  @IsOptional() @IsString() @MaxLength(80_000) thumb?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) @MaxLength(60, { each: true }) expected?: string[];
 }
 export class MealGuessModelDto {
   @IsOptional() @IsString() @IsIn(MEAL_GUESS_MODELS.map((model) => model.id)) model?: string;
@@ -264,6 +283,7 @@ export class MealGuessService {
     @InjectModel(MealGuessSettingsRow.name) private readonly settings: Model<MealGuessSettingsRow>,
     @InjectModel(MealGuessDailyRow.name) private readonly daily: Model<MealGuessDailyRow>,
     @InjectModel(MealGuessCountRow.name) private readonly counts: Model<MealGuessCountRow>,
+    @InjectModel(MealGuessRunRow.name) private readonly runs: Model<MealGuessRunRow>,
     private readonly nutrition: NutritionService,
     private readonly world: WorldFoodsService,
     private readonly access: AccessService,
@@ -323,7 +343,7 @@ export class MealGuessService {
     const photo = this.photo(dto.photo);
     const models = MEAL_GUESS_MODELS.filter((model) => dto.models.includes(model.id));
     if (models.length === 0) throw new BadRequestException('Choose at least one model.');
-    return Promise.all(
+    const rows = await Promise.all(
       models.map(async (model): Promise<MealGuessComparisonRow> => {
         const guesser = this.guessers[model.provider];
         if (!guesser.available) return { model, error: `No ${model.provider === 'anthropic' ? 'ANTHROPIC_API_KEY or federation rule' : 'OPENAI_API_KEY'} on the server.` };
@@ -340,6 +360,39 @@ export class MealGuessService {
         }
       }),
     );
+    if (dto.batchId) {
+      if (dto.thumb && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(dto.thumb)) throw new BadRequestException('The thumbnail must be a JPEG.');
+      await this.runs.create({
+        userId,
+        batchId: dto.batchId,
+        label: dto.label?.trim() || 'Photo',
+        ...(dto.thumb ? { thumb: dto.thumb } : {}),
+        ...(dto.expected?.length ? { expected: dto.expected.map((item) => item.trim()).filter(Boolean) } : {}),
+        rows,
+      });
+    }
+    return rows;
+  }
+
+  /** Developer only: past runs, newest first (the last 300 photos). */
+  async listRuns(userId: string): Promise<MealGuessRun[]> {
+    this.access.requireDeveloper(userId);
+    const rows = await this.runs.find({ userId }).sort({ createdAt: -1 }).limit(300).lean();
+    return rows.map((row) => ({
+      id: String(row._id),
+      batchId: row.batchId,
+      label: row.label,
+      ...(row.thumb ? { thumb: row.thumb } : {}),
+      ...(row.expected?.length ? { expected: row.expected } : {}),
+      rows: row.rows,
+      createdAt: (row as unknown as { createdAt: Date }).createdAt.toISOString(),
+    }));
+  }
+
+  async removeBatch(userId: string, batchId: string): Promise<{ removed: number }> {
+    this.access.requireDeveloper(userId);
+    const result = await this.runs.deleteMany({ userId, batchId });
+    return { removed: result.deletedCount };
   }
 
   async admin(userId: string): Promise<MealGuessAdmin> {
@@ -441,6 +494,18 @@ export class MealGuessController {
   @Put('admin/model')
   setModel(@CurrentUser('userId') userId: string, @Body() dto: MealGuessModelDto) {
     return this.service.setModel(userId, dto.model);
+  }
+
+  @AsPerson()
+  @Get('admin/runs')
+  runs(@CurrentUser('userId') userId: string) {
+    return this.service.listRuns(userId);
+  }
+
+  @AsPerson()
+  @Delete('admin/runs/:batchId')
+  removeBatch(@CurrentUser('userId') userId: string, @Param('batchId') batchId: string) {
+    return this.service.removeBatch(userId, batchId);
   }
 
   @AsPerson()

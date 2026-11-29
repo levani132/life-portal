@@ -66,7 +66,7 @@ import {
 import { BrandsController, BrandsService, FoodBrandRow, FoodBrandSchema } from './brands';
 import { NutritionService } from './nutrition.service';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
-import { AnthropicGuesser, MealGuessController, MealGuessCountRow, MealGuessCountSchema, MealGuessDailyRow, MealGuessDailySchema, MealGuessService, MealGuessSettingsRow, MealGuessSettingsSchema, OpenAiGuesser } from './meal-guess';
+import { AnthropicGuesser, MealGuessController, MealGuessCountRow, MealGuessCountSchema, MealGuessRunRow, MealGuessRunSchema, MealGuessDailyRow, MealGuessDailySchema, MealGuessService, MealGuessSettingsRow, MealGuessSettingsSchema, OpenAiGuesser } from './meal-guess';
 import { WorldFoodImportRow, WorldFoodImportSchema, WorldFoodRow, WorldFoodSchema, WorldFoodsController, WorldFoodsService } from './world-foods';
 import { ForPages } from '../auth/acting';
 
@@ -403,6 +403,7 @@ export class NutritionController {
       { name: MealGuessSettingsRow.name, schema: MealGuessSettingsSchema },
       { name: MealGuessDailyRow.name, schema: MealGuessDailySchema },
       { name: MealGuessCountRow.name, schema: MealGuessCountSchema },
+      { name: MealGuessRunRow.name, schema: MealGuessRunSchema },
     ]),
   ],
   controllers: [

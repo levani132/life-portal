@@ -29,9 +29,7 @@ export const MEAL_GUESS_MODELS: readonly MealGuessModel[] = [
   { id: 'claude-haiku-5-5', provider: 'anthropic', label: 'Claude Haiku 5.5', inputPerMillion: 0.1, outputPerMillion: 0.5 },
   { id: 'claude-sonnet-5-5', provider: 'anthropic', label: 'Claude Sonnet 5.5', inputPerMillion: 2, outputPerMillion: 10 },
   { id: 'claude-opus-5-5', provider: 'anthropic', label: 'Claude Opus 5.5', inputPerMillion: 4, outputPerMillion: 20 },
-  { id: 'gpt-5-nano', provider: 'openai', label: 'GPT-5 nano', inputPerMillion: 0.05, outputPerMillion: 0.4 },
   { id: 'gpt-6-luna', provider: 'openai', label: 'GPT-6 Luna', inputPerMillion: 0.1, outputPerMillion: 0.5 },
-  { id: 'gpt-5.6-luna', provider: 'openai', label: 'GPT-5.6 Luna', inputPerMillion: 0.2, outputPerMillion: 1.2 },
   { id: 'gpt-6.1-terra', provider: 'openai', label: 'GPT-6.1 Terra', inputPerMillion: 1, outputPerMillion: 5 },
   { id: 'gpt-6.2-sol', provider: 'openai', label: 'GPT-6.2 Sol', inputPerMillion: 2, outputPerMillion: 10 },
 ];
@@ -102,6 +100,22 @@ export interface MealGuessAdmin {
   pricesCheckedOn: string;
   /** The last 30 days, by model: counts and cost, never a person. */
   usage: { model: string; calls: number; inputTokens: number; outputTokens: number; costMicros: number }[];
+}
+
+/**
+ * Developer only: one photo of a comparison batch, kept so past runs can be read again. The
+ * photo is kept only as a small thumbnail; `expected` is what the photo is known to show (the
+ * built-in test set has it), so each model's answer can be scored against it.
+ */
+export interface MealGuessRun {
+  id: string;
+  batchId: string;
+  label: string;
+  /** A small JPEG (data URL), to recognise the photo in the history. */
+  thumb?: string;
+  expected?: string[];
+  rows: MealGuessComparisonRow[];
+  createdAt: string;
 }
 
 /** Guesses one person may make a day: the cost ceiling. */

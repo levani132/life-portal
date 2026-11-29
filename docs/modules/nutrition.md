@@ -329,6 +329,15 @@ search. Frames never leave the device.
 - Logging (web, `MealGuessReview`): own food as is; a world match through `POST /foods/world/:id`;
   an estimate becomes a new food with a note saying its numbers are the AI's. Each entry carries
   `note: 'Estimated by AI from a photo'`.
+- The comparison (developer): `POST admin/compare` with `batchId`, `label`, `thumb` (a small JPEG
+  data URL) and `expected` saves a run in `meal_guess_runs` (the developer's own rows, owned);
+  `GET admin/runs` lists the last 300, `DELETE admin/runs/:batchId` removes a batch. The web runs a
+  batch one photo at a time and scores each model: cost, time, failures, and for photos with known
+  contents the share of expected foods it named (`egg|eggs` alternatives). The built-in test set is
+  10 Wikimedia Commons photos in `apps/web/public/meal-tests/` (`manifest.json`, `CREDITS.md`).
+- Models offered: Claude Haiku/Sonnet/Opus 5.5; GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol (GPT-5 nano
+  and GPT-5.6 Luna were dropped after the first comparison: nano was unsure and wrong on amounts,
+  5.6 Luna cost 2–2.4× GPT-6 Luna for the same answer).
 - Limits: 30 guesses a person a day (`meal_guess_counts`, counted before the call and given back
   if the call fails). Closed to pages (no `@ForPages`).
 

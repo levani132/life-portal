@@ -4,7 +4,7 @@
  * allowance; each item is matched to the person's own food, then the world catalogue, else kept
  * as the model's estimate; only counts and cost are recorded. The comparison is the developer's.
  */
-import type { MealGuess, MealGuessAdmin, MealGuessComparisonRow, MealGuessStatus } from '@life-portal/shared-types';
+import type { MealGuess, MealGuessAdmin, MealGuessComparisonRow, MealGuessRun, MealGuessStatus } from '@life-portal/shared-types';
 import { MEAL_GUESSES_PER_DAY } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/meal-guess';
@@ -36,7 +36,7 @@ function stub(service: MealGuessService, provider: 'anthropic' | 'openai', seen:
         { name: 'Mystery sauce', searchTerm: 'mystery sauce', amount: 30, unit: 'g', confidence: 0.4, per100: { energyKcal: 200, proteinMg: 1000, carbMg: 10000, fatMg: 17000 } },
         { name: 'Orange juice', searchTerm: 'orange juice', amount: 200, unit: 'ml', confidence: 0.9, per100: { energyKcal: 45, proteinMg: 700, carbMg: 10400, fatMg: 200 } },
       ],
-      usage: { inputTokens: 1500, outputTokens: 400, costMicros: model.id === 'gpt-5-nano' ? 235 : 350, ms: 900 },
+      usage: { inputTokens: 1500, outputTokens: 400, costMicros: model.id === 'gpt-6-luna' ? 235 : 350, ms: 900 },
     };
   };
 }
@@ -92,11 +92,22 @@ describe('the meal guess', () => {
     const service = api.app.get(MealGuessService);
     stub(service, 'anthropic');
     stub(service, 'openai');
-    expect((await api.call(stranger, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['gpt-5-nano'] })).status).toBe(403);
-    const rows = (await api.call<MealGuessComparisonRow[]>(owner, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['claude-haiku-5-5', 'gpt-5-nano'] })).body;
+    expect((await api.call(stranger, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['gpt-6-luna'] })).status).toBe(403);
+    const rows = (await api.call<MealGuessComparisonRow[]>(owner, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['claude-haiku-5-5', 'gpt-6-luna'] })).body;
     expect(rows.map((row) => [row.model.id, row.usage?.costMicros, row.guess?.items.length])).toEqual([
       ['claude-haiku-5-5', 350, 3],
-      ['gpt-5-nano', 235, 3],
+      ['gpt-6-luna', 235, 3],
     ]);
+
+    // A run in a batch is kept, with its thumbnail and what the photo shows, for the developer only.
+    const thumb = `data:image/jpeg;base64,${jpeg(64, 64)}`;
+    await api.call(owner, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['claude-haiku-5-5'], batchId: 'batch-1', label: 'Porridge', thumb, expected: ['oats', 'orange juice'] });
+    const runs = (await api.call<MealGuessRun[]>(owner, 'GET', '/nutrition/meal-guess/admin/runs')).body;
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ batchId: 'batch-1', label: 'Porridge', thumb, expected: ['oats', 'orange juice'] });
+    expect(runs[0].rows[0].usage?.costMicros).toBe(350);
+    expect((await api.call(stranger, 'GET', '/nutrition/meal-guess/admin/runs')).status).toBe(403);
+    expect((await api.call(owner, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['claude-haiku-5-5'], batchId: 'b', thumb: 'data:text/html;base64,PGgxPg==' })).status).toBe(400);
+    expect((await api.call<{ removed: number }>(owner, 'DELETE', '/nutrition/meal-guess/admin/runs/batch-1')).body.removed).toBe(1);
   });
 });

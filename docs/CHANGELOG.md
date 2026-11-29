@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: Meal guess comparison: many photos, a test set, and history
+
+- Menu → Meal guess (AI) runs several photos through several models in one go, one photo at a
+  time, and keeps every run: past batches are listed with their photos and cost.
+- **Add the test set (10)**: ten openly licensed meal photos with known contents; each model is
+  scored on how many of the foods it named, beside its cost per photo and per 1,000, its time and
+  its failures.
+- GPT-5 nano and GPT-5.6 Luna were removed from the comparison.
+
 ## 2026-11-29: Food and Post switch with an animation
 
 - Going from the Food camera to Post, the aiming frame fades away and the picture slides into the
