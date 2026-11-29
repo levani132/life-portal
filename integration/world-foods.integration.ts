@@ -5,6 +5,7 @@
  */
 import type { BarcodeLookupResponse, FoodLookupResponse, FoodLookupResult, FoodWithUsage, WorldFoodStats } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
+import { MediaService } from '../apps/api/src/media/media.service';
 import { OpenFoodFactsProvider } from '../apps/api/src/nutrition/openfoodfacts.provider';
 import { startApi, type TestApi } from './harness';
 
@@ -81,6 +82,33 @@ describe('the world food catalogue', () => {
     // The barcode import still works, through the catalogue.
     const imported = await api.call<FoodWithUsage>(ana, 'POST', '/nutrition/foods/import', { code: '4000000000017' });
     expect(imported.body).toMatchObject({ name: 'Muesli fruit', barcode: '4000000000017' });
+  });
+
+  it('keeps a product photo once, shows only our signed copy, and gives the added food its own', async () => {
+    const off = api.app.get(OpenFoodFactsProvider);
+    const media = api.app.get(MediaService);
+    const fetched: string[] = [];
+    media.storeWorldFoodPhoto = async (worldId: string, url: string) => {
+      fetched.push(url);
+      return { key: `world-foods/${worldId}.jpg`, width: 200, height: 260 };
+    };
+    media.signKey = async (key: string) => `https://signed.test/${key}`;
+    media.copyStored = async (_from: string, prefix: string) => `${prefix}copy.jpg`;
+    off.search = async () => ({
+      available: true,
+      results: [product('7622210449283', 'Photo biscuits', { imageUrl: 'https://images.openfoodfacts.org/images/products/762/221/044/9283/front_en.small.jpg' })],
+    });
+
+    const ana = await api.account('photo');
+    const found = (await api.call<FoodLookupResponse>(ana, 'GET', '/nutrition/foods/lookup?q=photo%20biscuits')).body.results[0];
+    expect(found.imageUrl).toMatch(/^https:\/\/signed\.test\/world-foods\//);
+    expect(JSON.stringify(found)).not.toContain('openfoodfacts.org/images');
+    // Asked once: the next search reads the kept copy.
+    await api.call(ana, 'GET', '/nutrition/foods/lookup?q=photo%20biscuits');
+    expect(fetched).toHaveLength(1);
+
+    const added = (await api.call<FoodWithUsage>(ana, 'POST', `/nutrition/foods/world/${found.worldId}`)).body;
+    expect(added.image?.url).toMatch(new RegExp(`^https://signed\\.test/foods/${ana.id}/`));
   });
 
   it('shows the catalogue and starts the USDA import for the developer only', async () => {

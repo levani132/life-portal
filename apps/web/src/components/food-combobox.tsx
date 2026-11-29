@@ -283,17 +283,17 @@ export function FoodCombobox({
                       aria-label={`Add ${result.name}${result.brand ? `, ${result.brand}` : ''}, ${result.energyKcalPer100} kcal per 100 ${result.unit}`}
                       className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-surface-raised disabled:opacity-60"
                     >
-                      {result.imageUrl ? (
-                        <img src={result.imageUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-surface-raised object-cover" loading="lazy" referrerPolicy="no-referrer" />
-                      ) : (
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-ink-faint">
-                          <Globe2 size={16} aria-hidden />
-                        </span>
-                      )}
+                      <FoodThumb
+                        name={result.name}
+                        imageUrl={result.imageUrl}
+                        brand={result.brand}
+                        macros={{ proteinMg: result.proteinMgPer100 ?? 0, carbMg: result.carbMgPer100 ?? 0, fatMg: result.fatMgPer100 ?? 0 }}
+                        size={36}
+                      />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm text-ink">{result.name}</span>
                         <span className="block truncate text-xs text-ink-faint">
-                          {[result.brand, result.worldSource === 'usda' ? 'USDA' : 'Open Food Facts'].filter(Boolean).join(' · ')}
+                          {[result.brand, `per 100 ${result.unit}`, result.worldSource === 'usda' ? 'USDA' : 'Open Food Facts'].filter(Boolean).join(' · ')}
                         </span>
                       </span>
                       <span className="shrink-0 text-right">
@@ -301,7 +301,12 @@ export function FoodCombobox({
                           {adding === result.worldId ? '…' : result.energyKcalPer100}
                           <span className="ml-0.5 text-[10px] font-normal text-ink-faint">kcal</span>
                         </span>
-                        <span className="tabular block text-[10px] text-ink-faint">per 100 {result.unit}</span>
+                        <span className="tabular block text-[10px] text-ink-faint">
+                          <span className={MACRO_TEXT.protein}>P</span> {mgToG(result.proteinMgPer100 ?? 0)}{' '}
+                          <span className={MACRO_TEXT.carbs}>C</span> {mgToG(result.carbMgPer100 ?? 0)}{' '}
+                          <span className={MACRO_TEXT.fat}>F</span> {mgToG(result.fatMgPer100 ?? 0)}
+                        </span>
+                        <MacroSplit macros={{ proteinMg: result.proteinMgPer100 ?? 0, carbMg: result.carbMgPer100 ?? 0, fatMg: result.fatMgPer100 ?? 0 }} thin className="mt-1" />
                       </span>
                     </button>
                   </li>

@@ -497,7 +497,20 @@ export class NutritionService {
     const source = row.source === 'usda' ? 'usda' : 'openfoodfacts';
     const existing = await this.foods.findOne({ userId, source, sourceRef: row.ref, archived: false });
     const doc = existing ?? (await this.createFromLookup(userId, { ...row, code: row.ref } as unknown as FoodLookupResult, row.source));
-    if (!existing) await this.world.used(worldId);
+    if (!existing) {
+      await this.world.used(worldId);
+      // The product's photo becomes the food's own copy, deleted with it like any food photo.
+      if (row.image) {
+        try {
+          const key = await this.media.copyStored(row.image.key, `foods/${userId}/${String(doc._id)}-`);
+          const image = { key, width: row.image.width, height: row.image.height };
+          await this.foods.updateOne({ _id: doc._id }, { $set: { image } });
+          doc.image = image;
+        } catch {
+          // No photo is better than no food: the tile stands in.
+        }
+      }
+    }
     const food = await this.withImage(foodJson(doc), doc.image);
     const used = (await this.usageByFood(userId)).get(food.id);
     const withUsage: FoodWithUsage = { ...food, perServing: perServingTotals(food), useCount: used?.useCount ?? 0 };

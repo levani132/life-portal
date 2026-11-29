@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   foods: about 8,000 basic foods from USDA and the packaged products of Open Food Facts. Tap one
   and it becomes your food, ready to log.
 - Every product anyone searches for or scans is kept, so the database grows and answers faster.
+- Results show the product's photo where Open Food Facts has one (kept by us, and copied onto your
+  food when you add it), otherwise a food tile like your own foods, with the P/C/F line and split.
 - The new-food form's search uses the same database, USDA foods included.
 - Team board: **+ Epic** beside the epic filter, and assistants can add epics.
 

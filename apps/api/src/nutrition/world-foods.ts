@@ -13,6 +13,7 @@ import type {
 import { AccessService } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
+import { MediaService } from '../media/media.service';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
 
 /**
@@ -45,7 +46,12 @@ export class WorldFoodRow {
   @Prop() sugarMgPer100?: number;
   @Prop() satFatMgPer100?: number;
   @Prop() sodiumMgPer100?: number;
+  /** Open Food Facts' address for the photo: fetched once by the server, never sent to a phone. */
   @Prop() imageUrl?: string;
+  /** Our own copy of the photo (spec 050), signed per read like every stored image. */
+  @Prop({ type: Object }) image?: { key: string; width: number; height: number };
+  /** When the server last tried to keep the photo, so a broken one is not fetched on every search. */
+  @Prop() photoTriedAt?: Date;
   @Prop({ required: true }) attribution!: string;
   /** Lower-cased words of the name and brand: the search matches the start of each. */
   @Prop({ type: [String], default: [] }) words!: string[];
@@ -69,12 +75,17 @@ export class WorldFoodImportRow {
 }
 export const WorldFoodImportSchema = SchemaFactory.createForClass(WorldFoodImportRow);
 
-type Row = WorldFoodRow & { _id: unknown };
+export type WorldFoodRecord = WorldFoodRow & { _id: unknown };
+type Row = WorldFoodRecord;
 
 /** Fewer catalogue hits than this and a search also asks Open Food Facts. */
 const ENOUGH_HITS = 8;
 const MAX_HITS = 20;
 const USDA_PAGE_SIZE = 200;
+/** How long a search waits for photos it is fetching for the first time. */
+const PHOTO_WAIT_MS = 1500;
+/** A photo that could not be fetched is tried again after this long. */
+const PHOTO_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 const USDA_BASE = 'https://api.nal.usda.gov/fdc/v1';
 const USDA_ATTRIBUTION = 'Source: USDA FoodData Central (public domain).';
 
@@ -172,7 +183,7 @@ export function usdaToResult(food: UsdaFood): FoodLookupResult | undefined {
   return result;
 }
 
-function toResult(row: Row): FoodLookupResult {
+function toResult(row: Row, imageUrl?: string): FoodLookupResult {
   const result: FoodLookupResult = {
     code: row.ref,
     name: row.name,
@@ -182,10 +193,11 @@ function toResult(row: Row): FoodLookupResult {
     worldSource: row.source,
     energyKcalPer100: row.energyKcalPer100,
   };
-  for (const key of ['brand', 'servingSize', 'proteinMgPer100', 'fatMgPer100', 'carbMgPer100', 'fibreMgPer100', 'sugarMgPer100', 'satFatMgPer100', 'sodiumMgPer100', 'imageUrl'] as const) {
+  for (const key of ['brand', 'servingSize', 'proteinMgPer100', 'fatMgPer100', 'carbMgPer100', 'fibreMgPer100', 'sugarMgPer100', 'satFatMgPer100', 'sodiumMgPer100'] as const) {
     const value = row[key];
     if (value != null) (result as unknown as Record<string, unknown>)[key] = value;
   }
+  if (imageUrl) result.imageUrl = imageUrl;
   return result;
 }
 
@@ -203,7 +215,33 @@ export class WorldFoodsService {
     private readonly off: OpenFoodFactsProvider,
     private readonly access: AccessService,
     @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly media: MediaService,
   ) {}
+
+  /**
+   * The rows as results, each with its photo when we keep one. Photos not kept yet are fetched
+   * now; whatever arrives within `waitMs` is shown, the rest is kept for the next search.
+   */
+  private async show(rows: Row[], waitMs = PHOTO_WAIT_MS): Promise<FoodLookupResult[]> {
+    const keeping = this.keepPhotos(rows).catch(() => undefined);
+    await Promise.race([keeping, new Promise((resolve) => setTimeout(resolve, waitMs))]);
+    return Promise.all(rows.map(async (row) => toResult(row, row.image ? await this.media.signKey(row.image.key) : undefined)));
+  }
+
+  private async keepPhotos(rows: Row[]): Promise<void> {
+    const retryBefore = Date.now() - PHOTO_RETRY_MS;
+    const due = rows.filter((row) => row.imageUrl && !row.image && (!row.photoTriedAt || new Date(row.photoTriedAt).getTime() < retryBefore));
+    if (due.length === 0) return;
+    await this.rows.updateMany({ _id: { $in: due.map((row) => row._id) } }, { $set: { photoTriedAt: new Date() } });
+    await Promise.all(
+      due.map(async (row) => {
+        const image = await this.media.storeWorldFoodPhoto(String(row._id), row.imageUrl as string);
+        if (!image) return;
+        row.image = image;
+        await this.rows.updateOne({ _id: row._id }, { $set: { image } });
+      }),
+    ).catch(() => undefined);
+  }
 
   get status() {
     return this.off.status;
@@ -220,22 +258,22 @@ export class WorldFoodsService {
       .lean()) as Row[];
     // Shorter names first among equals: "Banana, raw" before "Banana bread with walnuts".
     found.sort((a, b) => b.uses - a.uses || a.name.length - b.name.length);
-    const results = found.slice(0, MAX_HITS).map(toResult);
-    if (results.length >= ENOUGH_HITS) return { available: true, results };
+    const top = found.slice(0, MAX_HITS);
+    if (top.length >= ENOUGH_HITS) return { available: true, results: await this.show(top) };
 
     if (!this.searchBudget.take()) {
       return {
         available: true,
-        results,
-        ...(results.length === 0 ? { reason: 'Many people are searching right now. Try again in a minute, or add the food by hand.' } : {}),
+        results: await this.show(top),
+        ...(top.length === 0 ? { reason: 'Many people are searching right now. Try again in a minute, or add the food by hand.' } : {}),
       };
     }
     const live = await this.off.search(query);
-    const kept = await this.remember('off', live.results);
-    const seen = new Set(results.map((result) => result.worldId));
-    const merged = [...results, ...kept.filter((result) => !seen.has(result.worldId))].slice(0, MAX_HITS);
+    const kept = await this.keep('off', live.results);
+    const seen = new Set(top.map((row) => String(row._id)));
+    const merged = [...top, ...kept.filter((row) => !seen.has(String(row._id)))].slice(0, MAX_HITS);
     if (!live.available && merged.length === 0) return { available: false, reason: live.reason, results: [] };
-    return { available: true, results: merged };
+    return { available: true, results: await this.show(merged) };
   }
 
   /** A barcode: the catalogue, then Open Food Facts, whose answer is kept for the next person. */
@@ -243,15 +281,16 @@ export class WorldFoodsService {
     const clean = code.replace(/\D/g, '');
     if (!clean) return { available: true };
     const row = (await this.rows.findOne({ barcode: clean }).lean()) as Row | null;
-    if (row) return { available: true, result: toResult(row) };
+    if (row) return { available: true, result: (await this.show([row]))[0] };
     if (!this.productBudget.take()) {
       return { available: false, reason: 'Many people are scanning right now. Try again in a minute, or add the food by hand.' };
     }
     const live = await this.off.byBarcode(clean);
     if (!live.result) return live;
-    const [kept] = await this.remember('off', [live.result]);
-    // A product without a calorie figure is not kept, but the form can still start from it.
-    return { available: true, result: kept ?? live.result };
+    const [kept] = await this.keep('off', [live.result]);
+    // A product without a calorie figure is not kept, but the form can still start from it (no photo).
+    if (!kept) return { available: true, result: { ...live.result, imageUrl: undefined } };
+    return { available: true, result: (await this.show([kept]))[0] };
   }
 
   async get(id: string): Promise<Row> {
@@ -265,8 +304,8 @@ export class WorldFoodsService {
     await this.rows.updateOne({ _id: id }, { $inc: { uses: 1 }, $set: { lastUsedAt: new Date() } });
   }
 
-  /** Keeps what a source returned (refreshing rows it already had) and answers with catalogue ids. */
-  async remember(source: WorldFoodSource, results: FoodLookupResult[]): Promise<FoodLookupResult[]> {
+  /** Keeps what a source returned (refreshing rows it already had) and answers with the rows. */
+  async keep(source: WorldFoodSource, results: FoodLookupResult[]): Promise<Row[]> {
     const usable = results.filter((result) => result.energyKcalPer100 != null && result.name.trim());
     if (usable.length === 0) return [];
     await this.rows.bulkWrite(
@@ -311,7 +350,7 @@ export class WorldFoodsService {
     const byRef = new Map(rows.map((row) => [row.ref, row]));
     return usable.flatMap((result) => {
       const row = byRef.get(result.code);
-      return row ? [toResult(row)] : [];
+      return row ? [row] : [];
     });
   }
 
@@ -405,7 +444,7 @@ export class WorldFoodsService {
       }
       const foods = (await response.json()) as UsdaFood[];
       const results = (Array.isArray(foods) ? foods : []).map(usdaToResult).filter((result): result is FoodLookupResult => !!result);
-      await this.remember('usda', results);
+      await this.keep('usda', results);
       const done = !Array.isArray(foods) || foods.length < USDA_PAGE_SIZE;
       await this.imports.updateOne(
         { key: 'usda' },

@@ -279,6 +279,14 @@ with a calorie figure are kept.
   `USDA_API_KEY` (free from api.data.gov) or, without it, the public `DEMO_KEY` (about 30 pages an
   hour; it still finishes). The key is sent only to USDA and never logged. Energy is nutrient 208,
   else the Atwater 957/958, else kJ 268 ÷ 4.184; a food with none is skipped.
+- **Photos.** Open Food Facts' front photo address (`imageUrl`, only on its own `images.`/`static.`
+  hosts) is kept on the row; the server fetches it once (`MediaService.storeWorldFoodPhoto`: a real
+  JPEG under 600 KB, metadata stripped by `cleanJpeg`) into `world-foods/<id>.jpg` and the row gets
+  `image`. Results carry only our signed link, never Open Food Facts' address, so a phone never
+  loads anything from there. A search waits up to 1.5 s for photos it is fetching for the first
+  time; a failed one is tried again after a week. Adding the product copies the photo into the
+  food's own (`foods/<userId>/…`, deleted with the food or the account). USDA foods have no photos:
+  they show the food tile (an icon from the name, tinted by the macros) like any food without one.
 - On the web the log sheet's food search shows "World database" results under the person's own
   foods from three letters (400 ms debounce, online only, nothing kept on the device); products
   they already added show as their own food. Assistants: `search_food_catalogue`,

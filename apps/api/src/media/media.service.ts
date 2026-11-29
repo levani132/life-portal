@@ -24,6 +24,9 @@ import { CONFIG, type AppConfig } from '../config/configuration';
 import { StorageService } from '../storage/storage.module';
 import type { AttachedMedia } from '../posts/posts.schemas';
 import type { MediaUploadDto } from './media.dto';
+
+/** A product photo from Open Food Facts: the small front photo is about 10 KB. */
+const WORLD_PHOTO_MAX_BYTES = 600_000;
 import { MediaUploadRecord } from './media.schemas';
 
 /** Upload links per person per hour. Ten full posts' worth, with room for retries. */
@@ -292,6 +295,29 @@ export class MediaService {
     const key = `${prefix}${new Types.ObjectId().toHexString()}.jpg`;
     await this.storage.copy(fromKey, key);
     return key;
+  }
+
+  /**
+   * Spec 050: a world catalogue product's photo, fetched by the server from Open Food Facts' own
+   * image host (the caller checked the address) and kept under `world-foods/`, so a phone never
+   * loads it from there. A real JPEG only, metadata stripped; anything else is skipped. Never
+   * throws: a product without a kept photo shows its tile.
+   */
+  async storeWorldFoodPhoto(worldId: string, url: string): Promise<{ key: string; width: number; height: number } | undefined> {
+    if (!this.storage.configured) return undefined;
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(4000), headers: { 'User-Agent': this.config.offUserAgent } });
+      if (!response.ok || Number(response.headers.get('content-length') ?? 0) > WORLD_PHOTO_MAX_BYTES) return undefined;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length > WORLD_PHOTO_MAX_BYTES) return undefined;
+      const clean = cleanJpeg(bytes);
+      if (!clean || clean.width < 16 || clean.height < 16 || clean.width > 4096 || clean.height > 4096) return undefined;
+      const key = `world-foods/${worldId}.jpg`;
+      await this.storage.write(key, 'image/jpeg', clean.bytes);
+      return { key, width: clean.width, height: clean.height };
+    } catch {
+      return undefined;
+    }
   }
 
   /** Signs one stored image the caller is already allowed to see. */

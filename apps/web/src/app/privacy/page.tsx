@@ -76,7 +76,7 @@ export default function PrivacyPage() {
           <li><strong>OpenAI</strong>: checks photos and video stills that <em>other people can see</em>, and profile photos and portal wallpapers, for nudity, graphic violence and self-harm before they are shown. It receives an expiring link to the picture and nothing else: not your name, your account or your text. A private post is never sent.</li>
           <li><strong>Google</strong>: only if you choose to sign in with Google.</li>
           <li><strong>Apple and Google push services</strong>: only if you allow notifications, to deliver them to your device.</li>
-          <li><strong>Open Food Facts</strong>: when you search for a food or scan a barcode and our own food database does not have it, the words you typed or the barcode are looked up there, from our server. Nothing about you is sent. What it returns is kept in our shared food database, which holds no account.</li>
+          <li><strong>Open Food Facts</strong>: when you search for a food or scan a barcode and our own food database does not have it, the words you typed or the barcode are looked up there, from our server. Nothing about you is sent. What it returns, product photos included, is fetched by our server and kept in our shared food database, which holds no account; your phone never loads anything from Open Food Facts.</li>
         </ul>
         <p>
           Some of these companies store or process data in the European Union and the United States. Where data leaves

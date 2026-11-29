@@ -42,6 +42,8 @@ const FIELDS = [
   'product_quantity_unit',
   'quantity',
   'image_front_small_url',
+  'image_front_url',
+  'image_small_url',
   'nutriments',
 ].join(',');
 
@@ -64,6 +66,8 @@ interface OffProduct {
   product_quantity_unit?: string;
   quantity?: string;
   image_front_small_url?: string;
+  image_front_url?: string;
+  image_small_url?: string;
   nutriments?: OffNutriments;
 }
 
@@ -268,7 +272,11 @@ export class OpenFoodFactsProvider {
     // Sodium is reported in grams; salt is 2.5× sodium, so it is only a fallback.
     const sodium = mg('sodium_100g') ?? (mg('salt_100g') != null ? Math.round((mg('salt_100g') as number) / 2.5) : undefined);
     if (sodium != null) result.sodiumMgPer100 = sodium;
-    if (product.image_front_small_url) result.imageUrl = product.image_front_small_url;
+    // Spec 050: only a photo on Open Food Facts' own image hosts; the server fetches and keeps it.
+    const image = [product.image_front_small_url, product.image_small_url, product.image_front_url].find(
+      (url) => typeof url === 'string' && /^https:\/\/(images|static)\.openfoodfacts\.org\//.test(url),
+    );
+    if (image) result.imageUrl = image;
     return result;
   }
 }
