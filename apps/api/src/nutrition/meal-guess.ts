@@ -156,11 +156,13 @@ export class AnthropicGuesser implements MealGuesser {
   readonly provider = 'anthropic' as const;
   private client?: Anthropic;
   constructor(@Inject(CONFIG) private readonly config: AppConfig) {}
+  /** A key, or keyless sign-in (workload identity federation, which the SDK resolves itself). */
   get available() {
-    return !!this.config.anthropicApiKey;
+    return !!this.config.anthropicApiKey || this.config.anthropicFederation;
   }
   async guess(model: MealGuessModel, jpegBase64: string): Promise<Answer> {
-    this.client ??= new Anthropic({ apiKey: this.config.anthropicApiKey, timeout: 60_000, maxRetries: 1 });
+    // Without a key the SDK finds its credentials itself (the federation variables on Render).
+    this.client ??= new Anthropic({ ...(this.config.anthropicApiKey ? { apiKey: this.config.anthropicApiKey } : {}), timeout: 60_000, maxRetries: 1 });
     const started = Date.now();
     try {
       const response = await this.client.messages.create({
@@ -190,7 +192,7 @@ export class AnthropicGuesser implements MealGuesser {
       return { ...parseAnswer(text), usage };
     } catch (error) {
       if (error instanceof Anthropic.RateLimitError) throw new Error('Anthropic is rate-limiting us. Try again in a minute.');
-      if (error instanceof Anthropic.AuthenticationError) throw new Error('Anthropic refused the key. Check ANTHROPIC_API_KEY on Render.');
+      if (error instanceof Anthropic.AuthenticationError) throw new Error('Anthropic refused the credentials. Check ANTHROPIC_API_KEY, or the federation rule and IDs, on Render.');
       if (error instanceof Anthropic.APIError) throw new Error(`Anthropic answered ${error.status ?? 'with an error'}.`);
       throw error instanceof Error ? error : new Error('Anthropic could not be reached.');
     }
@@ -324,7 +326,7 @@ export class MealGuessService {
     return Promise.all(
       models.map(async (model): Promise<MealGuessComparisonRow> => {
         const guesser = this.guessers[model.provider];
-        if (!guesser.available) return { model, error: `No ${model.provider === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY'} on the server.` };
+        if (!guesser.available) return { model, error: `No ${model.provider === 'anthropic' ? 'ANTHROPIC_API_KEY or federation rule' : 'OPENAI_API_KEY'} on the server.` };
         try {
           const answer = await guesser.guess(model, photo);
           void this.record(today, model.id, answer.usage);

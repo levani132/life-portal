@@ -60,6 +60,12 @@ export interface AppConfig {
    * simply not offered. `OPENAI_API_KEY` is the same key the photo check uses.
    */
   anthropicApiKey?: string;
+  /**
+   * Keyless sign-in to Anthropic (workload identity federation): Render sets
+   * `ANTHROPIC_IDENTITY_TOKEN_FILE` when `ANTHROPIC_FEDERATION_RULE_ID` is set, and the SDK
+   * exchanges that token itself. True when the rule and organization ids are present.
+   */
+  anthropicFederation: boolean;
   openaiApiKey?: string;
   /** Skips the scheduled quote refresh — useful locally and in tests. */
   disableSchedules: boolean;
@@ -335,6 +341,7 @@ export function loadConfig(): AppConfig {
     offUserAgent: openFoodFactsUserAgent(),
     usdaApiKey: process.env['USDA_API_KEY']?.trim() || 'DEMO_KEY',
     anthropicApiKey: process.env['ANTHROPIC_API_KEY']?.trim() || undefined,
+    anthropicFederation: !!(process.env['ANTHROPIC_FEDERATION_RULE_ID']?.trim() && process.env['ANTHROPIC_ORGANIZATION_ID']?.trim()),
     openaiApiKey: process.env['OPENAI_API_KEY']?.trim() || undefined,
     disableSchedules: process.env['DISABLE_SCHEDULES'] === 'true',
     push: pushConfig(process.env),

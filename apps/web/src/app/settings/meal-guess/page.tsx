@@ -63,7 +63,7 @@ function MealGuessSettings() {
           </Select>
         </Field>
         <p className="text-xs text-ink-muted">
-          Keys on Render: Anthropic {data.keys.anthropic ? 'set' : 'missing (ANTHROPIC_API_KEY)'} · OpenAI {data.keys.openai ? 'set' : 'missing (OPENAI_API_KEY)'}. Prices per million tokens (in / out), read from the providers’ pages on {data.pricesCheckedOn}.
+          Keys on Render: Anthropic {data.keys.anthropic ? 'set' : 'missing (ANTHROPIC_API_KEY, or the ANTHROPIC_FEDERATION_RULE_ID sign-in)'} · OpenAI {data.keys.openai ? 'set' : 'missing (OPENAI_API_KEY)'}. Prices per million tokens (in / out), read from the providers’ pages on {data.pricesCheckedOn}.
         </p>
         {action.error && <ErrorNote message={action.error} />}
       </section>
