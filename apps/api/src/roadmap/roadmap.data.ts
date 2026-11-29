@@ -253,7 +253,7 @@ export const ROADMAP: Roadmap = {
     { question: 'What may a promoted post target?', detail: 'Ads targeted on health data are ruled out, and here almost everything a person does is health data.' },
   ],
   business: [
-    { title: 'Plus subscription', detail: 'About $4–8 a month: AI photo logging, an AI coach, deeper trends, longer video.' },
+    { title: 'Plus, then Pro', detail: 'AI priced by a monthly allowance in money, falling back to the cheap model when used up. Free: a taste. Plus about $5: the cheap model used generously. Pro about $12–15, later: the Precise model or a choice, weekly reviews. Plus also: deeper trends, longer video.' },
     { title: 'Company wellness', detail: 'Per-seat team challenges.' },
     { title: 'Sponsored challenges', detail: 'From gyms, brands and ski resorts, labelled as sponsored.' },
     { title: 'Verified restaurant menus', detail: 'Restaurants pay to list dishes with checked nutrition.' },

@@ -3116,3 +3116,18 @@ limit (deleted with the account).
 
 **Not done:** no page-assistant tool, because pages cannot log food (spec 040), and assistants
 connected to a person read photos with their own model.
+
+---
+
+## 2026-11-29 · AI is priced by a monthly allowance in money, not by model
+
+Owner's decision (LP-53). Each tier gets a monthly AI budget; every meal guess and chat message
+deducts its measured cost (`mealGuessCostMicros`, already recorded per call). Past the budget the
+call runs on the cheap model rather than being refused (Free says it is used up for the month).
+People see "Standard" and "Precise", not model names; Pro may choose a model in settings.
+
+**Why:** a tier defined only by "choose your model" loses money on its most active users (a strong
+model costs $10–18 a month for someone chatting all day), while an allowance caps the cost of every
+tier whatever the model. Starting estimates: Free about 5–10¢ of AI a month, Plus (about $5) about
+$1, Pro (about $12–15, added later) about $4–5. To be replaced by measured costs after the model
+test (LP-37). Launch with Free and Plus.

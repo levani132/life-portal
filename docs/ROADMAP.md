@@ -350,9 +350,15 @@ analytics.
 
 Free core: tracking, social, messages and connectors stay free. Paid:
 
-1. **Plus subscription** (about $4–8/month, regional pricing for Georgia): AI photo logging, an
-   AI coach, deeper trends, longer and HD video, more storage. Priced at 3–5× its AI cost per
-   user. Credit packs for occasional users.
+1. **Plus, then Pro** (owner, 2026-11-29; LP-53). AI is priced by a **monthly AI allowance in
+   money**, not by model: every meal guess and chat message deducts its measured cost, and past the
+   allowance the cheap model takes over instead of stopping. **Free**: a taste of AI (about 5–10¢
+   of AI a month). **Plus**, about $5/month: the cheap model used generously (photos for every
+   meal, daily chat, memory; about $1 of AI). **Pro**, about $12–15/month, added once people ask:
+   the "Precise" model or a choice of models, weekly reviews, plan suggestions (about $4–5 of AI).
+   Launch with Free and Plus. Regional pricing for Georgia; sold on the web first (card fees about
+   3% + 30¢ against the App Store's 15–30%). Also: deeper trends, longer and HD video, more
+   storage. Numbers are estimates until the model test (LP-37) gives measured costs.
 2. **Company wellness:** per-seat team challenges.
 3. **Sponsored challenges** from gyms, brands and ski resorts, labelled as sponsored.
 4. **Verified restaurant menus:** restaurants pay to list dishes with checked nutrition.
