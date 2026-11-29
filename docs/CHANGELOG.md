@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: Food and Post switch with an animation
+
+- Going from the Food camera to Post, the aiming frame fades away and the picture slides into the
+  bottom half where the post camera sits; going back, the post camera grows to the whole screen
+  and the frame grows in.
+
 ## 2026-11-29: Wallpapers show at once when you switch tabs
 
 - Going to Home or your portal from another tab no longer shows the wallpaper a moment late: it

@@ -488,6 +488,13 @@ export function PostComposer({
     setCamera(next);
   }
 
+  // Spec 051: to Food, the camera first grows to the whole screen (its own height animation), then
+  // the Food camera takes over in the same place and draws its frame.
+  const goFood = () => {
+    if (!onFood) return;
+    setCamera('full');
+    window.setTimeout(onFood, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300);
+  };
   const cameraHeight =
     dragHeight ?? (camera === 'full' ? '100%' : camera === 'half' ? '50%' : 0);
   const cameraVisible = dragHeight !== null ? dragHeight > 40 : camera !== 'hidden';
@@ -527,7 +534,7 @@ export function PostComposer({
           {onFood ? (
             <div className="flex flex-1 justify-center">
               <div className="flex rounded-full bg-ink/5 p-0.5 text-sm font-semibold" role="tablist" aria-label="Camera mode">
-                <button type="button" role="tab" aria-selected={false} aria-label="Switch to the Food camera" onClick={onFood} className="rounded-full px-3 py-1 text-ink-muted">
+                <button type="button" role="tab" aria-selected={false} aria-label="Switch to the Food camera" onClick={goFood} className="rounded-full px-3 py-1 text-ink-muted">
                   Food
                 </button>
                 <h2 role="tab" aria-selected className="rounded-full bg-surface px-3 py-1 shadow-sm">
@@ -846,7 +853,7 @@ export function PostComposer({
                     <button
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
-                      onClick={onFood}
+                      onClick={goFood}
                       aria-label="Switch to the Food camera"
                       className="flex h-10 items-center rounded-full bg-black/40 px-3 text-xs font-semibold uppercase tracking-widest"
                     >

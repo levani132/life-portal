@@ -22,6 +22,8 @@ import { MealGuessReview } from './meal-guess-review';
 const SCAN_EVERY_MS = 280;
 /** The same code is not acted on again this soon after its sheet closes. */
 const SAME_CODE_PAUSE_MS = 4000;
+/** How long the switch between Food and Post takes (the post page's camera animates as long). */
+const SWITCH_MS = 300;
 
 type Found =
   | { kind: 'looking'; code: string }
@@ -62,7 +64,9 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   const [review, setReview] = useState<{ guess: MealGuess; photoUrl: string } | null>(null);
   // Spec 052: whether the meal guess is on, with which provider, and today's allowance.
   const guessStatus = useApi<MealGuessStatus>('/nutrition/meal-guess');
-  const covered = !!logging || !!adding || found?.kind === 'photo' || !!review;
+  // Spec 051: on the way to Post: the frame goes and the picture shrinks before the page changes.
+  const [leaving, setLeaving] = useState(false);
+  const covered = !!logging || !!adding || found?.kind === 'photo' || !!review || leaving;
   useEffect(() => {
     let cancelled = false;
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -162,12 +166,35 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   };
 
   return (
-    <div className="fixed inset-0 z-40 overflow-hidden bg-black text-white" data-no-tab-swipe>
-      <video ref={video} playsInline muted autoPlay className="absolute inset-0 h-full w-full object-cover" />
+    <div
+      className={clsx(
+        'fixed inset-0 z-40 overflow-hidden text-white transition-colors duration-300 motion-reduce:transition-none',
+        leaving ? 'bg-surface' : 'bg-black',
+      )}
+      data-no-tab-swipe
+    >
+      {/* Switching to Post, the picture settles into the bottom half, where the post page's camera
+          sits, and the top becomes the page (owner, 2026-11-29). */}
+      <video
+        ref={video}
+        playsInline
+        muted
+        autoPlay
+        className={clsx(
+          'absolute inset-x-0 bottom-0 w-full object-cover transition-[height] duration-300 ease-out motion-reduce:transition-none',
+          leaving ? 'h-1/2' : 'h-full',
+        )}
+      />
 
       {/* Where to aim: the band the reader looks at. */}
       {!failed && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div
+          className={clsx(
+            // Gone before the picture finishes shrinking, so it never hangs over the page.
+            'scan-frame pointer-events-none absolute inset-0 flex items-center justify-center transition duration-150 motion-reduce:transition-none',
+            leaving && 'scale-75 opacity-0',
+          )}
+        >
           <div
             className={clsx(
               'relative aspect-[3/2] w-[78%] max-w-sm rounded-3xl border-2 transition-colors',
@@ -180,7 +207,12 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
         </div>
       )}
 
-      <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[calc(var(--top-chrome,env(safe-area-inset-top))+0.5rem)]">
+      <div
+        className={clsx(
+          'absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[calc(var(--top-chrome,env(safe-area-inset-top))+0.5rem)] transition-opacity duration-200',
+          leaving && 'opacity-0',
+        )}
+      >
         <button type="button" aria-label="Close" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur">
           <X size={20} />
         </button>
@@ -193,7 +225,12 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
         </button>
       </div>
 
-      <p className="pointer-events-none absolute inset-x-0 top-[calc(50%+min(39vw,12rem)/1.5+1rem)] px-8 text-center text-sm font-medium text-white/90 [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]">
+      <p
+        className={clsx(
+          'pointer-events-none absolute inset-x-0 top-[calc(50%+min(39vw,12rem)/1.5+1rem)] px-8 text-center text-sm font-medium text-white/90 transition-opacity duration-200 [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]',
+          leaving && 'opacity-0',
+        )}
+      >
         {found?.kind === 'looking'
           ? `Found ${found.code}…`
           : logged
@@ -282,7 +319,10 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
               className="font-semibold uppercase tracking-widest text-white/70"
               onClick={() => {
                 rememberCaptureMode('post');
-                onPost();
+                if (leaving) return;
+                setLeaving(true);
+                // The post page takes over once the picture has reached its place.
+                window.setTimeout(onPost, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SWITCH_MS);
               }}
             >
               Post
