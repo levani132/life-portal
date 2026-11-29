@@ -47,6 +47,9 @@ export function PortalWallpaperLayer({
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const [onScreen, setOnScreen] = useState(false);
+  // The portal target exists only in the browser.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const dim = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const src = wallpaperSrc(wallpaper);
@@ -126,11 +129,13 @@ export function PortalWallpaperLayer({
   return (
     <>
       <span ref={host} hidden />
-      {onScreen &&
+      {/* Always mounted, hidden while this tab is away: the picture stays decoded, so coming back
+          to the tab shows it at once instead of a frame later (owner, 2026-11-29). */}
+      {mounted &&
         createPortal(
-          <div aria-hidden className="pointer-events-none fixed inset-0 -z-20 overflow-hidden">
+          <div aria-hidden className={clsx('pointer-events-none fixed inset-0 -z-20 overflow-hidden', !onScreen && 'invisible')} data-wallpaper-layer={onScreen ? 'on' : 'away'}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link; next/image would cache it. */}
-            <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover object-top" decoding="async" />
+            <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover object-top" decoding="async" fetchPriority="high" />
             {/* Fully the page's own colour from two thirds down: the presets are drawn dark at
                 the bottom, and in light mode an 80% veil over that came out a muddy grey. */}
             <div className="absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/35 via-35% to-surface to-65%" />

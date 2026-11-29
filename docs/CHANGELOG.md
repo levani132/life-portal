@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: Wallpapers show at once when you switch tabs
+
+- Going to Home or your portal from another tab no longer shows the wallpaper a moment late: it
+  stays loaded while you are away.
+
 ## 2026-11-29: Read a meal from a photo
 
 - In the Food camera, the shutter now reads your meal with AI (once the developer switches it on):

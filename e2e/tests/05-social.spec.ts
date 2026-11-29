@@ -190,6 +190,16 @@ test('a wallpaper fills the portal behind a see-through header, and the picker c
   await page.waitForTimeout(400);
   await snap(page, '05-home-wallpaper');
   await page.emulateMedia({ colorScheme: 'light' });
+  // Switching tabs keeps both pictures loaded: the one away is hidden, never removed, so coming
+  // back shows it at once.
+  await page.locator('nav a[href="/profile"]').first().click();
+  await expect(page.locator('html')).toHaveAttribute('data-wallpaper', 'on');
+  const away = page.locator('[data-wallpaper-layer="away"] img');
+  await expect(away).toHaveCount(1);
+  expect(await away.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
+  await page.locator('nav a[href="/"]').first().click();
+  await expect(page.locator('html')).toHaveAttribute('data-wallpaper', 'band');
+  expect(await page.locator('[data-wallpaper-layer="on"] img').evaluate((node: HTMLImageElement) => node.complete)).toBe(true);
   // A screen without one hands the header and the status bar back.
   await page.goto('/menu');
   await expect(page.locator('html')).not.toHaveAttribute('data-wallpaper', /.+/);
