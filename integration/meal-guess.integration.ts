@@ -1,0 +1,102 @@
+/**
+ * Spec 052: the meal guess through the real API and Mongo, with both providers stubbed. The
+ * developer chooses the model; a person's guess needs consent, a real JPEG and today's
+ * allowance; each item is matched to the person's own food, then the world catalogue, else kept
+ * as the model's estimate; only counts and cost are recorded. The comparison is the developer's.
+ */
+import type { MealGuess, MealGuessAdmin, MealGuessComparisonRow, MealGuessStatus } from '@life-portal/shared-types';
+import { MEAL_GUESSES_PER_DAY } from '@life-portal/shared-types';
+import { CONFIG } from '../apps/api/src/config/configuration';
+import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/meal-guess';
+import { startApi, type TestApi } from './harness';
+
+let api: TestApi;
+beforeAll(async () => {
+  api = await startApi();
+});
+afterAll(() => api?.close());
+
+/** A tiny real JPEG (8×8 grey), scaled up in the header to pass the size check. */
+function jpeg(width = 640, height = 480): string {
+  // SOI, a JFIF APP0, an EXIF APP1 that must be stripped, SOF0 with the size, then EOI.
+  const sof = [0xff, 0xc0, 0x00, 0x0b, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x01, 0x01, 0x11, 0x00];
+  const exif = [0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00];
+  const app0 = [0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00];
+  return Buffer.from([0xff, 0xd8, ...app0, ...exif, ...sof, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x00, 0xff, 0xd9]).toString('base64');
+}
+
+function stub(service: MealGuessService, provider: 'anthropic' | 'openai', seen: string[] = []) {
+  const guesser = service.guesser(provider) as MealGuesser & { available: boolean };
+  Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+  guesser.guess = async (model, photo) => {
+    seen.push(photo);
+    return {
+      items: [
+        { name: 'Bot oats porridge', searchTerm: 'bot oats', amount: 250, unit: 'g', confidence: 0.8, per100: { energyKcal: 70, proteinMg: 2500, carbMg: 12000, fatMg: 1500 } },
+        { name: 'Mystery sauce', searchTerm: 'mystery sauce', amount: 30, unit: 'g', confidence: 0.4, per100: { energyKcal: 200, proteinMg: 1000, carbMg: 10000, fatMg: 17000 } },
+        { name: 'Orange juice', searchTerm: 'orange juice', amount: 200, unit: 'ml', confidence: 0.9, per100: { energyKcal: 45, proteinMg: 700, carbMg: 10400, fatMg: 200 } },
+      ],
+      usage: { inputTokens: 1500, outputTokens: 400, costMicros: model.id === 'gpt-5-nano' ? 235 : 350, ms: 900 },
+    };
+  };
+}
+
+describe('the meal guess', () => {
+  it('is off until the developer chooses a model, then matches each item and counts the day', async () => {
+    const owner = await api.account('owner');
+    const ana = await api.account('ana');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const service = api.app.get(MealGuessService);
+    const seen: string[] = [];
+    stub(service, 'anthropic', seen);
+    stub(service, 'openai');
+
+    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ enabled: false, remainingToday: MEAL_GUESSES_PER_DAY });
+    expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).status).toBe(503);
+    // Only the developer chooses.
+    expect((await api.call(ana, 'PUT', '/nutrition/meal-guess/admin/model', { model: 'claude-haiku-5-5' })).status).toBe(403);
+    expect((await api.call<MealGuessAdmin>(owner, 'PUT', '/nutrition/meal-guess/admin/model', { model: 'claude-haiku-5-5' })).body.model).toBe('claude-haiku-5-5');
+
+    // Ana's own oats, and orange juice in the world catalogue (measured in ml).
+    await api.call(ana, 'POST', '/nutrition/foods', { name: 'Bot oats', unit: 'g', servingSize: 40, entryMode: 'per_100', energyKcal: 380, proteinMg: 13000, fatMg: 7000, carbMg: 60000 });
+    await api.db.collection('world_foods').insertOne({ source: 'usda', ref: 'oj-1', name: 'Orange juice, raw', unit: 'ml', energyKcalPer100: 45, proteinMgPer100: 700, carbMgPer100: 10400, fatMgPer100: 200, attribution: 'Source: USDA FoodData Central (public domain).', words: ['orange', 'juice', 'raw'], uses: 0 });
+
+    expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: false })).status).toBe(400);
+    expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: Buffer.from('not a photo').toString('base64'), consent: true })).status).toBe(400);
+
+    const guess = await api.call<MealGuess>(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true });
+    expect(guess.status).toBe(200);
+    expect(guess.body.basis).toContain('estimated by AI');
+    const [oats, sauce, juice] = guess.body.items;
+    expect(oats.match).toMatchObject({ kind: 'own', food: { name: 'Bot oats' } });
+    expect(sauce.match).toEqual({ kind: 'estimate' });
+    expect(juice.match).toMatchObject({ kind: 'world', result: { name: 'Orange juice, raw', worldId: expect.any(String) } });
+    // The photo reached the provider without its metadata.
+    expect(Buffer.from(seen[0], 'base64').includes(Buffer.from('Exif'))).toBe(false);
+
+    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ enabled: true, model: 'claude-haiku-5-5', remainingToday: MEAL_GUESSES_PER_DAY - 1 });
+    const admin = (await api.call<MealGuessAdmin>(owner, 'GET', '/nutrition/meal-guess/admin')).body;
+    expect(admin.usage).toEqual([{ model: 'claude-haiku-5-5', calls: 1, inputTokens: 1500, outputTokens: 400, costMicros: 350 }]);
+    // Nothing about who asked is in the daily totals.
+    expect(JSON.stringify(await api.db.collection('meal_guess_daily').find().toArray())).not.toContain(ana.id);
+
+    // The daily allowance.
+    await api.db.collection('meal_guess_counts').updateOne({ userId: ana.id }, { $set: { count: MEAL_GUESSES_PER_DAY } });
+    expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).status).toBe(403);
+  });
+
+  it('runs one photo through several models for the developer, with what each cost', async () => {
+    const owner = await api.account('owner');
+    const stranger = await api.account('stranger');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const service = api.app.get(MealGuessService);
+    stub(service, 'anthropic');
+    stub(service, 'openai');
+    expect((await api.call(stranger, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['gpt-5-nano'] })).status).toBe(403);
+    const rows = (await api.call<MealGuessComparisonRow[]>(owner, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['claude-haiku-5-5', 'gpt-5-nano'] })).body;
+    expect(rows.map((row) => [row.model.id, row.usage?.costMicros, row.guess?.items.length])).toEqual([
+      ['claude-haiku-5-5', 350, 3],
+      ['gpt-5-nano', 235, 3],
+    ]);
+  });
+});

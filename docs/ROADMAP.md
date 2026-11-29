@@ -219,11 +219,11 @@ three have moved into the numbered steps, because friends already use the app.
    named page, never as the person behind it, and what it did is visible in the page's history.
    This is what lets a scheduled job run an AI-managed page; its drafts are approved by the
    owner at first.
-8. **AI meal guess from a photo** (a button on the new post page's New food card), behind a
-   feature flag that stays off until there are API keys. One provider interface, so adding the
-   key is the only step left. Every guess is stored as a labelled estimate with its basis until
-   the person confirms it (principle 6). Paid feature; the MCP connectors remain the free
-   alternative.
+8. **AI meal guess from a photo (built, spec 052; the model is still to be chosen).** The Food
+   camera's shutter. The model names the foods and amounts; the person's foods and the world
+   database supply the numbers, and the model's own only where nothing matches, labelled. Anthropic
+   and OpenAI behind one switch (Menu → Meal guess), compared on the same photo with each call's
+   cost. Up to 30 photos a day. Next: pick the model from real photos, then free or Plus.
 9. **Groups and challenges.** Streaks, protein-target days, logging streaks, staying within
    calories. A challenge sees only a computed score, never the diary. Group chat reuses the
    messages module (conversations already have a members shape). Ahead of search (2026-11-20):
@@ -245,7 +245,7 @@ three have moved into the numbered steps, because friends already use the app.
    Food camera (Post is its other mode, remembered per device). A barcode is read on its own, on
    the device, and looked up in the person's foods, then the world database, then Open Food
    Facts; one nobody has offers to make the food with the code kept. The shutter is for the AI
-   meal guess (step 10c).
+   meal guess (step 8).
 11. **The desktop version.** The app is designed for a phone and merely works on a wide screen.
     Making it good there is a long piece of work, done in parts (asked for 2026-11-22):
     - **Navigation in the header** instead of the bottom tabs, which belong to a thumb.

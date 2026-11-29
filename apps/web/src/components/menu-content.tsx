@@ -83,6 +83,7 @@ export function MenuContent() {
     ...(data?.cohort === 'developer'
       ? [
           { href: '/settings/team-integrations', label: 'Team integrations', icon: GitBranch },
+          ...(data.access.nutrition ? [{ href: '/settings/meal-guess', label: 'Meal guess (AI)', icon: Sparkles }] : []),
           { href: '/settings/access', label: 'Feature access', icon: Flag },
           { href: '/settings/sync-health', label: 'Sync health', icon: Flag },
           { href: '/settings/people', label: 'People', icon: Users },

@@ -387,6 +387,10 @@ that a figure you expect to be non-zero actually is.
   it is not a tab. Barcodes are read on the device; the zxing WebAssembly is served from
   `apps/web/public/zxing/` at the pinned package version (a test checks), which is why CSP has
   `'wasm-unsafe-eval'`, and never `'unsafe-eval'` in production.
+- **The meal guess's model names foods; the database supplies the numbers** (spec 052). The
+  model's own figures are used only where nothing matches, and say so. The photo is never stored
+  and goes to the provider only with the person's consent for that provider; prices sit in
+  `MEAL_GUESS_MODELS` beside the date they were read: update both together.
 - **`/new` (the new post page) is not a tab.** It is a normal route the shell renders without
   header or nav, like a chat. Don't add it to the tab roots or it would stay mounted with a live
   camera. A food posted without "Save to my foods" is created `archived`; never list archived

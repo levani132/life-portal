@@ -31,3 +31,4 @@ export * from './lib/usage';
 export * from './lib/pages';
 export * from './lib/assistant';
 export * from './lib/programmes';
+export * from './lib/meal-guess';

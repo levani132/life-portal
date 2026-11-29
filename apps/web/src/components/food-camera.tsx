@@ -3,18 +3,20 @@
 import clsx from 'clsx';
 import { Images, Search, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { BarcodeLookupResponse, FoodWithUsage, MealSlot } from '@life-portal/shared-types';
+import type { BarcodeLookupResponse, FoodWithUsage, MealGuess, MealGuessStatus, MealSlot } from '@life-portal/shared-types';
 import { perServingTotals } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
 import { barcodeReader, frameFrom } from '../lib/barcode-reader';
 import { acquireCamera, releaseCamera } from '../lib/camera-stream';
 import { rememberCaptureMode } from '../lib/capture';
-import { revalidate } from '../lib/hooks';
+import { revalidate, useApi } from '../lib/hooks';
+import { giveMealGuessConsent, hasMealGuessConsent, PROVIDER_NAME } from '../lib/meal-guess';
 import { mealContextNow } from '../lib/local-day';
-import { captureFrame, prepareImage, type PreparedMedia } from '../lib/media';
+import { captureFrame, mealPhotoBase64, prepareImage, type PreparedMedia } from '../lib/media';
 import { useNutritionDay } from '../lib/nutrition-offline';
 import { FoodForm } from './food-form';
 import { LogFoodModal } from './log-food-modal';
+import { MealGuessReview } from './meal-guess-review';
 
 /** How often a frame is read for a barcode. */
 const SCAN_EVERY_MS = 280;
@@ -57,7 +59,10 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   foodsRef.current = foods;
 
   // The camera, while nothing covers it.
-  const covered = !!logging || !!adding || found?.kind === 'photo';
+  const [review, setReview] = useState<{ guess: MealGuess; photoUrl: string } | null>(null);
+  // Spec 052: whether the meal guess is on, with which provider, and today's allowance.
+  const guessStatus = useApi<MealGuessStatus>('/nutrition/meal-guess');
+  const covered = !!logging || !!adding || found?.kind === 'photo' || !!review;
   useEffect(() => {
     let cancelled = false;
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -227,41 +232,41 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
       )}
 
       {found?.kind === 'photo' && (
-        <div className="absolute inset-0 flex flex-col bg-black/80 backdrop-blur" role="dialog" aria-label="Meal photo">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, never uploaded. */}
-          <img src={found.media.previewUrl} alt="Your meal" className="mx-auto mt-[calc(var(--top-chrome,env(safe-area-inset-top))+4rem)] max-h-[45vh] rounded-3xl object-contain" />
-          <div className="mx-4 mt-6 rounded-3xl bg-surface p-4 text-ink">
-            <p className="flex items-center gap-2 font-semibold">
-              <Sparkles size={18} className="text-accent" aria-hidden /> Reading meals from a photo is next
-            </p>
-            <p className="mt-1 text-sm text-ink-muted">
-              Soon this photo becomes a labelled estimate you check and log. For now, find what you ate by search.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => {
-                  URL.revokeObjectURL(found.media.previewUrl);
-                  setFound(null);
-                  setLogging({ slot: mealContextNow(dayStartHour).slot });
-                }}
-              >
-                Search
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => {
-                  URL.revokeObjectURL(found.media.previewUrl);
-                  setFound(null);
-                }}
-              >
-                Retake
-              </button>
-            </div>
-          </div>
-        </div>
+        <MealPhoto
+          media={found.media}
+          status={guessStatus.data}
+          onSearch={() => {
+            URL.revokeObjectURL(found.media.previewUrl);
+            setFound(null);
+            setLogging({ slot: mealContextNow(dayStartHour).slot });
+          }}
+          onRetake={() => {
+            URL.revokeObjectURL(found.media.previewUrl);
+            setFound(null);
+          }}
+          onGuess={(guess) => {
+            setFound(null);
+            setReview({ guess, photoUrl: found.media.previewUrl });
+          }}
+        />
+      )}
+      {review && (
+        <MealGuessReview
+          guess={review.guess}
+          photoUrl={review.photoUrl}
+          day={now.day}
+          slot={mealContextNow(dayStartHour).slot}
+          onClose={() => {
+            URL.revokeObjectURL(review.photoUrl);
+            setReview(null);
+          }}
+          onLogged={(count) => {
+            URL.revokeObjectURL(review.photoUrl);
+            setReview(null);
+            setLogged(count === 1 ? '1 food' : `${count} foods`);
+            void guessStatus.mutate();
+          }}
+        />
       )}
 
       <div className="absolute inset-x-0 bottom-0 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
@@ -351,6 +356,115 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Spec 052: a meal photo on its way to the meal guess. With the guess on and the person's
+ * agreement given on this device, it is sent at once; the first time, it asks, naming the
+ * provider. With the guess off (no model chosen yet), it says so and offers search.
+ */
+function MealPhoto({
+  media,
+  status,
+  onSearch,
+  onRetake,
+  onGuess,
+}: {
+  media: PreparedMedia;
+  status?: MealGuessStatus;
+  onSearch: () => void;
+  onRetake: () => void;
+  onGuess: (guess: MealGuess) => void;
+}) {
+  const [phase, setPhase] = useState<'ask' | 'reading' | 'failed'>('ask');
+  const [problem, setProblem] = useState<string | null>(null);
+  const provider = status?.provider;
+  const enabled = !!status?.enabled && !!provider && status.remainingToday > 0;
+
+  const send = useCallback(async () => {
+    if (!provider) return;
+    setPhase('reading');
+    try {
+      const photo = await mealPhotoBase64(media.blob);
+      onGuess(await api.post<MealGuess>('/nutrition/meal-guess', { photo, consent: true }));
+    } catch (caught) {
+      setProblem(caught instanceof NetworkError ? 'Reading a photo needs a connection. Search instead; your own foods work offline.' : caught instanceof Error ? caught.message : 'The photo could not be read.');
+      setPhase('failed');
+    }
+  }, [media, provider, onGuess]);
+
+  // Agreed before on this device: no question, straight to reading.
+  const started = useRef(false);
+  useEffect(() => {
+    if (enabled && provider && hasMealGuessConsent(provider) && !started.current) {
+      started.current = true;
+      void send();
+    }
+  }, [enabled, provider, send]);
+
+  return (
+    <div className="absolute inset-0 flex flex-col bg-black/80 backdrop-blur" role="dialog" aria-label="Meal photo">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, never uploaded. */}
+      <img src={media.previewUrl} alt="Your meal" className="mx-auto mt-[calc(var(--top-chrome,env(safe-area-inset-top))+4rem)] max-h-[45vh] rounded-3xl object-contain" />
+      <div className="mx-4 mt-6 rounded-3xl bg-surface p-4 text-ink">
+        {phase === 'reading' ? (
+          <p className="flex items-center gap-2 font-semibold" role="status">
+            <Sparkles size={18} className="animate-pulse text-accent" aria-hidden /> Reading your meal…
+          </p>
+        ) : phase === 'failed' ? (
+          <>
+            <p className="font-semibold">Could not read the photo</p>
+            <p className="mt-1 text-sm text-ink-muted">{problem}</p>
+          </>
+        ) : !enabled || !provider ? (
+          <>
+            <p className="flex items-center gap-2 font-semibold">
+              <Sparkles size={18} className="text-accent" aria-hidden /> {status?.enabled ? 'That is today’s photos' : 'Reading meals from a photo is coming'}
+            </p>
+            <p className="mt-1 text-sm text-ink-muted">
+              {status?.enabled ? 'The meal guess resets tomorrow. For now, find what you ate by search.' : 'Soon this photo becomes a labelled estimate you check and log. For now, find what you ate by search.'}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="flex items-center gap-2 font-semibold">
+              <Sparkles size={18} className="text-accent" aria-hidden /> Read this meal with AI?
+            </p>
+            <p className="mt-1 text-sm text-ink-muted">
+              The photo is sent to {PROVIDER_NAME[provider]} to recognise the food and estimate amounts. Nothing else about you is sent, and the photo is not kept. You check everything before it is logged.
+            </p>
+          </>
+        )}
+        {phase !== 'reading' && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {enabled && provider && phase === 'ask' && (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  giveMealGuessConsent(provider);
+                  void send();
+                }}
+              >
+                Read it
+              </button>
+            )}
+            {phase === 'failed' && (
+              <button type="button" className="btn-primary" onClick={() => void send()}>
+                Try again
+              </button>
+            )}
+            <button type="button" className={enabled && phase === 'ask' ? 'btn-ghost' : 'btn-primary'} onClick={onSearch}>
+              Search
+            </button>
+            <button type="button" className="btn-ghost" onClick={onRetake}>
+              Retake
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

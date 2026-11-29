@@ -1,0 +1,108 @@
+/**
+ * Spec 052: the meal guess. A photo of a meal becomes a list of foods with estimated amounts; the
+ * app matches each to a food it knows (the person's own, then the world catalogue) and the person
+ * checks it before anything is logged. Every amount is an estimate and is labelled as one.
+ */
+import type { FoodLookupResult, FoodUnit, FoodWithUsage } from './nutrition';
+
+export const MEAL_GUESS_PROVIDERS = ['anthropic', 'openai'] as const;
+export type MealGuessProvider = (typeof MEAL_GUESS_PROVIDERS)[number];
+
+export interface MealGuessModel {
+  /** The provider's own model id, sent as is. */
+  id: string;
+  provider: MealGuessProvider;
+  label: string;
+  /** US dollars per million tokens, standard tier, as published on `pricesCheckedOn`. */
+  inputPerMillion: number;
+  outputPerMillion: number;
+}
+
+/** When the prices below were read from the providers' own pages. */
+export const MEAL_GUESS_PRICES_CHECKED_ON = '2026-11-29';
+
+/**
+ * The models the comparison can run: each provider's cheapest models that take a photo and
+ * answer in a fixed JSON shape, and one stronger model each for reference.
+ */
+export const MEAL_GUESS_MODELS: readonly MealGuessModel[] = [
+  { id: 'claude-haiku-5-5', provider: 'anthropic', label: 'Claude Haiku 5.5', inputPerMillion: 0.1, outputPerMillion: 0.5 },
+  { id: 'claude-sonnet-5-5', provider: 'anthropic', label: 'Claude Sonnet 5.5', inputPerMillion: 2, outputPerMillion: 10 },
+  { id: 'claude-opus-5-5', provider: 'anthropic', label: 'Claude Opus 5.5', inputPerMillion: 4, outputPerMillion: 20 },
+  { id: 'gpt-5-nano', provider: 'openai', label: 'GPT-5 nano', inputPerMillion: 0.05, outputPerMillion: 0.4 },
+  { id: 'gpt-6-luna', provider: 'openai', label: 'GPT-6 Luna', inputPerMillion: 0.1, outputPerMillion: 0.5 },
+  { id: 'gpt-5.6-luna', provider: 'openai', label: 'GPT-5.6 Luna', inputPerMillion: 0.2, outputPerMillion: 1.2 },
+  { id: 'gpt-6.1-terra', provider: 'openai', label: 'GPT-6.1 Terra', inputPerMillion: 1, outputPerMillion: 5 },
+  { id: 'gpt-6.2-sol', provider: 'openai', label: 'GPT-6.2 Sol', inputPerMillion: 2, outputPerMillion: 10 },
+];
+
+/** One food the model saw, as it answered (before matching). */
+export interface MealGuessItemRaw {
+  /** How the person would name it: "grilled chicken breast". */
+  name: string;
+  /** A short generic name to look it up by: "chicken breast". */
+  searchTerm: string;
+  amount: number;
+  unit: FoodUnit;
+  /** 0 to 1: how sure the model is that this is in the photo at about this amount. */
+  confidence: number;
+  /** The model's own per-100 estimate, used only when no known food matches. */
+  per100: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number };
+}
+
+/** What a guessed item was matched to. */
+export type MealGuessMatch =
+  | { kind: 'own'; food: FoodWithUsage }
+  | { kind: 'world'; result: FoodLookupResult }
+  | { kind: 'estimate' };
+
+export interface MealGuessItem extends MealGuessItemRaw {
+  match: MealGuessMatch;
+}
+
+export interface MealGuessUsage {
+  inputTokens: number;
+  outputTokens: number;
+  /** What the call cost, in millionths of a US dollar (integer, like every money figure). */
+  costMicros: number;
+  ms: number;
+}
+
+export interface MealGuess {
+  model: string;
+  items: MealGuessItem[];
+  /** Said plainly when the model could not see food, or could not answer. */
+  note?: string;
+  /** Always shown with the result (constitution VI). */
+  basis: string;
+}
+
+/** Developer only: one model's answer in the comparison. */
+export interface MealGuessComparisonRow {
+  model: MealGuessModel;
+  guess?: MealGuess;
+  usage?: MealGuessUsage;
+  error?: string;
+}
+
+export interface MealGuessStatus {
+  /** Whether the meal guess is on, and with which model. */
+  enabled: boolean;
+  model?: string;
+  provider?: MealGuessProvider;
+  /** How many guesses this person has left today. */
+  remainingToday: number;
+}
+
+/** Developer only: the settings page. */
+export interface MealGuessAdmin {
+  model?: string;
+  keys: Record<MealGuessProvider, boolean>;
+  models: MealGuessModel[];
+  pricesCheckedOn: string;
+  /** The last 30 days, by model: counts and cost, never a person. */
+  usage: { model: string; calls: number; inputTokens: number; outputTokens: number; costMicros: number }[];
+}
+
+/** Guesses one person may make a day: the cost ceiling. */
+export const MEAL_GUESSES_PER_DAY = 30;

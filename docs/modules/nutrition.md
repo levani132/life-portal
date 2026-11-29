@@ -306,6 +306,28 @@ after its sheet closes. Not found: **Add it** opens `FoodForm` with `initialBarc
 new food. The shutter/library photo is for the AI meal guess (LP-37); until then it leads to
 search. Frames never leave the device.
 
+## The meal guess (spec 052)
+
+`meal-guess.ts`. `POST /nutrition/meal-guess` `{ photo (base64 JPEG), consent: true }` →
+`MealGuess` (items with `match`: `own` | `world` | `estimate`, `basis`, optional `note`).
+`GET /nutrition/meal-guess` → `{ enabled, model, provider, remainingToday }`. Developer, `@AsPerson`:
+`GET admin`, `PUT admin/model` (`{ model }`, absent = off), `POST admin/compare`
+(`{ photo, models }` → one row per model with its items, tokens, cost and time).
+
+- Providers: `AnthropicGuesser` (official SDK, `output_config` JSON schema, effort `low`) and
+  `OpenAiGuesser` (Responses API by HTTP, strict `json_schema`, `reasoning.effort: low`,
+  `store: false`). A provider without its key is not offered. Errors become plain messages.
+- The answer is untrusted: `cleanMealGuessItems()` (domain) drops unnamed items, clamps amounts
+  (1–3000) and per-100 figures, converts grams to mg. Cost is `mealGuessCostMicros()` (integer
+  millionths of a dollar).
+- Matching: an own food whose name's words all appear in the item's name or search term (same
+  unit; most words wins), else `WorldFoodsService.search(term, { live: false })`, else estimate.
+- Logging (web, `MealGuessReview`): own food as is; a world match through `POST /foods/world/:id`;
+  an estimate becomes a new food with a note saying its numbers are the AI's. Each entry carries
+  `note: 'Estimated by AI from a photo'`.
+- Limits: 30 guesses a person a day (`meal_guess_counts`, counted before the call and given back
+  if the call fails). Closed to pages (no `@ForPages`).
+
 ## Open questions
 
 - The owner's 11 starting foods live in `apps/api/src/seed/foods.ts`, keyed on name + brand.

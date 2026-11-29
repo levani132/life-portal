@@ -2,6 +2,17 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-29: Read a meal from a photo
+
+- In the Food camera, the shutter now reads your meal with AI (once the developer switches it on):
+  the foods it sees, with amounts, matched to your foods or the world database. You tick what to
+  keep, correct the amounts and log it in one tap. Every row says whether its numbers come from a
+  food or are the AI's estimate, and the entries are labelled as estimated from a photo.
+- The first time, it asks before sending the photo, naming the company that reads it. Up to 30
+  photos a day.
+- Menu → Meal guess (AI), for the developer: choose the model (or off), compare models on one
+  photo with what each call cost, and see the last 30 days.
+
 ## 2026-11-29: The Food camera
 
 - The **+** in the middle of the tab bar now opens the **Food camera**. Point it at a packet's

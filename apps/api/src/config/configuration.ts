@@ -55,6 +55,12 @@ export interface AppConfig {
    * the import still finishes, a page an hour at a time.
    */
   usdaApiKey: string;
+  /**
+   * Spec 052: the meal guess's providers. Either, both or neither; a provider without a key is
+   * simply not offered. `OPENAI_API_KEY` is the same key the photo check uses.
+   */
+  anthropicApiKey?: string;
+  openaiApiKey?: string;
   /** Skips the scheduled quote refresh — useful locally and in tests. */
   disableSchedules: boolean;
   /**
@@ -328,6 +334,8 @@ export function loadConfig(): AppConfig {
     finnhubApiKey: process.env['FINNHUB_API_KEY']?.trim() || undefined,
     offUserAgent: openFoodFactsUserAgent(),
     usdaApiKey: process.env['USDA_API_KEY']?.trim() || 'DEMO_KEY',
+    anthropicApiKey: process.env['ANTHROPIC_API_KEY']?.trim() || undefined,
+    openaiApiKey: process.env['OPENAI_API_KEY']?.trim() || undefined,
     disableSchedules: process.env['DISABLE_SCHEDULES'] === 'true',
     push: pushConfig(process.env),
     storage: storageConfig(process.env),

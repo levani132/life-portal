@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { account, db, expect, signIn, snap, test } from '../support';
+import { account, call, db, expect, signIn, snap, test, today } from '../support';
 
 /**
  * Spec 051: the centre button opens the Food camera, which reads a barcode on its own. The
@@ -17,14 +17,14 @@ function ean13(): string {
   return body + String((10 - (sum % 10)) % 10);
 }
 
-/** The camera shows `code` as an EAN-13 barcode, drawn with its real bar patterns. */
-async function cameraShowing(page: Page, code: string) {
-  await page.addInitScript((digits: string) => {
+/** The camera shows `code` as an EAN-13 barcode, drawn with its real bar patterns (null: a plate). */
+async function cameraShowing(page: Page, code: string | null) {
+  await page.addInitScript((digits: string | null) => {
     const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
     const G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111'];
     const R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100'];
     const PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
-    const d = digits.split('').map(Number);
+    const d = (digits ?? '0000000000000').split('').map(Number);
     let bits = '101';
     for (let i = 1; i <= 6; i += 1) bits += (PARITY[d[0]][i - 1] === 'L' ? L : G)[d[i]];
     bits += '01010';
@@ -41,6 +41,13 @@ async function cameraShowing(page: Page, code: string) {
       const module = 6;
       const left = (canvas.width - bits.length * module) / 2;
       context.fillStyle = '#000';
+      if (!digits) {
+        // A plate, not a barcode.
+        context.beginPath();
+        context.arc(640, 360, 250, 0, Math.PI * 2);
+        context.fill();
+        return;
+      }
       for (let i = 0; i < bits.length; i += 1) if (bits[i] === '1') context.fillRect(left + i * module, 220, module, 280);
     };
     draw();
@@ -109,4 +116,53 @@ test('an unknown barcode offers to add the food, with the code saved for next ti
   await snap(page, '08-not-found');
   await card.getByRole('button', { name: 'Scan again' }).click();
   await expect(card).toBeHidden();
+});
+
+test('a meal photo is read, checked and logged (spec 052; the AI answer is stubbed)', async ({ page }) => {
+  const ana = await account('Ana');
+  const name = `Photo rice ${randomUUID().slice(0, 6)}`;
+  await cameraShowing(page, null);
+  await page.route('**/api/nutrition/meal-guess', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { enabled: true, model: 'claude-haiku-5-5', provider: 'anthropic', remainingToday: 30 } });
+      return;
+    }
+    expect(route.request().postDataJSON()).toMatchObject({ consent: true, photo: expect.any(String) });
+    await route.fulfill({
+      json: {
+        model: 'claude-haiku-5-5',
+        basis: 'Foods and amounts estimated by AI from your photo; check before logging.',
+        items: [
+          { name, searchTerm: 'rice', amount: 180, unit: 'g', confidence: 0.8, per100: { energyKcal: 130, proteinMg: 2700, carbMg: 28000, fatMg: 300 }, match: { kind: 'estimate' } },
+          { name: 'Side salad', searchTerm: 'salad', amount: 60, unit: 'g', confidence: 0.4, per100: { energyKcal: 20, proteinMg: 1000, carbMg: 3000, fatMg: 200 }, match: { kind: 'estimate' } },
+        ],
+      },
+    });
+  });
+  await signIn(page, ana);
+  await page.goto('/log');
+  await page.getByRole('button', { name: 'Take a photo of your meal' }).click();
+  const ask = page.getByRole('dialog', { name: 'Meal photo' });
+  await expect(ask.getByText('The photo is sent to Anthropic')).toBeVisible();
+  await snap(page, '08-meal-consent');
+  await ask.getByRole('button', { name: 'Read it' }).click();
+
+  const review = page.getByRole('dialog', { name: 'Your meal, as the AI saw it' });
+  await expect(review.getByText(name)).toBeVisible();
+  await review.getByRole('textbox', { name: `Amount of ${name}` }).fill('200');
+  await review.getByRole('checkbox', { name: 'Log Side salad' }).uncheck();
+  await snap(page, '08-meal-review');
+  await review.getByRole('button', { name: 'Log it' }).click();
+  await expect(page.getByText('Logged 1 food. Scan the next one.')).toBeVisible();
+
+  // Logged at the corrected amount, labelled as an estimate; the salad was left out.
+  // The camera's day starts at 04:00, so the range covers yesterday too.
+  const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const entries = await call<{ facts: { name: string }; amount: number; note?: string }[]>(ana, 'GET', `/nutrition/entries?from=${from}&to=${today()}`);
+  expect(entries.find((row) => row.facts.name === name)).toMatchObject({ amount: 200, note: 'Estimated by AI from a photo' });
+  expect(entries.some((row) => row.facts.name === 'Side salad')).toBe(false);
+
+  // Agreed once on this device: the next photo is read without asking.
+  await page.getByRole('button', { name: 'Take a photo of your meal' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your meal, as the AI saw it' })).toBeVisible();
 });

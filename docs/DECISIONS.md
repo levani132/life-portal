@@ -3091,3 +3091,28 @@ and the file disagree) rather than loaded from a CDN. That needed `'wasm-unsafe-
 
 **Cost:** posting is one tap further away for people who mostly post, which the remembered mode
 softens. A page (which cannot log food) still gets the new post page.
+
+---
+
+## 2026-11-29 · The meal guess: the model names foods, the database supplies the numbers
+
+Spec 052. A meal photo goes to one model, which returns foods, amounts, a confidence and its own
+per-100 estimate in a fixed JSON schema. Each item is matched to the person's own food, then the
+world catalogue (no live Open Food Facts call), and only an unmatched one uses the model's figures,
+labelled "AI estimate". Nothing is logged until the person ticks and confirms.
+
+**Why:** the owner asked for the best accuracy per dollar. Models are far better at "chicken
+breast, about 150 g" than at nutrition figures, so a cheap model plus our database should be close
+to an expensive model alone. Which model is best value cannot be known on paper, so both providers
+are wired in behind one switch, and Menu → Meal guess compares them on the same photo with the
+measured cost of each call. Prices are a list in `MEAL_GUESS_MODELS`, read from the providers'
+pages on the date beside them; update both together.
+
+**Privacy:** the photo is re-drawn on the phone at 1024 px (no location), checked to be a JPEG
+and stripped again on the server, sent once and never stored. Consent is asked per provider on the
+device and sent with every request; the API refuses without it. `meal_guess_daily` holds counts and
+cost by model, never a person; `meal_guess_counts` holds today's count per person for the 30-a-day
+limit (deleted with the account).
+
+**Not done:** no page-assistant tool, because pages cannot log food (spec 040), and assistants
+connected to a person read photos with their own model.

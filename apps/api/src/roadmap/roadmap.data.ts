@@ -172,9 +172,14 @@ export const ROADMAP: Roadmap = {
     },
     {
       title: 'AI meal guess from a photo',
-      status: 'next',
-      summary: 'The main paid feature: a photo becomes a labelled estimate you confirm.',
-      points: ['Behind a switch until there are API keys', 'Every guess is marked as an estimate with its basis', 'Can match against the food database and a followed plan’s foods'],
+      status: 'partial',
+      epic: 'food',
+      summary: 'The Food camera’s shutter: a photo becomes a labelled estimate you confirm.',
+      points: [
+        'Done: foods and amounts from the photo, matched to your foods and the world database; the AI’s own numbers only where nothing matches, labelled',
+        'Done: Anthropic and OpenAI models behind one switch, compared on the same photo with what each call cost',
+        'Next: choose the model from real photos, then decide whether it is free or part of Plus',
+      ],
     },
     {
       title: 'Groups and challenges',

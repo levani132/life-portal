@@ -248,7 +248,7 @@ export class WorldFoodsService {
   }
 
   /** The catalogue first; Open Food Facts too when it has too little and the budget allows. */
-  async search(query: string): Promise<FoodLookupResponse> {
+  async search(query: string, options: { live?: boolean } = {}): Promise<FoodLookupResponse> {
     const words = searchWords(query);
     if (query.trim().length < 3 || words.length === 0) return { available: true, results: [] };
     const found = (await this.rows
@@ -260,6 +260,8 @@ export class WorldFoodsService {
     found.sort((a, b) => b.uses - a.uses || a.name.length - b.name.length);
     const top = found.slice(0, MAX_HITS);
     if (top.length >= ENOUGH_HITS) return { available: true, results: await this.show(top) };
+    // The meal guess reads the catalogue alone: it must not spend the people's Open Food Facts budget.
+    if (options.live === false) return { available: true, results: await this.show(top, 0) };
 
     if (!this.searchBudget.take()) {
       return {

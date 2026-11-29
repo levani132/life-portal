@@ -66,6 +66,7 @@ import {
 import { BrandsController, BrandsService, FoodBrandRow, FoodBrandSchema } from './brands';
 import { NutritionService } from './nutrition.service';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
+import { AnthropicGuesser, MealGuessController, MealGuessCountRow, MealGuessCountSchema, MealGuessDailyRow, MealGuessDailySchema, MealGuessService, MealGuessSettingsRow, MealGuessSettingsSchema, OpenAiGuesser } from './meal-guess';
 import { WorldFoodImportRow, WorldFoodImportSchema, WorldFoodRow, WorldFoodSchema, WorldFoodsController, WorldFoodsService } from './world-foods';
 import { ForPages } from '../auth/acting';
 
@@ -399,6 +400,9 @@ export class NutritionController {
       { name: User.name, schema: UserSchema },
       { name: WorldFoodRow.name, schema: WorldFoodSchema },
       { name: WorldFoodImportRow.name, schema: WorldFoodImportSchema },
+      { name: MealGuessSettingsRow.name, schema: MealGuessSettingsSchema },
+      { name: MealGuessDailyRow.name, schema: MealGuessDailySchema },
+      { name: MealGuessCountRow.name, schema: MealGuessCountSchema },
     ]),
   ],
   controllers: [
@@ -407,6 +411,7 @@ export class NutritionController {
     // Before the main controller for the same reason.
     MealPlansController,
     WorldFoodsController,
+    MealGuessController,
     NutritionController,
     HealthController,
     HealthShortcutSettingsController,
@@ -419,6 +424,9 @@ export class NutritionController {
     BrandsService,
     OpenFoodFactsProvider,
     WorldFoodsService,
+    MealGuessService,
+    AnthropicGuesser,
+    OpenAiGuesser,
     NutritionPublicationService,
     MealPlansService,
   ],
