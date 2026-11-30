@@ -26,6 +26,7 @@ import {
 import { seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
 import { useApi } from '../lib/hooks';
+import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { postTimeLabel } from '../lib/post-time';
 import { useSocialApi } from '../lib/social-hooks';
 import { actingPageId } from '../lib/identity';
@@ -273,6 +274,14 @@ function mergeMessages(
 }
 
 export function Conversation({ id }: { id: string }) {
+  // iOS: while the keyboard is up, the chat is pinned to what is visible (lib/keyboard-frame.ts).
+  const frame = useKeyboardFrame();
+  const frameList = useRef<HTMLDivElement>(null);
+  const framed = frame !== null;
+  // When the keyboard comes up, the newest messages stay in view.
+  useEffect(() => {
+    if (framed && frameList.current) frameList.current.scrollTop = frameList.current.scrollHeight;
+  }, [framed]);
   const view = useApi<ConversationView>(`/messages/conversations/${id}`);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [nextBefore, setNextBefore] = useState<string | undefined>();
@@ -476,7 +485,7 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
+    <div className={clsx('mx-auto flex max-w-2xl flex-col', frame ? 'bg-surface px-4' : 'min-h-dvh')} style={frame ?? undefined}>
       <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
         <Link
           href="/messages"
@@ -506,7 +515,7 @@ export function Conversation({ id }: { id: string }) {
         </button>
       </div>
 
-      <div className="flex-1 space-y-1 pb-3">
+      <div ref={frameList} className={clsx('flex-1 space-y-1 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
         {nextBefore && (
           <div className="flex justify-center py-2">
             <button
@@ -567,7 +576,7 @@ export function Conversation({ id }: { id: string }) {
       </div>
 
       {error && <ErrorNote message={error} />}
-      <div className="sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+      <div className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {canSend ? (
           <Composer
             onSend={(text) =>

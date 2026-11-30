@@ -19,6 +19,7 @@ import { actingPageId } from '../lib/identity';
 import { todayLocal } from '../lib/local-day';
 import { PROVIDER_NAME } from '../lib/meal-guess';
 import { Composer } from './messages';
+import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { ErrorNote, Modal, Spinner } from './ui';
 
 export const AI_CHAT_PATH = '/messages/ai';
@@ -141,6 +142,14 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
  * messages, cards the person taps to log, and what the AI remembers, which they can delete.
  */
 export function AiConversation({ draft }: { draft?: string }) {
+  // iOS: while the keyboard is up, the chat is pinned to what is visible (lib/keyboard-frame.ts).
+  const frame = useKeyboardFrame();
+  const frameList = useRef<HTMLDivElement>(null);
+  const framed = frame !== null;
+  // When the keyboard comes up, the newest messages stay in view.
+  useEffect(() => {
+    if (framed && frameList.current) frameList.current.scrollTop = frameList.current.scrollHeight;
+  }, [framed]);
   const today = todayLocal();
   const view = useApi<AiChatView>(`/ai/chat?today=${today}`);
   const [messages, setMessages] = useState<AiChatMessage[] | null>(null);
@@ -196,7 +205,7 @@ export function AiConversation({ draft }: { draft?: string }) {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
+    <div className={clsx('mx-auto flex max-w-2xl flex-col', frame ? 'bg-surface px-4' : 'min-h-dvh')} style={frame ?? undefined}>
       <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
         <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
           <ArrowLeft size={20} />
@@ -208,7 +217,7 @@ export function AiConversation({ draft }: { draft?: string }) {
         </button>
       </div>
 
-      <div className="flex-1 space-y-2 pb-3">
+      <div ref={frameList} className={clsx('flex-1 space-y-2 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
         {hasMore && (
           <div className="flex justify-center py-2">
             <button type="button" className="btn-ghost text-sm" disabled={olderBusy} onClick={loadOlder}>
@@ -250,7 +259,7 @@ export function AiConversation({ draft }: { draft?: string }) {
         <div ref={bottom} />
       </div>
 
-      <div className="sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+      <div className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {!data.enabled ? (
           <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>
         ) : !data.consented && data.provider ? (
