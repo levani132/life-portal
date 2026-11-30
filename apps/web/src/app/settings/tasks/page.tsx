@@ -1,7 +1,8 @@
 'use client';
 
 import clsx from 'clsx';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bug, CheckCircle2, CircleDot, ExternalLink, GitCommitHorizontal, Plus } from 'lucide-react';
 import {
   TEAM_TASK_KINDS,
@@ -22,6 +23,7 @@ import { ErrorNote, Field, Input, Modal, Select, Spinner, Textarea } from '../..
 import { api } from '../../../lib/api';
 import { revalidate, useAction, useApi } from '../../../lib/hooks';
 import { isTeam, openBugReport } from '../../../lib/team';
+import { useCardDrag, type DropTarget } from '../../../lib/board-drag';
 
 export default function TasksPage() {
   return (
@@ -60,6 +62,33 @@ function Board() {
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const tasks = useMemo(() => (board.data?.tasks ?? []).filter((task) => epic === 'all' || task.epicId === epic), [board.data, epic]);
+  const columns = useRef<HTMLDivElement>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  // A dropped card moves at once on screen; the server then renumbers the column.
+  const drop = useCallback(
+    (id: string, from: string, landing: DropTarget) => {
+      const data = board.data;
+      const moving = data?.tasks.find((task) => task.id === id);
+      if (!data || !moving) return;
+      const status = landing.column as TeamTaskStatus;
+      const rest = data.tasks.filter((task) => task.id !== id);
+      const column = rest.filter((task) => task.status === status);
+      if (status === from && column.findIndex((task) => task.id === landing.beforeId) === data.tasks.filter((task) => task.status === status).findIndex((task) => task.id === id)) return;
+      const before = landing.beforeId ? rest.findIndex((task) => task.id === landing.beforeId) : -1;
+      const lastInColumn = rest.map((task) => task.status).lastIndexOf(status);
+      const at = before >= 0 ? before : lastInColumn + 1;
+      const next = [...rest.slice(0, at), { ...moving, status }, ...rest.slice(at)];
+      void board.mutate({ ...data, tasks: next }, false);
+      const beforeRef = landing.beforeId ? data.tasks.find((task) => task.id === landing.beforeId)?.ref : undefined;
+      setMoveError(null);
+      void api
+        .post(`/team/tasks/${moving.ref}/move`, { status, ...(beforeRef ? { beforeRef } : {}) })
+        .catch((caught: unknown) => setMoveError(caught instanceof Error ? caught.message : 'The card could not be moved.'))
+        .finally(() => void board.mutate());
+    },
+    [board],
+  );
+  const { drag, target, handlers } = useCardDrag(columns, drop);
   if (!portal.data) return <Spinner />;
   if (!allowed) return <ErrorNote message="The board is for the team." />;
   if (board.error) return <ErrorNote message="The board could not be loaded." />;
@@ -97,11 +126,17 @@ function Board() {
         </button>
       </div>
       <NewEpic open={newEpic} onClose={() => setNewEpic(false)} onCreated={(id) => { setNewEpic(false); setEpic(id); }} />
-      <div className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-4" data-no-tab-swipe>
+      {moveError && <ErrorNote message={moveError} />}
+      <div ref={columns} className={clsx('-mx-4 flex items-start gap-3 overflow-x-auto px-4 pb-4', !drag && 'snap-x snap-mandatory')} data-no-tab-swipe>
         {TEAM_TASK_STATUSES.map((status) => {
           const column = tasks.filter((task) => task.status === status);
           return (
-            <section key={status} aria-label={TEAM_TASK_STATUS_LABELS[status]} className="w-[82%] max-w-xs shrink-0 snap-start rounded-2xl bg-ink/5 p-2 sm:w-72">
+            <section
+              key={status}
+              aria-label={TEAM_TASK_STATUS_LABELS[status]}
+              data-column={status}
+              className={clsx('w-[82%] max-w-xs shrink-0 snap-start rounded-2xl p-2 transition-colors sm:w-72', drag && target?.column === status ? 'bg-accent-solid/10' : 'bg-ink/5')}
+            >
               <h2 className="flex items-center gap-2 px-1.5 pb-2 pt-1 text-sm font-semibold">
                 <span className={clsx('h-2 w-2 rounded-full', STATUS_DOT[status])} aria-hidden />
                 {TEAM_TASK_STATUS_LABELS[status]}
@@ -109,16 +144,38 @@ function Board() {
               </h2>
               <ul className="space-y-2">
                 {column.map((task) => (
-                  <li key={task.id}>
-                    <Card task={task} epic={task.epicId ? epicName.get(task.epicId) : undefined} onOpen={() => setOpen(task.ref)} />
+                  <li key={task.id} className="space-y-2">
+                    {drag && target?.column === status && target.beforeId === task.id && <DropGap />}
+                    <div data-card={task.id} className={clsx(drag?.id === task.id && 'opacity-30')} {...handlers(task.id, status)}>
+                      <Card task={task} epic={task.epicId ? epicName.get(task.epicId) : undefined} onOpen={() => setOpen(task.ref)} />
+                    </div>
                   </li>
                 ))}
-                {column.length === 0 && <li className="px-1.5 py-4 text-center text-xs text-ink-faint">Nothing here.</li>}
+                {drag && target?.column === status && !target.beforeId && (
+                  <li>
+                    <DropGap />
+                  </li>
+                )}
+                {column.length === 0 && !(drag && target?.column === status) && <li className="px-1.5 py-4 text-center text-xs text-ink-faint">Nothing here.</li>}
               </ul>
             </section>
           );
         })}
       </div>
+      {drag &&
+        createPortal(
+          <div
+            aria-hidden
+            className="pointer-events-none fixed left-0 top-0 z-[70] rotate-2 opacity-95 shadow-2xl"
+            style={{ width: drag.width, transform: `translate(${drag.x - drag.dx}px, ${drag.y - drag.dy}px) rotate(2deg)` }}
+          >
+            {(() => {
+              const task = board.data.tasks.find((each) => each.id === drag.id);
+              return task ? <Card task={task} epic={task.epicId ? epicName.get(task.epicId) : undefined} onOpen={() => undefined} /> : null;
+            })()}
+          </div>,
+          document.body,
+        )}
       {open && <TaskSheet taskRef={open} board={board.data} onClose={() => setOpen(null)} onOpen={setOpen} />}
       <NewTask open={creating} board={board.data} epicId={epic === 'all' ? undefined : epic} onClose={() => setCreating(false)} onCreated={(ref) => {
         setCreating(false);
@@ -128,9 +185,14 @@ function Board() {
   );
 }
 
+/** Where the card will land. */
+function DropGap() {
+  return <div data-drop-gap className="h-14 rounded-xl border-2 border-dashed border-accent-solid/60 bg-accent-solid/5" aria-hidden />;
+}
+
 function Card({ task, epic, onOpen }: { task: TeamTaskSummary; epic?: string; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} className="card w-full p-3 text-left transition active:scale-[0.98]">
+    <button type="button" onClick={onOpen} className="card w-full select-none p-3 text-left transition [-webkit-touch-callout:none] active:scale-[0.98]">
       <span className="flex items-center gap-1.5 text-[11px] text-ink-faint">
         <span className="font-semibold tabular">{task.ref}</span>
         <span className={clsx('rounded-full px-1.5 py-0.5 font-semibold', KIND_CHIP[task.kind])}>{KIND_LABEL[task.kind]}</span>

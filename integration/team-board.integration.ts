@@ -63,6 +63,31 @@ describe('the team board', () => {
     expect((await api.call(stranger, 'GET', '/roadmap')).status).toBe(403);
   });
 
+  it('moves a dragged card to another column and place, without touching the others’ updated time', async () => {
+    const owner = await api.account('owner');
+    const stranger = await api.account('stranger');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const make = async (title: string) => (await api.call<TeamTask>(owner, 'POST', '/team/tasks', { title, status: 'todo' })).body.ref;
+    const a = await make('Drag A');
+    const b = await make('Drag B');
+    const c = await make('Drag C');
+    const order = async (status: string) =>
+      (await api.call<TeamBoard>(owner, 'GET', '/team/board')).body.tasks.filter((task) => task.status === status && task.title.startsWith('Drag ')).map((task) => task.title);
+    // Newest first until placed.
+    expect(await order('todo')).toEqual(['Drag C', 'Drag B', 'Drag A']);
+    const before = (await api.db.collection('team_tasks').findOne({ title: 'Drag B' }))?.['updatedAt'];
+    // A to the top of To do, before C.
+    expect((await api.call(owner, 'POST', `/team/tasks/${a}/move`, { status: 'todo', beforeRef: c })).status).toBe(201);
+    expect(await order('todo')).toEqual(['Drag A', 'Drag C', 'Drag B']);
+    expect((await api.db.collection('team_tasks').findOne({ title: 'Drag B' }))?.['updatedAt']).toEqual(before);
+    // C to In progress (the end of the column), which also changes its status.
+    await api.call(owner, 'POST', `/team/tasks/${c}/move`, { status: 'inProgress' });
+    expect(await order('inProgress')).toEqual(['Drag C']);
+    expect(await order('todo')).toEqual(['Drag A', 'Drag B']);
+    expect((await api.call(owner, 'POST', `/team/tasks/${b}/move`, { status: 'nowhere' })).status).toBe(400);
+    expect((await api.call(stranger, 'POST', `/team/tasks/${b}/move`, { status: 'done' })).status).toBe(403);
+  });
+
   it('links a signed GitHub delivery to the task its commit names, and refuses an unsigned one', async () => {
     const owner = await api.account('owner');
     const tester = await api.account('tester');

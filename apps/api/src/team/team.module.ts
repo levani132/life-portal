@@ -80,6 +80,8 @@ export class TeamTaskRecord {
   @Prop() foundInId?: string;
   @Prop({ type: Object }) context?: BugContext;
   @Prop({ required: true }) statusChangedAt!: Date;
+  /** Its place in its column, set by dragging. Absent: not placed yet (newest at the top). */
+  @Prop() rank?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -150,6 +152,10 @@ class TaskInputDto {
 }
 class CommentDto {
   @IsString() @MinLength(1) @MaxLength(5000) text!: string;
+}
+class MoveTaskDto {
+  @IsIn(TEAM_TASK_STATUSES) status!: TeamTaskStatus;
+  @IsOptional() @IsString() @MaxLength(12) beforeRef?: string;
 }
 class EpicDto {
   @IsString() @MinLength(1) @MaxLength(60) name!: string;
@@ -234,6 +240,8 @@ export class TeamService implements OnModuleInit {
       this.tasks.find().sort({ updatedAt: -1 }).limit(2000).lean(),
       this.access.teamPeople(),
     ]);
+    // A column's order: tasks not placed yet first (newest first), then by where they were dragged.
+    rows.sort((a, b) => (a.rank == null ? -1 : 0) - (b.rank == null ? -1 : 0) || (a.rank ?? 0) - (b.rank ?? 0));
     const numbers = rows.map((row) => row.number);
     const [commits, commentCounts] = await Promise.all([
       this.commits.find({ taskNumbers: { $in: numbers } }).sort({ at: -1 }).lean(),
@@ -338,6 +346,36 @@ export class TeamService implements OnModuleInit {
     }
     await this.tasks.updateOne({ _id: row._id }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
     return this.task(userId, String(row._id));
+  }
+
+  /**
+   * Dragging a card: into `status`, just before `beforeRef` (or at the end of the column). The
+   * column is renumbered in the order it is shown, so a filtered view (one epic) places the card
+   * next to the card it was dropped by, whatever is hidden.
+   */
+  async move(userId: string, ref: string, input: { status: TeamTaskStatus; beforeRef?: string }): Promise<{ ok: true }> {
+    await this.access.requireTeam(userId);
+    const row = await this.find(ref);
+    const column = (await this.tasks.find({ status: input.status, _id: { $ne: row._id } }).sort({ updatedAt: -1 }).lean())
+      .sort((a, b) => (a.rank == null ? -1 : 0) - (b.rank == null ? -1 : 0) || (a.rank ?? 0) - (b.rank ?? 0));
+    const before = input.beforeRef ? (await this.find(input.beforeRef))._id : undefined;
+    const at = before ? column.findIndex((task) => String(task._id) === String(before)) : -1;
+    const ordered = [...column];
+    ordered.splice(at === -1 ? ordered.length : at, 0, row);
+    await this.tasks.bulkWrite(
+      ordered.map((task, rank) => ({
+        updateOne: {
+          filter: { _id: task._id },
+          update:
+            String(task._id) === String(row._id) && row.status !== input.status
+              ? { $set: { rank, status: input.status, statusChangedAt: new Date() } }
+              : { $set: { rank } },
+          // Reordering is not an edit: the other cards keep their "updated" time.
+          timestamps: String(task._id) === String(row._id),
+        },
+      })),
+    );
+    return { ok: true };
   }
 
   async comment(userId: string, ref: string, text: string, viaAssistant = false): Promise<TeamTask> {
@@ -719,6 +757,9 @@ export class TeamController {
   @Post('tasks') create(@CurrentUser('userId') userId: string, @Body() dto: TaskInputDto) {
     if (!dto.title) throw new BadRequestException('A task needs a title.');
     return this.team.create(userId, { ...dto, title: dto.title });
+  }
+  @Post('tasks/:ref/move') move(@CurrentUser('userId') userId: string, @Param('ref') ref: string, @Body() dto: MoveTaskDto) {
+    return this.team.move(userId, ref, dto);
   }
   @Patch('tasks/:ref') update(@CurrentUser('userId') userId: string, @Param('ref') ref: string, @Body() dto: TaskInputDto) {
     return this.team.update(userId, ref, dto);

@@ -35,3 +35,13 @@ with what to check, and comments with details.
 
 `RoadmapStep.epic` names an epic key; `GET /api/roadmap` adds `progress` (total, done, testing,
 in progress) from the board on every read.
+
+## Dragging cards (2026-11-30)
+
+A card is dragged with the mouse (press and move 5 px) or a finger (hold 350 ms, then move;
+moving first is a scroll). `lib/board-drag.ts` follows the touch rules in CLAUDE.md: its
+non-passive `touchmove` listener is registered at mount, and the card stays the element the finger
+is on. Dropping calls `POST /team/tasks/:ref/move` `{ status, beforeRef? }`, which puts the card
+before `beforeRef` (or at the end) and renumbers the column's `rank` in the order shown; only the
+moved card's `updatedAt` changes. Cards never placed have no `rank` and sit at the top, newest
+first. The board updates at once and re-reads after the server answers.

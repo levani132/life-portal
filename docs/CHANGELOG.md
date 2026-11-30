@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: Drag cards on the team board
+
+- Drag a task to another column or place: press and move with a mouse, or hold a moment and
+  move with a finger. Near an edge the board scrolls by itself; a dashed gap shows where it lands.
+
 ## 2026-11-29: Meal guess comparison: many photos, a test set, and history
 
 - Menu → Meal guess (AI) runs several photos through several models in one go, one photo at a
