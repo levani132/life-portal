@@ -51,6 +51,8 @@ export function PortalWallpaperLayer({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const dim = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const cover = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const src = wallpaperSrc(wallpaper);
   const [top, setTop] = useState<string | undefined>(() =>
@@ -80,6 +82,13 @@ export function PortalWallpaperLayer({
     const sync = () => {
       const node = host.current;
       const visible = !!node && !node.closest('[inert]');
+      // Straight on the nodes as well as through state: the tab is already showing in this frame,
+      // and a re-render would uncover the picture a frame later.
+      if (layer.current) {
+        layer.current.style.zIndex = visible ? '-20' : '-30';
+        layer.current.dataset.wallpaperLayer = visible ? 'on' : 'away';
+      }
+      if (cover.current) cover.current.style.display = visible ? 'none' : 'block';
       setOnScreen(visible);
       if (visible) {
         chromeOwner = token;
@@ -129,17 +138,21 @@ export function PortalWallpaperLayer({
   return (
     <>
       <span ref={host} hidden />
-      {/* Always mounted, hidden while this tab is away: the picture stays decoded, so coming back
-          to the tab shows it at once instead of a frame later (owner, 2026-11-29). */}
+      {/* Always mounted and always painted (owner, 2026-11-29 and 2026-12-01). While this tab is
+          away the picture is *covered* by the page's own colour, never hidden: iOS drops the decoded
+          pixels of a hidden image, and decoding a full-screen photo again took about half a second
+          on coming back, with the page showing on a bare background meanwhile. Away layers also sit
+          below the one on screen, so Home's and a portal's wallpapers never cover each other. */}
       {mounted &&
         createPortal(
-          <div aria-hidden className={clsx('pointer-events-none fixed inset-0 -z-20 overflow-hidden', !onScreen && 'invisible')} data-wallpaper-layer={onScreen ? 'on' : 'away'}>
+          <div ref={layer} aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden" style={{ zIndex: onScreen ? -20 : -30 }} data-wallpaper-layer={onScreen ? 'on' : 'away'}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link; next/image would cache it. */}
             <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover object-top" decoding="async" fetchPriority="high" />
             {/* Fully the page's own colour from two thirds down: the presets are drawn dark at
                 the bottom, and in light mode an 80% veil over that came out a muddy grey. */}
             <div className="absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/35 via-35% to-surface to-65%" />
             <div ref={dim} className="absolute inset-0 bg-surface" style={{ opacity: 0 }} />
+            <div ref={cover} className="absolute inset-0 bg-surface" style={{ display: onScreen ? 'none' : 'block' }} />
           </div>,
           document.body,
         )}
