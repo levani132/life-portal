@@ -83,3 +83,33 @@ each provider's own bill is the truth.
 
 `entitlements`, `ai_usage` owned (deleted with the account); `ai_day_counts` machinery;
 `ai_settings`, `ai_settings_log`, `ai_daily`, `ai_quality` hold no person.
+
+## The AI coach (LP-54, spec 054)
+
+`apps/api/src/ai/ai-chat.ts` (`AiChatModule`), `chat-providers.ts`. Routes under `/ai/chat`,
+`@RequireModule('nutrition')`, closed to pages: `GET ?today=&before=` (30 messages a page,
+memories, `enabled`/`limitMessage`, `provider`, `consented`), `POST consent { provider }`,
+`POST messages { text }` → the person's message and the answer, `POST messages/:id/cards/:cardId/log`
+and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
+
+- **Collections**, all owned: `ai_chat_messages` (role, text, `cards`, `onStandard`),
+  `ai_memories` (at most `AI_MEMORY_MAX` = 40, 200 characters each), `ai_chat_settings`
+  (`consent.<provider>`: when the person agreed).
+- **A turn**: `grant('chat')` → consent for that model's provider (403 `CONSENT_REQUIRED`
+  otherwise) → the fixed instructions (cached on Anthropic) + this person's context (today, goal,
+  targets, today's totals, memories with their ids) + the history window (`chatWindow()`: about
+  8,000 characters, at most 24 messages, starting with the person's) → up to 5 rounds of tool
+  calls → the answer. `record('chat')` with the summed tokens and cost; a failed turn stores
+  nothing and costs the person nothing. Both messages are stored only after an answer.
+- **Providers**: `AnthropicChat` (official SDK, manual tool loop, strict tools, effort `low`) and
+  `OpenAiChat` (Responses API, function tools, `store: false`, encrypted reasoning passed back
+  between rounds). On the last round tools are withheld so the model must answer.
+- **Tools** (`runTool()`, never throws; an error is the answer): `get_day` (the last 120 days
+  only), `get_recent_days` (1–14), `get_weight` (10 newest), `search_foods` (own foods, then the
+  world catalogue without a live lookup, refs `own:<id>` / `world:<id>`), `propose_log` (checked:
+  the person's own food or a catalogue row, 1–3000 g, a day in the last 14, at most 3 cards and 12
+  foods an answer), `remember`, `forget`.
+- **Cards** are stored on the answer. Log claims the card (`proposed` → `logged`) before writing,
+  so a double tap logs once, and puts it back if a write fails; world foods are added to the
+  person's foods first (`addWorldFood`), then `createEntry` snapshots the facts as always.
+- Earlier messages go to the model as text; a card becomes one line with its outcome.

@@ -1,0 +1,332 @@
+'use client';
+
+import clsx from 'clsx';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Brain, Check, Sparkles, Trash2 } from 'lucide-react';
+import {
+  AI_CHAT_MAX_LENGTH,
+  type AiChatMessage,
+  type AiChatSendResult,
+  type AiChatView,
+  type AiLogCard,
+  type PortalState,
+} from '@life-portal/shared-types';
+import { mgToG } from '@life-portal/shared-domain';
+import { api, ApiError, NetworkError } from '../lib/api';
+import { revalidate, useApi } from '../lib/hooks';
+import { actingPageId } from '../lib/identity';
+import { todayLocal } from '../lib/local-day';
+import { PROVIDER_NAME } from '../lib/meal-guess';
+import { Composer } from './messages';
+import { ErrorNote, Modal, Spinner } from './ui';
+
+export const AI_CHAT_PATH = '/messages/ai';
+
+const SLOT_LABEL: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', uncategorized: 'Other' };
+
+function AiMark({ size = 36 }: { size?: number }) {
+  return (
+    <span className="flex shrink-0 items-center justify-center rounded-full bg-accent-solid/15 text-accent" style={{ width: size, height: size }} aria-hidden>
+      <Sparkles size={Math.round(size * 0.5)} />
+    </span>
+  );
+}
+
+/**
+ * LP-54: the AI conversation, pinned at the top of Messages for anyone with Food on (not when
+ * acting as a page: the chat reads one person's diary).
+ */
+export function AiChatRow() {
+  const portal = useApi<PortalState>('/portal').data;
+  if (!portal?.access.nutrition || actingPageId()) return null;
+  return (
+    <Link href={AI_CHAT_PATH} className="-mx-2 mb-1 flex items-center gap-3 rounded-xl px-2 py-2 active:bg-surface-raised hover:bg-surface-raised">
+      <AiMark size={52} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">AI coach</span>
+        <span className="block truncate text-sm text-ink-muted">Ask about your day, or say what you ate</span>
+      </span>
+    </Link>
+  );
+}
+
+function errorText(caught: unknown, fallback: string) {
+  if (caught instanceof NetworkError) return 'The AI needs a connection. Your message was not sent.';
+  return caught instanceof Error ? caught.message : fallback;
+}
+
+function LogCard({ message, card, onChange }: { message: AiChatMessage; card: AiLogCard; onChange: (next: AiChatMessage) => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const total = card.items.reduce((sum, item) => sum + item.energyKcal, 0);
+  const protein = card.items.reduce((sum, item) => sum + item.proteinMg, 0);
+  const act = (what: 'log' | 'dismiss') => {
+    setPending(true);
+    setError(null);
+    api
+      .post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/${what}`)
+      .then((next) => {
+        onChange(next);
+        if (what === 'log') void revalidate('/nutrition');
+      })
+      .catch((caught: unknown) => setError(errorText(caught, 'That could not be logged.')))
+      .finally(() => setPending(false));
+  };
+  return (
+    <div className={clsx('mt-2 w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-sm text-ink', card.status === 'dismissed' && 'opacity-60')}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
+        {SLOT_LABEL[card.slot] ?? card.slot}
+        {card.day !== todayLocal() ? ` · ${new Date(`${card.day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}
+      </p>
+      <ul className="mt-1.5 space-y-1">
+        {card.items.map((item, index) => (
+          <li key={index} className="flex justify-between gap-3">
+            <span className="min-w-0 truncate">
+              {item.name} <span className="text-ink-faint">· {item.amount} {item.unit}</span>
+            </span>
+            <span className="tabular shrink-0 text-ink-muted">{item.energyKcal} kcal</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 border-t border-border pt-1.5 text-xs text-ink-muted">
+        {total} kcal · protein {mgToG(protein, 1)} g
+      </p>
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+      {card.status === 'proposed' ? (
+        <div className="mt-2 flex gap-2">
+          <button type="button" className="btn-primary" disabled={pending} onClick={() => act('log')}>
+            {pending ? 'Logging…' : 'Log'}
+          </button>
+          <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('dismiss')}>
+            Not now
+          </button>
+        </div>
+      ) : (
+        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
+          {card.status === 'logged' ? (
+            <>
+              <Check size={14} className="text-success" aria-hidden /> Logged
+            </>
+          ) : (
+            'Not logged'
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
+  const mine = message.role === 'user';
+  return (
+    <div className={clsx('flex flex-col', mine ? 'items-end' : 'items-start')}>
+      <span
+        className={clsx(
+          'max-w-[85%] whitespace-pre-wrap break-words px-3.5 py-2 text-[15px]',
+          mine ? 'rounded-2xl rounded-br-md bg-info-solid text-white' : 'rounded-2xl rounded-bl-md bg-surface-raised text-ink',
+        )}
+        title={new Date(message.createdAt).toLocaleString()}
+      >
+        {message.text}
+      </span>
+      {message.cards?.map((card) => <LogCard key={card.id} message={message} card={card} onChange={onChange} />)}
+      {message.onStandard && <span className="mt-0.5 text-[11px] text-ink-faint">Answered by the standard model: this month’s AI is used up.</span>}
+    </div>
+  );
+}
+
+/**
+ * The conversation: consent first (the diary goes to a provider with every message), then the
+ * messages, cards the person taps to log, and what the AI remembers, which they can delete.
+ */
+export function AiConversation({ draft }: { draft?: string }) {
+  const today = todayLocal();
+  const view = useApi<AiChatView>(`/ai/chat?today=${today}`);
+  const [messages, setMessages] = useState<AiChatMessage[] | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ text: string; error: string } | null>(null);
+  const [memoriesOpen, setMemoriesOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (view.data && messages === null) {
+      setMessages(view.data.messages);
+      setHasMore(view.data.hasMore);
+    }
+  }, [view.data, messages]);
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: 'end' });
+  }, [messages?.length, pending]);
+
+  if (view.error) return <ErrorNote message={errorText(view.error, 'The AI chat could not be loaded.')} />;
+  if (!view.data || messages === null) return <Spinner />;
+  const data = view.data;
+
+  const replace = (next: AiChatMessage) => setMessages((list) => (list ?? []).map((each) => (each.id === next.id ? next : each)));
+  const send = (text: string) => {
+    setPending(text);
+    setFailed(null);
+    api
+      .post<AiChatSendResult>(`/ai/chat/messages?today=${todayLocal()}`, { text })
+      .then((result) => {
+        setMessages((list) => [...(list ?? []), ...result.messages]);
+        void view.mutate();
+      })
+      .catch((caught: unknown) => {
+        setFailed({ text, error: errorText(caught, 'The AI could not answer. Try again.') });
+        if (caught instanceof ApiError && caught.status === 403) void view.mutate();
+      })
+      .finally(() => setPending(null));
+  };
+  const loadOlder = () => {
+    const first = messages[0];
+    if (!first) return;
+    setOlderBusy(true);
+    api
+      .get<AiChatView>(`/ai/chat?today=${today}&before=${first.id}`)
+      .then((page) => {
+        setMessages((list) => [...page.messages, ...(list ?? [])]);
+        setHasMore(page.hasMore);
+      })
+      .finally(() => setOlderBusy(false));
+  };
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
+      <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
+        <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
+          <ArrowLeft size={20} />
+        </Link>
+        <AiMark />
+        <span className="min-w-0 flex-1 truncate font-semibold">AI coach</span>
+        <button type="button" className="btn-ghost px-2" onClick={() => setMemoriesOpen(true)} aria-label="What the AI remembers">
+          <Brain size={18} />
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-2 pb-3">
+        {hasMore && (
+          <div className="flex justify-center py-2">
+            <button type="button" className="btn-ghost text-sm" disabled={olderBusy} onClick={loadOlder}>
+              {olderBusy ? 'Loading…' : 'Load earlier messages'}
+            </button>
+          </div>
+        )}
+        {!messages.length && !pending && (
+          <div className="space-y-2 py-8 text-center text-sm text-ink-muted">
+            <p>Ask about your day, your protein, what to eat tonight, or say what you ate and it will offer to log it.</p>
+            <p className="text-xs text-ink-faint">It coaches; it is not a doctor. Nothing is logged until you tap Log.</p>
+          </div>
+        )}
+        {messages.map((message) => (
+          <Bubble key={message.id} message={message} onChange={replace} />
+        ))}
+        {pending && (
+          <>
+            <div className="flex justify-end">
+              <span className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-info-solid/60 px-3.5 py-2 text-[15px] text-white">{pending}</span>
+            </div>
+            <p className="flex items-center gap-2 px-1 text-sm text-ink-muted" role="status">
+              <Sparkles size={16} className="animate-pulse text-accent" aria-hidden /> Thinking…
+            </p>
+          </>
+        )}
+        {failed && (
+          <div className="flex flex-col items-end gap-1">
+            <button
+              type="button"
+              className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-danger-solid/50 bg-danger-solid/10 px-3.5 py-2 text-left text-[15px] text-danger"
+              onClick={() => send(failed.text)}
+            >
+              {failed.text}
+              <span className="mt-0.5 block text-[11px] opacity-80">{failed.error} Tap to try again.</span>
+            </button>
+          </div>
+        )}
+        <div ref={bottom} />
+      </div>
+
+      <div className="sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        {!data.enabled ? (
+          <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>
+        ) : !data.consented && data.provider ? (
+          <Consent provider={data.provider} onAgreed={() => void view.mutate()} />
+        ) : (
+          <Composer onSend={send} initial={draft} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} />
+        )}
+      </div>
+
+      <Modal open={memoriesOpen} onClose={() => setMemoriesOpen(false)} title="What the AI remembers">
+        {data.memories.length === 0 ? (
+          <p className="text-sm text-ink-muted">Nothing yet. When you tell it something worth keeping (a diet, an allergy, a routine), it saves it here, and you can delete it.</p>
+        ) : (
+          <ul className="divide-y divide-border text-sm">
+            {data.memories.map((memory) => (
+              <li key={memory.id} className="flex items-center justify-between gap-2 py-2">
+                <span className="min-w-0 break-words">{memory.text}</span>
+                <button
+                  type="button"
+                  className="btn-ghost shrink-0 px-2"
+                  aria-label={`Forget: ${memory.text}`}
+                  onClick={() => void api.delete(`/ai/chat/memories/${memory.id}`).then(() => view.mutate())}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {messages.length > 0 && (
+          <button type="button" className="btn-ghost mt-3 text-danger" onClick={() => setClearOpen(true)}>
+            Clear the conversation
+          </button>
+        )}
+      </Modal>
+      <Modal
+        open={clearOpen}
+        onClose={() => setClearOpen(false)}
+        title="Clear the conversation?"
+        submitLabel="Clear"
+        onSubmit={() => {
+          setClearOpen(false);
+          setMemoriesOpen(false);
+          void api.delete('/ai/chat').then(() => {
+            setMessages([]);
+            setHasMore(false);
+          });
+        }}
+      >
+        <p className="text-sm text-ink-muted">Every message is deleted. What it remembers stays until you delete it, and nothing you logged changes.</p>
+      </Modal>
+    </div>
+  );
+}
+
+function Consent({ provider, onAgreed }: { provider: 'anthropic' | 'openai'; onAgreed: () => void }) {
+  const [pending, setPending] = useState(false);
+  return (
+    <div className="space-y-2 py-1 text-sm">
+      <p className="text-ink-muted">
+        Each message you send goes to {PROVIDER_NAME[provider]} with what the AI needs to answer: your targets, what you logged, your weigh-ins when it looks them up, and the facts it remembers. Not your name or email. {PROVIDER_NAME[provider]} does not train on it.
+      </p>
+      <button
+        type="button"
+        className="btn-primary w-full justify-center"
+        disabled={pending}
+        onClick={() => {
+          setPending(true);
+          void api
+            .post('/ai/chat/consent', { provider })
+            .then(onAgreed)
+            .finally(() => setPending(false));
+        }}
+      >
+        Agree and start
+      </button>
+    </div>
+  );
+}

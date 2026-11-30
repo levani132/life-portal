@@ -3171,3 +3171,24 @@ Owner's decisions (LP-53, LP-63–65, LP-68), built overnight.
 - **The meal guess is on for everyone now.** Before, it was off until a model was chosen. The
   model chosen in the old switch became the default photo model, once.
 - **Quality is measured by corrections**, counted per model, never with the foods.
+
+---
+
+## 2026-11-30 · The AI coach: its own conversation, tools instead of a dump, cards instead of writes (spec 054)
+
+Built overnight from the owner's shape (LP-54).
+- **Its own collections and route, pinned in Messages**, not a row in `conversations`: a
+  conversation there is between accounts, and the coach is not one. `/messages/ai` sits under
+  Messages so it looks and behaves like a chat (the shell's chat layout matches it).
+- **The model looks things up with tools** rather than receiving the whole diary each turn: each
+  message carries today's totals, targets and memories, and anything more is read on demand. That
+  keeps a message near 2–3k input tokens (about 0.03¢ on Haiku) and sends less personal data.
+- **It never writes.** `propose_log` makes a card; the person's tap logs through `createEntry`,
+  so facts are snapshotted by the server as everywhere else. A card logs once.
+- **Consent per provider, stored on the server**, because the chat sends health data with every
+  message (unlike the meal photo, which is one picture): the person is asked again if the
+  developer moves the chat to another provider. Privacy page updated (LEGAL_VERSION 2026-12-03).
+- **Memories are visible and deletable**; health conditions are remembered only when asked.
+- Not in v1: a running summary of older messages (the window is the newest ~2k tokens), a photo
+  in the chat (Ask in chat carries what the AI saw as text), training questions, check-ins the
+  coach starts.

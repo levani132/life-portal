@@ -16,6 +16,7 @@ import { TeamModule } from '../team/team.module';
 import { ThemesModule } from '../themes/themes.module';
 import { AccessModule, ModuleAccessGuard } from '../access/access.module';
 import { AiCoreModule } from '../ai/ai-core.module';
+import { AiChatModule } from '../ai/ai-chat.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { MessagesModule } from '../messages/messages.module';
 import { PortalModule } from '../portal/portal.module';
@@ -76,6 +77,7 @@ import { IdempotencyModule } from '../idempotency/idempotency.module';
     BoardsModule,
     PersonalModule,
     AiCoreModule,
+    AiChatModule,
     NutritionModule,
     TrainingModule,
     ProgrammesModule,

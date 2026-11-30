@@ -1,0 +1,66 @@
+import { randomUUID } from 'node:crypto';
+import type { AiChatMessage } from '@life-portal/shared-types';
+import { account, call, expect, signIn, snap, test, today } from '../support';
+
+/**
+ * LP-54: the AI coach is pinned in Messages. The first message asks for consent; the answer can
+ * carry a card that logs only when tapped. The test server has no AI keys, so the chat routes are
+ * stubbed; the Log tap writes to the real diary (the API side is covered by ai-chat.integration).
+ */
+test('the AI coach asks first, answers, and logs a proposed food only on a tap', async ({ page }) => {
+  const ana = await account('Ana');
+  const food = await call<{ id: string; name: string }>(ana, 'POST', '/nutrition/foods', { name: `Coach oats ${randomUUID().slice(0, 6)}`, unit: 'g', servingSize: 40, entryMode: 'per_100', energyKcal: 380, proteinMg: 13000, fatMg: 7000, carbMg: 60000 });
+  const day = today();
+  const reply: AiChatMessage = {
+    id: '6b0000000000000000000001',
+    role: 'assistant',
+    text: 'Here is your breakfast. Tap Log if it looks right.',
+    cards: [{ id: 'card-1', kind: 'log', day, slot: 'breakfast', status: 'proposed', items: [{ ref: { kind: 'own', foodId: food.id }, name: food.name, amount: 60, unit: 'g', energyKcal: 228, proteinMg: 7800 }] }],
+    createdAt: new Date().toISOString(),
+  };
+  // The test server has no AI keys, so the view is stubbed too; consent is remembered here.
+  let consented = false;
+  await page.route('**/api/ai/chat?*', async (route) => {
+    await route.fulfill({ json: { enabled: true, provider: 'anthropic', consented, messages: [], hasMore: false, memories: [] } });
+  });
+  await page.route('**/api/ai/chat/consent', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ provider: 'anthropic' });
+    consented = true;
+    await route.fulfill({ status: 204 });
+  });
+  await page.route('**/api/ai/chat/messages?*', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ text: 'I had 60 g of oats for breakfast' });
+    await route.fulfill({ json: { messages: [{ id: '6b0000000000000000000000', role: 'user', text: 'I had 60 g of oats for breakfast', createdAt: new Date().toISOString() }, reply] } });
+  });
+  // The tap logs through the diary's own write; the card's state comes back from the server.
+  await page.route('**/api/ai/chat/messages/*/cards/card-1/log', async (route) => {
+    await call(ana, 'POST', '/nutrition/entries', { day, slot: 'breakfast', foodId: food.id, amount: 60 });
+    await route.fulfill({ json: { ...reply, cards: [{ ...reply.cards![0], status: 'logged' }] } });
+  });
+
+  await signIn(page, ana);
+  await page.goto('/messages');
+  await page.getByRole('link', { name: /AI coach/ }).click();
+  await expect(page.getByText(/Each message you send goes to/)).toBeVisible();
+  await snap(page, '09-ai-consent');
+  await page.getByRole('button', { name: 'Agree and start' }).click();
+
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await box.fill('I had 60 g of oats for breakfast');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Here is your breakfast.')).toBeVisible();
+  await expect(page.getByText('228 kcal').first()).toBeVisible();
+  await snap(page, '09-ai-card');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-card-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  await page.getByRole('button', { name: 'Log', exact: true }).click();
+  await expect(page.getByText('Logged', { exact: true })).toBeVisible();
+  const entries = await call<{ facts: { name: string }; amount: number }[]>(ana, 'GET', `/nutrition/entries?day=${day}`);
+  expect(entries).toEqual([expect.objectContaining({ amount: 60, facts: expect.objectContaining({ name: food.name }) })]);
+
+  // What it remembers is one tap away, and empty until it saves something.
+  await page.getByRole('button', { name: 'What the AI remembers' }).click();
+  await expect(page.getByText(/Nothing yet/)).toBeVisible();
+});

@@ -224,7 +224,9 @@ three have moved into the numbered steps, because friends already use the app.
    database supply the numbers, and the model's own only where nothing matches, labelled. Anthropic
    and OpenAI behind one switch (Menu → Meal guess), compared on the same photo with each call's
    cost. Tiers (spec 053): Free 3 photos a month on the strong model, Plus every meal, an opt-in
-   free week; the developer sets models and allowances per tier in Menu → AI settings.
+   free week; the developer sets models and allowances per tier in Menu → AI settings. Label
+   reading from a photo, and the AI coach in Messages (spec 054): answers from the diary with
+   tools, proposes cards the person taps to log, remembers facts they can delete.
 9. **Groups and challenges.** Streaks, protein-target days, logging streaks, staying within
    calories. A challenge sees only a computed score, never the diary. Group chat reuses the
    messages module (conversations already have a members shape). Ahead of search (2026-11-20):

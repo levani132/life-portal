@@ -31,6 +31,7 @@ import { useSocialApi } from '../lib/social-hooks';
 import { actingPageId } from '../lib/identity';
 import { ByPersonMark, PageMark } from './identity-switcher';
 import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
+import { AiChatRow } from './ai-chat';
 
 /** While a conversation is on screen and the app is visible (research R1). */
 const SYNC_MS = 3000;
@@ -86,6 +87,7 @@ export function Inbox() {
         people={friends.data?.people}
         loading={!friends.data && !friends.error}
       />
+      <AiChatRow />
       {inbox.isLoading ? (
         <Spinner />
       ) : inbox.error ? (
@@ -733,12 +735,25 @@ function Bubble({
   );
 }
 
-function Composer({ onSend }: { onSend: (text: string) => void }) {
-  const [text, setText] = useState('');
+export function Composer({
+  onSend,
+  initial = '',
+  placeholder = 'Message…',
+  maxLength = MAX_MESSAGE_LENGTH,
+  disabled = false,
+}: {
+  onSend: (text: string) => void;
+  /** A draft to start from (LP-61: "Ask in chat" from the meal guess). */
+  initial?: string;
+  placeholder?: string;
+  maxLength?: number;
+  disabled?: boolean;
+}) {
+  const [text, setText] = useState(initial);
   const area = useRef<HTMLTextAreaElement>(null);
   const trimmed = text.trim();
   const submit = () => {
-    if (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH) return;
+    if (!trimmed || trimmed.length > maxLength || disabled) return;
     onSend(trimmed);
     setText('');
     area.current?.focus();
@@ -762,9 +777,9 @@ function Composer({ onSend }: { onSend: (text: string) => void }) {
         ref={area}
         rows={1}
         className="field max-h-36 min-h-11 flex-1 resize-none py-2.5"
-        placeholder="Message…"
+        placeholder={placeholder}
         aria-label="Message"
-        maxLength={MAX_MESSAGE_LENGTH}
+        maxLength={maxLength}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
@@ -783,7 +798,7 @@ function Composer({ onSend }: { onSend: (text: string) => void }) {
       <button
         type="submit"
         className="btn-primary h-11 w-11 shrink-0 justify-center p-0"
-        disabled={!trimmed}
+        disabled={!trimmed || disabled}
         aria-label="Send"
       >
         <Send size={18} />

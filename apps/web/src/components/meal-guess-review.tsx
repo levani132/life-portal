@@ -1,7 +1,9 @@
 'use client';
 
 import clsx from 'clsx';
-import { Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { MessageCircle, Sparkles } from 'lucide-react';
+import { AI_CHAT_PATH } from './ai-chat';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Food, FoodWithUsage, MealGuess, MealGuessItem, MealGuessQuestion, MealSlot } from '@life-portal/shared-types';
 import { MEAL_SLOTS } from '@life-portal/shared-types';
@@ -131,6 +133,13 @@ export function MealGuessReview({
         </p>
       )}
       {guess.note && <p className="text-sm text-warning">{guess.note}</p>}
+      {/* LP-61: for what a list cannot say ("my grandmother's recipe"), the chat, with what the AI saw. The photo stays here. */}
+      <Link
+        href={`${AI_CHAT_PATH}?draft=${encodeURIComponent(`About my meal photo (the AI saw ${rows.filter((row) => row.keep).map((row) => `${row.item.name} ${row.amount} ${row.item.unit}`).join(', ') || 'nothing it could name'}): `)}`}
+        className="inline-flex items-center gap-1 text-sm font-medium text-accent"
+      >
+        <MessageCircle size={14} aria-hidden /> Ask in chat instead
+      </Link>
       {guess.questions?.length && !guess.followUp && photo && onGuess ? (
         <Questions
           questions={guess.questions}

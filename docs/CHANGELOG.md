@@ -2,6 +2,17 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: The AI coach
+
+- **AI coach** is pinned at the top of Messages. Ask about your day, your protein, what to eat
+  tonight; say what you ate and it offers a card with the foods and calories. Nothing is logged
+  until you tap **Log**.
+- It remembers short facts you tell it (a diet, an allergy, a routine); see and delete them under
+  the brain button. You can clear the conversation there too.
+- The first time, it says what is sent to the AI provider with each message and asks you to agree.
+- From a meal photo's review, **Ask in chat instead** opens the coach with what the AI saw.
+- Free includes 5 messages a day; Plus 60.
+
 ## 2026-11-30: Read a nutrition label from a photo
 
 - Adding a food (or a barcode nobody has yet): **Read the label** photographs the nutrition table

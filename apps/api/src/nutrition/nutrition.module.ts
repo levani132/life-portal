@@ -433,6 +433,6 @@ export class NutritionController {
     NutritionPublicationService,
     MealPlansService,
   ],
-  exports: [NutritionService, NutritionPublicationService, MealPlansService],
+  exports: [NutritionService, NutritionPublicationService, MealPlansService, WorldFoodsService],
 })
 export class NutritionModule {}
