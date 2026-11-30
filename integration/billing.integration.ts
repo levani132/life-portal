@@ -95,4 +95,30 @@ describe('Plus on the web', () => {
     expect(calls.cancelled).toEqual(['sub_bo']);
     expect(await api.db.collection('billing_customers').countDocuments({ userId: bo.id })).toBe(0);
   });
+
+  it('takes the native apps’ purchases from RevenueCat, and one store ending never ends another’s Plus', async () => {
+    const cy = await api.account('cy');
+    Object.assign(api.app.get(CONFIG), { revenueCat: { webhookAuth: 'Bearer rc-secret', entitlement: 'plus' } });
+    const rc = (auth: string, event: Record<string, unknown>) =>
+      fetch(`${api.url}/billing/revenuecat-webhook`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: auth }, body: JSON.stringify({ api_version: '1.0', event }) });
+    const expires = Date.UTC(2027, 1, 1);
+    const purchase = { type: 'INITIAL_PURCHASE', app_user_id: cy.id, entitlement_ids: ['plus'], expiration_at_ms: expires, store: 'APP_STORE' };
+    expect((await rc('Bearer wrong', purchase)).status).toBe(401);
+    expect((await rc('Bearer rc-secret', { ...purchase, entitlement_ids: ['other'] })).status).toBe(200);
+    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-20')).body.tier).toBe('free');
+    await rc('Bearer rc-secret', purchase);
+    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-20')).body).toMatchObject({ tier: 'plus', source: 'apple', until: '2027-02-01' });
+
+    // A Stripe subscription ending (say, an old web one) leaves the App Store's Plus alone.
+    subscription = { id: 'sub_cy', customer: `cus_${cy.id}`, status: 'canceled', currency: 'usd', cancel_at_period_end: false, metadata: { userId: cy.id }, items: { data: [{ current_period_end: Math.floor(Date.UTC(2026, 11, 1) / 1000) }] } as unknown as Stripe.ApiList<Stripe.SubscriptionItem> };
+    await hook('good', { type: 'customer.subscription.deleted', data: { object: { id: 'sub_cy', object: 'subscription' } } });
+    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-20')).body).toMatchObject({ tier: 'plus', source: 'apple' });
+
+    // Cancelled in the store: Plus to the end of the period; expired: Free.
+    await rc('Bearer rc-secret', { ...purchase, type: 'CANCELLATION' });
+    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2027-01-31')).body.tier).toBe('plus');
+    await rc('Bearer rc-secret', { ...purchase, type: 'EXPIRATION' });
+    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2027-01-31')).body.tier).toBe('free');
+  });
 });
+

@@ -350,7 +350,13 @@ export class AiCoreService implements OnModuleInit {
 
   /** Payment providers' only door (webhooks, later): Plus on or off from a source. */
   async setPaidPlus(userId: string, source: Exclude<EntitlementSource, 'trial' | 'comp'>, active: boolean, until?: string): Promise<void> {
-    await this.entitlements.updateOne({ userId }, { $set: { plus: { source, active, ...(until ? { until } : {}) } } }, { upsert: true });
+    const plus = { source, active, ...(until ? { until } : {}) };
+    if (active) {
+      await this.entitlements.updateOne({ userId }, { $set: { plus } }, { upsert: true });
+      return;
+    }
+    // Ending one source never ends Plus that another gave (an App Store subscription, a gift).
+    await this.entitlements.updateOne({ userId, $or: [{ plus: { $exists: false } }, { 'plus.source': source }] }, { $set: { plus } });
   }
 
   // ---- settings

@@ -67,6 +67,7 @@ Last reviewed: 2026-11-22.
 | Service | For | When |
 |---|---|---|
 | A hash-matching service (PhotoDNA, Thorn Safer, or Cloudflare's scanner) | Matching known abuse images, which the photo check does not do | Before large-scale public photos |
+| RevenueCat | Plus bought in the iPhone and Android apps (LP-71). The server's webhook is built (`docs/modules/billing.md`), off until `REVENUECAT_WEBHOOK_AUTH` is set; it will receive the account id and what was bought | With the native apps |
 | Zoho Mail or Google Workspace | Replying *from* `support@lifeportal.one` | When forwarding is not enough |
 | EUIPO and Sakpatenti | Registering the trademark | Once the app shows its worth |
 | A video service (Mux or Cloudflare Stream) | Video that plays everywhere | Roadmap step 15 |

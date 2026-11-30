@@ -104,6 +104,8 @@ export interface AppConfig {
   imageCheck?: ImageCheckConfig;
   /** LP-69: Stripe for Plus on the web. Absent: no "Get Plus" button, nothing charged. */
   stripe?: StripeConfig;
+  /** LP-71: RevenueCat's webhook for the native apps' purchases. Absent: the route answers 404. */
+  revenueCat?: { webhookAuth: string; entitlement: string };
 }
 
 export type ImageCheckConfig = { provider: 'openai'; apiKey: string };
@@ -386,6 +388,9 @@ export function loadConfig(): AppConfig {
     google: googleConfig(process.env, web),
     imageCheck: imageCheckConfig(process.env),
     stripe: stripeConfig(process.env),
+    revenueCat: process.env['REVENUECAT_WEBHOOK_AUTH']?.trim()
+      ? { webhookAuth: process.env['REVENUECAT_WEBHOOK_AUTH'].trim(), entitlement: process.env['REVENUECAT_ENTITLEMENT']?.trim() || 'plus' }
+      : undefined,
   };
 }
 

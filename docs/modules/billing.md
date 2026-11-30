@@ -45,3 +45,20 @@ equal) and the subscription's state. All routes `@AsPerson`: a page has no plan.
 4. Customer portal settings in Stripe: allow cancelling and updating the card.
 5. Terms (`/terms`) need a section on paid plans (price, renewal, cancelling, refunds and the EU
    right of withdrawal) before the first sale.
+
+## The native apps: RevenueCat (LP-71, server side)
+
+`POST /billing/revenuecat-webhook` (`@TokenAuth()`), checked against `REVENUECAT_WEBHOOK_AUTH`
+(the exact `Authorization` value set in RevenueCat's dashboard; timing-safe). Off (404) without it.
+The apps must log in to RevenueCat with the account id as `app_user_id`.
+
+- Only events for the Plus entitlement (`REVENUECAT_ENTITLEMENT`, default `plus`) from the App
+  Store or Google Play, for an account that exists.
+- `INITIAL_PURCHASE`, `RENEWAL`, `UNCANCELLATION`, `PRODUCT_CHANGE`, `CANCELLATION`,
+  `BILLING_ISSUE`, … → `setPaidPlus(apple|google, true, until = expiration)`: a cancelled
+  subscription keeps Plus to its expiry. `EXPIRATION` → off. Sandbox purchases count (App Review
+  buys in the sandbox).
+- `setPaidPlus(…, false)` only ends Plus from the same source: a Stripe subscription ending never
+  ends App Store Plus, and the other way round.
+
+Not built yet: the apps themselves (LP-70) and their purchase screens (LP-71's client side).

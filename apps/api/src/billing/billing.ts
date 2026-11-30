@@ -1,7 +1,8 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Post, Req, ServiceUnavailableException } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
+import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IsIn } from 'class-validator';
-import type { Model } from 'mongoose';
+import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
 import { BILLING_CURRENCIES, type BillingCurrency, type BillingStatus } from '@life-portal/shared-types';
 import { AsPerson } from '../auth/acting';
@@ -208,6 +209,54 @@ export class BillingService {
   }
 }
 
+/**
+ * LP-71: purchases in the iPhone and Android apps, through RevenueCat. The apps identify the
+ * person to RevenueCat by their account id (`app_user_id`), and RevenueCat calls this webhook
+ * with a shared secret. Like Stripe, `until` is the expiry RevenueCat reports, so an event that
+ * arrives late or twice cannot extend Plus past what was paid for.
+ */
+const STORE_SOURCE: Record<string, 'apple' | 'google'> = { APP_STORE: 'apple', MAC_APP_STORE: 'apple', PLAY_STORE: 'google' };
+const GRANTING = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION', 'PRODUCT_CHANGE', 'NON_RENEWING_PURCHASE', 'TEMPORARY_ENTITLEMENT_GRANT', 'CANCELLATION', 'BILLING_ISSUE', 'SUBSCRIPTION_EXTENDED']);
+
+export interface RevenueCatEvent {
+  type?: string;
+  app_user_id?: string;
+  entitlement_ids?: string[] | null;
+  expiration_at_ms?: number | null;
+  store?: string;
+}
+
+@Injectable()
+export class StoreBillingService {
+  private readonly logger = new Logger(StoreBillingService.name);
+  constructor(
+    @InjectModel(User.name) private readonly users: Model<User>,
+    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly ai: AiCoreService,
+  ) {}
+
+  async revenueCat(authorization: string | undefined, body: { event?: RevenueCatEvent }): Promise<{ received: true }> {
+    const secret = this.config.revenueCat?.webhookAuth;
+    if (!secret) throw new NotFoundException();
+    const given = Buffer.from(authorization ?? '');
+    const expected = Buffer.from(secret);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new UnauthorizedException('Bad authorization.');
+    const event = body.event ?? {};
+    const source = STORE_SOURCE[event.store ?? ''];
+    const userId = event.app_user_id ?? '';
+    // Only the Plus entitlement, from a store we sell through, for an account that exists.
+    if (!source || !(event.entitlement_ids ?? []).includes(this.config.revenueCat!.entitlement)) return { received: true };
+    if (!isValidObjectId(userId) || !(await this.users.exists({ _id: userId }))) {
+      this.logger.warn(`RevenueCat ${event.type} names no account we know; ignored.`);
+      return { received: true };
+    }
+    const until = dayOf(event.expiration_at_ms ? Math.floor(event.expiration_at_ms / 1000) : undefined);
+    if (event.type === 'EXPIRATION') await this.ai.setPaidPlus(userId, source, false, until);
+    else if (GRANTING.has(event.type ?? '')) await this.ai.setPaidPlus(userId, source, true, until);
+    return { received: true };
+  }
+}
+
 class CheckoutDto {
   @IsIn(BILLING_CURRENCIES) currency!: BillingCurrency;
 }
@@ -215,7 +264,10 @@ class CheckoutDto {
 /** Closed to pages: a page has no plan of its own. */
 @Controller('billing')
 export class BillingController {
-  constructor(private readonly billing: BillingService) {}
+  constructor(
+    private readonly billing: BillingService,
+    private readonly store: StoreBillingService,
+  ) {}
 
   @AsPerson()
   @Get()
@@ -238,6 +290,14 @@ export class BillingController {
   }
 
   /** Stripe's webhook: authenticated by its signature over the raw body, `@TokenAuth()`, never `@Public()`. */
+  /** RevenueCat's webhook (the native apps' purchases): its shared secret in `Authorization`. */
+  @TokenAuth()
+  @Post('revenuecat-webhook')
+  @HttpCode(200)
+  revenueCat(@Headers('authorization') authorization: string | undefined, @Body() body: { event?: RevenueCatEvent }) {
+    return this.store.revenueCat(authorization, body);
+  }
+
   @TokenAuth()
   @Post('stripe-webhook')
   @HttpCode(200)
@@ -249,7 +309,7 @@ export class BillingController {
 @Module({
   imports: [MongooseModule.forFeature([{ name: BillingCustomerRow.name, schema: BillingCustomerSchema }, { name: User.name, schema: UserSchema }]), AiCoreModule],
   controllers: [BillingController],
-  providers: [BillingService, StripeGateway],
+  providers: [BillingService, StripeGateway, StoreBillingService],
   exports: [BillingService],
 })
 export class BillingModule {}
