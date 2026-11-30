@@ -103,7 +103,7 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   nothing and costs the person nothing. Both messages are stored only after an answer.
 - **Providers**: `AnthropicChat` (official SDK, manual tool loop, strict tools, effort `low`) and
   `OpenAiChat` (Responses API, function tools, `store: false`, encrypted reasoning passed back
-  between rounds). On the last round tools are withheld so the model must answer.
+  between rounds). On the last round `tool_choice` is `none` (the tools stay defined, as a history with tool calls requires), so the model must answer.
 - **Tools** (`runTool()`, never throws; an error is the answer): `get_day` (the last 120 days
   only), `get_recent_days` (1–14), `get_weight` (10 newest), `search_foods` (own foods, then the
   world catalogue without a live lookup, refs `own:<id>` / `world:<id>`), `propose_log` (checked:

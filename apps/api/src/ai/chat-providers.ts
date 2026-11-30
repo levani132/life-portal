@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import type { MealGuessModel, MealGuessProvider } from '@life-portal/shared-types';
 import { mealGuessCostMicros } from '@life-portal/shared-domain';
@@ -40,7 +40,7 @@ export interface ChatProvider {
   turn(model: MealGuessModel, turn: ChatTurn, execute: ToolExecutor): Promise<ChatTurnResult>;
 }
 
-/** At most this many rounds of tool calls before the model must answer. */
+/** At most this many rounds of tool calls; on the last the tools stay defined but may not be used. */
 export const CHAT_TOOL_ROUNDS = 5;
 
 const parseArgs = (text: string): unknown => {
@@ -82,7 +82,9 @@ export class AnthropicChat implements ChatProvider {
             { type: 'text', text: turn.system, cache_control: { type: 'ephemeral' } },
             { type: 'text', text: turn.context },
           ],
-          ...(last ? {} : { tools }),
+          // A history with tool calls must keep the tools defined; the last round only forbids using them.
+          tools,
+          ...(last ? { tool_choice: { type: 'none' as const } } : {}),
           messages,
         });
         usage.inputTokens += response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0);
@@ -100,7 +102,11 @@ export class AnthropicChat implements ChatProvider {
     } catch (error) {
       if (error instanceof Anthropic.RateLimitError) throw new Error('Anthropic is rate-limiting us. Try again in a minute.');
       if (error instanceof Anthropic.AuthenticationError) throw new Error('Anthropic refused the credentials.');
-      if (error instanceof Anthropic.APIError) throw new Error(`Anthropic answered ${error.status ?? 'with an error'}.`);
+      if (error instanceof Anthropic.APIError) {
+        // The detail is for whoever runs the server; the person sees the short form.
+        new Logger('AnthropicChat').warn(`Anthropic ${error.status}: ${error.message.slice(0, 300)}`);
+        throw new Error(`Anthropic answered ${error.status ?? 'with an error'}.`);
+      }
       throw error instanceof Error ? error : new Error('Anthropic could not be reached.');
     }
   }
@@ -141,7 +147,8 @@ export class OpenAiChat implements ChatProvider {
             model: model.id,
             instructions: turn.system,
             input,
-            ...(last ? {} : { tools }),
+            tools,
+            ...(last ? { tool_choice: 'none' } : {}),
             reasoning: { effort: 'low' },
             // Reasoning is passed back between tool rounds without storing anything at OpenAI.
             include: ['reasoning.encrypted_content'],
@@ -155,7 +162,10 @@ export class OpenAiChat implements ChatProvider {
       }
       const body = (await response.json().catch(() => ({}))) as { output?: OpenAiItem[]; usage?: { input_tokens?: number; output_tokens?: number }; error?: { message?: string } };
       if (response.status === 429) throw new Error('OpenAI is rate-limiting us, or the account has no credit left.');
-      if (!response.ok) throw new Error(`OpenAI answered ${response.status}.`);
+      if (!response.ok) {
+        new Logger('OpenAiChat').warn(`OpenAI ${response.status}: ${(body.error?.message ?? '').slice(0, 300)}`);
+        throw new Error(`OpenAI answered ${response.status}.`);
+      }
       usage.inputTokens += body.usage?.input_tokens ?? 0;
       usage.outputTokens += body.usage?.output_tokens ?? 0;
       usage.costMicros = mealGuessCostMicros(model, usage.inputTokens, usage.outputTokens);
