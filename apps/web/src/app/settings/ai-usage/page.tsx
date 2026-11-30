@@ -3,7 +3,10 @@
 import { AI_TIER_LABELS, type AiUsageMe } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { PageHeader } from '../../../components/page-header';
+import { PlusPurchase } from '../../../components/plus-purchase';
 import { TrialCard } from '../../../components/trial-card';
+import { useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 import { ErrorNote, Spinner } from '../../../components/ui';
 import { revalidate, useApi } from '../../../lib/hooks';
 import { todayLocal } from '../../../lib/local-day';
@@ -11,7 +14,9 @@ import { todayLocal } from '../../../lib/local-day';
 export default function AiUsagePage() {
   return (
     <AppShell>
-      <Usage />
+      <Suspense>
+        <Usage />
+      </Suspense>
     </AppShell>
   );
 }
@@ -40,7 +45,8 @@ function Bar({ share, label }: { share: number; label: string }) {
  */
 function Usage() {
   const today = todayLocal();
-  const usage = useApi<AiUsageMe>(`/ai/usage?today=${today}`);
+  const returned = useSearchParams().get('checkout') === 'done';
+  const usage = useApi<AiUsageMe>(`/ai/usage?today=${today}`, { refreshInterval: returned ? 3000 : 0 });
   if (usage.error) return <ErrorNote message="Your AI use could not be loaded." />;
   if (!usage.data) return <Spinner />;
   const data = usage.data;
@@ -74,6 +80,7 @@ function Usage() {
           </p>
         )}
       </section>
+      <PlusPurchase plan={data.plan} returned={returned} />
       {data.plan.trialAvailable && <TrialCard plan={data.plan} onStarted={() => void revalidate('/ai/')} />}
     </div>
   );

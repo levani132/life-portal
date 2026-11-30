@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: Buying Plus (not live yet)
+
+- Menu → AI this month will offer **Get Plus** (monthly, in USD or EUR) and **Manage
+  subscription** through Stripe, once payments are switched on. Deleting an account cancels a
+  subscription first.
+
 ## 2026-11-30: Add what's left
 
 - A meal logged from a photo shows **Add what's left**: photograph the plate after eating and

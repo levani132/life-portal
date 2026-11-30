@@ -1,3 +1,4 @@
+import { BillingModule } from '../billing/billing';
 import { Body, Controller, Get, Header, HttpCode, Inject, Injectable, Ip, Module, Post, Req, Res } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
@@ -71,7 +72,7 @@ export class AccountController {
 }
 
 @Module({
-  imports: [AuthModule, MailModule],
+  imports: [AuthModule, MailModule, BillingModule],
   controllers: [AccountController],
   providers: [AccountService, { provide: ACCOUNT_STORE, useClass: MongoAccountStore }],
   exports: [AccountService],

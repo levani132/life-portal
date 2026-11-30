@@ -44,6 +44,7 @@ Last reviewed: 2026-11-22.
 | **Open Food Facts** | Public food database | Food search and barcode lookups; every product it returns is kept in the world catalogue (spec 050). No account; it asks for a contact address in the request header | Free (ODbL: attribution shown) | `OFF_CONTACT_EMAIL` or `OFF_USER_AGENT` on Render |
 | **Anthropic API** | AI models | The meal guess (spec 052), when the developer chooses a Claude model: one meal photo per guess, nothing else about the person | Pay as you go from prepaid credit (a Claude app subscription does not cover it); spend limit set in its Console | `ANTHROPIC_API_KEY` on Render. Keyless sign-in (workload identity federation: `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, with `ANTHROPIC_IDENTITY_TOKEN_FILE` added by Render) needs a Render **Pro** workspace; on Hobby the token file never appears. A key wins if both are set |
 | **OpenAI API** | AI models | The photo check (spec 039) and, when chosen, the meal guess (spec 052) | Pay as you go; ChatGPT Pro/Business plans include monthly API credits, Plus does not | `OPENAI_API_KEY` on Render (one key for both) |
+| **Stripe** | Payments | Plus on the web (LP-69): Checkout takes the card, the customer portal manages it, a signed webhook tells the server when Plus starts or ends. Receives the person's email, name and the account id (as metadata), never anything they log. Not live until its keys are set: the business is moving to a US company (Stripe Atlas) first | 2.9% + 30¢ a card payment (more for some cards); Stripe Tax 0.5% where used | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_USD`/`_EUR`, `STRIPE_AUTOMATIC_TAX` on Render; webhook `<API>/api/billing/stripe-webhook` |
 | **USDA FoodData Central** | US government food database | The world catalogue's basic foods, imported once by the developer (spec 050). Receives nothing about anyone | Free, public domain; 1,000 requests an hour with a key | `USDA_API_KEY` on Render (free from api.data.gov); without it the demo key is used |
 | **Finnhub** | Share prices | Daily quotes for the owner's money modules | Free, 60 calls a minute | `FINNHUB_API_KEY` on Render |
 
@@ -65,7 +66,6 @@ Last reviewed: 2026-11-22.
 
 | Service | For | When |
 |---|---|---|
-| A payments provider | Paid features, promoted posts | Roadmap step 13 |
 | A hash-matching service (PhotoDNA, Thorn Safer, or Cloudflare's scanner) | Matching known abuse images, which the photo check does not do | Before large-scale public photos |
 | Zoho Mail or Google Workspace | Replying *from* `support@lifeportal.one` | When forwarding is not enough |
 | EUIPO and Sakpatenti | Registering the trademark | Once the app shows its worth |

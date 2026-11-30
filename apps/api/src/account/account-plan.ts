@@ -140,6 +140,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   ai_settings: noPerson('One row: the AI settings per tier.'),
   ai_settings_log: noPerson('Changes to the AI settings: who changed them (the developer), never a person’s data.'),
   ai_usage: owned,
+  billing_customers: owned,
   ai_chat_messages: owned,
   ai_memories: owned,
   ai_chat_settings: owned,

@@ -102,6 +102,8 @@ export interface AppConfig {
    * both or neither. Absent means photos are not checked automatically; reports still work.
    */
   imageCheck?: ImageCheckConfig;
+  /** LP-69: Stripe for Plus on the web. Absent: no "Get Plus" button, nothing charged. */
+  stripe?: StripeConfig;
 }
 
 export type ImageCheckConfig = { provider: 'openai'; apiKey: string };
@@ -114,6 +116,32 @@ export function imageCheckConfig(env: NodeJS.ProcessEnv): ImageCheckConfig | und
   if (provider !== 'openai') throw new Error(`IMAGE_CHECK_PROVIDER must be "openai", got "${provider}".`);
   if (!apiKey) throw new Error('IMAGE_CHECK_PROVIDER=openai needs OPENAI_API_KEY.');
   return { provider, apiKey };
+}
+
+export interface StripeConfig {
+  secretKey: string;
+  webhookSecret: string;
+  /** Stripe price ids for Plus, monthly, by currency; a currency without one is not offered. */
+  prices: Partial<Record<'usd' | 'eur', string>>;
+  /** Stripe Tax computes and collects VAT/sales tax (needs Stripe Tax set up in the dashboard). */
+  automaticTax: boolean;
+}
+
+/**
+ * LP-69: all or nothing. A secret key without the webhook secret or a price would take money
+ * without ever turning Plus on, so it refuses to boot instead.
+ */
+export function stripeConfig(env: NodeJS.ProcessEnv): StripeConfig | undefined {
+  const secretKey = env['STRIPE_SECRET_KEY']?.trim() || '';
+  if (!secretKey) return undefined;
+  const webhookSecret = env['STRIPE_WEBHOOK_SECRET']?.trim() || '';
+  const prices = {
+    ...(env['STRIPE_PRICE_PLUS_USD']?.trim() ? { usd: env['STRIPE_PRICE_PLUS_USD'].trim() } : {}),
+    ...(env['STRIPE_PRICE_PLUS_EUR']?.trim() ? { eur: env['STRIPE_PRICE_PLUS_EUR'].trim() } : {}),
+  };
+  if (!webhookSecret) throw new Error('STRIPE_SECRET_KEY needs STRIPE_WEBHOOK_SECRET.');
+  if (!Object.keys(prices).length) throw new Error('STRIPE_SECRET_KEY needs STRIPE_PRICE_PLUS_USD and/or STRIPE_PRICE_PLUS_EUR.');
+  return { secretKey, webhookSecret, prices, automaticTax: env['STRIPE_AUTOMATIC_TAX'] === 'true' };
 }
 
 export interface GoogleConfig {
@@ -357,6 +385,7 @@ export function loadConfig(): AppConfig {
     mail: mailConfig(process.env, web),
     google: googleConfig(process.env, web),
     imageCheck: imageCheckConfig(process.env),
+    stripe: stripeConfig(process.env),
   };
 }
 

@@ -1,9 +1,10 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException, Optional } from '@nestjs/common';
 import { Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
 import type { AccountExport, DeleteAccountRequest } from '@life-portal/shared-types';
 import { exportRecord, storageKeysIn, nextOwner, pageOwner } from '@life-portal/shared-domain';
 import { CONFIG, type AppConfig } from '../config/configuration';
+import { BillingService } from '../billing/billing';
 import { MAILER, type Mailer } from '../mail/mailer';
 import { accountDeletedEmail } from '../auth/emails';
 import { RATE_RULES } from '../auth/security/rate-limit-rules';
@@ -48,6 +49,8 @@ export class AccountService {
     private readonly security: SecurityService,
     @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(MAILER) private readonly mailer: Mailer | null,
+    /** LP-69: a paid subscription is cancelled before anything is deleted. */
+    @Optional() private readonly billing?: BillingService,
   ) {}
 
   private async account(userId: string): Promise<Row> {
@@ -130,6 +133,7 @@ export class AccountService {
     const email = String(user['email'] ?? '');
     const name = String(user['name'] ?? '');
     await this.confirm(user, dto, email);
+    await this.billing?.cancelForDeletion(userId);
 
     // Spec 040: the pages only this person manages go first, each erased like an account.
     const pages = await this.store.find('users', { kind: 'page', managers: userId });

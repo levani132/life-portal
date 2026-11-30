@@ -1,0 +1,255 @@
+import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Post, Req, ServiceUnavailableException } from '@nestjs/common';
+import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { IsIn } from 'class-validator';
+import type { Model } from 'mongoose';
+import Stripe from 'stripe';
+import { BILLING_CURRENCIES, type BillingCurrency, type BillingStatus } from '@life-portal/shared-types';
+import { AsPerson } from '../auth/acting';
+import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
+import { User, UserSchema } from '../auth/schemas/user.schema';
+import { CONFIG, type AppConfig } from '../config/configuration';
+import { AiCoreModule } from '../ai/ai-core.module';
+import { AiCoreService } from '../ai/ai-core';
+
+/**
+ * LP-69: Plus on the web through Stripe Checkout and the customer portal. Stripe holds the card
+ * and the subscription; we keep only which Stripe customer and subscription belong to a person,
+ * and turn Plus on or off from Stripe's own word (the signed webhook), never from the browser.
+ */
+
+@Schema({ collection: 'billing_customers', timestamps: true, versionKey: false })
+export class BillingCustomerRow {
+  @Prop({ required: true, unique: true }) userId!: string;
+  @Prop({ required: true, unique: true }) customerId!: string;
+  @Prop() subscriptionId?: string;
+  @Prop() status?: string;
+  @Prop() until?: string;
+  @Prop() endsAtPeriodEnd?: boolean;
+  @Prop({ type: String }) currency?: BillingCurrency;
+}
+export const BillingCustomerSchema = SchemaFactory.createForClass(BillingCustomerRow);
+
+/** Plus while Stripe says one of these; `past_due` keeps it while Stripe retries the card. */
+const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);
+
+const dayOf = (seconds: number | undefined) => (seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : undefined);
+
+/** Everything we ask of Stripe, in one place, so tests can replace it. */
+@Injectable()
+export class StripeGateway {
+  private client?: Stripe;
+  constructor(@Inject(CONFIG) private readonly config: AppConfig) {}
+
+  get configured(): boolean {
+    return !!this.config.stripe;
+  }
+
+  private stripe(): Stripe {
+    if (!this.config.stripe) throw new ServiceUnavailableException({ code: 'BILLING_OFF', message: 'Paying for Plus is not open yet.' });
+    this.client ??= new Stripe(this.config.stripe.secretKey, { maxNetworkRetries: 2, timeout: 20_000 });
+    return this.client;
+  }
+
+  async createCustomer(userId: string, email: string, name: string): Promise<string> {
+    // The account id travels as metadata, so a webhook can always be traced back to one person.
+    return (await this.stripe().customers.create({ email, name, metadata: { userId } })).id;
+  }
+
+  async checkout(params: Stripe.Checkout.SessionCreateParams): Promise<string> {
+    const session = await this.stripe().checkout.sessions.create(params);
+    if (!session.url) throw new ServiceUnavailableException('Stripe did not return a checkout page.');
+    return session.url;
+  }
+
+  async portal(customerId: string, returnUrl: string): Promise<string> {
+    return (await this.stripe().billingPortal.sessions.create({ customer: customerId, return_url: returnUrl })).url;
+  }
+
+  subscription(id: string): Promise<Stripe.Subscription> {
+    return this.stripe().subscriptions.retrieve(id);
+  }
+
+  async cancel(id: string): Promise<void> {
+    await this.stripe().subscriptions.cancel(id);
+  }
+
+  event(raw: Buffer, signature: string): Stripe.Event {
+    return this.stripe().webhooks.constructEvent(raw, signature, this.config.stripe!.webhookSecret);
+  }
+}
+
+@Injectable()
+export class BillingService {
+  private readonly logger = new Logger(BillingService.name);
+
+  constructor(
+    @InjectModel(BillingCustomerRow.name) private readonly customers: Model<BillingCustomerRow>,
+    @InjectModel(User.name) private readonly users: Model<User>,
+    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly gateway: StripeGateway,
+    private readonly ai: AiCoreService,
+  ) {}
+
+  async status(userId: string): Promise<BillingStatus> {
+    const prices = this.config.stripe?.prices ?? {};
+    const settings = await this.ai.settings();
+    const row = await this.customers.findOne({ userId }).lean();
+    return {
+      available: this.gateway.configured,
+      prices: Object.fromEntries(BILLING_CURRENCIES.filter((currency) => prices[currency]).map((currency) => [currency, settings.plusPriceCents[currency]])),
+      ...(row?.subscriptionId && row.status
+        ? { subscription: { status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd, ...(row.currency ? { currency: row.currency } : {}) } }
+        : {}),
+    };
+  }
+
+  /** A Stripe Checkout page for Plus, monthly, in the chosen currency. */
+  async checkout(userId: string, currency: BillingCurrency): Promise<{ url: string }> {
+    const stripe = this.config.stripe;
+    const price = stripe?.prices[currency];
+    if (!stripe || !price) throw new BadRequestException({ code: 'BILLING_OFF', message: 'Plus cannot be bought in that currency yet.' });
+    const row = await this.customers.findOne({ userId }).lean();
+    if (row?.status && PAID_STATUSES.has(row.status)) {
+      throw new ConflictException({ code: 'ALREADY_SUBSCRIBED', message: 'You already have Plus. Manage it from the same place.' });
+    }
+    const customerId = row?.customerId ?? (await this.newCustomer(userId));
+    const web = this.config.webBaseUrl;
+    const url = await this.gateway.checkout({
+      mode: 'subscription',
+      customer: customerId,
+      client_reference_id: userId,
+      line_items: [{ price, quantity: 1 }],
+      subscription_data: { metadata: { userId } },
+      success_url: `${web}/settings/ai-usage?checkout=done`,
+      cancel_url: `${web}/settings/ai-usage`,
+      allow_promotion_codes: true,
+      ...(stripe.automaticTax ? { automatic_tax: { enabled: true }, customer_update: { address: 'auto' as const, name: 'auto' as const } } : {}),
+    });
+    return { url };
+  }
+
+  /** Stripe's own page to change the card, see invoices or cancel. */
+  async portal(userId: string): Promise<{ url: string }> {
+    const row = await this.customers.findOne({ userId }).lean();
+    if (!row) throw new NotFoundException('There is no subscription to manage.');
+    return { url: await this.gateway.portal(row.customerId, `${this.config.webBaseUrl}/settings/ai-usage`) };
+  }
+
+  /**
+   * Stripe's signed webhook. A bad signature is a 400 (Stripe shows it; nothing changes). The
+   * subscription is re-read from Stripe rather than trusted from the event, so events arriving
+   * out of order or twice still end in Stripe's current state.
+   */
+  async webhook(raw: Buffer | undefined, signature: string | undefined): Promise<{ received: true }> {
+    if (!this.gateway.configured) throw new NotFoundException();
+    if (!raw || !signature) throw new BadRequestException('Missing signature.');
+    let event: Stripe.Event;
+    try {
+      event = this.gateway.event(raw, signature);
+    } catch {
+      throw new BadRequestException('Bad signature.');
+    }
+    const object = event.data.object as { id?: string; object?: string; subscription?: string | { id: string } | null };
+    const subscriptionId =
+      object.object === 'subscription' ? object.id : typeof object.subscription === 'string' ? object.subscription : object.subscription?.id;
+    if (subscriptionId && (event.type.startsWith('customer.subscription.') || event.type === 'checkout.session.completed' || event.type.startsWith('invoice.'))) {
+      await this.sync(await this.gateway.subscription(subscriptionId));
+    }
+    return { received: true };
+  }
+
+  /** Before an account is erased: its subscription is cancelled at once, so nobody is charged for a deleted account. */
+  async cancelForDeletion(userId: string): Promise<void> {
+    const row = await this.customers.findOne({ userId }).lean();
+    if (!row?.subscriptionId || row.status === 'canceled' || !this.gateway.configured) return;
+    try {
+      await this.gateway.cancel(row.subscriptionId);
+    } catch (error) {
+      this.logger.error(`Could not cancel a subscription before deleting its account: ${error instanceof Error ? error.message : String(error)}`);
+      throw new ServiceUnavailableException({ code: 'SUBSCRIPTION_NOT_CANCELLED', message: 'Your subscription could not be cancelled just now, so nothing was deleted. Try again in a minute.' });
+    }
+  }
+
+  private async newCustomer(userId: string): Promise<string> {
+    const user = await this.users.findById(userId).select('email name').lean<{ email: string; name: string }>();
+    if (!user) throw new NotFoundException();
+    const customerId = await this.gateway.createCustomer(userId, user.email, user.name);
+    await this.customers.updateOne({ userId }, { $setOnInsert: { customerId } }, { upsert: true });
+    return (await this.customers.findOne({ userId }).lean())!.customerId;
+  }
+
+  private async sync(subscription: Stripe.Subscription): Promise<void> {
+    const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer.id;
+    const row = await this.customers.findOne({ customerId }).lean();
+    const userId = row?.userId ?? subscription.metadata?.['userId'];
+    if (!userId) {
+      this.logger.warn('A Stripe subscription names no account we know; ignored.');
+      return;
+    }
+    const item = subscription.items.data[0];
+    const until = dayOf(item?.current_period_end);
+    const currency = (BILLING_CURRENCIES as readonly string[]).includes(subscription.currency) ? (subscription.currency as BillingCurrency) : undefined;
+    const paid = PAID_STATUSES.has(subscription.status);
+    await this.customers.updateOne(
+      { userId },
+      {
+        $set: {
+          customerId,
+          subscriptionId: subscription.id,
+          status: subscription.status,
+          endsAtPeriodEnd: subscription.cancel_at_period_end,
+          ...(until ? { until } : {}),
+          ...(currency ? { currency } : {}),
+        },
+      },
+      { upsert: true },
+    );
+    await this.ai.setPaidPlus(userId, 'stripe', paid, until);
+  }
+}
+
+class CheckoutDto {
+  @IsIn(BILLING_CURRENCIES) currency!: BillingCurrency;
+}
+
+/** Closed to pages: a page has no plan of its own. */
+@Controller('billing')
+export class BillingController {
+  constructor(private readonly billing: BillingService) {}
+
+  @AsPerson()
+  @Get()
+  status(@CurrentUser('userId') userId: string) {
+    return this.billing.status(userId);
+  }
+
+  @AsPerson()
+  @Post('checkout')
+  @HttpCode(200)
+  checkout(@CurrentUser('userId') userId: string, @Body() dto: CheckoutDto) {
+    return this.billing.checkout(userId, dto.currency);
+  }
+
+  @AsPerson()
+  @Post('portal')
+  @HttpCode(200)
+  portal(@CurrentUser('userId') userId: string) {
+    return this.billing.portal(userId);
+  }
+
+  /** Stripe's webhook: authenticated by its signature over the raw body, `@TokenAuth()`, never `@Public()`. */
+  @TokenAuth()
+  @Post('stripe-webhook')
+  @HttpCode(200)
+  webhook(@Req() req: { rawBody?: Buffer }, @Headers('stripe-signature') signature: string | undefined) {
+    return this.billing.webhook(req.rawBody, signature);
+  }
+}
+
+@Module({
+  imports: [MongooseModule.forFeature([{ name: BillingCustomerRow.name, schema: BillingCustomerSchema }, { name: User.name, schema: UserSchema }]), AiCoreModule],
+  controllers: [BillingController],
+  providers: [BillingService, StripeGateway],
+  exports: [BillingService],
+})
+export class BillingModule {}

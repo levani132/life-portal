@@ -111,3 +111,22 @@ export interface AiEconomics {
   /** People worth a look: top spenders, over budget, often at the daily cap, many failures. */
   people: { userId: string; name: string; tier: AiTier; costMicros: number; photos: number; chatMessages: number; failures: number; flags: string[] }[];
 }
+
+/** LP-69: paying for Plus on the web (Stripe). */
+export const BILLING_CURRENCIES = ['usd', 'eur'] as const;
+export type BillingCurrency = (typeof BILLING_CURRENCIES)[number];
+
+export interface BillingStatus {
+  /** Stripe is configured: the "Get Plus" button can be shown. */
+  available: boolean;
+  /** Currencies with a price, and the price in cents (from AI settings) for display. */
+  prices: Partial<Record<BillingCurrency, number>>;
+  subscription?: {
+    status: string;
+    /** Paid until (YYYY-MM-DD), the end of the current period. */
+    until?: string;
+    /** Cancelled: it ends on `until` and does not renew. */
+    endsAtPeriodEnd: boolean;
+    currency?: BillingCurrency;
+  };
+}

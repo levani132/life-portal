@@ -3192,3 +3192,20 @@ Built overnight from the owner's shape (LP-54).
 - Not in v1: a running summary of older messages (the window is the newest ~2k tokens), a photo
   in the chat (Ask in chat carries what the AI saw as text), training questions, check-ins the
   coach starts.
+
+---
+
+## 2026-11-30 · Stripe: Plus only from the webhook, built before the keys exist (LP-69)
+
+Built overnight following the payments plan (LP-67), dormant until the keys are set.
+- **Checkout and the customer portal, not our own card forms**: no card data ever reaches us,
+  and Stripe's pages handle tax, receipts, cancelling and card updates.
+- **Only the signed webhook turns Plus on or off**, and it re-reads the subscription from Stripe
+  instead of trusting the event body, so retried or out-of-order events end in Stripe's state.
+  Returning from Checkout only polls.
+- **`past_due` keeps Plus** while Stripe retries the card; Plus ends at the paid period's end
+  without a job, because `until` is stored and the tier is derived.
+- **Deleting an account cancels the subscription first**, and refuses to delete if Stripe cannot
+  be reached, so nobody is charged for an account that no longer exists.
+- **Config is all or nothing**: a secret key without the webhook secret or a price would charge
+  without ever giving Plus, so the API refuses to boot that way.

@@ -396,6 +396,9 @@ that a figure you expect to be non-zero actually is.
   stored; people see photos and percentages, never tokens or model names. The AI coach (spec 054)
   never writes to the diary: `propose_log` makes a card and only the person's tap logs it; its
   tools must keep answering errors as text, never throwing. See `docs/modules/ai.md`.
+- **Plus is turned on only by Stripe's signed webhook** (LP-69, `docs/modules/billing.md`), which
+  re-reads the subscription from Stripe; never from the browser's return from Checkout. Deleting
+  an account cancels its subscription first. `@TokenAuth()`, like the GitHub webhook.
 - **`/new` (the new post page) is not a tab.** It is a normal route the shell renders without
   header or nav, like a chat. Don't add it to the tab roots or it would stay mounted with a live
   camera. A food posted without "Save to my foods" is created `archived`; never list archived

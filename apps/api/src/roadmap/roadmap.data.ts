@@ -215,9 +215,9 @@ export const ROADMAP: Roadmap = {
     },
     {
       title: 'Payments, promoted posts and paid plans',
-      status: 'later',
-      summary: 'Pay to promote a post, or give several posts a budget and let the system place it.',
-      points: ['Needs payments, a "Sponsored" label and review of what is promoted', 'Can be built before launch and switched on when there are enough people', 'May not target on health data (see the open decisions)'],
+      status: 'partial',
+      summary: 'Plus on the web through Stripe; later, pay to promote a post.',
+      points: ['Done: Stripe Checkout, the customer portal and the webhook that turns Plus on and off; waiting for the US company and the keys', 'Next: Plus inside the iPhone and Android apps through RevenueCat', 'Needs payments, a "Sponsored" label and review of what is promoted', 'Can be built before launch and switched on when there are enough people', 'May not target on health data (see the open decisions)'],
     },
     {
       title: 'Training and sports, the rest',
