@@ -66,6 +66,7 @@ import {
 import { BrandsController, BrandsService, FoodBrandRow, FoodBrandSchema } from './brands';
 import { NutritionService } from './nutrition.service';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
+import { AiCoreModule } from '../ai/ai-core.module';
 import { AnthropicGuesser, MealGuessController, MealGuessCountRow, MealGuessCountSchema, MealGuessRunRow, MealGuessRunSchema, MealGuessDailyRow, MealGuessDailySchema, MealGuessService, MealGuessSettingsRow, MealGuessSettingsSchema, OpenAiGuesser } from './meal-guess';
 import { WorldFoodImportRow, WorldFoodImportSchema, WorldFoodRow, WorldFoodSchema, WorldFoodsController, WorldFoodsService } from './world-foods';
 import { ForPages } from '../auth/acting';
@@ -382,6 +383,7 @@ export class NutritionController {
 
 @Module({
   imports: [
+    AiCoreModule,
     MongooseModule.forFeature([
       {
         name: HealthShortcutSettings.name,

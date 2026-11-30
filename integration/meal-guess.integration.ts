@@ -4,8 +4,7 @@
  * allowance; each item is matched to the person's own food, then the world catalogue, else kept
  * as the model's estimate; only counts and cost are recorded. The comparison is the developer's.
  */
-import type { MealGuess, MealGuessAdmin, MealGuessComparisonRow, MealGuessRun, MealGuessStatus } from '@life-portal/shared-types';
-import { MEAL_GUESSES_PER_DAY } from '@life-portal/shared-types';
+import type { AiSettingsView, MealGuess, MealGuessAdmin, MealGuessComparisonRow, MealGuessRun, MealGuessStatus } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/meal-guess';
 import { startApi, type TestApi } from './harness';
@@ -13,7 +12,17 @@ import { startApi, type TestApi } from './harness';
 let api: TestApi;
 beforeAll(async () => {
   api = await startApi();
+  // Both providers count as configured; their calls are stubbed in each test.
+  Object.assign(api.app.get(CONFIG), { anthropicApiKey: 'test-key', openaiApiKey: 'test-key' });
 });
+
+/** Spec 053: the developer points every tier's photo model at one model. */
+async function useModel(owner: { accessToken: string }, model: string) {
+  const current = (await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body;
+  const tiers = Object.fromEntries(Object.entries(current.tiers).map(([tier, row]) => [tier, { ...row, photoModel: model, photoFallbackModel: model }]));
+  const saved = await api.call(owner, 'PUT', '/ai/admin/settings', { tiers, providers: current.providers, trialDays: current.trialDays, plusPriceCents: current.plusPriceCents });
+  expect(saved.status).toBe(200);
+}
 afterAll(() => api?.close());
 
 /** A tiny real JPEG (8×8 grey), scaled up in the header to pass the size check. */
@@ -43,7 +52,7 @@ function stub(service: MealGuessService, provider: 'anthropic' | 'openai', seen:
 }
 
 describe('the meal guess', () => {
-  it('is off until the developer chooses a model, then matches each item and counts the day', async () => {
+  it('gives Free 3 photos a month on the tier’s model, matches each item, and counts the person’s month', async () => {
     const owner = await api.account('owner');
     const ana = await api.account('ana');
     api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
@@ -51,12 +60,11 @@ describe('the meal guess', () => {
     const seen: string[] = [];
     stub(service, 'anthropic', seen);
     stub(service, 'openai');
+    await useModel(owner, 'claude-haiku-5-5');
+    // Only the developer sets the AI.
+    expect((await api.call(ana, 'GET', '/ai/admin/settings')).status).toBe(403);
 
-    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ enabled: false, remainingToday: MEAL_GUESSES_PER_DAY });
-    expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).status).toBe(503);
-    // Only the developer chooses.
-    expect((await api.call(ana, 'PUT', '/nutrition/meal-guess/admin/model', { model: 'claude-haiku-5-5' })).status).toBe(403);
-    expect((await api.call<MealGuessAdmin>(owner, 'PUT', '/nutrition/meal-guess/admin/model', { model: 'claude-haiku-5-5' })).body.model).toBe('claude-haiku-5-5');
+    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ enabled: true, tier: 'free', model: 'claude-haiku-5-5', remainingMonth: 3 });
 
     // Ana's own oats, and orange juice in the world catalogue (measured in ml).
     await api.call(ana, 'POST', '/nutrition/foods', { name: 'Bot oats', unit: 'g', servingSize: 40, entryMode: 'per_100', energyKcal: 380, proteinMg: 13000, fatMg: 7000, carbMg: 60000 });
@@ -78,15 +86,28 @@ describe('the meal guess', () => {
     // The photo reached the provider without its metadata.
     expect(Buffer.from(seen[0], 'base64').includes(Buffer.from('Exif'))).toBe(false);
 
-    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ enabled: true, model: 'claude-haiku-5-5', remainingToday: MEAL_GUESSES_PER_DAY - 1 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ enabled: true, remainingMonth: 2 });
     const admin = (await api.call<MealGuessAdmin>(owner, 'GET', '/nutrition/meal-guess/admin')).body;
     expect(admin.usage).toEqual([{ model: 'claude-haiku-5-5', calls: 1, inputTokens: 1500, outputTokens: 400, costMicros: 350 }]);
-    // Nothing about who asked is in the daily totals.
-    expect(JSON.stringify(await api.db.collection('meal_guess_daily').find().toArray())).not.toContain(ana.id);
+    // Nothing about who asked is in the daily totals; the person's month is in their own row.
+    expect(JSON.stringify(await api.db.collection('ai_daily').find().toArray())).not.toContain(ana.id);
+    expect(await api.db.collection('ai_usage').findOne({ userId: ana.id })).toMatchObject({ tier: 'free', photos: 1, photoCostMicros: 350 });
 
-    // The daily allowance.
-    await api.db.collection('meal_guess_counts').updateOne({ userId: ana.id }, { $set: { count: MEAL_GUESSES_PER_DAY } });
-    expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).status).toBe(403);
+    // Free's 3 a month, then a clear message with the day they come back.
+    await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true });
+    await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const over = await api.call<{ code: string; message: string }>(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true });
+    expect(over.status).toBe(403);
+    expect(over.body.code).toBe('AI_MONTH_LIMIT');
+    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ enabled: true, remainingMonth: 0, limitMessage: expect.stringContaining('free photos') });
+
+    // The developer puts Ana on Plus (a tester): 150 a month, so 147 left.
+    expect((await api.call(ana, 'PUT', `/ai/admin/plus/${ana.id}`, { plus: true })).status).toBe(403);
+    expect((await api.call(owner, 'PUT', `/ai/admin/plus/${ana.id}`, { plus: true })).body).toMatchObject({ tier: 'plus', source: 'comp' });
+    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ tier: 'plus', remainingMonth: 147 });
+    expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).status).toBe(200);
   });
 
   it('asks questions, and the follow-up after answering is free and asks nothing more (LP-59)', async () => {
@@ -107,11 +128,12 @@ describe('the meal guess', () => {
         usage: { inputTokens: 1500, outputTokens: 400, costMicros: 350, ms: 900 },
       };
     };
-    await api.call(owner, 'PUT', '/nutrition/meal-guess/admin/model', { model: 'claude-haiku-5-5' });
+    await useModel(owner, 'claude-haiku-5-5');
 
     const first = (await api.call<MealGuess>(ben, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).body;
     expect(first.questions).toEqual([{ text: 'Is there rice inside?', choices: ['Yes', 'No'], wantsPhoto: false }]);
-    const left = (await api.call<MealGuessStatus>(ben, 'GET', '/nutrition/meal-guess')).body.remainingToday;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const left = (await api.call<MealGuessStatus>(ben, 'GET', '/nutrition/meal-guess')).body.remainingMonth;
 
     const second = await api.call<MealGuess>(ben, 'POST', '/nutrition/meal-guess/answer', {
       photo: jpeg(),
@@ -126,7 +148,8 @@ describe('the meal guess', () => {
     expect(calls[1]).toMatchObject({ photos: 2 });
     expect(calls[1].prompt).toContain('A: "Yes"');
     // Free: the photo count did not move.
-    expect((await api.call<MealGuessStatus>(ben, 'GET', '/nutrition/meal-guess')).body.remainingToday).toBe(left);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((await api.call<MealGuessStatus>(ben, 'GET', '/nutrition/meal-guess')).body.remainingMonth).toBe(left);
     // Nothing to answer, no follow-up; no consent, no call.
     expect((await api.call(ben, 'POST', '/nutrition/meal-guess/answer', { photo: jpeg(), consent: true, earlier: [], answers: [] })).status).toBe(400);
     expect((await api.call(ben, 'POST', '/nutrition/meal-guess/answer', { photo: jpeg(), consent: false, earlier: [], answers: [{ question: 'q', answer: 'a' }] })).status).toBe(400);

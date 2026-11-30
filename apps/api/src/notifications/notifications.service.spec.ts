@@ -324,6 +324,7 @@ describe('NotificationsService preferences and activity', () => {
       tournamentEnrollmentOpen: true,
       tournamentGroupAssigned: true,
       tournamentResultsReady: true,
+      aiUsage: true,
     });
     expect(prefs.showCommentPreviews).toBe(false);
     expect(prefs.offerHiddenUntil).toBe('2026-11-15T12:00:00.000Z');

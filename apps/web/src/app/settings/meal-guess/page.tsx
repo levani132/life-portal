@@ -3,11 +3,12 @@
 import clsx from 'clsx';
 import { useMemo, useRef, useState } from 'react';
 import type { MealGuessAdmin, MealGuessComparisonRow, MealGuessModel, MealGuessRun, PortalState } from '@life-portal/shared-types';
+import Link from 'next/link';
 import { AppShell } from '../../../components/app-shell';
 import { PageHeader } from '../../../components/page-header';
-import { ErrorNote, Field, Select, Spinner } from '../../../components/ui';
+import { ErrorNote, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
-import { useAction, useApi } from '../../../lib/hooks';
+import { useApi } from '../../../lib/hooks';
 import { mealPhotoBase64, mealThumbDataUrl } from '../../../lib/media';
 
 export default function MealGuessSettingsPage() {
@@ -21,7 +22,6 @@ export default function MealGuessSettingsPage() {
 /** Millionths of a dollar as cents, to two places: the per-photo costs are fractions of a cent. */
 const cents = (micros: number) => `${(micros / 10_000).toFixed(micros < 10_000 ? 3 : 2)}¢`;
 const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
-const PROVIDER = { anthropic: 'Anthropic', openai: 'OpenAI' } as const;
 
 /**
  * Spec 052: the developer's side of the meal guess. Which model people use (or off), the same
@@ -31,7 +31,6 @@ function MealGuessSettings() {
   const portal = useApi<PortalState>('/portal');
   const developer = portal.data?.cohort === 'developer';
   const admin = useApi<MealGuessAdmin>(developer ? '/nutrition/meal-guess/admin' : null);
-  const action = useAction();
   if (!portal.data) return <Spinner />;
   if (!developer) return <ErrorNote message="The meal guess settings are for the developer." />;
   if (!admin.data) return <Spinner />;
@@ -41,31 +40,17 @@ function MealGuessSettings() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <PageHeader title="Meal guess (AI)" />
-      <section className="card space-y-3 p-5">
-        <h2 className="font-semibold">The model people use</h2>
-        <Field label="Model" hint="Off hides the meal guess: the camera's shutter then leads to search.">
-          <Select
-            value={data.model ?? ''}
-            disabled={action.pending}
-            onChange={(event) =>
-              void action.run(async () => {
-                await admin.mutate(await api.put<MealGuessAdmin>('/nutrition/meal-guess/admin/model', { model: event.target.value || undefined }), false);
-              })
-            }
-          >
-            <option value="">Off</option>
-            {data.models.map((model) => (
-              <option key={model.id} value={model.id} disabled={!usable(model)}>
-                {model.label} · ${model.inputPerMillion} / ${model.outputPerMillion}
-                {usable(model) ? '' : ' (no key)'}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <p className="text-xs text-ink-muted">
-          Keys on Render: Anthropic {data.keys.anthropic ? 'set' : 'missing (ANTHROPIC_API_KEY, or the ANTHROPIC_FEDERATION_RULE_ID sign-in)'} · OpenAI {data.keys.openai ? 'set' : 'missing (OPENAI_API_KEY)'}. Prices per million tokens (in / out), read from the providers’ pages on {data.pricesCheckedOn}.
+      <section className="card space-y-2 p-5">
+        <p className="text-sm text-ink-muted">
+          Which model each tier uses, the allowances and the switches are in{' '}
+          <Link href="/settings/ai" className="font-medium text-accent underline">
+            AI settings
+          </Link>
+          . This page compares models on the same photos.
         </p>
-        {action.error && <ErrorNote message={action.error} />}
+        <p className="text-xs text-ink-muted">
+          Keys on Render: Anthropic {data.keys.anthropic ? 'set' : 'missing (ANTHROPIC_API_KEY)'} · OpenAI {data.keys.openai ? 'set' : 'missing (OPENAI_API_KEY)'}. Prices per million tokens (in / out), read from the providers’ pages on {data.pricesCheckedOn}.
+        </p>
       </section>
 
       <Compare models={data.models} usable={usable} />

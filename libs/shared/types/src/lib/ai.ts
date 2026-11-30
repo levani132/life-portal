@@ -1,0 +1,113 @@
+/**
+ * Spec 053: AI tiers, settings, allowances and usage. A person's tier (Trial, Free, Plus) decides
+ * which models their AI uses and how much of it they get a month; the developer sets all of it in
+ * Menu → AI settings. People see photos and a percentage, never tokens or model names.
+ */
+import type { MealGuessProvider } from './meal-guess';
+
+export const AI_TIERS = ['trial', 'free', 'plus'] as const;
+export type AiTier = (typeof AI_TIERS)[number];
+export const AI_TIER_LABELS: Record<AiTier, string> = { trial: 'Plus trial', free: 'Free', plus: 'Plus' };
+
+/** Where a person's Plus comes from. Payment providers write it; features only read the tier. */
+export const ENTITLEMENT_SOURCES = ['trial', 'comp', 'stripe', 'apple', 'google'] as const;
+export type EntitlementSource = (typeof ENTITLEMENT_SOURCES)[number];
+
+/** What the person sees about their plan. */
+export interface MyPlan {
+  tier: AiTier;
+  source?: EntitlementSource;
+  /** When Plus or the trial ends (YYYY-MM-DD), if it does. */
+  until?: string;
+  /** The free week has not been used and can be started now. */
+  trialAvailable: boolean;
+  trialDays: number;
+  /** Whether to show the gentle "a free week is waiting" card now (a few times, spaced out). */
+  offerTrialNow: boolean;
+}
+
+export interface AiTierSettings {
+  /** The meal guess's model, and the one used once the month's budget is spent. */
+  photoModel: string;
+  photoFallbackModel: string;
+  /** The AI chat's model, and its fallback. */
+  chatModel: string;
+  chatFallbackModel: string;
+  photosPerMonth: number;
+  photosPerDay: number;
+  /** Follow-ups after answering questions: free, but bounded per day. */
+  followUpsPerDay: number;
+  chatMessagesPerDay: number;
+  /** Chat tokens a month (people see a percentage only). */
+  chatTokensPerMonth: number;
+  /** The longest chat reply, in output tokens. */
+  maxReplyTokens: number;
+  /** The month's AI budget in millionths of a dollar: past it, the fallback models. */
+  budgetMicros: number;
+  features: { mealGuess: boolean; questions: boolean; chat: boolean; labels: boolean };
+}
+
+export interface AiSettings {
+  tiers: Record<AiTier, AiTierSettings>;
+  /** A provider switched off, or past its monthly cap, is not used: the fallback model is. */
+  providers: Record<MealGuessProvider, { enabled: boolean; monthlyCapMicros: number }>;
+  trialDays: number;
+  /** Plus's price in cents, for the economics page (Stripe holds the real price). */
+  plusPriceCents: { usd: number; eur: number };
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+/** One change to the settings, for the history under them. */
+export interface AiSettingsChange {
+  at: string;
+  by: string;
+  summary: string;
+}
+
+export interface AiSettingsView extends AiSettings {
+  history: AiSettingsChange[];
+  /** This month's spend per provider so far (millionths of a dollar). */
+  providerSpend: Record<MealGuessProvider, number>;
+  keys: Record<MealGuessProvider, boolean>;
+}
+
+/** Menu → AI this month. */
+export interface AiUsageMe {
+  tier: AiTier;
+  month: string;
+  /** The first day of next month (YYYY-MM-DD). */
+  resetsOn: string;
+  photos: { used: number; limit: number };
+  /** Chat used, 0 to 1. Absent when this tier has no chat. */
+  chat?: { usedShare: number };
+  /** The month's AI is used up: the standard models until it resets. */
+  onStandard: boolean;
+  plan: MyPlan;
+}
+
+/** Developer only: the AI economics page. */
+export interface AiEconomics {
+  month: string;
+  tiers: {
+    tier: AiTier;
+    people: number;
+    /** People who used any AI this month. */
+    active: number;
+    paying: number;
+    /** Estimated, in cents: price × paying, less card or store fees. */
+    revenueCents: number;
+    /** Recorded AI cost this month, millionths of a dollar. */
+    photoCostMicros: number;
+    chatCostMicros: number;
+    /** Per active person. */
+    averageCostMicros: number;
+    worst5CostMicros: number;
+  }[];
+  /** Recorded spend by provider this month (the providers' own bills are the truth). */
+  providers: Record<MealGuessProvider, number>;
+  /** Quality: how often people change what the meal guess said, per model. */
+  quality: { model: string; guesses: number; itemsShown: number; itemsRemoved: number; amountsChanged: number }[];
+  /** People worth a look: top spenders, over budget, often at the daily cap, many failures. */
+  people: { userId: string; name: string; tier: AiTier; costMicros: number; photos: number; chatMessages: number; failures: number; flags: string[] }[];
+}

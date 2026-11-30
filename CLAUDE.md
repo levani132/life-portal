@@ -391,6 +391,9 @@ that a figure you expect to be non-zero actually is.
   model's own figures are used only where nothing matches, and say so. The photo is never stored
   and goes to the provider only with the person's consent for that provider; prices sit in
   `MEAL_GUESS_MODELS` beside the date they were read: update both together.
+- **Every AI call goes through `AiCoreService.grant()` and `record()`** (spec 053). A feature
+  never picks a model or counts its own allowance; the tier is derived from `entitlements`, never
+  stored; people see photos and percentages, never tokens or model names. See `docs/modules/ai.md`.
 - **`/new` (the new post page) is not a tab.** It is a normal route the shell renders without
   header or nav, like a chat. Don't add it to the tab roots or it would stay mounted with a live
   camera. A food posted without "Save to my foods" is created `archived`; never list archived

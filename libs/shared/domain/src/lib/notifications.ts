@@ -153,6 +153,13 @@ export function notificationText(
     }
     case 'badgeEarned':
       return badgeEarnedText(event.targetId ?? '', event.badgeTier, event.count);
+    case 'aiUsage':
+      // Generic: no meal, photo or number beyond the share reaches the lock screen.
+      return event.targetId === 'p100'
+        ? { title: 'AI this month', body: 'This month’s AI is used up. Photos use the standard reader until the 1st.' }
+        : event.targetId === 'p90'
+          ? { title: 'AI this month', body: 'You have used 90% of this month’s AI.' }
+          : { title: 'AI this month', body: 'You are using AI faster than usual this month. See how much is left.' };
     case 'restOver':
       // Lock-screen text stays generic: no exercise, weight or plan reaches it.
       return { title: 'Rest over', body: 'Time for your next set.' };

@@ -4,11 +4,13 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
+  AI_TIER_LABELS,
   PAGE_LIMIT_DEFAULT,
   PAGE_LIMIT_MAX,
   PAGE_LIMIT_NONE,
   type AdminAccount,
   type AdminAccountsPage,
+  type MyPlan,
   type PortalState,
 } from '@life-portal/shared-types';
 import { AppShell, PageHeader } from '../../../components/app-shell';
@@ -18,6 +20,7 @@ import { AssistantCapsEditor } from '../../../components/page-assistant';
 import { ErrorNote, Field, Input, Modal, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { revalidate, useAction, useApi } from '../../../lib/hooks';
+import { todayLocal } from '../../../lib/local-day';
 
 export default function PeoplePage() {
   return (
@@ -192,6 +195,7 @@ function Row({ account, pending, act }: { account: AdminAccount; pending: boolea
         <>
           <PageLimit account={account} pending={pending} act={act} />
           <AssistantCapsEditor personId={account.id} current={account.assistantCaps} />
+          <PlusGift personId={account.id} />
         </>
       )}
     </li>
@@ -286,5 +290,35 @@ function SetPassword({ account }: { account: AdminAccount }) {
         )}
       </Modal>
     </>
+  );
+}
+
+/**
+ * Spec 053 (LP-68): Plus given by the developer (a friend, a tester). Only a gift can be taken back
+ * here; a trial or a paid plan is the person's own.
+ */
+function PlusGift({ personId }: { personId: string }) {
+  const plan = useApi<MyPlan>(`/ai/admin/plus/${personId}?today=${todayLocal()}`);
+  const [pending, setPending] = useState(false);
+  if (!plan.data) return null;
+  const gifted = plan.data.source === 'comp';
+  const other = plan.data.tier !== 'free' && !gifted;
+  return (
+    <label className="flex items-center gap-2 text-xs text-ink-muted">
+      <input
+        type="checkbox"
+        className="h-5 w-5 shrink-0 accent-[rgb(var(--accent))]"
+        checked={plan.data.tier !== 'free'}
+        disabled={pending || other}
+        onChange={(event) => {
+          setPending(true);
+          void api
+            .put<MyPlan>(`/ai/admin/plus/${personId}`, { plus: event.target.checked })
+            .then((next) => plan.mutate(next, false))
+            .finally(() => setPending(false));
+        }}
+      />
+      {other ? `${AI_TIER_LABELS[plan.data.tier]} (${plan.data.source === 'trial' ? 'their free week' : 'paid'})` : 'Plus, given by you'}
+    </label>
   );
 }

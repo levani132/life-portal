@@ -1,0 +1,85 @@
+# AI: tiers, allowances, settings and economics (spec 053)
+
+`apps/api/src/ai/` (`AiCoreModule`, exported `AiCoreService`). Every AI feature (the meal guess
+today; chat and label reading next) asks this module **whether** a call may run and **on which
+model**, then tells it what the call cost. Features never choose a model themselves.
+
+## Tiers
+
+`trial` · `free` · `plus` (`AI_TIERS`; Pro later). A person's tier is derived on read from their
+`entitlements` row (`effectiveTier()` in `libs/shared/domain/src/lib/ai.ts`), never stored as a
+tier:
+
+| `entitlements` field | Meaning |
+| --- | --- |
+| `plus { source, active, until? }` | Plus from `comp` (given by the developer) or, later, `stripe` / `apple` / `google`. Lapsed `until` = Free. |
+| `trialStartedOn`, `trialEndsOn` | The opt-in free week. Once used, `trialAvailable` is false. |
+| `trialOffersSeen`, `trialOfferSeenOn` | The gentle reminder: at most `TRIAL_REMINDERS` (3), `TRIAL_REMINDER_GAP_DAYS` (21) apart. |
+
+Payment providers will write only through `AiCoreService.setPaidPlus()` (webhooks, LP-69/70);
+nothing else turns Plus on except `comp()`.
+
+## Settings (`ai_settings`, key `main`; history in `ai_settings_log`)
+
+Developer-only (`GET/PUT /ai/admin/settings`, `@AsPerson`). Per tier (`AiTierSettings`):
+`photoModel`, `photoFallbackModel`, `chatModel`, `chatFallbackModel`, `photosPerMonth`,
+`photosPerDay`, `followUpsPerDay`, `chatMessagesPerDay`, `chatTokensPerMonth`, `maxReplyTokens`,
+`budgetMicros` and `features { mealGuess, questions, chat, labels }`. Global: `providers.<p>
+{ enabled, monthlyCapMicros }`, `trialDays`, `plusPriceCents { usd, eur }` (for the economics page
+only). Read through a 30-second cache, so a save applies within half a minute without a deploy.
+Every save writes a readable diff (`describeChange()`, e.g. `free.photosPerMonth: 3 → 5`).
+
+Defaults (`defaultAiSettings()`): Trial = Plus = photos on Sonnet (or the model chosen in the old
+meal-guess switch, carried over once), fallback Haiku, chat Haiku; 150 photos a month, 30 a day,
+30 follow-ups a day, 60 chat messages a day, 3M chat tokens a month, replies up to 700 tokens,
+$1 of AI a month. Free = 3 photos a month (3 a day), 5 follow-ups, 5 chat messages, 150k tokens,
+replies up to 400, 5¢ a month; same models. Each provider capped at $50 a month.
+
+## The grant: `grant(userId, today, feature)` → `{ tier, settings, model, onStandard }`
+
+1. Feature off for the tier → 403 `AI_NOT_IN_TIER`.
+2. Daily allowance (`ai_day_counts`) or monthly allowance (`ai_usage`) used → 403
+   `AI_DAY_LIMIT` / `AI_MONTH_LIMIT`, with a plain message.
+3. Past the tier's `budgetMicros` this month, or the main model's provider off or over its cap →
+   the fallback model, `onStandard: true` ("the standard reader").
+4. No usable model at all → 403 `AI_OFF`.
+
+`record(userId, today, feature, model, usage, failed?)` is called after every call, never throws
+and is not awaited by the caller's answer: it adds to `ai_usage` (photos, followUps,
+chatMessages, chatTokens, cost in micros, failures, `capDays`), `ai_day_counts`, and the
+person-free `ai_daily` (day × model × feature: calls, tokens, cost). A failed call costs the
+person nothing. Follow-ups (answering the AI's questions) never count as photos (owner,
+2026-11-30) but have their own daily bound and their cost is recorded.
+
+## Usage and warnings
+
+`GET /ai/usage?today=` → `AiUsageMe`: photos used of the limit, chat as a share only (never
+tokens or model names), `onStandard`, the plan. Shown in Menu → **AI this month**
+(`/settings/ai-usage`). Warnings are notifications (`aiUsage`, a personal `remind()`), decided by
+`usageWarning()` from pace, not a flat threshold: 70% used before 70% of the month has gone →
+`pace`; 90% → `p90`; 100% → `p100`, each at most once a month (`ai_usage.warned`). No banners on
+everyday screens.
+
+## Plan and trial
+
+`GET /ai/plan` → `MyPlan` (`tier`, `source`, `until`, `trialAvailable`, `trialDays`,
+`offerTrialNow`). `POST /ai/plan/trial` starts the free week (400 once used); no card, nothing
+renews. Offered once in setup (step `plus-trial-v1`, only with Food on; "Not now" skips) and as a
+dismissable card at the top of Menu (`POST /ai/plan/trial-offer-seen`). The developer gives or
+takes back Plus in Menu → People (`GET/PUT /ai/admin/plus/:userId`); only a gift can be taken back
+there.
+
+## Economics (developer)
+
+`GET /ai/admin/economics?today=` (`/settings/ai-economics`): per tier people, people who used AI,
+paying, estimated net revenue (`netRevenueCents()`: Stripe 2.9% + 30¢, stores 15%), photo and chat
+cost, average and top-5% cost; spend per provider; quality (`ai_quality`: per model per month,
+items shown / removed / amounts changed, sent by the review sheet with `POST /ai/feedback` when a
+guess is logged, never the foods); and people worth a look, flagged for cost far above their
+tier's average, many failures or days at a cap. Recorded costs use `MEAL_GUESS_MODELS` prices;
+each provider's own bill is the truth.
+
+## Collections (`ACCOUNT_PLAN`)
+
+`entitlements`, `ai_usage` owned (deleted with the account); `ai_day_counts` machinery;
+`ai_settings`, `ai_settings_log`, `ai_daily`, `ai_quality` hold no person.

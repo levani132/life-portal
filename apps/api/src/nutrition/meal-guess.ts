@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, HttpCode, Inject, Injectable, Logger, Post, Put, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, HttpCode, Inject, Injectable, Post, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import Anthropic from '@anthropic-ai/sdk';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
@@ -7,8 +7,6 @@ import type { Model } from 'mongoose';
 import {
   MEAL_GUESS_MODELS,
   MEAL_GUESS_PRICES_CHECKED_ON,
-  MEAL_GUESSES_PER_DAY,
-  MEAL_GUESS_FOLLOW_UPS_PER_DAY,
   type MealGuess,
   type MealGuessAdmin,
   type MealGuessComparisonRow,
@@ -28,6 +26,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { NutritionService } from './nutrition.service';
+import { AiCoreService } from '../ai/ai-core';
 import { searchWords, WorldFoodsService } from './world-foods';
 
 /**
@@ -119,9 +118,6 @@ export class MealGuessCompareDto {
   @IsOptional() @IsString() @MaxLength(120) label?: string;
   @IsOptional() @IsString() @MaxLength(80_000) thumb?: string;
   @IsOptional() @IsArray() @IsString({ each: true }) @MaxLength(60, { each: true }) expected?: string[];
-}
-export class MealGuessModelDto {
-  @IsOptional() @IsString() @IsIn(MEAL_GUESS_MODELS.map((model) => model.id)) model?: string;
 }
 
 const INSTRUCTIONS = [
@@ -327,17 +323,15 @@ const BASIS = 'Foods and amounts estimated by AI from your photo; calories from 
 
 @Injectable()
 export class MealGuessService {
-  private readonly logger = new Logger(MealGuessService.name);
   private readonly guessers: Record<MealGuessProvider, MealGuesser>;
 
   constructor(
-    @InjectModel(MealGuessSettingsRow.name) private readonly settings: Model<MealGuessSettingsRow>,
     @InjectModel(MealGuessDailyRow.name) private readonly daily: Model<MealGuessDailyRow>,
-    @InjectModel(MealGuessCountRow.name) private readonly counts: Model<MealGuessCountRow>,
     @InjectModel(MealGuessRunRow.name) private readonly runs: Model<MealGuessRunRow>,
     private readonly nutrition: NutritionService,
     private readonly world: WorldFoodsService,
     private readonly access: AccessService,
+    private readonly ai: AiCoreService,
     anthropic: AnthropicGuesser,
     openai: OpenAiGuesser,
   ) {
@@ -349,68 +343,78 @@ export class MealGuessService {
     return this.guessers[provider];
   }
 
-  private async chosen(): Promise<MealGuessModel | undefined> {
-    const id = (await this.settings.findOne({ key: 'main' }).lean())?.model;
-    const model = MEAL_GUESS_MODELS.find((candidate) => candidate.id === id);
-    return model && this.guessers[model.provider].available ? model : undefined;
-  }
-
+  /** Whether the meal guess is open to this person now, and how many photos are left. */
   async status(userId: string, today: string): Promise<MealGuessStatus> {
-    const model = await this.chosen();
-    const used = (await this.counts.findOne({ userId, day: today }).lean())?.count ?? 0;
-    return {
-      enabled: !!model,
-      ...(model ? { model: model.id, provider: model.provider } : {}),
-      remainingToday: Math.max(0, MEAL_GUESSES_PER_DAY - used),
-    };
+    const usage = await this.ai.usageMe(userId, today);
+    try {
+      const grant = await this.ai.grant(userId, today, 'photo');
+      return {
+        enabled: true,
+        model: grant.model.id,
+        provider: grant.model.provider,
+        tier: grant.tier,
+        remainingToday: Math.max(0, Math.min(grant.settings.photosPerDay, usage.photos.limit - usage.photos.used)),
+        remainingMonth: Math.max(0, usage.photos.limit - usage.photos.used),
+        onStandard: grant.onStandard,
+      };
+    } catch (error) {
+      const code = (error as { response?: { code?: string; message?: string } }).response?.code;
+      const message = (error as { response?: { message?: string } }).response?.message;
+      // Out of photos is still "on": the camera says why and when they come back.
+      if (code === 'AI_MONTH_LIMIT' || code === 'AI_DAY_LIMIT') {
+        return { enabled: true, tier: usage.tier, remainingToday: 0, remainingMonth: Math.max(0, usage.photos.limit - usage.photos.used), ...(message ? { limitMessage: message } : {}) };
+      }
+      return { enabled: false, tier: usage.tier, remainingToday: 0, remainingMonth: 0 };
+    }
   }
 
-  /** The person's guess: one photo, the chosen model, matched to known foods. */
+  /** The person's guess: one photo, their tier's model (or its fallback), matched to known foods. */
   async guess(userId: string, today: string, dto: MealGuessDto): Promise<MealGuess> {
     if (!dto.consent) throw new BadRequestException({ code: 'CONSENT_REQUIRED', message: 'Agree to the photo being sent before using the meal guess.' });
-    const model = await this.chosen();
-    if (!model) throw new ServiceUnavailableException({ code: 'MEAL_GUESS_OFF', message: 'Reading meals from photos is not switched on yet.' });
+    const grant = await this.ai.grant(userId, today, 'photo');
+    const model = grant.model;
     const photo = this.photo(dto.photo);
-    // Counted before the call, so two quick taps cannot both slip under the limit.
-    const counted = await this.counts.findOneAndUpdate({ userId, day: today }, { $inc: { count: 1 } }, { upsert: true, returnDocument: 'after' }).lean();
-    if ((counted?.count ?? 0) > MEAL_GUESSES_PER_DAY) {
-      throw new ForbiddenException({ code: 'MEAL_GUESS_LIMIT', message: `That is ${MEAL_GUESSES_PER_DAY} photos today, the daily limit. Search for the rest; it resets tomorrow.` });
-    }
     let answer: Answer;
     try {
       answer = await this.guessers[model.provider].guess(model, [photo]);
     } catch (error) {
-      // A failed call is not held against the person's limit.
-      await this.counts.updateOne({ userId, day: today }, { $inc: { count: -1 } });
+      // A failed call is not held against the person's allowance; it is counted as a failure.
+      void this.ai.record(userId, today, 'photo', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true);
       throw new ServiceUnavailableException({ code: 'MEAL_GUESS_FAILED', message: error instanceof Error ? error.message : 'The photo could not be read. Try again, or search.' });
     }
-    void this.record(today, model.id, answer.usage);
-    return { model: model.id, items: await this.match(userId, answer.items), ...(answer.note ? { note: answer.note } : {}), ...(answer.looksEaten ? { looksEaten: true } : {}), ...(answer.questions ? { questions: answer.questions } : {}), unsureBelow: model.unsureBelow, basis: BASIS };
+    void this.ai.record(userId, today, 'photo', model, answer.usage);
+    const questions = grant.settings.features.questions ? answer.questions : undefined;
+    return {
+      model: model.id,
+      items: await this.match(userId, answer.items),
+      ...(answer.note ? { note: answer.note } : {}),
+      ...(answer.looksEaten ? { looksEaten: true } : {}),
+      ...(questions ? { questions } : {}),
+      ...(grant.onStandard ? { onStandard: true } : {}),
+      unsureBelow: model.unsureBelow,
+      basis: BASIS,
+    };
   }
 
   /**
    * LP-59: the person answered the model's questions (and maybe added a second photo). One more
    * call corrects the answer. Free for the person (owner, 2026-11-30): it never counts against
-   * their photos; it has its own generous daily bound against abuse, and its cost is recorded.
+   * their photos; it has its own daily bound (the tier's `followUpsPerDay`), and its cost is recorded.
    */
   async followUp(userId: string, today: string, dto: MealGuessAnswerDto): Promise<MealGuess> {
     if (!dto.consent) throw new BadRequestException({ code: 'CONSENT_REQUIRED', message: 'Agree to the photo being sent before using the meal guess.' });
-    const model = await this.chosen();
-    if (!model) throw new ServiceUnavailableException({ code: 'MEAL_GUESS_OFF', message: 'Reading meals from photos is not switched on yet.' });
     if (dto.answers.length === 0 && !dto.extraPhoto) throw new BadRequestException('Answer a question or add a photo first.');
+    const grant = await this.ai.grant(userId, today, 'followUp');
+    const model = grant.model;
     const photos = [this.photo(dto.photo), ...(dto.extraPhoto ? [this.photo(dto.extraPhoto)] : [])];
-    const counted = await this.counts.findOneAndUpdate({ userId, day: today }, { $inc: { followUps: 1 } }, { upsert: true, returnDocument: 'after' }).lean();
-    if ((counted?.followUps ?? 0) > MEAL_GUESS_FOLLOW_UPS_PER_DAY) {
-      throw new ForbiddenException({ code: 'MEAL_GUESS_LIMIT', message: 'That is a lot of corrections today. Adjust the amounts by hand; it resets tomorrow.' });
-    }
     let answer: Answer;
     try {
       answer = await this.guessers[model.provider].guess(model, photos, followUpPrompt(dto.earlier, dto.answers, !!dto.extraPhoto));
     } catch (error) {
-      await this.counts.updateOne({ userId, day: today }, { $inc: { followUps: -1 } });
+      void this.ai.record(userId, today, 'followUp', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true);
       throw new ServiceUnavailableException({ code: 'MEAL_GUESS_FAILED', message: error instanceof Error ? error.message : 'The photo could not be read again. Adjust the amounts by hand.' });
     }
-    void this.record(today, model.id, answer.usage);
+    void this.ai.record(userId, today, 'followUp', model, answer.usage);
     // One round of questions only: a follow-up never asks again.
     return { model: model.id, items: await this.match(userId, answer.items), ...(answer.note ? { note: answer.note } : {}), ...(answer.looksEaten ? { looksEaten: true } : {}), followUp: true, unsureBelow: model.unsureBelow, basis: BASIS };
   }
@@ -427,7 +431,8 @@ export class MealGuessService {
         if (!guesser.available) return { model, error: `No ${model.provider === 'anthropic' ? 'ANTHROPIC_API_KEY or federation rule' : 'OPENAI_API_KEY'} on the server.` };
         try {
           const answer = await guesser.guess(model, [photo]);
-          void this.record(today, model.id, answer.usage);
+          // The developer's comparisons are counted in the day's totals, not as their own use.
+          void this.ai.recordDaily(today, model, 'photo', answer.usage);
           return {
             model,
             usage: answer.usage,
@@ -476,27 +481,24 @@ export class MealGuessService {
   async admin(userId: string): Promise<MealGuessAdmin> {
     this.access.requireDeveloper(userId);
     const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
-    const [settings, usage] = await Promise.all([
-      this.settings.findOne({ key: 'main' }).lean(),
-      this.daily.aggregate<{ _id: string; calls: number; inputTokens: number; outputTokens: number; costMicros: number }>([
-        { $match: { day: { $gte: since } } },
-        { $group: { _id: '$model', calls: { $sum: '$calls' }, inputTokens: { $sum: '$inputTokens' }, outputTokens: { $sum: '$outputTokens' }, costMicros: { $sum: '$costMicros' } } },
-        { $sort: { _id: 1 } },
-      ]),
-    ]);
+    const group = [
+      { $match: { day: { $gte: since } } },
+      { $group: { _id: '$model', calls: { $sum: '$calls' }, inputTokens: { $sum: '$inputTokens' }, outputTokens: { $sum: '$outputTokens' }, costMicros: { $sum: '$costMicros' } } },
+    ];
+    type Total = { _id: string; calls: number; inputTokens: number; outputTokens: number; costMicros: number };
+    // Before tiers (spec 053) photo costs were kept in meal_guess_daily; since, in ai_daily.
+    const [old, current] = await Promise.all([this.daily.aggregate<Total>(group), this.ai.dailyTotals(since)]);
+    const byModel = new Map<string, Total>();
+    for (const row of [...old, ...current]) {
+      const sum = byModel.get(row._id) ?? { _id: row._id, calls: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 };
+      byModel.set(row._id, { _id: row._id, calls: sum.calls + row.calls, inputTokens: sum.inputTokens + row.inputTokens, outputTokens: sum.outputTokens + row.outputTokens, costMicros: sum.costMicros + row.costMicros });
+    }
     return {
-      ...(settings?.model ? { model: settings.model } : {}),
-      keys: { anthropic: this.guessers.anthropic.available, openai: this.guessers.openai.available },
+      keys: this.ai.keys(),
       models: [...MEAL_GUESS_MODELS],
       pricesCheckedOn: MEAL_GUESS_PRICES_CHECKED_ON,
-      usage: usage.map(({ _id, ...rest }) => ({ model: _id, ...rest })),
+      usage: [...byModel.values()].sort((a, b) => a._id.localeCompare(b._id)).map(({ _id, ...rest }) => ({ model: _id, ...rest })),
     };
-  }
-
-  async setModel(userId: string, model: string | undefined): Promise<MealGuessAdmin> {
-    this.access.requireDeveloper(userId);
-    await this.settings.updateOne({ key: 'main' }, model ? { $set: { model } } : { $unset: { model: '' } }, { upsert: true });
-    return this.admin(userId);
   }
 
   /** A real JPEG only, re-encoded without its metadata, as base64. */
@@ -508,19 +510,6 @@ export class MealGuessService {
       throw new BadRequestException({ code: 'NOT_A_PHOTO', message: 'That is not a photo the meal guess can read.' });
     }
     return Buffer.from(jpeg.bytes).toString('base64');
-  }
-
-  /** Counts and cost for the day, by model. Never awaited by the guess; never throws. */
-  private async record(day: string, model: string, usage: MealGuessUsage): Promise<void> {
-    try {
-      await this.daily.updateOne(
-        { day, model },
-        { $inc: { calls: 1, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costMicros: usage.costMicros } },
-        { upsert: true },
-      );
-    } catch (error) {
-      this.logger.warn(`Could not record meal guess usage: ${error instanceof Error ? error.message : String(error)}`);
-    }
   }
 
   /**
@@ -572,12 +561,6 @@ export class MealGuessController {
   @Get('admin')
   admin(@CurrentUser('userId') userId: string) {
     return this.service.admin(userId);
-  }
-
-  @AsPerson()
-  @Put('admin/model')
-  setModel(@CurrentUser('userId') userId: string, @Body() dto: MealGuessModelDto) {
-    return this.service.setModel(userId, dto.model);
   }
 
   @AsPerson()

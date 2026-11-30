@@ -136,6 +136,13 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   meal_guess_daily: noPerson('Meal guesses a day by model: counts, tokens and cost, never a person.'),
   meal_guess_counts: machinery,
   meal_guess_runs: owned,
+  entitlements: { kind: 'owned' },
+  ai_settings: noPerson('One row: the AI settings per tier.'),
+  ai_settings_log: noPerson('Changes to the AI settings: who changed them (the developer), never a person’s data.'),
+  ai_usage: owned,
+  ai_day_counts: machinery,
+  ai_daily: noPerson('AI calls by day, model and feature: counts, tokens and cost, never a person.'),
+  ai_quality: noPerson('How often meal guesses are corrected, by day and model: counts only.'),
 };
 
 /** Collections whose rows may point at stored files that go with the account. */

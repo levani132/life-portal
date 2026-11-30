@@ -18,14 +18,19 @@ import {
   BarChart3,
   Database,
 } from 'lucide-react';
-import { MODULES, type PortalState } from '@life-portal/shared-types';
+import { MODULES, type MyPlan, type PortalState } from '@life-portal/shared-types';
+import { api } from '../lib/api';
+import { todayLocal } from '../lib/local-day';
+import { TrialCard } from './trial-card';
 import { useAuth } from '../lib/auth-context';
-import { useApi } from '../lib/hooks';
+import { revalidate, useApi } from '../lib/hooks';
 import { IdentitySwitcher } from './identity-switcher';
 import { isTeam, openBugReport } from '../lib/team';
 export function MenuContent() {
   const { logout } = useAuth();
   const { data } = useApi<PortalState>('/portal');
+  // Spec 053: the gentle reminder that a free week is waiting (three times at most, weeks apart).
+  const plan = useApi<MyPlan>(data?.access.nutrition && !data.page ? `/ai/plan?today=${todayLocal()}` : null);
   const requests = useApi<{ count: number; more: boolean }>(
     data?.access.social ? '/social/requests/count' : null,
   );
@@ -56,6 +61,8 @@ export function MenuContent() {
       label: data?.setupCompleted ? 'Revisit setup' : 'Continue setup',
       icon: Sparkles,
     },
+    // Spec 053: this month's AI, for people with Food (pages cannot use it).
+    ...(data?.access.nutrition && !data.page ? [{ href: '/settings/ai-usage', label: 'AI this month', icon: Sparkles }] : []),
     { href: '/settings', label: 'Settings', icon: Settings },
     { href: '/settings/data', label: 'Your data and account', icon: Database },
     ...(data?.access.nutrition
@@ -83,7 +90,13 @@ export function MenuContent() {
     ...(data?.cohort === 'developer'
       ? [
           { href: '/settings/team-integrations', label: 'Team integrations', icon: GitBranch },
-          ...(data.access.nutrition ? [{ href: '/settings/meal-guess', label: 'Meal guess (AI)', icon: Sparkles }] : []),
+          ...(data.access.nutrition
+            ? [
+                { href: '/settings/ai', label: 'AI settings', icon: Sparkles },
+                { href: '/settings/ai-economics', label: 'AI economics', icon: BarChart3 },
+                { href: '/settings/meal-guess', label: 'Meal guess comparison', icon: Sparkles },
+              ]
+            : []),
           { href: '/settings/access', label: 'Feature access', icon: Flag },
           { href: '/settings/sync-health', label: 'Sync health', icon: Flag },
           { href: '/settings/people', label: 'People', icon: Users },
@@ -128,6 +141,15 @@ export function MenuContent() {
   return (
     <div className="mx-auto max-w-2xl">
       <IdentitySwitcher />
+      {plan.data?.offerTrialNow && (
+        <div className="mb-3">
+          <TrialCard
+            plan={plan.data}
+            onStarted={() => void revalidate('/ai/')}
+            onDismiss={() => void api.post(`/ai/plan/trial-offer-seen?today=${todayLocal()}`).then(() => revalidate('/ai/'))}
+          />
+        </div>
+      )}
       <div className="card divide-y divide-border">
         {links.map(({ href, label, icon: Icon, badge }) => (
           <Link

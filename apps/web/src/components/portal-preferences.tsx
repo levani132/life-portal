@@ -11,6 +11,7 @@ import {
   type Audience,
   type ModuleId,
   type PortalPreferences,
+  type MyPlan,
   type PortalState,
 } from '@life-portal/shared-types';
 import { api } from '../lib/api';
@@ -19,6 +20,7 @@ import { ErrorNote, Select, Spinner } from './ui';
 import { NutritionOnboarding } from './nutrition-onboarding';
 import { AppleHealthPanel } from './apple-health';
 import { useIsIOS } from '../lib/ios-device';
+import { todayLocal } from '../lib/local-day';
 import { InterestPicker, hasForYou, interestsCopy } from './for-you-preferences';
 
 export function PortalPreferencesPanel({
@@ -46,6 +48,7 @@ const CARD_ID: Record<ModuleId, string> = {
   training: 'training',
 };
 const INTERESTS_STEP = SETUP_STEPS.indexOf('interests-v1');
+const TRIAL_STEP = SETUP_STEPS.indexOf('plus-trial-v1');
 const READY_STEP = SETUP_STEPS.indexOf('ready');
 const STEPS = [
   'Your modules',
@@ -54,6 +57,7 @@ const STEPS = [
   'Your food & activity',
   'Apple Health',
   'Your interests',
+  'A free week of Plus',
   'Ready to begin',
 ];
 function PreferencesEditor({
@@ -82,7 +86,8 @@ function PreferencesEditor({
     (selected.includes('nutrition') ||
       !['nutrition-profile-v2', 'apple-health-v1'].includes(id)) &&
     (ios || id !== 'apple-health-v1') &&
-    (id !== 'interests-v1' || hasForYou(initial));
+    (id !== 'interests-v1' || hasForYou(initial)) &&
+    (id !== 'plus-trial-v1' || (selected.includes('nutrition') && initial.access.nutrition));
   const visibleSteps = SETUP_STEPS.map((id, index) => ({ id, index })).filter(
     ({ id }) => relevantStep(id),
   );
@@ -209,7 +214,9 @@ function PreferencesEditor({
               ? 'Put the things you use most at the top.'
               : active === INTERESTS_STEP
                 ? `Optional. Pick a few things you'd like to see more of. ${interestsCopy(initial.access.forYouRanking)} You can change or clear them in Settings.`
-                : 'Your portal is ready. Start with one small thing.'}
+                : active === TRIAL_STEP
+                  ? 'Optional. Try everything the AI can do for a week, or skip it: Free keeps all your tracking.'
+                  : 'Your portal is ready. Start with one small thing.'}
       </p>
       {error && (
         <div className="mb-4" role="alert">
@@ -342,6 +349,7 @@ function PreferencesEditor({
         {active === 3 && <NutritionOnboarding onSaved={next} />}
         {active === 4 && ios && <AppleHealthPanel setupGuide />}
         {active === INTERESTS_STEP && hasForYou(initial) && <InterestPicker />}
+        {active === TRIAL_STEP && <SetupTrial onStarted={next} />}
         {active === READY_STEP && (
           <div className="card p-6">
             <Check className="mb-4 text-success" size={28} />
@@ -375,7 +383,9 @@ function PreferencesEditor({
             <button className="btn btn-primary" type="button" onClick={next}>
               {pending
                 ? 'Saving…'
-                : step === 3 || step === 4 || step === INTERESTS_STEP
+                : step === TRIAL_STEP
+                  ? 'Not now'
+                  : step === 3 || step === 4 || step === INTERESTS_STEP
                   ? 'Skip for now / continue'
                   : 'Continue'}
             </button>
@@ -432,6 +442,47 @@ function PreferencesEditor({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Spec 053: the free week, offered once during setup (owner, 2026-11-30): opt-in, no card,
+ * nothing renews. "Not now" (the Continue button) skips it; Menu reminds gently later.
+ */
+function SetupTrial({ onStarted }: { onStarted: () => void }) {
+  const plan = useApi<MyPlan>(`/ai/plan?today=${todayLocal()}`);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!plan.data) return <Spinner />;
+  if (!plan.data.trialAvailable) {
+    return <p className="card p-5 text-sm text-ink-muted">{plan.data.tier === 'free' ? 'The free week has been used on this account.' : 'You already have Plus.'}</p>;
+  }
+  return (
+    <div className="card space-y-3 p-5">
+      <ul className="space-y-1.5 text-sm text-ink-muted">
+        <li>Photograph a meal and the AI lists what is on the plate, with amounts you can correct.</li>
+        <li>Chat with an AI that knows your day and your targets.</li>
+        <li>{plan.data.trialDays} days, no card. Afterwards you are back on Free, which keeps all your tracking.</li>
+      </ul>
+      {error && <ErrorNote message={error} />}
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={pending}
+        onClick={() => {
+          setPending(true);
+          setError(null);
+          void api
+            .post(`/ai/plan/trial?today=${todayLocal()}`)
+            .then(() => revalidate('/ai/'))
+            .then(onStarted)
+            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The free week could not start.'))
+            .finally(() => setPending(false));
+        }}
+      >
+        {pending ? 'Starting…' : 'Start my free week'}
+      </button>
     </div>
   );
 }

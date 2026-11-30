@@ -120,6 +120,8 @@ export const SETUP_STEPS = [
   'apple-health-v1',
   /** Optional For You interests (#10); only for accounts with For You. */
   'interests-v1',
+  /** Spec 053: the opt-in free week of Plus (skippable; only with Food). */
+  'plus-trial-v1',
   'ready',
 ] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];

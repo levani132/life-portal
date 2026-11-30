@@ -15,6 +15,8 @@ export const NOTIFICATION_TYPES = [
   'message',
   'badgeEarned',
   'restOver',
+  /** Spec 053: AI this month (on pace to run out, 90%, 100%). Personal, sent with `remind()`. */
+  'aiUsage',
   'tournamentEnrollmentOpen',
   'tournamentGroupAssigned',
   'tournamentResultsReady',

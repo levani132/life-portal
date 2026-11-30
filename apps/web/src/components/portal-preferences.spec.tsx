@@ -13,6 +13,7 @@ jest.mock('../lib/hooks', () => ({
         'privacy',
         'home',
         'nutrition-profile-v2',
+        'plus-trial-v1',
       ],
       selectedModules: ['nutrition'],
       moduleVisibility: { nutrition: 'private' },

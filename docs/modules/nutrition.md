@@ -310,8 +310,11 @@ search. Frames never leave the device.
 
 `meal-guess.ts`. `POST /nutrition/meal-guess` `{ photo (base64 JPEG), consent: true }` →
 `MealGuess` (items with `match`: `own` | `world` | `estimate`, `basis`, optional `note`).
-`GET /nutrition/meal-guess` → `{ enabled, model, provider, remainingToday }`. Developer, `@AsPerson`:
-`GET admin`, `PUT admin/model` (`{ model }`, absent = off), `POST admin/compare`
+`GET /nutrition/meal-guess` → `{ enabled, model, provider, tier, remainingToday, remainingMonth,
+onStandard, limitMessage? }`. Which model runs, and whether the call may run at all, is decided by
+the AI tiers (spec 053, `docs/modules/ai.md`): `AiCoreService.grant(…, 'mealGuess')` before the
+call and `record()` after. The old one-model switch (`PUT admin/model`) is gone; the model chosen
+there became the default photo model once. Developer, `@AsPerson`: `GET admin`, `POST admin/compare`
 (`{ photo, models }` → one row per model with its items, tokens, cost and time).
 
 - Anthropic: `ANTHROPIC_API_KEY`, or keyless sign-in (workload identity federation: the SDK reads
@@ -350,8 +353,9 @@ search. Frames never leave the device.
   follow-up (`followUpPrompt` quotes the person's words as data) that never asks again
   (`followUp: true`). Follow-ups are free for the person (owner, 2026-11-30): they never count as
   photos, have their own bound (`meal_guess_counts.followUps`, 30 a day), and their cost is recorded.
-- Limits: 30 guesses a person a day (`meal_guess_counts`, counted before the call and given back
-  if the call fails). Closed to pages (no `@ForPages`).
+- Limits: per tier (spec 053): photos a month and a day, follow-ups a day, and the tier's AI
+  budget. A failed call costs nothing. Questions are stripped when the tier's `questions` feature
+  is off. `meal_guess_counts` is no longer written. Closed to pages (no `@ForPages`).
 
 ## Open questions
 

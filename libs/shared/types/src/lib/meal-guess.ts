@@ -95,6 +95,8 @@ export interface MealGuess {
   questions?: MealGuessQuestion[];
   /** This answer already takes the person's answers into account. */
   followUp?: boolean;
+  /** Read by the standard model: the month's AI budget is spent. */
+  onStandard?: boolean;
   /** Items below this confidence are shown as "not sure" (the model's own threshold). */
   unsureBelow?: number;
   /** Always shown with the result (constitution VI). */
@@ -110,17 +112,22 @@ export interface MealGuessComparisonRow {
 }
 
 export interface MealGuessStatus {
-  /** Whether the meal guess is on, and with which model. */
+  /** Whether the meal guess is open to this person (their tier has it and a provider is on). */
   enabled: boolean;
   model?: string;
   provider?: MealGuessProvider;
-  /** How many guesses this person has left today. */
+  tier?: import('./ai').AiTier;
+  /** Photos left today and this month. */
   remainingToday: number;
+  remainingMonth?: number;
+  /** The month's AI budget is spent: the standard model now. */
+  onStandard?: boolean;
+  /** Why there are no photos left, and when they come back. */
+  limitMessage?: string;
 }
 
 /** Developer only: the settings page. */
 export interface MealGuessAdmin {
-  model?: string;
   keys: Record<MealGuessProvider, boolean>;
   models: MealGuessModel[];
   pricesCheckedOn: string;

@@ -55,3 +55,4 @@ export * from './lib/programmes';
 export * from './lib/plan-rules';
 export * from './lib/recipes';
 export * from './lib/meal-guess';
+export * from './lib/ai';

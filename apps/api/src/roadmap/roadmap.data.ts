@@ -178,7 +178,8 @@ export const ROADMAP: Roadmap = {
       points: [
         'Done: foods and amounts from the photo, matched to your foods and the world database; the AI’s own numbers only where nothing matches, labelled',
         'Done: Anthropic and OpenAI models behind one switch, compared on the same photo with what each call cost',
-        'Next: choose the model from real photos, then decide whether it is free or part of Plus',
+        'Done: tiers (Free 3 photos a month, Plus every meal, an opt-in free week), the developer’s AI settings, usage with pace warnings and the economics page',
+        'Next: payments for Plus, then the AI chat on the same allowances',
       ],
     },
     {

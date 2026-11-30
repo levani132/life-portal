@@ -219,11 +219,12 @@ three have moved into the numbered steps, because friends already use the app.
    named page, never as the person behind it, and what it did is visible in the page's history.
    This is what lets a scheduled job run an AI-managed page; its drafts are approved by the
    owner at first.
-8. **AI meal guess from a photo (built, spec 052; the model is still to be chosen).** The Food
+8. **AI meal guess from a photo (built, specs 052 and 053).** The Food
    camera's shutter. The model names the foods and amounts; the person's foods and the world
    database supply the numbers, and the model's own only where nothing matches, labelled. Anthropic
    and OpenAI behind one switch (Menu → Meal guess), compared on the same photo with each call's
-   cost. Up to 30 photos a day. Next: pick the model from real photos, then free or Plus.
+   cost. Tiers (spec 053): Free 3 photos a month on the strong model, Plus every meal, an opt-in
+   free week; the developer sets models and allowances per tier in Menu → AI settings.
 9. **Groups and challenges.** Streaks, protein-target days, logging streaks, staying within
    calories. A challenge sees only a computed score, never the diary. Group chat reuses the
    messages module (conversations already have a members shape). Ahead of search (2026-11-20):

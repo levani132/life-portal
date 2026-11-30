@@ -103,6 +103,15 @@ export function MealGuessReview({
             const foodId = await foodFor(row.item);
             await api.post('/nutrition/entries', { day, slot, foodId, amount: Math.round(Number(row.amount)), note: ENTRY_NOTE });
           }
+          // Spec 053 (LP-65): how much was corrected, by model only; never the foods. Not awaited.
+          void api
+            .post(`/ai/feedback?today=${day}`, {
+              model: guess.model,
+              itemsShown: rows.length,
+              itemsRemoved: rows.filter((row) => !row.keep || !(Number(row.amount) > 0)).length,
+              amountsChanged: kept.filter((row) => Math.round(Number(row.amount)) !== Math.round(row.item.amount)).length,
+            })
+            .catch(() => undefined);
           await revalidate('/nutrition');
           onLogged(kept.length);
         })

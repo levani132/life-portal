@@ -3151,3 +3151,23 @@ Owner's decisions (LP-67).
   then the native apps (Capacitor) with in-app purchase through RevenueCat writing the same
   entitlements. Web first because it is ready today and keeps about 95% of each payment; Apple
   and Google take 15% (Small Business Program) of what is bought inside their apps.
+
+---
+
+## 2026-11-30 · AI tiers: allowances in photos and money, decided in one place (spec 053)
+
+Owner's decisions (LP-53, LP-63–65, LP-68), built overnight.
+- **One door for every AI call.** `AiCoreService.grant()` decides whether a call runs and on which
+  model; features never pick a model. That is what lets the developer change models, allowances
+  and budgets per tier without a deploy, and what makes the economics page add up.
+- **Free gets the strong model, a little of it** (3 photos a month on Sonnet) rather than the weak
+  model more often: the first answer is what decides whether someone comes back. Plus gets 150.
+- **Past the budget, a cheaper model, not a refusal**; past the photo allowance, a plain message
+  and search. Follow-ups are free for the person but bounded per day.
+- **The tier is derived from `entitlements`**, never stored as a tier, so a lapsed trial or paid
+  plan needs no job to expire it. Payments will only write `plus` through `setPaidPlus()`.
+- **Warnings by pace.** 70% used before 70% of the month warns; 70% near the end does not. Once
+  each a month, as notifications, never banners.
+- **The meal guess is on for everyone now.** Before, it was off until a model was chosen. The
+  model chosen in the old switch became the default photo model, once.
+- **Quality is measured by corrections**, counted per model, never with the foods.

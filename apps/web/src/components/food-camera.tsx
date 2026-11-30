@@ -464,10 +464,10 @@ function MealPhoto({
         ) : !enabled || !provider ? (
           <>
             <p className="flex items-center gap-2 font-semibold">
-              <Sparkles size={18} className="text-accent" aria-hidden /> {status?.enabled ? 'That is today’s photos' : 'Reading meals from a photo is coming'}
+              <Sparkles size={18} className="text-accent" aria-hidden /> {status?.enabled ? (status.limitMessage ? 'No more meal photos for now' : 'That is today’s photos') : 'Reading meals from a photo is coming'}
             </p>
             <p className="mt-1 text-sm text-ink-muted">
-              {status?.enabled ? 'The meal guess resets tomorrow. For now, find what you ate by search.' : 'Soon this photo becomes a labelled estimate you check and log. For now, find what you ate by search.'}
+              {status?.enabled ? `${status.limitMessage ?? 'The meal guess resets tomorrow.'} For now, find what you ate by search.` : 'Soon this photo becomes a labelled estimate you check and log. For now, find what you ate by search.'}
             </p>
           </>
         ) : (

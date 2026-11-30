@@ -15,6 +15,7 @@ import { RoadmapModule } from '../roadmap/roadmap.module';
 import { TeamModule } from '../team/team.module';
 import { ThemesModule } from '../themes/themes.module';
 import { AccessModule, ModuleAccessGuard } from '../access/access.module';
+import { AiCoreModule } from '../ai/ai-core.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { MessagesModule } from '../messages/messages.module';
 import { PortalModule } from '../portal/portal.module';
@@ -74,6 +75,7 @@ import { IdempotencyModule } from '../idempotency/idempotency.module';
     StocksModule,
     BoardsModule,
     PersonalModule,
+    AiCoreModule,
     NutritionModule,
     TrainingModule,
     ProgrammesModule,

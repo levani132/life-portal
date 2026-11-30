@@ -245,6 +245,7 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
   },
   { type: 'badgeEarned', label: 'Badges', hint: 'When you earn a new badge' },
   { type: 'restOver', label: 'Rest timer', hint: 'When your rest between sets is over' },
+  { type: 'aiUsage', label: 'AI this month', hint: 'When you are on pace to run out of this month’s AI' },
   { type: 'tournamentEnrollmentOpen', label: 'Tournaments open', hint: 'When next month’s tournaments open, if you have joined one before' },
   { type: 'tournamentGroupAssigned', label: 'Tournament groups', hint: 'When the groups you entered are set' },
   { type: 'tournamentResultsReady', label: 'Tournament results', hint: 'When results are final' },
@@ -454,6 +455,8 @@ function activityText(item: ActivityItem): string {
       return badgeEarnedText(item.badgeId ?? '', item.badgeTier).body;
     case 'restOver':
       return 'Your rest is over';
+    case 'aiUsage':
+      return 'AI this month';
     case 'tournamentEnrollmentOpen':
       return 'Next month’s tournaments are open';
     case 'tournamentGroupAssigned':

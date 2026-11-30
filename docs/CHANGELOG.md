@@ -2,6 +2,18 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: Free, Plus and a free week
+
+- Everyone can now read a meal from a photo: Free includes 3 photos a month on the strong model;
+  Plus covers every meal. Answering the AI's questions never counts.
+- A free week of Plus is offered once when you set up your portal (skip it with "Not now"), and
+  now and then in Menu. No card, nothing renews.
+- Menu → **AI this month** shows what you have used; a notification comes only if you are on pace
+  to run out early.
+- For the developer: Menu → **AI settings** (models, allowances, budgets and features per tier,
+  provider caps, with a history), **AI economics** (revenue and cost per tier, quality, unusual
+  use) and giving Plus to someone in Menu → People.
+
 ## 2026-11-30: The meal guess asks when it matters
 
 - When something it cannot see would change the numbers (dressing, a hidden filling, what a dish
