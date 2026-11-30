@@ -16,6 +16,12 @@ export interface MealGuessModel {
   /** US dollars per million tokens, standard tier, as published on `pricesCheckedOn`. */
   inputPerMillion: number;
   outputPerMillion: number;
+  /**
+   * An item below this confidence is marked "not sure" for the person. Per model because each
+   * provider uses the scale differently: in the owner's comparison (2026-11-30) GPT models said
+   * 83–98% for answers Claude models gave 55–85%, and both dropped to 30–55% on a dark photo.
+   */
+  unsureBelow: number;
 }
 
 /** When the prices below were read from the providers' own pages. */
@@ -26,12 +32,12 @@ export const MEAL_GUESS_PRICES_CHECKED_ON = '2026-11-29';
  * answer in a fixed JSON shape, and one stronger model each for reference.
  */
 export const MEAL_GUESS_MODELS: readonly MealGuessModel[] = [
-  { id: 'claude-haiku-5-5', provider: 'anthropic', label: 'Claude Haiku 5.5', inputPerMillion: 0.1, outputPerMillion: 0.5 },
-  { id: 'claude-sonnet-5-5', provider: 'anthropic', label: 'Claude Sonnet 5.5', inputPerMillion: 2, outputPerMillion: 10 },
-  { id: 'claude-opus-5-5', provider: 'anthropic', label: 'Claude Opus 5.5', inputPerMillion: 4, outputPerMillion: 20 },
-  { id: 'gpt-6-luna', provider: 'openai', label: 'GPT-6 Luna', inputPerMillion: 0.1, outputPerMillion: 0.5 },
-  { id: 'gpt-6.1-terra', provider: 'openai', label: 'GPT-6.1 Terra', inputPerMillion: 1, outputPerMillion: 5 },
-  { id: 'gpt-6.2-sol', provider: 'openai', label: 'GPT-6.2 Sol', inputPerMillion: 2, outputPerMillion: 10 },
+  { id: 'claude-haiku-5-5', provider: 'anthropic', label: 'Claude Haiku 5.5', inputPerMillion: 0.1, outputPerMillion: 0.5, unsureBelow: 0.5 },
+  { id: 'claude-sonnet-5-5', provider: 'anthropic', label: 'Claude Sonnet 5.5', inputPerMillion: 2, outputPerMillion: 10, unsureBelow: 0.5 },
+  { id: 'claude-opus-5-5', provider: 'anthropic', label: 'Claude Opus 5.5', inputPerMillion: 4, outputPerMillion: 20, unsureBelow: 0.5 },
+  { id: 'gpt-6-luna', provider: 'openai', label: 'GPT-6 Luna', inputPerMillion: 0.1, outputPerMillion: 0.5, unsureBelow: 0.8 },
+  { id: 'gpt-6.1-terra', provider: 'openai', label: 'GPT-6.1 Terra', inputPerMillion: 1, outputPerMillion: 5, unsureBelow: 0.8 },
+  { id: 'gpt-6.2-sol', provider: 'openai', label: 'GPT-6.2 Sol', inputPerMillion: 2, outputPerMillion: 10, unsureBelow: 0.8 },
 ];
 
 /** One food the model saw, as it answered (before matching). */
@@ -71,6 +77,10 @@ export interface MealGuess {
   items: MealGuessItem[];
   /** Said plainly when the model could not see food, or could not answer. */
   note?: string;
+  /** The plate looks mostly eaten: the amounts are what is left, not what was eaten. */
+  looksEaten?: boolean;
+  /** Items below this confidence are shown as "not sure" (the model's own threshold). */
+  unsureBelow?: number;
   /** Always shown with the result (constitution VI). */
   basis: string;
 }

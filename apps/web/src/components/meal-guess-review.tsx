@@ -109,6 +109,11 @@ export function MealGuessReview({
           {guess.basis}
         </p>
       </div>
+      {guess.looksEaten && (
+        <p className="rounded-xl bg-warning-solid/10 px-3 py-2 text-sm text-warning">
+          This plate looks mostly eaten, so these amounts are what is left. Correct them to what you ate, or take the photo before eating next time.
+        </p>
+      )}
       {guess.note && <p className="text-sm text-warning">{guess.note}</p>}
       {rows.length === 0 ? (
         <p className="text-sm text-ink-muted">No food found in this photo. Try another angle, or search.</p>
@@ -137,7 +142,7 @@ export function MealGuessReview({
                   <span className="block truncate text-sm font-medium text-ink">{row.item.name}</span>
                   <span className={clsx('block truncate text-xs', row.item.match.kind === 'estimate' ? 'text-warning' : 'text-ink-faint')}>
                     {label}
-                    {row.item.confidence < 0.5 ? ' · not sure' : ''}
+                    {row.item.confidence < (guess.unsureBelow ?? 0.5) ? ' · not sure' : ''}
                   </span>
                   <span className="tabular block text-xs text-ink-faint">
                     {Math.round((facts.energyKcal * amount) / 100)} kcal · P {mgToG(Math.round((facts.proteinMg * amount) / 100))} g

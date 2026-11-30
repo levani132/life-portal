@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: The meal guess splits dishes and notices eaten plates
+
+- A mixed dish is listed by its parts when they can be told apart (pasta, chicken, cheese), so
+  more of it gets real numbers from the food database.
+- A plate that looks mostly eaten is flagged: the review says the amounts are what is left.
+- "Not sure" now uses each model's own scale.
+- Team board: tasks have one of five priorities.
+
 ## 2026-11-30: Drag cards on the team board
 
 - Drag a task to another column or place: press and move with a mouse, or hold a moment and

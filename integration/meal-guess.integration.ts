@@ -37,6 +37,7 @@ function stub(service: MealGuessService, provider: 'anthropic' | 'openai', seen:
         { name: 'Orange juice', searchTerm: 'orange juice', amount: 200, unit: 'ml', confidence: 0.9, per100: { energyKcal: 45, proteinMg: 700, carbMg: 10400, fatMg: 200 } },
       ],
       usage: { inputTokens: 1500, outputTokens: 400, costMicros: model.id === 'gpt-6-luna' ? 235 : 350, ms: 900 },
+      ...(model.provider === 'openai' ? { looksEaten: true } : {}),
     };
   };
 }
@@ -67,6 +68,9 @@ describe('the meal guess', () => {
     const guess = await api.call<MealGuess>(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true });
     expect(guess.status).toBe(200);
     expect(guess.body.basis).toContain('estimated by AI');
+    // Each model's own "not sure" threshold travels with the answer (Claude 0.5).
+    expect(guess.body.unsureBelow).toBe(0.5);
+    expect(guess.body.looksEaten).toBeUndefined();
     const [oats, sauce, juice] = guess.body.items;
     expect(oats.match).toMatchObject({ kind: 'own', food: { name: 'Bot oats' } });
     expect(sauce.match).toEqual({ kind: 'estimate' });
@@ -98,6 +102,8 @@ describe('the meal guess', () => {
       ['claude-haiku-5-5', 350, 3],
       ['gpt-6-luna', 235, 3],
     ]);
+    // GPT models' scale runs high, so their threshold is higher; an eaten plate is flagged.
+    expect(rows[1].guess).toMatchObject({ unsureBelow: 0.8, looksEaten: true });
 
     // A run in a batch is kept, with its thumbnail and what the photo shows, for the developer only.
     const thumb = `data:image/jpeg;base64,${jpeg(64, 64)}`;

@@ -349,7 +349,7 @@ function BatchResults({ runs, models }: { runs: MealGuessRun[]; models: MealGues
             ))}
           </tbody>
         </table>
-        <p className="mt-1 text-[11px] text-ink-faint">Found: of the foods each test photo is known to show, how many the model named.</p>
+        <p className="mt-1 text-[11px] text-ink-faint">Found: of the foods each test photo is known to show, how many the model named. Amber names are below that model's own "not sure" threshold.</p>
       </div>
       {runs.map((runRow) => (
         <article key={runRow.id} className="rounded-2xl border border-border p-3" aria-label={runRow.label}>
@@ -374,12 +374,13 @@ function BatchResults({ runs, models }: { runs: MealGuessRun[]; models: MealGues
                   <ul className="mt-1 space-y-0.5 text-xs">
                     {row.guess?.items.map((item, index) => (
                       <li key={index} className="flex justify-between gap-2">
-                        <span className="min-w-0 truncate">{item.name}</span>
+                        <span className={clsx('min-w-0 truncate', row.guess && item.confidence < (row.guess.unsureBelow ?? 0.5) && 'text-warning')}>{item.name}</span>
                         <span className="tabular shrink-0 text-ink-muted">
                           {item.amount} {item.unit} · {Math.round(item.confidence * 100)}%
                         </span>
                       </li>
                     ))}
+                    {row.guess?.looksEaten && <li className="pt-0.5 text-warning">Looks eaten</li>}
                     {runRow.expected && (
                       <li className="pt-0.5 text-ink-faint">
                         Missed: {runRow.expected.filter((item) => !found(item, row)).map((item) => item.split('|')[0]).join(', ') || 'nothing'}
