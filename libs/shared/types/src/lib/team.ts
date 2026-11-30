@@ -13,6 +13,16 @@ export const TEAM_TASK_STATUS_LABELS: Record<TeamTaskStatus, string> = {
   done: 'Done',
 };
 export const TEAM_TASK_KINDS = ['feature', 'bug', 'test', 'chore'] as const;
+/** Five priorities, 1 the most urgent (owner, 2026-11-30). A task without one counts as 3. */
+export const TEAM_TASK_PRIORITIES = [1, 2, 3, 4, 5] as const;
+export type TeamTaskPriority = (typeof TEAM_TASK_PRIORITIES)[number];
+export const TEAM_TASK_PRIORITY_LABELS: Record<TeamTaskPriority, string> = {
+  1: 'Urgent',
+  2: 'High',
+  3: 'Normal',
+  4: 'Low',
+  5: 'Someday',
+};
 export type TeamTaskKind = (typeof TEAM_TASK_KINDS)[number];
 
 export interface TeamPerson {
@@ -60,6 +70,7 @@ export interface TeamTaskSummary {
   title: string;
   kind: TeamTaskKind;
   status: TeamTaskStatus;
+  priority: TeamTaskPriority;
   epicId?: string;
   assignee?: TeamPerson;
   updatedAt: string;

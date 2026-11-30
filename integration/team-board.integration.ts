@@ -131,6 +131,12 @@ describe('the team board', () => {
     const read = (await call('get_team_task', { ref })).body.result as unknown as TeamTask;
     expect(read.comments[0]).toMatchObject({ text: 'Pushed in abc1234.', viaAssistant: true });
     expect((await call('update_team_task', { ref, status: 'done' })).body.result).toMatchObject({ status: 'done' });
+    // Priorities: 3 when unset; the assistant and the app can set 1–5, nothing else.
+    expect(read.priority).toBe(3);
+    expect((await call('update_team_task', { ref, priority: 1 })).body.result).toMatchObject({ priority: 1 });
+    expect((await call('update_team_task', { ref, priority: 9 })).status).toBe(400);
+    expect((await api.call<TeamTask>(owner, 'PATCH', `/team/tasks/${ref}`, { priority: 5 })).body.priority).toBe(5);
+    expect((await api.call(owner, 'PATCH', `/team/tasks/${ref}`, { priority: 0 })).status).toBe(400);
     // An epic made by the assistant takes tasks by its key.
     const epic = (await call('create_team_epic', { name: 'Barcode scanner' })).body.result;
     expect(epic).toMatchObject({ key: 'barcode-scanner' });

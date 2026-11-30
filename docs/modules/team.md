@@ -45,3 +45,10 @@ is on. Dropping calls `POST /team/tasks/:ref/move` `{ status, beforeRef? }`, whi
 before `beforeRef` (or at the end) and renumbers the column's `rank` in the order shown; only the
 moved card's `updatedAt` changes. Cards never placed have no `rank` and sit at the top, newest
 first. The board updates at once and re-reads after the server answers.
+
+## Priority (2026-11-30)
+
+Five priorities on a task, `priority` 1–5: Urgent, High, Normal, Low, Someday (owner). Absent
+means 3, Normal, and stays unstored. Cards show a chip only when it is not Normal (1 red, 2 amber,
+4–5 faint). Set in the task sheet, the new-task form, or by an assistant (`create_team_task` /
+`update_team_task` take `priority`; `list_team_board` returns it).

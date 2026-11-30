@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import { Bug, CheckCircle2, CircleDot, ExternalLink, GitCommitHorizontal, Plus } from 'lucide-react';
 import {
   TEAM_TASK_KINDS,
+  TEAM_TASK_PRIORITIES,
+  TEAM_TASK_PRIORITY_LABELS,
   TEAM_TASK_STATUSES,
   TEAM_TASK_STATUS_LABELS,
   type PortalState,
@@ -14,6 +16,7 @@ import {
   type TeamTask,
   type TeamTaskCommit,
   type TeamTaskKind,
+  type TeamTaskPriority,
   type TeamTaskStatus,
   type TeamTaskSummary,
 } from '@life-portal/shared-types';
@@ -40,6 +43,14 @@ const KIND_CHIP: Record<TeamTaskKind, string> = {
   bug: 'bg-danger-solid/15 text-danger',
   test: 'bg-info-solid/15 text-info',
   chore: 'bg-ink-faint/15 text-ink-muted',
+};
+/** Priority chips: only the ones that need attention are coloured. */
+const PRIORITY_CHIP: Record<TeamTaskPriority, string> = {
+  1: 'bg-danger-solid/15 text-danger',
+  2: 'bg-warning-solid/15 text-warning',
+  3: 'bg-ink-faint/10 text-ink-muted',
+  4: 'bg-ink-faint/10 text-ink-faint',
+  5: 'bg-ink-faint/10 text-ink-faint',
 };
 const STATUS_DOT: Record<TeamTaskStatus, string> = {
   todo: 'bg-ink-faint',
@@ -196,6 +207,11 @@ function Card({ task, epic, onOpen }: { task: TeamTaskSummary; epic?: string; on
       <span className="flex items-center gap-1.5 text-[11px] text-ink-faint">
         <span className="font-semibold tabular">{task.ref}</span>
         <span className={clsx('rounded-full px-1.5 py-0.5 font-semibold', KIND_CHIP[task.kind])}>{KIND_LABEL[task.kind]}</span>
+        {task.priority !== 3 && (
+          <span className={clsx('rounded-full px-1.5 py-0.5 font-semibold', PRIORITY_CHIP[task.priority])} title={`Priority ${task.priority}`}>
+            {TEAM_TASK_PRIORITY_LABELS[task.priority]}
+          </span>
+        )}
         {epic && <span className="truncate">{epic}</span>}
       </span>
       <span className="mt-1 block text-sm font-medium leading-snug">{task.title}</span>
@@ -281,6 +297,11 @@ function TaskSheet({ taskRef, board, onClose, onOpen }: { taskRef: string; board
             <Field label="Kind">
               <Select value={data.kind} onChange={(event) => save({ kind: event.target.value })}>
                 {TEAM_TASK_KINDS.map((kind) => <option key={kind} value={kind}>{KIND_LABEL[kind]}</option>)}
+              </Select>
+            </Field>
+            <Field label="Priority">
+              <Select value={data.priority} onChange={(event) => save({ priority: Number(event.target.value) })}>
+                {TEAM_TASK_PRIORITIES.map((priority) => <option key={priority} value={priority}>{priority} · {TEAM_TASK_PRIORITY_LABELS[priority]}</option>)}
               </Select>
             </Field>
             <Field label="Epic">
@@ -403,6 +424,7 @@ function NewTask({ open, board, epicId, onClose, onCreated }: { open: boolean; b
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [kind, setKind] = useState<TeamTaskKind>('feature');
+  const [priority, setPriority] = useState<TeamTaskPriority>(3);
   const [epic, setEpic] = useState(epicId ?? '');
   return (
     <Modal
@@ -414,7 +436,7 @@ function NewTask({ open, board, epicId, onClose, onCreated }: { open: boolean; b
       error={action.error}
       onSubmit={() =>
         void action.run(async () => {
-          const made = await api.post<TeamTask>('/team/tasks', { title, description, kind, ...(epic ? { epicId: epic } : {}) });
+          const made = await api.post<TeamTask>('/team/tasks', { title, description, kind, priority, ...(epic ? { epicId: epic } : {}) });
           await revalidate('/team/board');
           setTitle('');
           setDescription('');
@@ -435,6 +457,11 @@ function NewTask({ open, board, epicId, onClose, onCreated }: { open: boolean; b
           <Select value={epic} onChange={(event) => setEpic(event.target.value)}>
             <option value="">None</option>
             {board.epics.map((each) => <option key={each.id} value={each.id}>{each.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Priority">
+          <Select value={priority} onChange={(event) => setPriority(Number(event.target.value) as TeamTaskPriority)}>
+            {TEAM_TASK_PRIORITIES.map((each) => <option key={each} value={each}>{each} · {TEAM_TASK_PRIORITY_LABELS[each]}</option>)}
           </Select>
         </Field>
       </div>

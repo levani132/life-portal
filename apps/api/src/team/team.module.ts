@@ -29,6 +29,7 @@ import { Model, Types, isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import {
   TEAM_TASK_KINDS,
+  TEAM_TASK_PRIORITIES,
   TEAM_TASK_STATUSES,
   type BugContext,
   type EpicProgress,
@@ -39,6 +40,7 @@ import {
   type TeamTask,
   type TeamTaskCommit,
   type TeamTaskKind,
+  type TeamTaskPriority,
   type TeamTaskStatus,
   type TeamTaskSummary,
 } from '@life-portal/shared-types';
@@ -72,6 +74,8 @@ export class TeamTaskRecord {
   @Prop({ required: true }) title!: string;
   @Prop({ default: '' }) description!: string;
   @Prop({ type: String, required: true, enum: TEAM_TASK_KINDS }) kind!: TeamTaskKind;
+  /** 1 (urgent) to 5 (someday); absent means 3. */
+  @Prop({ type: Number, enum: TEAM_TASK_PRIORITIES }) priority?: TeamTaskPriority;
   @Prop({ type: String, required: true, enum: TEAM_TASK_STATUSES, index: true }) status!: TeamTaskStatus;
   @Prop() epicId?: string;
   @Prop() assigneeId?: string;
@@ -144,6 +148,7 @@ class TaskInputDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(200) title?: string;
   @IsOptional() @IsString() @MaxLength(10_000) description?: string;
   @IsOptional() @IsIn(TEAM_TASK_KINDS) kind?: TeamTaskKind;
+  @IsOptional() @IsIn(TEAM_TASK_PRIORITIES) priority?: TeamTaskPriority;
   @IsOptional() @IsIn(TEAM_TASK_STATUSES) status?: TeamTaskStatus;
   @ValidateIf((_, value) => value !== null && value !== undefined) @Matches(/^[0-9a-f]{24}$/) epicId?: string | null;
   @ValidateIf((_, value) => value !== null && value !== undefined) @Matches(/^[0-9a-f]{24}$/) assigneeId?: string | null;
@@ -312,6 +317,7 @@ export class TeamService implements OnModuleInit {
       description: input.description?.trim() ?? '',
       kind: input.kind ?? 'feature',
       status: input.status ?? 'todo',
+      ...(input.priority ? { priority: input.priority } : {}),
       ...(input.epicId ? { epicId: input.epicId } : {}),
       ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
       ...(input.foundInId ? { foundInId: input.foundInId } : {}),
@@ -336,6 +342,7 @@ export class TeamService implements OnModuleInit {
     if (input.title !== undefined) set['title'] = input.title.trim();
     if (input.description !== undefined) set['description'] = input.description.trim();
     if (input.kind !== undefined) set['kind'] = input.kind;
+    if (input.priority !== undefined) set['priority'] = input.priority;
     if (input.status !== undefined && input.status !== row.status) {
       set['status'] = input.status;
       set['statusChangedAt'] = new Date();
@@ -608,7 +615,11 @@ export class TeamService implements OnModuleInit {
       if (!epic) throw new BadRequestException(`No epic "${key}".`);
       return String(epic._id);
     };
-    const brief = (task: TeamTask) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind });
+    const brief = (task: TeamTask) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority });
+    const priority = z
+      .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+      .optional()
+      .describe('1 urgent, 2 high, 3 normal (the default), 4 low, 5 someday.');
     return [
       {
         name: 'list_team_board',
@@ -623,7 +634,7 @@ export class TeamService implements OnModuleInit {
             epics: board.epics.map((epic) => ({ key: epic.key, name: epic.name })),
             tasks: board.tasks
               .filter((task) => (!args['status'] || task.status === args['status']) && (!epicId || task.epicId === epicId))
-              .map((task) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, epic: task.epicId ? keyOf.get(task.epicId) : undefined, assignee: task.assignee?.name })),
+              .map((task) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority, epic: task.epicId ? keyOf.get(task.epicId) : undefined, assignee: task.assignee?.name })),
           };
         },
       },
@@ -650,6 +661,7 @@ export class TeamService implements OnModuleInit {
           title: z.string().min(1).max(200),
           description: z.string().max(10_000).optional(),
           kind: z.enum(TEAM_TASK_KINDS).optional(),
+          priority,
           status: status.optional(),
           epic: epicKey,
           foundIn: ref.optional().describe('For a bug: the task it was found while testing.'),
@@ -660,6 +672,7 @@ export class TeamService implements OnModuleInit {
               title: String(args['title']),
               ...(args['description'] ? { description: String(args['description']) } : {}),
               ...(args['kind'] ? { kind: args['kind'] as TeamTaskKind } : {}),
+              ...(args['priority'] ? { priority: args['priority'] as TeamTaskPriority } : {}),
               ...(args['status'] ? { status: args['status'] as TeamTaskStatus } : {}),
               epicId: await epicIdOf(args['epic']),
               ...(args['foundIn'] ? { foundInId: String((await this.find(String(args['foundIn'])))._id) } : {}),
@@ -668,12 +681,13 @@ export class TeamService implements OnModuleInit {
       },
       {
         name: 'update_team_task',
-        description: 'Change a task: move it (e.g. to toTest when the work is pushed), retitle it, rewrite its description, or change its epic.',
-        shape: { ref, status: status.optional(), title: z.string().min(1).max(200).optional(), description: z.string().max(10_000).optional(), epic: epicKey },
+        description: 'Change a task: move it (e.g. to toTest when the work is pushed), set its priority, retitle it, rewrite its description, or change its epic.',
+        shape: { ref, status: status.optional(), priority, title: z.string().min(1).max(200).optional(), description: z.string().max(10_000).optional(), epic: epicKey },
         run: async (personId, args) =>
           brief(
             await this.update(personId, String(args['ref']), {
               ...(args['status'] ? { status: args['status'] as TeamTaskStatus } : {}),
+              ...(args['priority'] ? { priority: args['priority'] as TeamTaskPriority } : {}),
               ...(args['title'] ? { title: String(args['title']) } : {}),
               ...(args['description'] !== undefined ? { description: String(args['description']) } : {}),
               ...(args['epic'] ? { epicId: await epicIdOf(args['epic']) } : {}),
@@ -733,6 +747,7 @@ function summaryView(
     title: row.title,
     kind: row.kind,
     status: row.status,
+    priority: row.priority ?? 3,
     ...(row.epicId ? { epicId: row.epicId } : {}),
     ...(row.assigneeId && personOf.get(row.assigneeId) ? { assignee: personOf.get(row.assigneeId) } : {}),
     updatedAt: isoOf(row.updatedAt),
