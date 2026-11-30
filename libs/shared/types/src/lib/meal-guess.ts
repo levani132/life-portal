@@ -52,6 +52,12 @@ export interface MealGuessItemRaw {
   confidence: number;
   /** The model's own per-100 estimate, used only when no known food matches. */
   per100: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number };
+  /** LP-76: one of the candidate foods it was shown ("own:<id>" or "world:<id>"), when it is that food. */
+  myFood?: string;
+  /** LP-76: how many servings of `myFood` (8 khinkali); the server turns them into grams. */
+  servings?: number;
+  /** LP-76: another name to look it up by, often the local one ("khinkali" for "dumplings"). */
+  otherTerm?: string;
 }
 
 /**

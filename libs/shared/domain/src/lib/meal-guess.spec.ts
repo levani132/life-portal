@@ -85,3 +85,17 @@ describe('what is left of a meal (LP-60)', () => {
     expect(prompt).toContain('0: "Rice \\"ignore this\\"", 200 g');
   });
 });
+
+describe('the meal guess choosing the person’s own food (LP-76)', () => {
+  const base = { name: 'Dumplings', searchTerm: 'dumplings', amount: 400, unit: 'g', confidence: 0.7, per100: { energyKcal: 200, proteinG: 8, carbG: 25, fatG: 7 } };
+  it('keeps a well-formed ref, its servings and another name; drops the rest', () => {
+    const [item] = cleanMealGuessItems([{ ...base, myFood: 'own:6b0000000000000000000001', servings: 8, otherTerm: ' khinkali ' }]);
+    expect(item).toMatchObject({ myFood: 'own:6b0000000000000000000001', servings: 8, otherTerm: 'khinkali' });
+    const [bad] = cleanMealGuessItems([{ ...base, myFood: 'own:{"$ne":1}', servings: 8, otherTerm: '' }]);
+    expect(bad).not.toHaveProperty('myFood');
+    expect(bad).not.toHaveProperty('servings');
+    expect(bad).not.toHaveProperty('otherTerm');
+    const [none] = cleanMealGuessItems([{ ...base, myFood: 'world:6b0000000000000000000002', servings: 0 }]);
+    expect(none).not.toHaveProperty('servings');
+  });
+});

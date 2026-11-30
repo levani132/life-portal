@@ -30,6 +30,9 @@ export function cleanMealGuessItems(raw: unknown): MealGuessItemRaw[] {
     if (!name || amount == null) continue;
     const per100 = (row['per100'] && typeof row['per100'] === 'object' ? row['per100'] : {}) as Record<string, unknown>;
     const grams = (key: string) => Math.round((clamp(per100[key], 0, 100) ?? 0) * 1000);
+    const myFood = typeof row['myFood'] === 'string' && /^(own|world):[0-9a-f]{24}$/.test(row['myFood']) ? row['myFood'] : undefined;
+    const servings = clamp(row['servings'], 0, 50);
+    const otherTerm = typeof row['otherTerm'] === 'string' ? row['otherTerm'].trim().slice(0, 60) : '';
     items.push({
       name,
       searchTerm: (typeof row['searchTerm'] === 'string' && row['searchTerm'].trim() ? row['searchTerm'] : name).trim().slice(0, 60),
@@ -42,6 +45,9 @@ export function cleanMealGuessItems(raw: unknown): MealGuessItemRaw[] {
         carbMg: grams('carbG'),
         fatMg: grams('fatG'),
       },
+      ...(myFood ? { myFood } : {}),
+      ...(myFood && servings && servings > 0 ? { servings: Math.round(servings * 100) / 100 } : {}),
+      ...(otherTerm ? { otherTerm } : {}),
     });
   }
   return items;

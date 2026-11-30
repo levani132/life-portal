@@ -327,8 +327,22 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
 - The answer is untrusted: `cleanMealGuessItems()` (domain) drops unnamed items, clamps amounts
   (1–3000) and per-100 figures, converts grams to mg. Cost is `mealGuessCostMicros()` (integer
   millionths of a dollar).
-- Matching: an own food whose name's words all appear in the item's name or search term (same
-  unit; most words wins), else `WorldFoodsService.search(term, { live: false })`, else estimate.
+- Candidates (LP-76): each photo goes with up to 30 of the person's foods, one line each
+  (`candidateLine()`: `own:<id> | name | 1 serving = 80 g (1 piece) | kcal per 100`), most logged
+  first; about 25 tokens a line, ~0.15¢ a photo on Sonnet. The model may answer an item with
+  `myFood` (a ref it was given) and `servings` (8 khinkali), which the server turns into grams from
+  that food's serving; a ref it was not given is ignored. A follow-up first searches the person's
+  own words with no AI (`meaningfulWords()` drops filler and numbers, `rankFoodsByWords()` matches
+  word starts and one-letter typos): up to 8 of their foods so named go first; when the words name
+  none of their foods, the catalogue is searched for the two longest words and up to 3 hits per
+  word are offered as `world:<id>`. Tools are deliberately not used in photo mode: each tool round
+  would send the photo again. The comparison asks without candidates, so models are compared on
+  the photo alone.
+- Matching: the candidate the model chose, else an own food whose name's words all appear in the
+  item's name, search term or `otherTerm` (another name, often the local one: khinkali for
+  dumplings; same unit; most words wins), else `WorldFoodsService.search()` by the search term and
+  then `otherTerm`, else estimate. The instructions say the app looks foods up after the answer,
+  so the model never claims it cannot reach a database.
 - Logging (web, `MealGuessReview`): own food as is; a world match through `POST /foods/world/:id`;
   an estimate becomes a new food with a note saying its numbers are the AI's. Each entry carries
   `note: 'Estimated by AI from a photo'`.

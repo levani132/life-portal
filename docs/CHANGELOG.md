@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: The meal guess knows your foods
+
+- A meal photo now goes with a short list of your own foods, so the AI can say "your Khinkali,
+  8 pieces" and the grams come from your food's serving (8 × 80 g), not a guess.
+- Answering its questions in your own words works: "it's my khinkali, 8 not 7" finds your
+  Khinkali, and a dish you don't have is looked up in the food database.
+- It no longer says it can't look up your foods.
+
 ## 2026-11-30: Buying Plus (not live yet)
 
 - Menu → AI this month will offer **Get Plus** (monthly, in USD or EUR) and **Manage

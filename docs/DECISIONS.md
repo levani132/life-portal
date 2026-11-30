@@ -3209,3 +3209,18 @@ Built overnight following the payments plan (LP-67), dormant until the keys are 
   be reached, so nobody is charged for an account that no longer exists.
 - **Config is all or nothing**: a secret key without the webhook secret or a price would charge
   without ever giving Plus, so the API refuses to boot that way.
+
+---
+
+## 2026-11-30 · The meal guess gets a short list of the person's foods, not tools (LP-76)
+
+Owner's choice after the khinkali case: the photo said "dumplings" at 50 g each while the person's
+own Khinkali is 80 g a piece, and the follow-up ("it's my khinkali, 8 not 7") could not reach it.
+- **A short list, not the whole list and not a tool.** The whole food list (~4k tokens) would
+  double a Sonnet photo's cost; a search tool would send the photo again on every round. Up to 30
+  most-logged foods are ~0.15¢ on Sonnet and add no wait.
+- **Servings, not grams, when it is the person's food**: the server multiplies by the food's own
+  serving, so counting pieces is the model's job and weighing them is not.
+- **The person's words are searched without AI**: filler and numbers dropped, word starts and
+  one-letter typos matched; a wrong hit is one line the model ignores.
+- **Only refs the server offered count.** A ref the model makes up falls back to normal matching.

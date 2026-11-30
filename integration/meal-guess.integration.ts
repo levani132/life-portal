@@ -232,5 +232,53 @@ describe('the meal guess', () => {
     // Not a photo: Free's three photos are all still there.
     expect((await api.call<MealGuessStatus>(max, 'GET', '/nutrition/meal-guess?today=2026-12-11')).body.remainingMonth).toBe(3);
   });
+
+  it('chooses the person’s own food and counts servings; their own words find it in a follow-up (LP-76)', async () => {
+    const owner = await api.account('owner');
+    const nia = await api.account('nia');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    await useModel(owner, 'claude-haiku-5-5');
+    const khinkali = (await api.call<{ id: string }>(nia, 'POST', '/nutrition/foods', { name: 'Khinkali (Georgian dumplings)', unit: 'g', servingSize: 80, servingLabel: '1 piece', entryMode: 'per_100', energyKcal: 175, proteinMg: 8000, fatMg: 6000, carbMg: 22000 })).body.id;
+    await api.db.collection('world_foods').insertOne({ source: 'usda', ref: 'lp76-badrijani', name: 'Badrijani nigvzit', unit: 'g', servingSize: 60, energyKcalPer100: 210, proteinMgPer100: 4000, attribution: 'test', words: ['badrijani', 'nigvzit'], uses: 0 });
+    const world = await api.db.collection('world_foods').findOne({ ref: 'lp76-badrijani' });
+
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    const prompts: string[] = [];
+    const dumplings = { name: 'Dumplings', searchTerm: 'dumplings', amount: 350, unit: 'g' as const, confidence: 0.6, per100: { energyKcal: 220, proteinMg: 9000, carbMg: 25000, fatMg: 9000 }, otherTerm: 'khinkali' };
+    guesser.guess = async (_model, _photos, prompt) => {
+      prompts.push(prompt ?? '');
+      const answer = prompts.length === 1
+        ? { items: [{ ...dumplings, myFood: `own:${khinkali}` }] }
+        : prompts.length === 2
+          ? { items: [{ ...dumplings, myFood: `own:${khinkali}`, servings: 8 }, { ...dumplings, name: 'Aubergine rolls', myFood: `world:${String(world!._id)}`, servings: 2 }] }
+          : { items: [{ ...dumplings, name: 'Aubergine rolls', myFood: `world:${String(world!._id)}`, servings: 2 }] };
+      return { ...answer, usage: { inputTokens: 1800, outputTokens: 200, costMicros: 280, ms: 700 } };
+    };
+
+    // The first guess lists the person's foods; the model chose theirs without counting: its grams stay.
+    const first = (await api.call<MealGuess>(nia, 'POST', '/nutrition/meal-guess?today=2026-12-12', { photo: jpeg(), consent: true })).body;
+    expect(prompts[0]).toContain(`own:${khinkali} | Khinkali (Georgian dumplings) | 1 serving = 80 g (1 piece) | 175 kcal per 100 g`);
+    expect(first.items[0]).toMatchObject({ amount: 350, match: { kind: 'own', food: { id: khinkali } } });
+
+    // "No, it's my khinkali, 8 not 7, and badrijani": their words are searched, no AI involved.
+    const answered = (await api.call<MealGuess>(nia, 'POST', '/nutrition/meal-guess/answer?today=2026-12-12', {
+      photo: jpeg(), consent: true, earlier: [{ name: 'Dumplings', amount: 350, unit: 'g' }],
+      answers: [{ question: 'How many are there?', answer: 'no this is khinkali from my db and it is 8 not 7' }],
+    })).body;
+    expect(prompts[1].indexOf(`own:${khinkali}`)).toBeGreaterThan(prompts[1].indexOf("The person's own foods:"));
+    expect(answered.items[0]).toMatchObject({ amount: 640, unit: 'g', match: { kind: 'own', food: { id: khinkali } } });
+    // A ref the server did not offer is not taken: back to the model's own grams and names.
+    expect(answered.items[1]).toMatchObject({ amount: 350 });
+    expect(answered.items[1].match.kind).not.toBe('world');
+
+    // A word naming none of their foods searches the catalogue instead, and that ref counts.
+    const rolls = await api.call<MealGuess>(nia, 'POST', '/nutrition/meal-guess/answer?today=2026-12-12', {
+      photo: jpeg(), consent: true, earlier: [{ name: 'Rolls', amount: 100, unit: 'g' }],
+      answers: [{ question: 'What is this?', answer: 'it is badrijani with walnuts' }],
+    });
+    expect(prompts[2]).toContain(`world:${String(world!._id)} | Badrijani nigvzit | 1 serving = 60 g`);
+    expect(rolls.body.items[0]).toMatchObject({ amount: 120, match: { kind: 'world' } });
+  });
 });
 
