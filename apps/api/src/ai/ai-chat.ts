@@ -237,7 +237,7 @@ export class AiChatService {
     try {
       result = await this.providers[model.provider].turn(
         model,
-        { system: SYSTEM, context: await this.context(userId, today), history, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens },
+        { system: SYSTEM, context: await this.context(userId, today), history, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort },
         (name, input) => this.runTool(userId, today, name, input, cards),
       );
     } catch (error) {

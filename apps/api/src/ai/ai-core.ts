@@ -3,6 +3,8 @@ import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IsBoolean, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import {
+  AI_EFFORTS,
+  type AiEffort,
   AI_TIERS,
   MEAL_GUESS_MODELS,
   type AiEconomics,
@@ -139,6 +141,8 @@ const PLUS: AiTierSettings = {
   chatMessagesPerDay: 60,
   chatTokensPerMonth: 3_000_000,
   maxReplyTokens: 700,
+  photoEffort: 'low',
+  chatEffort: 'low',
   budgetMicros: 1_000_000,
   features: { mealGuess: true, questions: true, chat: true, labels: true },
 };
@@ -200,6 +204,12 @@ export function checkAiSettings(input: AiSettings): AiSettings {
     if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) throw new BadRequestException(`${field} must be a whole number from ${min} to ${max}.`);
     return value;
   };
+  // Absent is the default (an older page saving); anything else must be a known level.
+  const effort = (value: unknown, field: string): AiEffort => {
+    if (value === undefined) return 'low';
+    if (!(AI_EFFORTS as readonly unknown[]).includes(value)) throw new BadRequestException(`${field} must be low, medium or high.`);
+    return value as AiEffort;
+  };
   const tiers = {} as Record<AiTier, AiTierSettings>;
   for (const tier of AI_TIERS) {
     const row = input.tiers?.[tier];
@@ -218,6 +228,8 @@ export function checkAiSettings(input: AiSettings): AiSettings {
       chatMessagesPerDay: int(row.chatMessagesPerDay, 0, 1000, `${tier}.chatMessagesPerDay`),
       chatTokensPerMonth: int(row.chatTokensPerMonth, 0, 100_000_000, `${tier}.chatTokensPerMonth`),
       maxReplyTokens: int(row.maxReplyTokens, 100, 8000, `${tier}.maxReplyTokens`),
+      photoEffort: effort(row.photoEffort, `${tier}.photoEffort`),
+      chatEffort: effort(row.chatEffort, `${tier}.chatEffort`),
       budgetMicros: int(row.budgetMicros, 0, 100_000_000, `${tier}.budgetMicros`),
       features: {
         mealGuess: row.features?.mealGuess !== false,
@@ -370,6 +382,8 @@ export class AiCoreService implements OnModuleInit {
       const legacy = await this.settingsRows.db.collection('meal_guess_settings').findOne({ key: 'main' });
       value = defaultAiSettings(typeof legacy?.['model'] === 'string' ? legacy['model'] : undefined);
     }
+    // Settings saved before a field existed get its default.
+    value = { ...value, tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier, { photoEffort: 'low', chatEffort: 'low', ...value!.tiers[tier] }])) as AiSettings['tiers'] };
     this.cache = { at: Date.now(), value };
     return value;
   }

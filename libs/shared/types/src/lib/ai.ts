@@ -26,6 +26,9 @@ export interface MyPlan {
   offerTrialNow: boolean;
 }
 
+export const AI_EFFORTS = ['low', 'medium', 'high'] as const;
+export type AiEffort = (typeof AI_EFFORTS)[number];
+
 export interface AiTierSettings {
   /** The meal guess's model, and the one used once the month's budget is spent. */
   photoModel: string;
@@ -42,6 +45,9 @@ export interface AiTierSettings {
   chatTokensPerMonth: number;
   /** The longest chat reply, in output tokens. */
   maxReplyTokens: number;
+  /** How hard the model thinks before answering: more costs more and takes longer. */
+  photoEffort: AiEffort;
+  chatEffort: AiEffort;
   /** The month's AI budget in millionths of a dollar: past it, the fallback models. */
   budgetMicros: number;
   features: { mealGuess: boolean; questions: boolean; chat: boolean; labels: boolean };

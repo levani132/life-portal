@@ -24,7 +24,9 @@ nothing else turns Plus on except `comp()`.
 Developer-only (`GET/PUT /ai/admin/settings`, `@AsPerson`). Per tier (`AiTierSettings`):
 `photoModel`, `photoFallbackModel`, `chatModel`, `chatFallbackModel`, `photosPerMonth`,
 `photosPerDay`, `followUpsPerDay`, `chatMessagesPerDay`, `chatTokensPerMonth`, `maxReplyTokens`,
-`budgetMicros` and `features { mealGuess, questions, chat, labels }`. Global: `providers.<p>
+`budgetMicros`, `photoEffort` and `chatEffort` (`low`/`medium`/`high`: how hard the model
+thinks; settings saved before these existed read as `low`) and `features { mealGuess, questions,
+chat, labels }`. Global: `providers.<p>
 { enabled, monthlyCapMicros }`, `trialDays`, `plusPriceCents { usd, eur }` (for the economics page
 only). Read through a 30-second cache, so a save applies within half a minute without a deploy.
 Every save writes a readable diff (`describeChange()`, e.g. `free.photosPerMonth: 3 → 5`).

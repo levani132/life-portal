@@ -3,9 +3,11 @@
 import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import {
+  AI_EFFORTS,
   AI_TIERS,
   AI_TIER_LABELS,
   MEAL_GUESS_MODELS,
+  type AiEffort,
   type AiSettings,
   type AiSettingsView,
   type AiTier,
@@ -63,6 +65,17 @@ function Settings() {
       </Select>
     </Field>
   );
+  const effort = (key: 'photoEffort' | 'chatEffort', label: string, hint?: string) => (
+    <Field label={label} hint={hint}>
+      <Select value={current[key]} onChange={(event) => setTierValue(key, event.target.value as AiEffort)}>
+        {AI_EFFORTS.map((each) => (
+          <option key={each} value={each}>
+            {each}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
   const number = (key: keyof AiTierSettings, label: string, hint?: string) => (
     <Field label={label} hint={hint}>
       <Input inputMode="numeric" value={String(current[key])} onChange={(event) => setTierValue(key, Math.max(0, Math.round(Number(event.target.value) || 0)) as never)} />
@@ -100,6 +113,8 @@ function Settings() {
           {number('chatMessagesPerDay', 'Chat messages a day')}
           {number('chatTokensPerMonth', 'Chat tokens a month', 'People see a percentage only.')}
           {number('maxReplyTokens', 'Longest chat reply (tokens)')}
+          {effort('photoEffort', 'Photo thinking', 'More reads small things better, costs more and takes longer.')}
+          {effort('chatEffort', 'Chat thinking')}
           <Field label="Monthly AI budget ($)" hint={`Past it, the fallback models. Now ${dollars(current.budgetMicros)}.`}>
             <Input inputMode="decimal" value={String(current.budgetMicros / 1_000_000)} onChange={(event) => setTierValue('budgetMicros', Math.max(0, Math.round((Number(event.target.value) || 0) * 1_000_000)))} />
           </Field>

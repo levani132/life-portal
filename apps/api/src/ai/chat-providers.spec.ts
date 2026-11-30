@@ -11,6 +11,7 @@ const turn: ChatTurn = {
   history: [{ role: 'user', text: 'How much protein today?' }],
   tools: [{ name: 'get_day', description: 'd', parameters: { type: 'object', properties: { day: { type: 'string' } }, required: ['day'], additionalProperties: false } }],
   maxReplyTokens: 400,
+  effort: 'low',
 };
 
 describe('the AI coach’s providers (LP-54)', () => {

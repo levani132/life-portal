@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
-import type { MealGuessModel, MealGuessProvider } from '@life-portal/shared-types';
+import type { AiEffort, MealGuessModel, MealGuessProvider } from '@life-portal/shared-types';
 import { mealGuessCostMicros } from '@life-portal/shared-domain';
 import { CONFIG, type AppConfig } from '../config/configuration';
 
@@ -24,6 +24,8 @@ export interface ChatTurn {
   history: { role: 'user' | 'assistant'; text: string }[];
   tools: ChatTool[];
   maxReplyTokens: number;
+  /** The tier's chat effort (spec 053). */
+  effort: AiEffort;
 }
 
 export interface ChatTurnResult {
@@ -76,7 +78,7 @@ export class AnthropicChat implements ChatProvider {
         const response = await this.client.messages.create({
           model: model.id,
           max_tokens: turn.maxReplyTokens + 1500,
-          output_config: { effort: 'low' },
+          output_config: { effort: turn.effort },
           // The fixed part first and cached; the person's context after the breakpoint.
           system: [
             { type: 'text', text: turn.system, cache_control: { type: 'ephemeral' } },
@@ -149,7 +151,7 @@ export class OpenAiChat implements ChatProvider {
             input,
             tools,
             ...(last ? { tool_choice: 'none' } : {}),
-            reasoning: { effort: 'low' },
+            reasoning: { effort: turn.effort },
             // Reasoning is passed back between tool rounds without storing anything at OpenAI.
             include: ['reasoning.encrypted_content'],
             max_output_tokens: turn.maxReplyTokens + 1500,

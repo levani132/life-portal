@@ -18,6 +18,7 @@ import {
   type MealGuessRun,
   type MealGuessStatus,
   type MealGuessUsage,
+  type AiEffort,
   type LabelReading,
   type MealLeftovers,
 } from '@life-portal/shared-types';
@@ -264,6 +265,8 @@ export interface PhotoTask {
   schema: Record<string, unknown>;
   /** OpenAI's name for the schema. */
   name: string;
+  /** The tier's photo effort (spec 053); low when absent. */
+  effort?: AiEffort;
 }
 
 /** What a provider answered: the parsed JSON (unchecked), or a refusal, and what it cost. */
@@ -278,12 +281,12 @@ export interface MealGuesser {
   provider: MealGuessProvider;
   available: boolean;
   /** `photos`: the meal, and optionally a second view. `prompt`: the question, or a follow-up's context. */
-  guess(model: MealGuessModel, photos: string[], prompt?: string): Promise<Answer>;
+  guess(model: MealGuessModel, photos: string[], prompt?: string, effort?: AiEffort): Promise<Answer>;
   /** Any photo task with a strict JSON answer (the meal guess, a nutrition label). */
   ask(model: MealGuessModel, photos: string[], task: PhotoTask): Promise<PhotoAnswer>;
 }
 
-const MEAL_TASK = (prompt: string): PhotoTask => ({ system: INSTRUCTIONS, prompt, schema: ANSWER_SCHEMA as unknown as Record<string, unknown>, name: 'meal_guess' });
+const MEAL_TASK = (prompt: string, effort?: AiEffort): PhotoTask => ({ system: INSTRUCTIONS, prompt, schema: ANSWER_SCHEMA as unknown as Record<string, unknown>, name: 'meal_guess', ...(effort ? { effort } : {}) });
 
 function parseJson(text: string): unknown {
   try {
@@ -293,8 +296,8 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function guessWith(guesser: MealGuesser, model: MealGuessModel, photos: string[], prompt: string): Promise<Answer> {
-  const answer = await guesser.ask(model, photos, MEAL_TASK(prompt));
+async function guessWith(guesser: MealGuesser, model: MealGuessModel, photos: string[], prompt: string, effort?: AiEffort): Promise<Answer> {
+  const answer = await guesser.ask(model, photos, MEAL_TASK(prompt, effort));
   if (answer.refused) return { items: [], note: 'The model declined to read this photo.', usage: answer.usage };
   return { ...parseAnswer(answer.json), usage: answer.usage };
 }
@@ -320,8 +323,8 @@ export class AnthropicGuesser implements MealGuesser {
   get available() {
     return !!this.config.anthropicApiKey || this.config.anthropicFederation;
   }
-  guess(model: MealGuessModel, photos: string[], prompt = FIRST_PROMPT): Promise<Answer> {
-    return guessWith(this, model, photos, prompt);
+  guess(model: MealGuessModel, photos: string[], prompt = FIRST_PROMPT, effort?: AiEffort): Promise<Answer> {
+    return guessWith(this, model, photos, prompt, effort);
   }
   async ask(model: MealGuessModel, photos: string[], task: PhotoTask): Promise<PhotoAnswer> {
     // Without a key the SDK finds its credentials itself (the federation variables on Render).
@@ -332,7 +335,7 @@ export class AnthropicGuesser implements MealGuesser {
         model: model.id,
         max_tokens: 4000,
         // Low effort: naming foods and estimating amounts gains little from long reasoning.
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: task.schema } },
+        output_config: { effort: task.effort ?? 'low', format: { type: 'json_schema', schema: task.schema } },
         system: task.system,
         messages: [
           {
@@ -370,8 +373,8 @@ export class OpenAiGuesser implements MealGuesser {
   get available() {
     return !!this.config.openaiApiKey;
   }
-  guess(model: MealGuessModel, photos: string[], prompt = FIRST_PROMPT): Promise<Answer> {
-    return guessWith(this, model, photos, prompt);
+  guess(model: MealGuessModel, photos: string[], prompt = FIRST_PROMPT, effort?: AiEffort): Promise<Answer> {
+    return guessWith(this, model, photos, prompt, effort);
   }
   async ask(model: MealGuessModel, photos: string[], task: PhotoTask): Promise<PhotoAnswer> {
     const started = Date.now();
@@ -392,7 +395,7 @@ export class OpenAiGuesser implements MealGuesser {
               ],
             },
           ],
-          reasoning: { effort: 'low' },
+          reasoning: { effort: task.effort ?? 'low' },
           max_output_tokens: 4000,
           store: false,
           text: { format: { type: 'json_schema', name: task.name, strict: true, schema: task.schema } },
@@ -476,7 +479,7 @@ export class MealGuessService {
     const photo = this.photo(dto.photo);
     let answer: Answer;
     try {
-      answer = await this.guessers[model.provider].guess(model, [photo]);
+      answer = await this.guessers[model.provider].guess(model, [photo], undefined, grant.settings.photoEffort);
     } catch (error) {
       // A failed call is not held against the person's allowance; it is counted as a failure.
       void this.ai.record(userId, today, 'photo', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true);
@@ -507,7 +510,7 @@ export class MealGuessService {
     const photo = this.photo(dto.photo);
     let answer: PhotoAnswer;
     try {
-      answer = await this.guessers[model.provider].ask(model, [photo], LABEL_TASK);
+      answer = await this.guessers[model.provider].ask(model, [photo], { ...LABEL_TASK, effort: grant.settings.photoEffort });
     } catch (error) {
       void this.ai.record(userId, today, 'label', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true);
       throw new ServiceUnavailableException({ code: 'LABEL_READ_FAILED', message: error instanceof Error ? error.message : 'The label could not be read. Type the numbers in instead.' });
@@ -530,7 +533,7 @@ export class MealGuessService {
     const photo = this.photo(dto.photo);
     let answer: PhotoAnswer;
     try {
-      answer = await this.guessers[model.provider].ask(model, [photo], { system: LEFTOVERS_SYSTEM, prompt: leftoversPrompt(dto.items), schema: LEFTOVERS_SCHEMA as unknown as Record<string, unknown>, name: 'meal_leftovers' });
+      answer = await this.guessers[model.provider].ask(model, [photo], { system: LEFTOVERS_SYSTEM, prompt: leftoversPrompt(dto.items), schema: LEFTOVERS_SCHEMA as unknown as Record<string, unknown>, name: 'meal_leftovers', effort: grant.settings.photoEffort });
     } catch (error) {
       void this.ai.record(userId, today, 'followUp', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true);
       throw new ServiceUnavailableException({ code: 'MEAL_GUESS_FAILED', message: error instanceof Error ? error.message : 'The photo could not be read. Adjust the amounts by hand.' });
@@ -554,7 +557,7 @@ export class MealGuessService {
     const photos = [this.photo(dto.photo), ...(dto.extraPhoto ? [this.photo(dto.extraPhoto)] : [])];
     let answer: Answer;
     try {
-      answer = await this.guessers[model.provider].guess(model, photos, followUpPrompt(dto.earlier, dto.answers, !!dto.extraPhoto));
+      answer = await this.guessers[model.provider].guess(model, photos, followUpPrompt(dto.earlier, dto.answers, !!dto.extraPhoto), grant.settings.photoEffort);
     } catch (error) {
       void this.ai.record(userId, today, 'followUp', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true);
       throw new ServiceUnavailableException({ code: 'MEAL_GUESS_FAILED', message: error instanceof Error ? error.message : 'The photo could not be read again. Adjust the amounts by hand.' });

@@ -8,15 +8,19 @@ import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/me
 import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
+let lastEffort: string | undefined;
 beforeAll(async () => {
   api = await startApi();
   Object.assign(api.app.get(CONFIG), { anthropicApiKey: 'test-key', openaiApiKey: 'test-key' });
   const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
   Object.defineProperty(guesser, 'available', { value: true, configurable: true });
-  guesser.guess = async () => ({
+  guesser.guess = async (_model, _photos, _prompt, effort) => {
+    lastEffort = effort;
+    return {
     items: [{ name: 'Rice', searchTerm: 'rice', amount: 150, unit: 'g', confidence: 0.8, per100: { energyKcal: 130, proteinMg: 2700, carbMg: 28000, fatMg: 300 } }],
     usage: { inputTokens: 1500, outputTokens: 400, costMicros: 8000, ms: 900 },
-  });
+    };
+  };
 });
 afterAll(() => api?.close());
 
@@ -56,6 +60,8 @@ describe('AI tiers and allowances', () => {
     };
     expect((await api.call(owner, 'PUT', '/ai/admin/settings', body((copy) => (copy.tiers.free.photoModel = 'gpt-99'))) ).status).toBe(400);
     expect((await api.call(owner, 'PUT', '/ai/admin/settings', body((copy) => (copy.tiers.free.photosPerMonth = -1)))).status).toBe(400);
+    expect((await api.call(owner, 'PUT', '/ai/admin/settings', body((copy) => ((copy.tiers.free as unknown as { photoEffort: string }).photoEffort = 'extreme')))).status).toBe(400);
+    expect(view.tiers.free).toMatchObject({ photoEffort: 'low', chatEffort: 'low' });
     const saved = (await api.call<AiSettingsView>(owner, 'PUT', '/ai/admin/settings', body((copy) => (copy.tiers.free.photosPerMonth = 5)))).body;
     expect(saved.tiers.free.photosPerMonth).toBe(5);
     expect(saved.history[0].summary).toContain('free.photosPerMonth: 3 → 5');
@@ -82,6 +88,11 @@ describe('AI tiers and allowances', () => {
     const view = (await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body;
     const tiers = { ...view.tiers, free: { ...view.tiers.free, photoModel: 'claude-haiku-5-5', photoFallbackModel: 'claude-haiku-5-5', photosPerMonth: 4 } };
     await api.call(owner, 'PUT', '/ai/admin/settings', { tiers, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents });
+
+    // The tier's effort reaches the provider.
+    await api.call(owner, 'PUT', '/ai/admin/settings', { tiers: { ...tiers, free: { ...tiers.free, photoEffort: 'medium' } }, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents });
+    await api.call(erin, 'POST', '/nutrition/meal-guess?today=2026-11-05', { photo: photo(), consent: true });
+    expect(lastEffort).toBe('medium');
 
     // Early in the month, 3 of 4 photos is on pace to run out: one warning, recorded.
     for (let index = 0; index < 3; index += 1) await api.call(erin, 'POST', '/nutrition/meal-guess?today=2026-12-05', { photo: photo(), consent: true });
