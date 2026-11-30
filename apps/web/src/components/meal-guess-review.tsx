@@ -2,12 +2,12 @@
 
 import clsx from 'clsx';
 import Link from 'next/link';
-import { MessageCircle, Sparkles } from 'lucide-react';
+import { MessageCircle, Minus, Plus, Sparkles } from 'lucide-react';
 import { AI_CHAT_PATH } from './ai-chat';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Food, FoodWithUsage, MealGuess, MealGuessItem, MealGuessQuestion, MealSlot } from '@life-portal/shared-types';
 import { MEAL_SLOTS } from '@life-portal/shared-types';
-import { mgToG } from '@life-portal/shared-domain';
+import { amountToServings, mgToG, servingsToAmount } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { revalidate, useAction } from '../lib/hooks';
 import { mealPhotoBase64 } from '../lib/media';
@@ -177,44 +177,44 @@ export function MealGuessReview({
                   : 'AI estimate';
             const matched = row.item.match.kind !== 'estimate';
             return (
-              <li key={index} className={clsx('flex items-center gap-3 rounded-xl border border-border p-2', !row.keep && 'opacity-50')}>
-                <input
-                  type="checkbox"
-                  className="h-5 w-5 shrink-0 accent-accent-solid"
-                  checked={row.keep}
-                  aria-label={`Log ${row.item.name}`}
-                  onChange={(event) => setRows((list) => list.map((other, at) => (at === index ? { ...other, keep: event.target.checked } : other)))}
-                />
-                <FoodThumb name={row.item.name} macros={{ proteinMg: facts.proteinMg, carbMg: facts.carbMg, fatMg: facts.fatMg }} size={36} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-ink">{row.item.name}</span>
-                  <span className={clsx('block truncate text-xs', item.match.kind === 'estimate' ? 'text-warning' : 'text-ink-faint')}>
-                    {label}
-                    {row.item.confidence < (guess.unsureBelow ?? 0.5) ? ' · not sure' : ''}
-                  </span>
-                  {item.match.kind === 'estimate' && row.item.why && <span className="block text-[11px] leading-snug text-ink-muted">{row.item.why}</span>}
-                  {matched && (
-                    <button
-                      type="button"
-                      className="text-[11px] font-medium text-accent"
-                      onClick={() => setRows((list) => list.map((other, at) => (at === index ? { ...other, estimate: !other.estimate } : other)))}
-                    >
-                      {row.estimate ? `Use ${row.item.match.kind === 'own' ? 'your food' : 'the database'} instead` : 'Not this food? Use the AI estimate'}
-                    </button>
-                  )}
-                  <span className="tabular block text-xs text-ink-faint">
-                    {Math.round((facts.energyKcal * amount) / 100)} kcal · P {mgToG(Math.round((facts.proteinMg * amount) / 100))} g
-                  </span>
-                </span>
-                <span className="flex w-[5.5rem] shrink-0 items-center gap-1">
-                  <Input
-                    inputMode="numeric"
-                    value={row.amount}
-                    aria-label={`Amount of ${row.item.name}`}
-                    onChange={(event) => setRows((list) => list.map((other, at) => (at === index ? { ...other, amount: event.target.value } : other)))}
+              <li key={index} className={clsx('space-y-2 rounded-xl border border-border p-2', !row.keep && 'opacity-50')}>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5 shrink-0 accent-accent-solid"
+                    checked={row.keep}
+                    aria-label={`Log ${row.item.name}`}
+                    onChange={(event) => setRows((list) => list.map((other, at) => (at === index ? { ...other, keep: event.target.checked } : other)))}
                   />
-                  <span className="text-xs text-ink-faint">{row.item.unit}</span>
-                </span>
+                  <FoodThumb name={row.item.name} macros={{ proteinMg: facts.proteinMg, carbMg: facts.carbMg, fatMg: facts.fatMg }} size={36} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-ink">{row.item.name}</span>
+                    <span className={clsx('block truncate text-xs', item.match.kind === 'estimate' ? 'text-warning' : 'text-ink-faint')}>
+                      {label}
+                      {row.item.confidence < (guess.unsureBelow ?? 0.5) ? ' · not sure' : ''}
+                    </span>
+                    {item.match.kind === 'estimate' && row.item.why && <span className="block text-[11px] leading-snug text-ink-muted">{row.item.why}</span>}
+                    {matched && (
+                      <button
+                        type="button"
+                        className="text-left text-[11px] font-medium text-accent"
+                        onClick={() => setRows((list) => list.map((other, at) => (at === index ? { ...other, estimate: !other.estimate } : other)))}
+                      >
+                        {row.estimate ? `Use ${row.item.match.kind === 'own' ? 'your food' : 'the database'} instead` : 'Not this food? Use the AI estimate'}
+                      </button>
+                    )}
+                    <span className="tabular block text-xs text-ink-faint">
+                      {Math.round((facts.energyKcal * amount) / 100)} kcal · P {mgToG(Math.round((facts.proteinMg * amount) / 100))} g
+                    </span>
+                  </span>
+                </div>
+                <Quantity
+                  name={row.item.name}
+                  unit={row.item.unit}
+                  amount={row.amount}
+                  serving={servingOf(item)}
+                  onAmount={(text) => setRows((list) => list.map((other, at) => (at === index ? { ...other, amount: text } : other)))}
+                />
               </li>
             );
           })}
@@ -317,5 +317,92 @@ function Questions({
         <span className="text-xs text-ink-faint">Optional. Answers never count toward your photos.</span>
       </div>
     </section>
+  );
+}
+
+/** A matched food's serving, when it has one: your food always, a database food when it says. */
+function servingOf(item: MealGuessItem): { size: number; label?: string } | undefined {
+  if (item.match.kind === 'own') return { size: item.match.food.servingSize, ...(item.match.food.servingLabel ? { label: item.match.food.servingLabel } : {}) };
+  if (item.match.kind === 'world' && item.match.result.servingSize) return { size: item.match.result.servingSize };
+  return undefined;
+}
+
+/**
+ * How much was eaten (owner, 2026-12-01): servings and grams side by side, like logging a food,
+ * when the food has a serving ("9 × 80 g"); type either, the other follows, and the steppers move
+ * by half a serving. An estimate has no serving, so only grams.
+ */
+function Quantity({
+  name,
+  unit,
+  amount,
+  serving,
+  onAmount,
+}: {
+  name: string;
+  unit: string;
+  amount: string;
+  serving?: { size: number; label?: string };
+  onAmount: (text: string) => void;
+}) {
+  const grams = Number(amount);
+  const servingsFromAmount = serving && amount !== '' && Number.isFinite(grams) && grams > 0 ? String(amountToServings(grams, serving.size)) : '';
+  // What is being typed into the servings box, kept while it is typed ("1." is not a number yet).
+  const [typing, setTyping] = useState<string | null>(null);
+  const servings = typing ?? servingsFromAmount;
+  const fromServings = (text: string) => {
+    setTyping(text);
+    const value = Number(text.replace(',', '.'));
+    if (serving && text !== '' && Number.isFinite(value) && value > 0) onAmount(String(servingsToAmount(value, serving.size)));
+  };
+  const step = (direction: 1 | -1) => {
+    if (!serving) return;
+    const current = Number(servingsFromAmount) || 0;
+    const next = Math.max(0.5, Math.round((current + direction * 0.5) * 2) / 2);
+    setTyping(null);
+    onAmount(String(servingsToAmount(next, serving.size)));
+  };
+  const gramsBox = (
+    <div className="relative">
+      <Input
+        inputMode="numeric"
+        value={amount}
+        aria-label={`Amount of ${name}`}
+        onChange={(event) => {
+          setTyping(null);
+          onAmount(event.target.value);
+        }}
+        className="pr-9 tabular"
+      />
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-ink-faint">{unit}</span>
+    </div>
+  );
+  if (!serving) return <div className="ml-auto w-32">{gramsBox}</div>;
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex items-stretch overflow-hidden rounded-lg border border-border bg-surface focus-within:border-accent">
+          <button type="button" aria-label={`Half a serving less of ${name}`} onClick={() => step(-1)} className="flex w-9 shrink-0 items-center justify-center text-ink-muted active:scale-90">
+            <Minus size={15} />
+          </button>
+          <Input
+            inputMode="decimal"
+            value={servings}
+            aria-label={`Servings of ${name}`}
+            onChange={(event) => fromServings(event.target.value)}
+            onBlur={() => setTyping(null)}
+            className="min-w-0 rounded-none border-0 text-center tabular focus:border-0"
+          />
+          <button type="button" aria-label={`Half a serving more of ${name}`} onClick={() => step(1)} className="flex w-9 shrink-0 items-center justify-center text-ink-muted active:scale-90">
+            <Plus size={15} />
+          </button>
+        </div>
+        {gramsBox}
+      </div>
+      <p className="mt-1 text-[11px] text-ink-faint">
+        1 serving = {serving.size} {unit}
+        {serving.label ? ` (${serving.label})` : ''}
+      </p>
+    </div>
   );
 }

@@ -193,3 +193,53 @@ test('a meal photo is read, checked and logged (spec 052; the AI answer is stubb
   await page.getByRole('button', { name: 'Take a photo of your meal' }).click();
   await expect(page.getByRole('dialog', { name: 'Your meal, as the AI saw it' })).toBeVisible();
 });
+
+test('a meal photo matched to your food shows servings beside grams, either one correcting the other', async ({ page }) => {
+  const ana = await account('Ana');
+  const food = await call<Record<string, unknown> & { id: string; name: string }>(ana, 'POST', '/nutrition/foods', {
+    name: `Khinkali ${randomUUID().slice(0, 4)}`, unit: 'g', servingSize: 80, servingLabel: '1 piece', entryMode: 'per_100', energyKcal: 175, proteinMg: 8000, fatMg: 6000, carbMg: 22000,
+  });
+  await cameraShowing(page, null);
+  await page.route('**/api/nutrition/meal-guess', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { enabled: true, model: 'claude-haiku-5-5', provider: 'anthropic', remainingToday: 30 } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        model: 'claude-haiku-5-5',
+        basis: 'Foods and amounts estimated by AI from your photo; check before logging.',
+        items: [{ name: food.name, searchTerm: 'khinkali', amount: 720, unit: 'g', confidence: 0.8, per100: { energyKcal: 175, proteinMg: 8000, carbMg: 22000, fatMg: 6000 }, myFood: `own:${food.id}`, servings: 9, match: { kind: 'own', food: { ...food, perServing: { energyKcal: 140, proteinMg: 6400, carbMg: 17600, fatMg: 4800 }, useCount: 3 } } }],
+        unsureBelow: 0.5,
+      },
+    });
+  });
+  await signIn(page, ana);
+  await page.goto('/log');
+  await page.getByRole('button', { name: 'Take a photo of your meal' }).click();
+  await page.getByRole('dialog', { name: 'Meal photo' }).getByRole('button', { name: 'Read it' }).click();
+  const review = page.getByRole('dialog', { name: 'Your meal, as the AI saw it' });
+  const servings = review.getByRole('textbox', { name: `Servings of ${food.name}` });
+  const grams = review.getByRole('textbox', { name: `Amount of ${food.name}` });
+  await expect(servings).toHaveValue('9');
+  await expect(grams).toHaveValue('720');
+  await expect(review.getByText('1 serving = 80 g (1 piece)')).toBeVisible();
+  await snap(page, '08-meal-servings');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '08-meal-servings-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  // Half a serving more: 9.5 × 80 g.
+  await review.getByRole('button', { name: `Half a serving more of ${food.name}` }).click();
+  await expect(grams).toHaveValue('760');
+  await expect(servings).toHaveValue('9.5');
+  // Typing servings sets the grams; typing grams sets the servings.
+  await servings.fill('8');
+  await expect(grams).toHaveValue('640');
+  await grams.fill('400');
+  await expect(servings).toHaveValue('5');
+  await review.getByRole('button', { name: 'Log it' }).click();
+  await expect(page.getByText('Logged 1 food. Scan the next one.')).toBeVisible();
+  const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const entries = await call<{ foodId: string; amount: number }[]>(ana, 'GET', `/nutrition/entries?from=${from}&to=${today()}`);
+  expect(entries).toEqual([expect.objectContaining({ foodId: food.id, amount: 400 })]);
+});
