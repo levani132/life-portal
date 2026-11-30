@@ -350,6 +350,10 @@ analytics.
 
 Free core: tracking, social, messages and connectors stay free. Paid:
 
+0. **How people pay** (owner, 2026-11-30; LP-67): Stripe on the web through a US company
+   (Stripe Atlas), USD and EUR, tiers Trial / Free / Plus for now, an opt-in 7-day trial without a
+   card, then the native apps (Capacitor) with in-app purchase through RevenueCat. Order: AI tasks →
+   entitlements → web payments → native apps.
 1. **Plus, then Pro** (owner, 2026-11-29; LP-53). AI is priced by a **monthly AI allowance in
    money**, not by model: every meal guess and chat message deducts its measured cost, and past the
    allowance the cheap model takes over instead of stopping. **Free**: a taste of AI (about 5–10¢

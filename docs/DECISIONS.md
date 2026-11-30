@@ -3131,3 +3131,23 @@ model costs $10–18 a month for someone chatting all day), while an allowance c
 tier whatever the model. Starting estimates: Free about 5–10¢ of AI a month, Plus (about $5) about
 $1, Pro (about $12–15, added later) about $4–5. To be replaced by measured costs after the model
 test (LP-37). Launch with Free and Plus.
+
+---
+
+## 2026-11-30 · Payments: Stripe through a US company, an opt-in trial, RevenueCat in the apps
+
+Owner's decisions (LP-67).
+- **Stripe** on the web, through a US company made with Stripe Atlas (the business is registered
+  in Georgia today, where Stripe does not take businesses; the owner plans to operate in the US).
+  If Atlas's or Stripe's terms turn out wrong, a merchant of record (Paddle, Lemon Squeezy, Polar)
+  is the fallback.
+- **USD and EUR** to start.
+- **Tiers for now: Trial, Free, Plus.** Pro later.
+- **The trial is opt-in**: offered at registration with Skip, then a gentle reminder now and then;
+  no card on the web. Inside the apps it is the store's own introductory offer, whose "renews
+  unless cancelled" comes from iOS/Android, not from us. Later, a second trial for people who have
+  not used Plus for a long time. More users matter more than more subscriptions.
+- **Order:** AI tasks, then entitlements (each person's tier, provider-neutral), then web payments,
+  then the native apps (Capacitor) with in-app purchase through RevenueCat writing the same
+  entitlements. Web first because it is ready today and keeps about 95% of each payment; Apple
+  and Google take 15% (Small Business Program) of what is bought inside their apps.
