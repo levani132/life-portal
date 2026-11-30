@@ -616,8 +616,12 @@ export class TeamService implements OnModuleInit {
       return String(epic._id);
     };
     const brief = (task: TeamTask) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority });
-    const priority = z
-      .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+    // A number from 1 to 5; some clients send it as text ("2"), which is accepted the same.
+    const priority = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(5)
       .optional()
       .describe('1 urgent, 2 high, 3 normal (the default), 4 low, 5 someday.');
     return [

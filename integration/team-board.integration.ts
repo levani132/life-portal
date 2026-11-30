@@ -135,6 +135,7 @@ describe('the team board', () => {
     expect(read.priority).toBe(3);
     expect((await call('update_team_task', { ref, priority: 1 })).body.result).toMatchObject({ priority: 1 });
     expect((await call('update_team_task', { ref, priority: 9 })).status).toBe(400);
+    expect((await call('update_team_task', { ref, priority: '2' })).body.result).toMatchObject({ priority: 2 });
     expect((await api.call<TeamTask>(owner, 'PATCH', `/team/tasks/${ref}`, { priority: 5 })).body.priority).toBe(5);
     expect((await api.call(owner, 'PATCH', `/team/tasks/${ref}`, { priority: 0 })).status).toBe(400);
     // An epic made by the assistant takes tasks by its key.
