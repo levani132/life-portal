@@ -361,6 +361,13 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
   sodium (÷ 2.5) only without a printed sodium. Counts as one photo (feature `labels`). The web
   sends a 1600 px re-drawn JPEG from "Read the label" in the new-food form; nothing is saved
   until the person saves the form.
+- What's left (LP-60): `POST /nutrition/meal-guess/leftovers` `{ photo, consent, items: [{ name,
+  amount, unit }] }` → `{ left: number[] }` in the same order. A follow-up (free for the person,
+  `followUpsPerDay`); `cleanLeftovers()` keeps each between 0 and what was logged, and a skipped
+  item counts as fully eaten. The web offers "Add what's left" under a meal that has foods logged
+  from a photo (found by their note, `MEAL_PHOTO_NOTE`), shows logged minus left as editable
+  amounts eaten, and saves them as ordinary entry corrections (a food at 0 is removed). Nothing
+  changes until the person saves.
 - Limits: per tier (spec 053): photos a month and a day, follow-ups a day, and the tier's AI
   budget. A failed call costs nothing. Questions are stripped when the tier's `questions` feature
   is off. `meal_guess_counts` is no longer written. Closed to pages (no `@ForPages`).

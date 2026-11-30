@@ -131,3 +131,32 @@ export function cleanLabelReading(raw: unknown): Omit<LabelReading, 'model' | 'b
     ...(note ? { note } : {}),
   };
 }
+
+/**
+ * LP-60: what the model says is left of each logged food, checked: one number per logged item,
+ * whole units, never below 0 nor above what was logged. An item the model skipped counts as
+ * fully eaten (0 left), so the diary keeps what the person logged.
+ */
+export function cleanLeftovers(raw: unknown, logged: { amount: number }[]): number[] {
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const list = Array.isArray(body['items']) ? body['items'] : [];
+  const left = logged.map(() => 0);
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Record<string, unknown>;
+    const index = Number(row['index']);
+    const amount = Number(row['left']);
+    if (!Number.isInteger(index) || index < 0 || index >= logged.length || !Number.isFinite(amount)) continue;
+    left[index] = Math.round(Math.min(logged[index].amount, Math.max(0, amount)));
+  }
+  return left;
+}
+
+/** LP-60: the leftovers question, with what was logged quoted as data. */
+export function leftoversPrompt(logged: { name: string; amount: number; unit: string }[]): string {
+  return [
+    'This photo shows what is left of a meal after eating. These foods were logged from the photo taken before (index: name, amount):',
+    ...logged.map((item, index) => `${index}: ${JSON.stringify(item.name)}, ${item.amount} ${item.unit}`),
+    'For each index, estimate how much of that food is left on the plate, in the same unit (0 if none is left). Use only the indexes above.',
+  ].join('\n');
+}

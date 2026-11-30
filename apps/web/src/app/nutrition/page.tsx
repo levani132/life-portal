@@ -58,6 +58,7 @@ import { SwipeRow, type SwipeAction } from '../../components/swipe-row';
 import { FoodForm } from '../../components/food-form';
 import { FoodPicker } from '../../components/food-picker';
 import { LogFoodModal } from '../../components/log-food-modal';
+import { MealLeftoversButton } from '../../components/meal-leftovers';
 import { NutritionRing } from '../../components/home-widget';
 import {
   AppleHealthPanel,
@@ -873,6 +874,8 @@ function SlotSection({
       )}
 
       {!collapsed && planned?.lines}
+
+      {!collapsed && <MealLeftoversButton entries={slot.entries} onChanged={onChanged} />}
 
       {!collapsed && (
         <SlotSuggestions

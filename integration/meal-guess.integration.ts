@@ -209,5 +209,28 @@ describe('the meal guess', () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect((await api.call<MealGuessStatus>(lea, 'GET', '/nutrition/meal-guess?today=2026-12-10')).body.remainingMonth).toBe(2);
   });
+
+  it('reads what is left of a logged meal (LP-60): never more than was logged, and free like a follow-up', async () => {
+    const owner = await api.account('owner');
+    const max = await api.account('max');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    await useModel(owner, 'claude-haiku-5-5');
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    let prompt = '';
+    guesser.ask = async (_model, _photos, task) => {
+      prompt = task.prompt;
+      return { json: { items: [{ index: 0, left: 60 }, { index: 1, left: 999 }], note: '' }, refused: false, usage: { inputTokens: 1600, outputTokens: 60, costMicros: 190, ms: 600 } };
+    };
+    const items = [{ name: 'Rice', amount: 200, unit: 'g' }, { name: 'Chicken', amount: 120, unit: 'g' }, { name: 'Sauce', amount: 30, unit: 'g' }];
+    expect((await api.call(max, 'POST', '/nutrition/meal-guess/leftovers?today=2026-12-11', { photo: jpeg(), consent: true, items: [] })).status).toBe(400);
+    const read = await api.call(max, 'POST', '/nutrition/meal-guess/leftovers?today=2026-12-11', { photo: jpeg(), consent: true, items });
+    expect(read.status).toBe(200);
+    expect(read.body).toEqual({ left: [60, 120, 0], model: 'claude-haiku-5-5' });
+    expect(prompt).toContain('1: "Chicken", 120 g');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    // Not a photo: Free's three photos are all still there.
+    expect((await api.call<MealGuessStatus>(max, 'GET', '/nutrition/meal-guess?today=2026-12-11')).body.remainingMonth).toBe(3);
+  });
 });
 

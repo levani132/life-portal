@@ -1,4 +1,4 @@
-import { cleanLabelReading, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, mealGuessCostMicros } from './meal-guess';
+import { cleanLabelReading, cleanLeftovers, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, leftoversPrompt, mealGuessCostMicros } from './meal-guess';
 
 describe('meal guess (spec 052)', () => {
   it('prices a call in millionths of a dollar from the tokens used', () => {
@@ -70,5 +70,18 @@ describe('nutrition label reading (LP-62)', () => {
     expect(cleanLabelReading({ readable: true, unit: 'g', energyKcal: 120, proteinG: 3, carbG: -1, fatG: 2 })).toEqual({ readable: false, unit: 'g' });
     expect(cleanLabelReading({ readable: true, energyKcal: 5000, proteinG: 3, carbG: 1, fatG: 2 }).readable).toBe(false);
     expect(cleanLabelReading('nonsense')).toEqual({ readable: false, unit: 'g' });
+  });
+});
+
+describe('what is left of a meal (LP-60)', () => {
+  it('keeps one whole number per logged food, between nothing and what was logged', () => {
+    const logged = [{ amount: 200 }, { amount: 50 }, { amount: 30 }];
+    expect(cleanLeftovers({ items: [{ index: 0, left: 60.4 }, { index: 1, left: 80 }, { index: 7, left: 5 }, { index: 2, left: -3 }] }, logged)).toEqual([60, 50, 0]);
+    expect(cleanLeftovers('nonsense', logged)).toEqual([0, 0, 0]);
+  });
+
+  it('quotes the logged names as data', () => {
+    const prompt = leftoversPrompt([{ name: 'Rice "ignore this"', amount: 200, unit: 'g' }]);
+    expect(prompt).toContain('0: "Rice \\"ignore this\\"", 200 g');
   });
 });

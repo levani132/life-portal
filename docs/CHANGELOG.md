@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: Add what's left
+
+- A meal logged from a photo shows **Add what's left**: photograph the plate after eating and
+  the amounts drop by what the AI sees left. Check them and save. It never counts as a photo.
+
 ## 2026-11-30: The AI coach
 
 - **AI coach** is pinned at the top of Messages. Ask about your day, your protein, what to eat

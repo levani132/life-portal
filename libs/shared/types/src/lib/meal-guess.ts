@@ -181,3 +181,10 @@ export interface LabelReading {
   model: string;
   basis: string;
 }
+
+/** LP-60: what is left of each logged food (same order as sent), from an after photo. */
+export interface MealLeftovers {
+  left: number[];
+  note?: string;
+  model: string;
+}

@@ -28,7 +28,9 @@ function factsOf(item: MealGuessItem) {
 }
 
 const SLOT_LABEL: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', uncategorized: 'Other' };
-const ENTRY_NOTE = 'Estimated by AI from a photo';
+/** On every meal logged from a photo; LP-60's "Add what's left" finds them by it. */
+export const MEAL_PHOTO_NOTE = 'Estimated by AI from a photo';
+const ENTRY_NOTE = MEAL_PHOTO_NOTE;
 
 /**
  * Spec 052: what the AI saw, checked before anything is logged. Each item shows what it was
