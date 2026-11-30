@@ -190,7 +190,11 @@ function Row({ account, pending, act }: { account: AdminAccount; pending: boolea
           Official LifePortal page
         </label>
       ) : account.developer ? (
-        <p className="text-xs text-ink-faint">No page limit.</p>
+        <>
+          <p className="text-xs text-ink-faint">No page limit.</p>
+          {/* The developer can give themselves Plus too, to use and test it (owner, 2026-12-01). */}
+          <PlusGift personId={account.id} />
+        </>
       ) : (
         <>
           <PageLimit account={account} pending={pending} act={act} />

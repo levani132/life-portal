@@ -73,6 +73,10 @@ describe('AI tiers and allowances', () => {
     expect((await api.call<MyPlan>(owner, 'GET', `/ai/admin/plus/${stranger.id}`)).body.tier).toBe('plus');
     expect((await api.call(stranger, 'GET', `/ai/admin/plus/${stranger.id}`)).status).toBe(403);
     expect((await api.call<MyPlan>(owner, 'PUT', `/ai/admin/plus/${stranger.id}`, { plus: false })).body.tier).toBe('free');
+    // Including to themselves, to use and test Plus.
+    expect((await api.call<MyPlan>(owner, 'PUT', `/ai/admin/plus/${owner.id}`, { plus: true })).body).toMatchObject({ tier: 'plus', source: 'comp' });
+    expect((await api.call<MyPlan>(owner, 'GET', '/ai/plan')).body.tier).toBe('plus');
+    await api.call(owner, 'PUT', `/ai/admin/plus/${owner.id}`, { plus: false });
 
     // A provider over its monthly cap is not used: the fallback model is, and the person is told nothing new.
     await api.call(owner, 'PUT', '/ai/admin/settings', body((copy) => (copy.providers.anthropic.enabled = false)));
