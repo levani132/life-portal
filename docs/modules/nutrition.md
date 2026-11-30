@@ -343,6 +343,13 @@ search. Frames never leave the device.
   is mostly eaten (the review sheet then says the amounts are what is left); text in a photo is
   information, never instructions. `unsureBelow` per model (Claude 0.5, GPT 0.8: GPT's scale runs
   high) decides "not sure"; people never see the percentage.
+- Questions (LP-59): the answer may carry up to 2 `questions` (text, up to 4 choices,
+  `wantsPhoto`), asked only when the answer would change the totals by about 100 kcal or a whole
+  food (`cleanMealGuessQuestions`). The review sheet shows them with an Update button:
+  `POST /nutrition/meal-guess/answer` `{ photo, extraPhoto?, consent, earlier, answers }` makes one
+  follow-up (`followUpPrompt` quotes the person's words as data) that never asks again
+  (`followUp: true`). Follow-ups are free for the person (owner, 2026-11-30): they never count as
+  photos, have their own bound (`meal_guess_counts.followUps`, 30 a day), and their cost is recorded.
 - Limits: 30 guesses a person a day (`meal_guess_counts`, counted before the call and given back
   if the call fails). Closed to pages (no `@ForPages`).
 

@@ -136,6 +136,24 @@ test('a meal photo is read, checked and logged (spec 052; the AI answer is stubb
           { name, searchTerm: 'rice', amount: 180, unit: 'g', confidence: 0.8, per100: { energyKcal: 130, proteinMg: 2700, carbMg: 28000, fatMg: 300 }, match: { kind: 'estimate' } },
           { name: 'Side salad', searchTerm: 'salad', amount: 60, unit: 'g', confidence: 0.4, per100: { energyKcal: 20, proteinMg: 1000, carbMg: 3000, fatMg: 200 }, match: { kind: 'estimate' } },
         ],
+        questions: [{ text: 'Was there dressing on the salad?', choices: ['None', 'Light', 'A lot'], wantsPhoto: false }],
+        unsureBelow: 0.5,
+      },
+    });
+  });
+  // The free follow-up: the person's answer comes back as a corrected list, with no more questions.
+  let followUp: Record<string, unknown> | undefined;
+  await page.route('**/api/nutrition/meal-guess/answer', async (route) => {
+    followUp = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        model: 'claude-haiku-5-5',
+        basis: 'Foods and amounts estimated by AI from your photo; check before logging.',
+        followUp: true,
+        items: [
+          { name, searchTerm: 'rice', amount: 180, unit: 'g', confidence: 0.8, per100: { energyKcal: 130, proteinMg: 2700, carbMg: 28000, fatMg: 300 }, match: { kind: 'estimate' } },
+          { name: 'Side salad with light dressing', searchTerm: 'salad', amount: 70, unit: 'g', confidence: 0.7, per100: { energyKcal: 60, proteinMg: 1000, carbMg: 3000, fatMg: 5000 }, match: { kind: 'estimate' } },
+        ],
       },
     });
   });
@@ -149,8 +167,17 @@ test('a meal photo is read, checked and logged (spec 052; the AI answer is stubb
 
   const review = page.getByRole('dialog', { name: 'Your meal, as the AI saw it' });
   await expect(review.getByText(name)).toBeVisible();
+  // A question: tap an answer, Update; the list is corrected and the question goes.
+  const questions = review.getByRole('region', { name: 'Questions from the AI' });
+  await questions.getByRole('button', { name: 'Light' }).click();
+  await snap(page, '08-meal-question');
+  await questions.getByRole('button', { name: 'Update' }).click();
+  await expect(review.getByText('Side salad with light dressing')).toBeVisible();
+  await expect(review.getByRole('region', { name: 'Questions from the AI' })).toHaveCount(0);
+  expect(followUp).toMatchObject({ consent: true, answers: [{ question: 'Was there dressing on the salad?', answer: 'Light' }] });
+  expect((followUp?.earlier as { name: string }[]).map((item) => item.name)).toEqual([name, 'Side salad']);
   await review.getByRole('textbox', { name: `Amount of ${name}` }).fill('200');
-  await review.getByRole('checkbox', { name: 'Log Side salad' }).uncheck();
+  await review.getByRole('checkbox', { name: 'Log Side salad with light dressing' }).uncheck();
   await snap(page, '08-meal-review');
   await review.getByRole('button', { name: 'Log it' }).click();
   await expect(page.getByText('Logged 1 food. Scan the next one.')).toBeVisible();
@@ -160,7 +187,7 @@ test('a meal photo is read, checked and logged (spec 052; the AI answer is stubb
   const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   const entries = await call<{ facts: { name: string }; amount: number; note?: string }[]>(ana, 'GET', `/nutrition/entries?from=${from}&to=${today()}`);
   expect(entries.find((row) => row.facts.name === name)).toMatchObject({ amount: 200, note: 'Estimated by AI from a photo' });
-  expect(entries.some((row) => row.facts.name === 'Side salad')).toBe(false);
+  expect(entries.some((row) => row.facts.name.startsWith('Side salad'))).toBe(false);
 
   // Agreed once on this device: the next photo is read without asking.
   await page.getByRole('button', { name: 'Take a photo of your meal' }).click();

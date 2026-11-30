@@ -89,6 +89,49 @@ describe('the meal guess', () => {
     expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).status).toBe(403);
   });
 
+  it('asks questions, and the follow-up after answering is free and asks nothing more (LP-59)', async () => {
+    const owner = await api.account('owner');
+    const ben = await api.account('ben-q');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const service = api.app.get(MealGuessService);
+    const calls: { photos: number; prompt?: string }[] = [];
+    const guesser = service.guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    guesser.guess = async (_model, photos, prompt) => {
+      calls.push({ photos: photos.length, prompt });
+      const followUp = !!prompt && prompt.includes('answered your questions');
+      return {
+        items: [{ name: followUp ? 'Beef and rice burrito' : 'Beef burrito', searchTerm: 'burrito', amount: followUp ? 340 : 300, unit: 'g', confidence: 0.7, per100: { energyKcal: 200, proteinMg: 9000, carbMg: 22000, fatMg: 8000 } }],
+        // The model asks even on a follow-up here: the server must drop it.
+        questions: [{ text: 'Is there rice inside?', choices: ['Yes', 'No'], wantsPhoto: false }],
+        usage: { inputTokens: 1500, outputTokens: 400, costMicros: 350, ms: 900 },
+      };
+    };
+    await api.call(owner, 'PUT', '/nutrition/meal-guess/admin/model', { model: 'claude-haiku-5-5' });
+
+    const first = (await api.call<MealGuess>(ben, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).body;
+    expect(first.questions).toEqual([{ text: 'Is there rice inside?', choices: ['Yes', 'No'], wantsPhoto: false }]);
+    const left = (await api.call<MealGuessStatus>(ben, 'GET', '/nutrition/meal-guess')).body.remainingToday;
+
+    const second = await api.call<MealGuess>(ben, 'POST', '/nutrition/meal-guess/answer', {
+      photo: jpeg(),
+      extraPhoto: jpeg(),
+      consent: true,
+      earlier: [{ name: 'Beef burrito', amount: 300, unit: 'g' }],
+      answers: [{ question: 'Is there rice inside?', answer: 'Yes' }],
+    });
+    expect(second.status).toBe(200);
+    expect(second.body).toMatchObject({ followUp: true, items: [{ name: 'Beef and rice burrito', amount: 340 }] });
+    expect(second.body.questions).toBeUndefined();
+    expect(calls[1]).toMatchObject({ photos: 2 });
+    expect(calls[1].prompt).toContain('A: "Yes"');
+    // Free: the photo count did not move.
+    expect((await api.call<MealGuessStatus>(ben, 'GET', '/nutrition/meal-guess')).body.remainingToday).toBe(left);
+    // Nothing to answer, no follow-up; no consent, no call.
+    expect((await api.call(ben, 'POST', '/nutrition/meal-guess/answer', { photo: jpeg(), consent: true, earlier: [], answers: [] })).status).toBe(400);
+    expect((await api.call(ben, 'POST', '/nutrition/meal-guess/answer', { photo: jpeg(), consent: false, earlier: [], answers: [{ question: 'q', answer: 'a' }] })).status).toBe(400);
+  });
+
   it('runs one photo through several models for the developer, with what each cost', async () => {
     const owner = await api.account('owner');
     const stranger = await api.account('stranger');

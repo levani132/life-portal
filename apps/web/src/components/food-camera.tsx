@@ -61,7 +61,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   foodsRef.current = foods;
 
   // The camera, while nothing covers it.
-  const [review, setReview] = useState<{ guess: MealGuess; photoUrl: string } | null>(null);
+  const [review, setReview] = useState<{ guess: MealGuess; photoUrl: string; photo: string } | null>(null);
   // Spec 052: whether the meal guess is on, with which provider, and today's allowance.
   const guessStatus = useApi<MealGuessStatus>('/nutrition/meal-guess');
   // Spec 051: on the way to Post: the frame goes and the picture shrinks before the page changes.
@@ -281,15 +281,17 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
             URL.revokeObjectURL(found.media.previewUrl);
             setFound(null);
           }}
-          onGuess={(guess) => {
+          onGuess={(guess, photo) => {
             setFound(null);
-            setReview({ guess, photoUrl: found.media.previewUrl });
+            setReview({ guess, photoUrl: found.media.previewUrl, photo });
           }}
         />
       )}
       {review && (
         <MealGuessReview
           guess={review.guess}
+          photo={review.photo}
+          onGuess={(guess) => setReview({ ...review, guess })}
           photoUrl={review.photoUrl}
           day={now.day}
           slot={mealContextNow(dayStartHour).slot}
@@ -416,7 +418,8 @@ function MealPhoto({
   status?: MealGuessStatus;
   onSearch: () => void;
   onRetake: () => void;
-  onGuess: (guess: MealGuess) => void;
+  /** The guess, and the photo as it was sent (for a follow-up). */
+  onGuess: (guess: MealGuess, photo: string) => void;
 }) {
   const [phase, setPhase] = useState<'ask' | 'reading' | 'failed'>('ask');
   const [problem, setProblem] = useState<string | null>(null);
@@ -428,7 +431,7 @@ function MealPhoto({
     setPhase('reading');
     try {
       const photo = await mealPhotoBase64(media.blob);
-      onGuess(await api.post<MealGuess>('/nutrition/meal-guess', { photo, consent: true }));
+      onGuess(await api.post<MealGuess>('/nutrition/meal-guess', { photo, consent: true }), photo);
     } catch (caught) {
       setProblem(caught instanceof NetworkError ? 'Reading a photo needs a connection. Search instead; your own foods work offline.' : caught instanceof Error ? caught.message : 'The photo could not be read.');
       setPhase('failed');

@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: The meal guess asks when it matters
+
+- When something it cannot see would change the numbers (dressing, a hidden filling, what a dish
+  is), the meal guess asks up to two quick questions with answers to tap, or for a photo from
+  another side. Update corrects the list; skipping is always fine.
+- Answering never counts toward your photos.
+
 ## 2026-11-30: The meal guess splits dishes and notices eaten plates
 
 - A mixed dish is listed by its parts when they can be told apart (pasta, chicken, cheese), so

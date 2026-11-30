@@ -54,6 +54,18 @@ export interface MealGuessItemRaw {
   per100: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number };
 }
 
+/**
+ * Spec 052 (LP-59): a question the model asks when the answer would change the totals. Shown in
+ * the review dialog with its choices; answering sends one free follow-up.
+ */
+export interface MealGuessQuestion {
+  text: string;
+  /** 0 to 4 short answers to tap; the person can always type their own. */
+  choices: string[];
+  /** A photo from another angle would settle it. */
+  wantsPhoto: boolean;
+}
+
 /** What a guessed item was matched to. */
 export type MealGuessMatch =
   | { kind: 'own'; food: FoodWithUsage }
@@ -79,6 +91,10 @@ export interface MealGuess {
   note?: string;
   /** The plate looks mostly eaten: the amounts are what is left, not what was eaten. */
   looksEaten?: boolean;
+  /** At most 2, only when the answer would change the totals; never on a follow-up. */
+  questions?: MealGuessQuestion[];
+  /** This answer already takes the person's answers into account. */
+  followUp?: boolean;
   /** Items below this confidence are shown as "not sure" (the model's own threshold). */
   unsureBelow?: number;
   /** Always shown with the result (constitution VI). */
@@ -127,6 +143,9 @@ export interface MealGuessRun {
   rows: MealGuessComparisonRow[];
   createdAt: string;
 }
+
+/** Free follow-ups (after answering questions) a person may make a day: bounded, but never counted as photos. */
+export const MEAL_GUESS_FOLLOW_UPS_PER_DAY = 30;
 
 /** Guesses one person may make a day: the cost ceiling. */
 export const MEAL_GUESSES_PER_DAY = 30;

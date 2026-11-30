@@ -381,6 +381,13 @@ function BatchResults({ runs, models }: { runs: MealGuessRun[]; models: MealGues
                       </li>
                     ))}
                     {row.guess?.looksEaten && <li className="pt-0.5 text-warning">Looks eaten</li>}
+                    {row.guess?.questions?.map((question, index) => (
+                      <li key={`q${index}`} className="pt-0.5 text-accent">
+                        Asks: {question.text}
+                        {question.choices.length ? ` (${question.choices.join(' / ')})` : ''}
+                        {question.wantsPhoto ? ' · wants a photo' : ''}
+                      </li>
+                    ))}
                     {runRow.expected && (
                       <li className="pt-0.5 text-ink-faint">
                         Missed: {runRow.expected.filter((item) => !found(item, row)).map((item) => item.split('|')[0]).join(', ') || 'nothing'}

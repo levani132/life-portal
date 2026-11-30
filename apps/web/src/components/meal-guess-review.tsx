@@ -2,12 +2,13 @@
 
 import clsx from 'clsx';
 import { Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import type { Food, FoodWithUsage, MealGuess, MealGuessItem, MealSlot } from '@life-portal/shared-types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Food, FoodWithUsage, MealGuess, MealGuessItem, MealGuessQuestion, MealSlot } from '@life-portal/shared-types';
 import { MEAL_SLOTS } from '@life-portal/shared-types';
 import { mgToG } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { revalidate, useAction } from '../lib/hooks';
+import { mealPhotoBase64 } from '../lib/media';
 import { FoodThumb } from './food-thumb';
 import { Input, Modal, Select } from './ui';
 
@@ -34,6 +35,8 @@ const ENTRY_NOTE = 'Estimated by AI from a photo';
  */
 export function MealGuessReview({
   guess,
+  photo,
+  onGuess,
   photoUrl,
   day,
   slot: initialSlot,
@@ -41,6 +44,10 @@ export function MealGuessReview({
   onLogged,
 }: {
   guess: MealGuess;
+  /** The photo as sent (base64), for a follow-up after answering questions. */
+  photo?: string;
+  /** A follow-up answered: the corrected guess replaces this one. */
+  onGuess?: (guess: MealGuess) => void;
   photoUrl?: string;
   day: string;
   slot: MealSlot;
@@ -115,6 +122,23 @@ export function MealGuessReview({
         </p>
       )}
       {guess.note && <p className="text-sm text-warning">{guess.note}</p>}
+      {guess.questions?.length && !guess.followUp && photo && onGuess ? (
+        <Questions
+          questions={guess.questions}
+          onSend={async (answers, extraPhoto) =>
+            onGuess(
+              await api.post<MealGuess>('/nutrition/meal-guess/answer', {
+                photo,
+                ...(extraPhoto ? { extraPhoto } : {}),
+                consent: true,
+                earlier: rows.map((row) => ({ name: row.item.name, amount: Number(row.amount) || row.item.amount, unit: row.item.unit })),
+                answers,
+              }),
+            )
+          }
+        />
+      ) : null}
+      {guess.followUp && <p className="text-xs text-ink-muted">Updated with your answers.</p>}
       {rows.length === 0 ? (
         <p className="text-sm text-ink-muted">No food found in this photo. Try another angle, or search.</p>
       ) : (
@@ -173,5 +197,91 @@ export function MealGuessReview({
         <p className="tabular shrink-0 text-sm font-semibold">≈ {total} kcal</p>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * LP-59: the model's questions (at most 2). Tap a choice or type an answer, add a photo if it
+ * asked for one, then Update: one free follow-up corrects the list. Skipping is always fine: the
+ * list below is already the best guess.
+ */
+function Questions({
+  questions,
+  onSend,
+}: {
+  questions: MealGuessQuestion[];
+  onSend: (answers: { question: string; answer: string }[], extraPhoto?: string) => Promise<void>;
+}) {
+  const [answers, setAnswers] = useState<string[]>(() => questions.map(() => ''));
+  const [extra, setExtra] = useState<{ base64: string; url: string } | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const action = useAction();
+  const answered = answers.map((answer, index) => ({ question: questions[index].text, answer: answer.trim() })).filter((pair) => pair.answer);
+  return (
+    <section className="space-y-3 rounded-xl border border-accent-solid/30 bg-accent-solid/5 p-3" aria-label="Questions from the AI">
+      {questions.map((question, index) => (
+        <div key={index} className="space-y-1.5">
+          <p className="text-sm font-medium">{question.text}</p>
+          {question.choices.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {question.choices.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  aria-pressed={answers[index] === choice}
+                  onClick={() => setAnswers((list) => list.map((value, at) => (at === index ? (value === choice ? '' : choice) : value)))}
+                  className={clsx(
+                    'rounded-full border px-3 py-1 text-xs font-medium',
+                    answers[index] === choice ? 'border-accent-solid bg-accent-solid/15 text-accent' : 'border-border text-ink-muted',
+                  )}
+                >
+                  {choice}
+                </button>
+              ))}
+            </div>
+          )}
+          <Input
+            value={question.choices.includes(answers[index]) ? '' : answers[index]}
+            onChange={(event) => setAnswers((list) => list.map((value, at) => (at === index ? event.target.value : value)))}
+            placeholder={question.choices.length ? 'Or type it' : 'Your answer'}
+            aria-label={`Answer: ${question.text}`}
+            maxLength={200}
+          />
+          {question.wantsPhoto && (
+            <div className="flex items-center gap-2">
+              <button type="button" className="btn-ghost text-xs" onClick={() => file.current?.click()}>
+                {extra ? 'Another photo' : 'Add a photo'}
+              </button>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL. */}
+              {extra && <img src={extra.url} alt="" className="h-10 w-10 rounded-lg object-cover" />}
+            </div>
+          )}
+        </div>
+      ))}
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(event) => {
+          const picked = event.target.files?.[0];
+          event.target.value = '';
+          if (picked) void mealPhotoBase64(picked).then((base64) => setExtra({ base64, url: URL.createObjectURL(picked) }));
+        }}
+      />
+      {action.error && <p className="text-xs text-danger">{action.error}</p>}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="btn-primary text-sm"
+          disabled={action.pending || (answered.length === 0 && !extra)}
+          onClick={() => void action.run(() => onSend(answered, extra?.base64))}
+        >
+          {action.pending ? 'Updating…' : 'Update'}
+        </button>
+        <span className="text-xs text-ink-faint">Optional. Answers never count toward your photos.</span>
+      </div>
+    </section>
   );
 }
