@@ -182,4 +182,32 @@ describe('the meal guess', () => {
     expect((await api.call(owner, 'POST', '/nutrition/meal-guess/admin/compare', { photo: jpeg(), models: ['claude-haiku-5-5'], batchId: 'b', thumb: 'data:text/html;base64,PGgxPg==' })).status).toBe(400);
     expect((await api.call<{ removed: number }>(owner, 'DELETE', '/nutrition/meal-guess/admin/runs/batch-1')).body.removed).toBe(1);
   });
+
+  it('reads a nutrition label exactly (LP-62): what is missing stays empty, and it counts as a photo', async () => {
+    const owner = await api.account('owner');
+    const lea = await api.account('lea');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    await useModel(owner, 'claude-haiku-5-5');
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    let task = '';
+    guesser.ask = async (_model, _photos, asked) => {
+      task = asked.name;
+      return {
+        json: { readable: true, name: 'Oat drink', brand: '', unit: 'ml', energyKcal: 46, proteinG: 1, carbG: 6.6, fatG: 1.5, sugarG: 4, fibreG: -1, satFatG: 0.2, sodiumG: -1, saltG: 0.1, servingSize: -1, note: '' },
+        refused: false,
+        usage: { inputTokens: 1800, outputTokens: 150, costMicros: 255, ms: 700 },
+      };
+    };
+    expect((await api.call(lea, 'POST', '/nutrition/meal-guess/label?today=2026-12-10', { photo: jpeg(), consent: false })).status).toBe(400);
+    const read = await api.call(lea, 'POST', '/nutrition/meal-guess/label?today=2026-12-10', { photo: jpeg(), consent: true });
+    expect(read.status).toBe(200);
+    expect(task).toBe('nutrition_label');
+    expect(read.body).toMatchObject({ readable: true, name: 'Oat drink', unit: 'ml', energyKcalPer100: 46, carbMgPer100: 6600, sodiumMgPer100: 40, model: 'claude-haiku-5-5' });
+    expect(read.body).not.toHaveProperty('fibreMgPer100');
+    expect(read.body).not.toHaveProperty('brand');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect((await api.call<MealGuessStatus>(lea, 'GET', '/nutrition/meal-guess?today=2026-12-10')).body.remainingMonth).toBe(2);
+  });
 });
+

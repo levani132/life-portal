@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: Read a nutrition label from a photo
+
+- Adding a food (or a barcode nobody has yet): **Read the label** photographs the nutrition table
+  and fills the form per 100 g or ml, exactly as printed. What the label does not show stays
+  empty. Check it and save. It counts as one AI photo.
+
 ## 2026-11-30: Free, Plus and a free week
 
 - Everyone can now read a meal from a photo: Free includes 3 photos a month on the strong model;

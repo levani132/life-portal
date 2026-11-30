@@ -156,3 +156,28 @@ export const MEAL_GUESS_FOLLOW_UPS_PER_DAY = 30;
 
 /** Guesses one person may make a day: the cost ceiling. */
 export const MEAL_GUESSES_PER_DAY = 30;
+
+/**
+ * LP-62: a nutrition label read from a photo. The numbers are what the label prints (per 100 g or
+ * ml, whole kcal and milligrams), not estimates; anything the label does not show is absent.
+ */
+export interface LabelReading {
+  /** False when the photo shows no readable nutrition table. */
+  readable: boolean;
+  name?: string;
+  brand?: string;
+  unit: 'g' | 'ml';
+  energyKcalPer100?: number;
+  proteinMgPer100?: number;
+  carbMgPer100?: number;
+  fatMgPer100?: number;
+  sugarMgPer100?: number;
+  fibreMgPer100?: number;
+  satFatMgPer100?: number;
+  sodiumMgPer100?: number;
+  /** A serving printed on the pack, in the unit above. */
+  servingSize?: number;
+  note?: string;
+  model: string;
+  basis: string;
+}

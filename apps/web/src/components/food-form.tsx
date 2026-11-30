@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Food,
+  LabelReading,
+  MealGuessStatus,
   FoodEntryMode,
   FoodLookupResponse,
   FoodLookupResult,
@@ -11,7 +13,10 @@ import type {
 } from '@life-portal/shared-types';
 import { factsFromInput, factsToInput, macroEnergyMismatch, mgToG } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
-import { useAction } from '../lib/hooks';
+import { useAction, useApi } from '../lib/hooks';
+import { LABEL_PHOTO_EDGE, mealPhotoBase64 } from '../lib/media';
+import { PROVIDER_NAME, giveMealGuessConsent, hasMealGuessConsent } from '../lib/meal-guess';
+import { todayLocal } from '../lib/local-day';
 import { Field, Input, Modal, Select, Spinner } from './ui';
 import { BrandCombobox } from './brand-combobox';
 import { FoodPhotoField, foodPhotoPayload, type FoodPhotoChange } from './food-photo-field';
@@ -236,6 +241,28 @@ export function FoodForm({
         />
       ) : (
         <>
+          {!editing && (
+            <LabelReader
+              onRead={(reading) => {
+                if (reading.name && !name.trim()) setName(reading.name);
+                if (reading.brand && !brand.trim()) setBrand(reading.brand);
+                setUnit(reading.unit);
+                if (reading.servingSize) setServingSize(String(reading.servingSize));
+                setEntryMode('per_100');
+                const grams = (mg?: number) => (mg != null ? String(mgToG(mg, 1)) : '');
+                setNumbers({
+                  energyKcal: reading.energyKcalPer100 != null ? String(reading.energyKcalPer100) : '',
+                  proteinG: grams(reading.proteinMgPer100),
+                  fatG: grams(reading.fatMgPer100),
+                  carbG: grams(reading.carbMgPer100),
+                  fibreG: grams(reading.fibreMgPer100),
+                  sugarG: grams(reading.sugarMgPer100),
+                  satFatG: grams(reading.satFatMgPer100),
+                  sodiumMg: reading.sodiumMgPer100 != null ? String(reading.sodiumMgPer100) : '',
+                });
+              }}
+            />
+          )}
           {open && <FoodPhotoField key={food?.id ?? 'new'} image={food?.image} onChange={setPhoto} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Name">
@@ -539,6 +566,89 @@ function LookupTab({
           {status.reason ?? 'Nothing found. The packet in your hand is more reliable anyway.'}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * LP-62: photograph the nutrition table and the AI copies it into the form (per 100, exactly as
+ * printed; what the label lacks stays empty). Counts as one AI photo; the photo is not kept. The
+ * first time on a device it asks, naming the provider, like the meal guess.
+ */
+function LabelReader({ onRead }: { onRead: (reading: LabelReading) => void }) {
+  const status = useApi<MealGuessStatus>(`/nutrition/meal-guess?today=${todayLocal()}`).data;
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [state, setState] = useState<'idle' | 'ask' | 'reading'>('idle');
+  const [message, setMessage] = useState<string | null>(null);
+  const provider = status?.provider;
+  if (!status?.enabled) return null;
+
+  const send = async (photo: File) => {
+    setState('reading');
+    setMessage(null);
+    try {
+      const reading = await api.post<LabelReading>(`/nutrition/meal-guess/label?today=${todayLocal()}`, { photo: await mealPhotoBase64(photo, LABEL_PHOTO_EDGE), consent: true });
+      if (reading.readable) {
+        onRead(reading);
+        setMessage(`Read from the label. Check it against the pack before saving.${reading.note ? ` ${reading.note}` : ''}`);
+      } else setMessage(reading.note ?? 'No nutrition table could be read in that photo. Try closer, flat and in good light.');
+    } catch (caught) {
+      setMessage(caught instanceof NetworkError ? 'Reading a label needs a connection.' : caught instanceof Error ? caught.message : 'The label could not be read.');
+    } finally {
+      setState('idle');
+      setFile(null);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-dashed border-border p-3 text-sm">
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(event) => {
+          const chosen = event.target.files?.[0];
+          event.target.value = '';
+          if (!chosen || !provider) return;
+          if (hasMealGuessConsent(provider)) void send(chosen);
+          else {
+            setFile(chosen);
+            setState('ask');
+          }
+        }}
+      />
+      {state === 'ask' && provider && file ? (
+        <div className="space-y-2">
+          <p className="text-ink-muted">The photo is sent to {PROVIDER_NAME[provider]} to read the label. Nothing else about you is sent, and the photo is not kept.</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                giveMealGuessConsent(provider);
+                void send(file);
+              }}
+            >
+              Read it
+            </button>
+            <button type="button" className="btn-ghost" onClick={() => setState('idle')}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-ink-muted">{state === 'reading' ? 'Reading the label…' : 'Fill this in from a photo of the nutrition table.'}</span>
+          <button type="button" className="btn-ghost" disabled={state === 'reading' || status.remainingToday <= 0} onClick={() => input.current?.click()}>
+            {state === 'reading' ? <Spinner /> : 'Read the label'}
+          </button>
+        </div>
+      )}
+      {message && <p className="mt-2 text-xs text-ink-muted" role="status">{message}</p>}
+      {status.remainingToday <= 0 && status.limitMessage && <p className="mt-2 text-xs text-ink-faint">{status.limitMessage}</p>}
     </div>
   );
 }

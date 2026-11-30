@@ -353,6 +353,14 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
   follow-up (`followUpPrompt` quotes the person's words as data) that never asks again
   (`followUp: true`). Follow-ups are free for the person (owner, 2026-11-30): they never count as
   photos, have their own bound (`meal_guess_counts.followUps`, 30 a day), and their cost is recorded.
+- Label reading (LP-62): `POST /nutrition/meal-guess/label` `{ photo, consent }` → `LabelReading`
+  (per-100 facts as printed, in whole kcal and mg; `readable: false` without energy and all three
+  macros). Same providers through `MealGuesser.ask(model, photos, LABEL_TASK)`, its own
+  instructions and schema: the model answers -1 for anything not printed, and
+  `cleanLabelReading()` (domain) turns that into an absent field, never a zero; salt becomes
+  sodium (÷ 2.5) only without a printed sodium. Counts as one photo (feature `labels`). The web
+  sends a 1600 px re-drawn JPEG from "Read the label" in the new-food form; nothing is saved
+  until the person saves the form.
 - Limits: per tier (spec 053): photos a month and a day, follow-ups a day, and the tier's AI
   budget. A failed call costs nothing. Questions are stripped when the tier's `questions` feature
   is off. `meal_guess_counts` is no longer written. Closed to pages (no `@ForPages`).

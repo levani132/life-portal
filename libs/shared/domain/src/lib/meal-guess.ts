@@ -1,4 +1,4 @@
-import type { MealGuessItemRaw, MealGuessModel, MealGuessQuestion } from '@life-portal/shared-types';
+import type { LabelReading, MealGuessItemRaw, MealGuessModel, MealGuessQuestion } from '@life-portal/shared-types';
 
 /**
  * Spec 052: what one call cost, in millionths of a US dollar, from the tokens the provider
@@ -84,4 +84,50 @@ export function followUpPrompt(
     ...(extraPhoto ? ['The second photo is another view of the same meal.'] : []),
     'Give your corrected answer in full. Ask no more questions: questions is empty.',
   ].join('\n');
+}
+
+/**
+ * LP-62: a label reading, checked. The model answers -1 for anything the label does not print;
+ * that, and anything outside what 100 g of food can hold, becomes absent rather than zero (a zero
+ * would claim the food has none). Grams become whole mg; salt becomes sodium (÷ 2.5) only when the
+ * label gives no sodium. Unreadable unless energy and the three macros are all there.
+ */
+export function cleanLabelReading(raw: unknown): Omit<LabelReading, 'model' | 'basis'> {
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const value = (key: string, max: number): number | undefined => {
+    const number = typeof body[key] === 'number' ? (body[key] as number) : Number.NaN;
+    return Number.isFinite(number) && number >= 0 && number <= max ? number : undefined;
+  };
+  const mg = (key: string) => {
+    const grams = value(key, 100);
+    return grams === undefined ? undefined : Math.round(grams * 1000);
+  };
+  const text = (key: string, max: number) => (typeof body[key] === 'string' && (body[key] as string).trim() ? (body[key] as string).trim().slice(0, max) : undefined);
+  const kcal = value('energyKcal', 900);
+  const salt = mg('saltG');
+  const sodium = mg('sodiumG') ?? (salt === undefined ? undefined : Math.round(salt / 2.5));
+  const serving = value('servingSize', 3000);
+  const facts = {
+    energyKcalPer100: kcal === undefined ? undefined : Math.round(kcal),
+    proteinMgPer100: mg('proteinG'),
+    carbMgPer100: mg('carbG'),
+    fatMgPer100: mg('fatG'),
+    sugarMgPer100: mg('sugarG'),
+    fibreMgPer100: mg('fibreG'),
+    satFatMgPer100: mg('satFatG'),
+    sodiumMgPer100: sodium,
+  };
+  const readable = body['readable'] !== false && facts.energyKcalPer100 !== undefined && facts.proteinMgPer100 !== undefined && facts.carbMgPer100 !== undefined && facts.fatMgPer100 !== undefined;
+  const name = text('name', 120);
+  const brand = text('brand', 80);
+  const note = text('note', 300);
+  return {
+    readable,
+    unit: body['unit'] === 'ml' ? 'ml' : 'g',
+    ...(name ? { name } : {}),
+    ...(brand ? { brand } : {}),
+    ...Object.fromEntries(Object.entries(readable ? facts : {}).filter(([, each]) => each !== undefined)),
+    ...(readable && serving && serving >= 1 ? { servingSize: Math.round(serving) } : {}),
+    ...(note ? { note } : {}),
+  };
 }
