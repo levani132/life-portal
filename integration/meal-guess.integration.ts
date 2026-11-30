@@ -28,8 +28,8 @@ function jpeg(width = 640, height = 480): string {
 function stub(service: MealGuessService, provider: 'anthropic' | 'openai', seen: string[] = []) {
   const guesser = service.guesser(provider) as MealGuesser & { available: boolean };
   Object.defineProperty(guesser, 'available', { value: true, configurable: true });
-  guesser.guess = async (model, photo) => {
-    seen.push(photo);
+  guesser.guess = async (model, photos) => {
+    seen.push(...photos);
     return {
       items: [
         { name: 'Bot oats porridge', searchTerm: 'bot oats', amount: 250, unit: 'g', confidence: 0.8, per100: { energyKcal: 70, proteinMg: 2500, carbMg: 12000, fatMg: 1500 } },
