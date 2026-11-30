@@ -99,3 +99,19 @@ describe('the meal guess choosing the person’s own food (LP-76)', () => {
     expect(none).not.toHaveProperty('servings');
   });
 });
+
+describe('a variant no known food stands for (LP-77)', () => {
+  it('keeps the model’s own numbers and why, and drops any food it pointed to', () => {
+    const [item] = cleanMealGuessItems([
+      {
+        name: 'Deep-fried khinkali', searchTerm: 'fried khinkali', amount: 640, unit: 'g', confidence: 0.6,
+        per100: { energyKcal: 265, proteinG: 8, carbG: 24, fatG: 15 },
+        myFood: 'own:6b0000000000000000000001', servings: 8, otherTerm: 'khinkali', estimateOnly: true,
+        why: '  Your Khinkali (175 kcal)\n plus absorbed frying oil ',
+      },
+    ]);
+    expect(item).toMatchObject({ estimateOnly: true, why: 'Your Khinkali (175 kcal) plus absorbed frying oil', per100: { energyKcal: 265, fatMg: 15000 } });
+    expect(item).not.toHaveProperty('myFood');
+    expect(item).not.toHaveProperty('servings');
+  });
+});

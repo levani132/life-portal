@@ -58,6 +58,13 @@ export interface MealGuessItemRaw {
   servings?: number;
   /** LP-76: another name to look it up by, often the local one ("khinkali" for "dumplings"). */
   otherTerm?: string;
+  /**
+   * LP-77: a variant no known food stands for (khinkali, but deep-fried): the model's own numbers
+   * are used and no food is matched to it.
+   */
+  estimateOnly?: true;
+  /** LP-77: one line on how the model reached its own numbers, shown with the estimate. */
+  why?: string;
 }
 
 /**

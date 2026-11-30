@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-11-30: The meal guess handles variants
+
+- Tell it "it's khinkali, but deep fried" and it estimates the fried version itself, starting from
+  your own Khinkali, instead of logging plain khinkali. It says how it got the numbers.
+- In the review, any matched food can be switched to the AI's estimate with one tap, and back.
+
 ## 2026-11-30: The meal guess knows your foods
 
 - A meal photo now goes with a short list of your own foods, so the AI can say "your Khinkali,

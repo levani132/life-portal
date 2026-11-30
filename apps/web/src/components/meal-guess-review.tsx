@@ -59,15 +59,17 @@ export function MealGuessReview({
   onLogged: (count: number) => void;
 }) {
   const [slot, setSlot] = useState<MealSlot>(initialSlot);
-  const [rows, setRows] = useState(() => guess.items.map((item) => ({ item, keep: true, amount: String(item.amount) })));
-  useEffect(() => setRows(guess.items.map((item) => ({ item, keep: true, amount: String(item.amount) }))), [guess]);
+  // LP-77: `estimate` swaps a matched food for the AI's own numbers (and back), one tap per item.
+  const [rows, setRows] = useState(() => guess.items.map((item) => ({ item, keep: true, amount: String(item.amount), estimate: false })));
+  useEffect(() => setRows(guess.items.map((item) => ({ item, keep: true, amount: String(item.amount), estimate: false }))), [guess]);
+  const shown = (row: { item: MealGuessItem; estimate: boolean }): MealGuessItem => (row.estimate ? { ...row.item, match: { kind: 'estimate' } } : row.item);
   const action = useAction();
 
   const total = useMemo(
     () =>
       rows.reduce((sum, row) => {
         const amount = Number(row.amount);
-        return row.keep && Number.isFinite(amount) ? sum + Math.round((factsOf(row.item).energyKcal * amount) / 100) : sum;
+        return row.keep && Number.isFinite(amount) ? sum + Math.round((factsOf(shown(row)).energyKcal * amount) / 100) : sum;
       }, 0),
     [rows],
   );
@@ -88,7 +90,7 @@ export function MealGuessReview({
       proteinMg: item.per100.proteinMg,
       carbMg: item.per100.carbMg,
       fatMg: item.per100.fatMg,
-      notes: `${ENTRY_NOTE}: these numbers are the AI's estimate, not from a label.`,
+      notes: `${ENTRY_NOTE}: these numbers are the AI's estimate, not from a label.${item.why ? ` ${item.why}` : ''}`.slice(0, 500),
     });
     return made.id;
   }
@@ -104,7 +106,7 @@ export function MealGuessReview({
       onSubmit={() =>
         void action.run(async () => {
           for (const row of kept) {
-            const foodId = await foodFor(row.item);
+            const foodId = await foodFor(shown(row));
             await api.post('/nutrition/entries', { day, slot, foodId, amount: Math.round(Number(row.amount)), note: ENTRY_NOTE });
           }
           // Spec 053 (LP-65): how much was corrected, by model only; never the foods. Not awaited.
@@ -164,14 +166,16 @@ export function MealGuessReview({
       ) : (
         <ul className="space-y-2" aria-label="Foods found">
           {rows.map((row, index) => {
-            const facts = factsOf(row.item);
+            const item = shown(row);
+            const facts = factsOf(item);
             const amount = Number(row.amount) || 0;
             const label =
-              row.item.match.kind === 'own'
+              item.match.kind === 'own'
                 ? 'Your food'
-                : row.item.match.kind === 'world'
-                  ? row.item.match.result.name
+                : item.match.kind === 'world'
+                  ? item.match.result.name
                   : 'AI estimate';
+            const matched = row.item.match.kind !== 'estimate';
             return (
               <li key={index} className={clsx('flex items-center gap-3 rounded-xl border border-border p-2', !row.keep && 'opacity-50')}>
                 <input
@@ -184,10 +188,20 @@ export function MealGuessReview({
                 <FoodThumb name={row.item.name} macros={{ proteinMg: facts.proteinMg, carbMg: facts.carbMg, fatMg: facts.fatMg }} size={36} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-ink">{row.item.name}</span>
-                  <span className={clsx('block truncate text-xs', row.item.match.kind === 'estimate' ? 'text-warning' : 'text-ink-faint')}>
+                  <span className={clsx('block truncate text-xs', item.match.kind === 'estimate' ? 'text-warning' : 'text-ink-faint')}>
                     {label}
                     {row.item.confidence < (guess.unsureBelow ?? 0.5) ? ' · not sure' : ''}
                   </span>
+                  {item.match.kind === 'estimate' && row.item.why && <span className="block text-[11px] leading-snug text-ink-muted">{row.item.why}</span>}
+                  {matched && (
+                    <button
+                      type="button"
+                      className="text-[11px] font-medium text-accent"
+                      onClick={() => setRows((list) => list.map((other, at) => (at === index ? { ...other, estimate: !other.estimate } : other)))}
+                    >
+                      {row.estimate ? `Use ${row.item.match.kind === 'own' ? 'your food' : 'the database'} instead` : 'Not this food? Use the AI estimate'}
+                    </button>
+                  )}
                   <span className="tabular block text-xs text-ink-faint">
                     {Math.round((facts.energyKcal * amount) / 100)} kcal · P {mgToG(Math.round((facts.proteinMg * amount) / 100))} g
                   </span>

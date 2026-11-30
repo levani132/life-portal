@@ -280,5 +280,28 @@ describe('the meal guess', () => {
     expect(prompts[2]).toContain(`world:${String(world!._id)} | Badrijani nigvzit | 1 serving = 60 g`);
     expect(rolls.body.items[0]).toMatchObject({ amount: 120, match: { kind: 'world' } });
   });
+
+  it('keeps a variant as the AI’s own estimate, even when a plain food of that name exists (LP-77)', async () => {
+    const owner = await api.account('owner');
+    const oto = await api.account('oto');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    await useModel(owner, 'claude-haiku-5-5');
+    const plain = (await api.call<{ id: string }>(oto, 'POST', '/nutrition/foods', { name: 'Khinkali', unit: 'g', servingSize: 80, entryMode: 'per_100', energyKcal: 175, proteinMg: 8000, fatMg: 6000, carbMg: 22000 })).body.id;
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    const fried = {
+      name: 'Deep-fried khinkali', searchTerm: 'khinkali', amount: 640, unit: 'g' as const, confidence: 0.6,
+      per100: { energyKcal: 265, proteinMg: 8000, carbMg: 24000, fatMg: 15000 }, otherTerm: 'khinkali',
+      why: 'Your Khinkali (175 kcal) plus absorbed frying oil',
+    };
+    guesser.guess = async () => ({ items: [{ ...fried, estimateOnly: true as const }, { ...fried, name: 'Khinkali' }], usage: { inputTokens: 1800, outputTokens: 200, costMicros: 280, ms: 700 } });
+    const answered = (await api.call<MealGuess>(oto, 'POST', '/nutrition/meal-guess/answer?today=2026-12-13', {
+      photo: jpeg(), consent: true, earlier: [{ name: 'Khinkali', amount: 640, unit: 'g' }],
+      answers: [{ question: 'Is this your Khinkali?', answer: 'it is khinkali but deep fried' }],
+    })).body;
+    expect(answered.items[0]).toMatchObject({ estimateOnly: true, why: 'Your Khinkali (175 kcal) plus absorbed frying oil', per100: { energyKcal: 265 }, match: { kind: 'estimate' } });
+    // Without the flag, the same names still match the plain food, as before.
+    expect(answered.items[1].match).toMatchObject({ kind: 'own', food: { id: plain } });
+  });
 });
 

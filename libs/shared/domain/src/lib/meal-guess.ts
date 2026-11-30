@@ -33,6 +33,8 @@ export function cleanMealGuessItems(raw: unknown): MealGuessItemRaw[] {
     const myFood = typeof row['myFood'] === 'string' && /^(own|world):[0-9a-f]{24}$/.test(row['myFood']) ? row['myFood'] : undefined;
     const servings = clamp(row['servings'], 0, 50);
     const otherTerm = typeof row['otherTerm'] === 'string' ? row['otherTerm'].trim().slice(0, 60) : '';
+    const estimateOnly = row['estimateOnly'] === true;
+    const why = typeof row['why'] === 'string' ? row['why'].replace(/\s+/g, ' ').trim().slice(0, 160) : '';
     items.push({
       name,
       searchTerm: (typeof row['searchTerm'] === 'string' && row['searchTerm'].trim() ? row['searchTerm'] : name).trim().slice(0, 60),
@@ -45,9 +47,12 @@ export function cleanMealGuessItems(raw: unknown): MealGuessItemRaw[] {
         carbMg: grams('carbG'),
         fatMg: grams('fatG'),
       },
-      ...(myFood ? { myFood } : {}),
-      ...(myFood && servings && servings > 0 ? { servings: Math.round(servings * 100) / 100 } : {}),
+      // A variant is the model's own estimate: no food reference may stand in for it.
+      ...(myFood && !estimateOnly ? { myFood } : {}),
+      ...(myFood && !estimateOnly && servings && servings > 0 ? { servings: Math.round(servings * 100) / 100 } : {}),
       ...(otherTerm ? { otherTerm } : {}),
+      ...(estimateOnly ? { estimateOnly: true as const } : {}),
+      ...(why ? { why } : {}),
     });
   }
   return items;

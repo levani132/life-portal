@@ -338,7 +338,13 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
   word are offered as `world:<id>`. Tools are deliberately not used in photo mode: each tool round
   would send the photo again. The comparison asks without candidates, so models are compared on
   the photo alone.
-- Matching: the candidate the model chose, else an own food whose name's words all appear in the
+- Variants (LP-77): a food on the list counts only if it is the same food made the same way. For
+  a variant (deep-fried khinkali) the model sets `estimateOnly` and gives `why` (one line: "your
+  Khinkali 175 kcal plus absorbed frying oil"); `cleanMealGuessItems()` then drops any `myFood`,
+  and `match()` skips every lookup, so a plain food of the same name cannot take its place. The
+  review shows `why` under an estimate, and each matched item has "Not this food? Use the AI
+  estimate" (and back); an estimate logged becomes a new food whose note carries `why`.
+- Matching: `estimateOnly` first (no lookup at all), then the candidate the model chose, else an own food whose name's words all appear in the
   item's name, search term or `otherTerm` (another name, often the local one: khinkali for
   dumplings; same unit; most words wins), else `WorldFoodsService.search()` by the search term and
   then `otherTerm`, else estimate. The instructions say the app looks foods up after the answer,
