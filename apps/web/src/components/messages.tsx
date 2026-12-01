@@ -32,6 +32,7 @@ import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { useApi } from '../lib/hooks';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
+import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { KeyboardDebug, useKeyboardDebugToggle } from '../lib/keyboard-debug';
 import { postTimeLabel } from '../lib/post-time';
 import { useSocialApi } from '../lib/social-hooks';
@@ -259,15 +260,6 @@ function separatorLabel(at: string): string {
   })}, ${time}`;
 }
 
-function nearBottom(): boolean {
-  return (
-    window.innerHeight + window.scrollY >=
-    document.documentElement.scrollHeight - 120
-  );
-}
-function toBottom() {
-  window.scrollTo({ top: document.documentElement.scrollHeight });
-}
 
 function mergeMessages(
   current: ChatMessage[],
@@ -287,10 +279,8 @@ export function Conversation({ id }: { id: string }) {
   const kbDebug = useKeyboardDebugToggle();
   const frameList = useRef<HTMLDivElement>(null);
   const framed = frame !== null;
-  // When the keyboard comes up, the newest messages stay in view.
-  useEffect(() => {
-    if (framed && frameList.current) frameList.current.scrollTop = frameList.current.scrollHeight;
-  }, [framed]);
+  // LP-107: kept as the distance from the newest message, across the keyboard and older pages.
+  const { atBottom, toBottom, hold } = useChatScroll(framed, frameList);
   const view = useApi<ConversationView>(`/messages/conversations/${id}`);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [nextBefore, setNextBefore] = useState<string | undefined>();
@@ -351,7 +341,7 @@ export function Conversation({ id }: { id: string }) {
         },
       );
       since.current = result.serverTime;
-      stickToBottom.current = nearBottom();
+      stickToBottom.current = atBottom();
       setOtherLastReadAt(result.otherLastReadAt);
       setCanSend(result.canSend);
       if (result.messages.length || result.unsentIds.length)
@@ -383,7 +373,7 @@ export function Conversation({ id }: { id: string }) {
     } catch {
       // Polling failures are silent; the next tick tries again.
     }
-  }, [id]);
+  }, [id, atBottom]);
 
   // Poll only while visible; catch up at once on return (iOS freezes background timers).
   useEffect(() => {
@@ -448,20 +438,15 @@ export function Conversation({ id }: { id: string }) {
 
   async function loadOlder() {
     if (!nextBefore) return;
-    const before = document.documentElement.scrollHeight;
     try {
       const page = await api.get<MessagesPage>(
         `/messages/conversations/${id}/messages?before=${nextBefore}`,
       );
       stickToBottom.current = false;
+      // Keep the message the member was reading where it was.
+      hold();
       setMessages((current) => mergeMessages(current ?? [], page.messages));
       setNextBefore(page.nextBefore);
-      // Keep the message the member was reading where it was.
-      requestAnimationFrame(() =>
-        window.scrollBy({
-          top: document.documentElement.scrollHeight - before,
-        }),
-      );
     } catch (caught) {
       setError(errorText(caught, 'Older messages could not be loaded.'));
     }
@@ -534,17 +519,7 @@ export function Conversation({ id }: { id: string }) {
 
       {kbDebug.on && <KeyboardDebug frame={frame} />}
       <div ref={frameList} className={clsx('flex-1 space-y-1 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
-        {nextBefore && (
-          <div className="flex justify-center py-2">
-            <button
-              type="button"
-              className="btn-ghost text-sm"
-              onClick={() => void loadOlder()}
-            >
-              Load earlier messages
-            </button>
-          </div>
-        )}
+        <OlderMessages hasMore={!!nextBefore} load={loadOlder} root={framed ? frameList.current : null} />
         {!messages.length && !shownPending.length && (
           <p className="py-10 text-center text-sm text-ink-faint">
             Say hi to {other.displayName}. Messages are only between the two of

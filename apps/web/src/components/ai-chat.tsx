@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Brain, Check, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
@@ -24,6 +24,7 @@ import { PROVIDER_NAME } from '../lib/meal-guess';
 import { mealPhotoBase64 } from '../lib/media';
 import { ChooseChat, Composer } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
+import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { KeyboardDebug, useKeyboardDebugToggle } from '../lib/keyboard-debug';
 import { ErrorNote, Modal, Spinner } from './ui';
 
@@ -237,10 +238,8 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const kbDebug = useKeyboardDebugToggle();
   const frameList = useRef<HTMLDivElement>(null);
   const framed = frame !== null;
-  // When the keyboard comes up, the newest messages stay in view.
-  useEffect(() => {
-    if (framed && frameList.current) frameList.current.scrollTop = frameList.current.scrollHeight;
-  }, [framed]);
+  // LP-107: kept as the distance from the newest message, across the keyboard and older pages.
+  const scroll = useChatScroll(framed, frameList);
   const today = todayLocal();
   const view = useApi<AiChatView>(`/ai/chat?today=${today}`);
   const [messages, setMessages] = useState<AiChatMessage[] | null>(null);
@@ -254,9 +253,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   // LP-61: a draft from a meal photo that was not kept as a scan.
   const [composerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
   const [clearOpen, setClearOpen] = useState(false);
-  const [olderBusy, setOlderBusy] = useState(false);
   const [hasMore, setHasMore] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (view.data && messages === null) {
@@ -264,9 +261,11 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
       setHasMore(view.data.hasMore);
     }
   }, [view.data, messages]);
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' });
-  }, [messages?.length, pending]);
+  // To the newest when it changes (first open, a reply, your own message); never for older pages.
+  const lastId = messages?.at(-1)?.id;
+  useLayoutEffect(() => {
+    if (messages !== null) scroll.toBottom();
+  }, [lastId, pending, messages === null]);
   // LP-102: a meal photo brought in ("Ask in chat instead", or Ask on a scan) arrives as your
   // photo and what the AI saw, once per scan; then you just carry on.
   const [bringing, setBringing] = useState<string | undefined>(scan);
@@ -308,17 +307,14 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
       })
       .finally(() => setPending(null));
   };
-  const loadOlder = () => {
+  const loadOlder = async () => {
     const first = messages[0];
     if (!first) return;
-    setOlderBusy(true);
-    api
-      .get<AiChatView>(`/ai/chat?today=${today}&before=${first.id}`)
-      .then((page) => {
-        setMessages((list) => [...page.messages, ...(list ?? [])]);
-        setHasMore(page.hasMore);
-      })
-      .finally(() => setOlderBusy(false));
+    const page = await api.get<AiChatView>(`/ai/chat?today=${today}&before=${first.id}`).catch(() => null);
+    if (!page) return;
+    scroll.hold();
+    setMessages((list) => [...page.messages, ...(list ?? [])]);
+    setHasMore(page.hasMore);
   };
 
   return (
@@ -341,13 +337,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
 
       {kbDebug.on && <KeyboardDebug frame={frame} />}
       <div ref={frameList} className={clsx('flex-1 space-y-2 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
-        {hasMore && (
-          <div className="flex justify-center py-2">
-            <button type="button" className="btn-ghost text-sm" disabled={olderBusy} onClick={loadOlder}>
-              {olderBusy ? 'Loading…' : 'Load earlier messages'}
-            </button>
-          </div>
-        )}
+        <OlderMessages hasMore={hasMore} load={loadOlder} root={framed ? frameList.current : null} />
         {!messages.length && !pending && (
           <div className="space-y-2 py-8 text-center text-sm text-ink-muted">
             <p>Ask about your day, your protein, what to eat tonight, or say what you ate and it will offer to log it.</p>
@@ -379,7 +369,6 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
             </button>
           </div>
         )}
-        <div ref={bottom} />
       </div>
 
       <div data-kb-composer className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>

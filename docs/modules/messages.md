@@ -103,7 +103,7 @@ updates every card (principle IV).
   - optimistic sending (a failed bubble retries on tap with the same `requestId`);
   - "Sent"/"Seen" under your last message;
   - unsend from the "…" menu;
-  - "Load earlier messages", with the scroll position kept;
+  - older pages load by themselves when the reader scrolls near the top (`OlderMessages`, LP-107), with the place kept by `useChatScroll()` (the distance from the newest message, also kept when the keyboard opens or closes);
   - a mute toggle.
 - `SendPostDialog`: the friend picker for posts.
 

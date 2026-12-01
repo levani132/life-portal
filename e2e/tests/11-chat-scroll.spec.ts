@@ -1,0 +1,33 @@
+import { account, call, expect, signIn, snap, test } from '../support';
+
+/**
+ * LP-107: a long chat opens at its newest message, loads older ones on its own when scrolled up
+ * (keeping the reader where they were), and never pulls in every page at once.
+ */
+test('a long chat opens at the newest message and loads older ones while scrolling up', async ({ page }) => {
+  const ana = await account('Ana');
+  const beka = await account('Beka');
+  await call(ana, 'GET', '/social/me');
+  await call(beka, 'GET', '/social/me');
+  await call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
+  await call(beka, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
+  const { id: conversation } = await call<{ id: string }>(ana, 'POST', '/messages/conversations', { userId: beka.id });
+  for (let index = 1; index <= 45; index += 1) {
+    await call(index % 2 ? ana : beka, 'POST', `/messages/conversations/${conversation}/messages`, { requestId: crypto.randomUUID(), text: `Message number ${index}` });
+  }
+
+  await signIn(page, ana);
+  await page.goto(`/messages/${conversation}`);
+  await expect(page.getByText('Message number 45', { exact: true })).toBeInViewport();
+  // Only the newest page: nothing older was fetched just by opening.
+  await page.waitForTimeout(1000);
+  await expect(page.getByText('Message number 15', { exact: true })).toHaveCount(0);
+  await snap(page, '11-chat-newest');
+
+  // Scrolling up brings the older page in, and what was on screen stays on screen.
+  await page.evaluate(() => window.scrollTo({ top: 0 }));
+  const anchor = page.getByText('Message number 16', { exact: true });
+  await expect(page.getByText('Message number 1', { exact: true })).toHaveCount(1);
+  await expect(anchor).toBeInViewport();
+  await expect(page.getByText('Loading earlier messages…')).toHaveCount(0);
+});

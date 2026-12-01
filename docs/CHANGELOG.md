@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Chats scroll the way you expect
+
+- A chat opens at its newest message, with the last card fully above the message box.
+- Closing the keyboard keeps you where you were instead of jumping far up the conversation.
+- Older messages load by themselves as you scroll up, 30 at a time, and you keep your place.
+
 ## 2026-12-02: Typing in a chat on a phone
 
 - The message box sits right on the keyboard when it opens, without an empty gap below it.

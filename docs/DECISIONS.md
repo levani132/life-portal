@@ -3374,3 +3374,15 @@ screen) until another event came. `useKeyboardFrame()` now measures every frame 
 each event. Separately, tapping Send moved focus off the message: on iOS that closes the keyboard
 and unpins the chat before the click lands, so the tap missed. The button sends on `touchend`
 (which it cancels, so no click or focus change follows) and cancels `mousedown` on desktop.
+
+## 2026-12-02: A chat's place is its distance from the newest message (LP-107)
+
+A chat scrolls in two places: the page normally, and its own list while pinned above the
+keyboard. Switching between them made iOS clamp the page's scroll, so closing the keyboard
+dropped the reader far up the conversation. A bottom sentinel scrolled into view also left the
+last card under the sticky composer. `useChatScroll()` keeps one number, the distance from the
+bottom, updated from whichever element the reader scrolls. It re-applies that number across
+the keyboard switch (for the length of the animation, unless the finger comes down), after
+older messages are prepended (`hold()`), and as 0 for "to the newest". Older pages load when a
+sentinel 200 px from the top comes into view, only after the chat has first been shown at the
+bottom, so opening a chat never fetches every page.
