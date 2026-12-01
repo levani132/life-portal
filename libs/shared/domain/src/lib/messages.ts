@@ -37,7 +37,7 @@ const PREVIEW_LIMIT = 80;
 
 /** One line for the inbox: "You: …", "Shared a post", "Message unsent". */
 export function messagePreview(input: {
-  kind: 'text' | 'post';
+  kind: 'text' | 'post' | 'media';
   text?: string;
   unsent: boolean;
   fromMe: boolean;
@@ -46,7 +46,9 @@ export function messagePreview(input: {
     ? 'Message unsent'
     : input.kind === 'post'
       ? 'Shared a post'
-      : (input.text ?? '').replace(/\s+/g, ' ').trim();
+      : input.kind === 'media'
+        ? `Photo${input.text?.trim() ? `: ${input.text.replace(/\s+/g, ' ').trim()}` : ''}`
+        : (input.text ?? '').replace(/\s+/g, ' ').trim();
   const line = input.fromMe ? `You: ${body}` : body;
   return line.length > PREVIEW_LIMIT ? `${line.slice(0, PREVIEW_LIMIT - 1).trimEnd()}…` : line;
 }

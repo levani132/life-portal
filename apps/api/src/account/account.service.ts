@@ -220,6 +220,13 @@ export class AccountService {
     await this.store.deleteMany('page_invites', { $or: [{ personId: userId }, { invitedBy: userId }, { pageId: userId }] });
     const conversationIds = (await this.store.find('conversations', { memberIds: userId })).map((row) => String(row['_id']));
     if (conversationIds.length) {
+      // LP-84: photos in those conversations go with them, whoever sent them.
+      const withMedia = (await this.store.find('messages', { conversationId: { $in: conversationIds } })).filter((row) => Array.isArray(row['media']));
+      if (withMedia.length) {
+        const keys = storageKeysIn(withMedia, new Set<string>());
+        if (this.storage.configured) await Promise.all([...keys].map((key) => this.storage.delete(key)));
+        await this.store.deleteMany('post_media', { postId: { $in: withMedia.map((row) => `msg:${String(row['_id'])}`) } });
+      }
       await this.store.deleteMany('messages', { conversationId: { $in: conversationIds } });
       await this.store.deleteMany('conversations', { memberIds: userId });
     }

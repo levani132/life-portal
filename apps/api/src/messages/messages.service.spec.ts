@@ -70,6 +70,7 @@ function fixture() {
     graph as never,
     access as never,
     social as never,
+    { sign: jest.fn(async () => []), reserve: jest.fn(), claim: jest.fn(), removeForPost: jest.fn() } as never,
     posts as never,
     notifications as never,
   );
@@ -231,7 +232,7 @@ describe('reading', () => {
     await expect(f.service.unsend('ben', CONV, 'e'.repeat(24))).rejects.toThrow('Message not found.');
     expect(f.messages.updateOne).toHaveBeenCalledWith(
       { _id: 'e'.repeat(24), conversationId: CONV, senderId: 'ben' },
-      { $set: { unsentAt: NOW }, $unset: { text: '', postId: '' } },
+      { $set: { unsentAt: NOW }, $unset: { text: '', postId: '', media: '' } },
     );
   });
 

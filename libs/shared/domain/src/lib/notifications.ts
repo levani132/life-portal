@@ -131,7 +131,7 @@ export function notificationText(
       return { title, body: preview ? `${base}: ${preview}` : base };
     }
     case 'message': {
-      const base = event.messageKind === 'post' ? 'shared a post' : 'sent you a message';
+      const base = event.messageKind === 'post' ? 'shared a post' : event.messageKind === 'media' ? 'sent you a photo' : 'sent you a message';
       const preview =
         options.showMessagePreviews && event.messageKind !== 'post' && event.messageText
           ? clip(event.messageText, PREVIEW_LIMIT)

@@ -1,5 +1,8 @@
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsISO8601,
   IsMongoId,
@@ -10,24 +13,26 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { MAX_MESSAGE_LENGTH } from '@life-portal/shared-types';
+import { MAX_MESSAGE_LENGTH, MAX_MESSAGE_MEDIA } from '@life-portal/shared-types';
 
 export class OpenConversationDto {
   @IsMongoId() userId!: string;
 }
 
-/** Exactly one of `text` or `postId`. */
+/** Exactly one of `text` or `postId`; or `mediaIds` (LP-84), with `text` as an optional caption. */
 export class SendMessageDto {
   @IsUUID() requestId!: string;
-  @ValidateIf((dto: SendMessageDto) => dto.postId === undefined)
+  @ValidateIf((dto: SendMessageDto) => dto.postId === undefined && (dto.mediaIds === undefined || dto.text !== undefined))
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @Matches(/\S/, { message: 'Write a message.' })
   @MaxLength(MAX_MESSAGE_LENGTH)
   text?: string;
-  @ValidateIf((dto: SendMessageDto) => dto.text === undefined)
+  @ValidateIf((dto: SendMessageDto) => dto.text === undefined && dto.mediaIds === undefined)
   @IsMongoId()
   postId?: string;
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(MAX_MESSAGE_MEDIA) @IsMongoId({ each: true })
+  mediaIds?: string[];
 }
 
 export class SyncDto {

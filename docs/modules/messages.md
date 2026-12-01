@@ -127,3 +127,18 @@ anyone may write to a page; a page may write to a person only if they follow it 
 to it (`cannotSendReason: 'page-first'`); a block stops both. The conversation is the page's own
 (`memberIds` holds the page's id), so its manager reads it only while acting as the page. See
 [pages](pages.md).
+
+## Photos and short videos (LP-84)
+
+`kind: 'media'`: `SendMessageDto.mediaIds` (1–10, `MAX_MESSAGE_MEDIA`) with `text` as an optional
+caption; never with `postId`. The uploads go through the posts' pipeline: `POST /media` (needs
+the `postMedia` feature; the web hides the button without it), the browser PUTs to storage, and
+`MediaService.reserve(userId, requestId, ids)` checks each is finished with its declared size and
+type before the message is stored; `claim()` then marks them `postId: "msg:<messageId>"`, so the
+hourly clean-up leaves them alone. Read links are signed per read in `dto()`, which only the two
+members reach. Unsend deletes the files (`removeForPost("msg:<id>")`). Deleting either account
+deletes the conversation's photos, whoever sent them (`AccountService`). Photos are re-drawn on
+the phone (no location); a video from the library is up to `MAX_VIDEO_SECONDS` (30) and 60 MB,
+sent as recorded (transcoding waits for the video service, LP-41). Not sent to any AI and not
+checked by the photo check (a chat is private to two people). Inbox preview "Photo: caption",
+notification "sent you a photo".

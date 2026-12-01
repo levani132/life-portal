@@ -1,3 +1,4 @@
+import type { PostMedia } from './posts';
 /** Direct messages between friends. See docs/modules/messages.md. */
 
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -29,14 +30,20 @@ export type SharedPostCard =
     }
   | { unavailable: true };
 
+/** LP-84: at most this many photos and videos in one message. */
+export const MAX_MESSAGE_MEDIA = 10;
+
 export interface ChatMessage {
   id: string;
   /** Only on your own messages, so an optimistic bubble can be matched to the stored one. */
   requestId?: string;
   mine: boolean;
-  kind: 'text' | 'post' | 'unsent';
+  /** `media` (LP-84): photos and short videos, with an optional caption in `text`. */
+  kind: 'text' | 'post' | 'media' | 'unsent';
   text?: string;
   post?: SharedPostCard;
+  /** Signed, expiring links, for the two members only. */
+  media?: PostMedia[];
   /** Spec 045: written by a person on a page run with AI, not by its assistant. */
   byPerson?: boolean;
   createdAt: string;

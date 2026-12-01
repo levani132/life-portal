@@ -11,10 +11,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Bell, BellOff, MoreHorizontal, Send } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, ImagePlus, MoreHorizontal, Send, X } from 'lucide-react';
 import {
   MAX_MESSAGE_LENGTH,
+  MAX_MESSAGE_MEDIA,
+  MAX_VIDEO_SECONDS,
+  MEDIA_LIMITS,
   type ChatMessage,
+  type PostMedia,
   type ConversationView,
   type InboxEntry,
   type MessagesPage,
@@ -25,6 +29,7 @@ import {
 } from '@life-portal/shared-types';
 import { seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
+import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { useApi } from '../lib/hooks';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { postTimeLabel } from '../lib/post-time';
@@ -229,7 +234,8 @@ function FriendBalloons({
 /** A message being sent from this device, before the server has it. */
 interface Pending {
   requestId: string;
-  body: { text: string } | { postId: string };
+  /** `media` (LP-84): prepared on the phone; `uploaded` keeps the ids so a retry does not upload again. */
+  body: { text: string } | { postId: string } | { media: PreparedMedia[]; text?: string; uploaded?: string[] };
   status: 'sending' | 'failed';
   error?: string;
   createdAt: string;
@@ -403,13 +409,18 @@ export function Conversation({ id }: { id: string }) {
         { ...item, status: 'sending', error: undefined },
       ]);
       try {
-        const stored = await api.post<ChatMessage>(
-          `/messages/conversations/${id}/messages`,
-          {
-            requestId: item.requestId,
-            ...item.body,
-          },
-        );
+        let body: Record<string, unknown> = { ...item.body };
+        if ('media' in item.body) {
+          const media = item.body;
+          const uploaded = media.uploaded ?? [];
+          for (const [index, file] of media.media.entries()) {
+            if (uploaded[index]) continue;
+            uploaded[index] = await uploadMedia(file, () => undefined, new AbortController().signal);
+            media.uploaded = uploaded;
+          }
+          body = { mediaIds: uploaded, ...(media.text ? { text: media.text } : {}) };
+        }
+        const stored = await api.post<ChatMessage>(`/messages/conversations/${id}/messages`, { requestId: item.requestId, ...body });
         setMessages((current) => mergeMessages(current ?? [], [stored]));
         setPending((list) =>
           list.filter((p) => p.requestId !== item.requestId),
@@ -563,7 +574,11 @@ export function Conversation({ id }: { id: string }) {
                   : 'bg-info-solid/60 text-white',
               )}
             >
-              {'text' in item.body ? item.body.text : 'Sharing a post…'}
+              {'media' in item.body
+                ? `${item.body.media.length === 1 ? (item.body.media[0].kind === 'video' ? 'Video' : 'Photo') : `${item.body.media.length} photos and videos`}${item.body.text ? `: ${item.body.text}` : ''}`
+                : 'text' in item.body
+                  ? item.body.text
+                  : 'Sharing a post…'}
               <span className="mt-0.5 block text-[11px] opacity-80">
                 {item.status === 'failed' ? item.error : 'Sending…'}
               </span>
@@ -578,11 +593,11 @@ export function Conversation({ id }: { id: string }) {
       {error && <ErrorNote message={error} />}
       <div className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {canSend ? (
-          <Composer
-            onSend={(text) =>
+          <AttachingComposer
+            onSend={(text, media) =>
               void send({
                 requestId: crypto.randomUUID(),
-                body: { text },
+                body: media.length ? { media, ...(text ? { text } : {}) } : { text },
                 status: 'sending',
                 createdAt: new Date().toISOString(),
               })
@@ -722,6 +737,8 @@ function Bubble({
         </span>
       ) : message.kind === 'post' && message.post ? (
         <PostCard post={message.post} mine={mine} />
+      ) : message.kind === 'media' && message.media ? (
+        <MediaBubble media={message.media} text={message.text} mine={mine} />
       ) : (
         <span
           className={clsx(
@@ -816,5 +833,155 @@ export function Composer({
         <Send size={18} />
       </button>
     </form>
+  );
+}
+
+/**
+ * LP-84: photos and short videos in a message, laid out like a post's (one large, or a grid of
+ * up to four with "+n"), with the caption under them. A photo opens large; a video plays in place.
+ */
+function MediaBubble({ media, text, mine }: { media: PostMedia[]; text?: string; mine: boolean }) {
+  const [open, setOpen] = useState<PostMedia | null>(null);
+  const shown = media.slice(0, 4);
+  return (
+    <div className={clsx('max-w-[78%] space-y-1', mine ? 'items-end' : 'items-start')}>
+      <div className={clsx('grid gap-1 overflow-hidden rounded-2xl', shown.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
+        {shown.map((item, index) =>
+          item.kind === 'video' ? (
+            <video key={item.id} src={item.url} poster={item.posterUrl} controls playsInline preload="none" className="aspect-square w-full bg-ink/10 object-cover" />
+          ) : (
+            <button key={item.id} type="button" className="relative" aria-label="Open the photo" onClick={() => setOpen(item)}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+              <img src={item.url} alt="" className={clsx('w-full object-cover', shown.length > 1 ? 'aspect-square' : 'max-h-80')} />
+              {index === 3 && media.length > 4 && (
+                <span className="absolute inset-0 flex items-center justify-center bg-surface/60 text-lg font-semibold text-ink">+{media.length - 4}</span>
+              )}
+            </button>
+          ),
+        )}
+      </div>
+      {text && (
+        <span className={clsx('block whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px]', mine ? 'rounded-br-md bg-info-solid text-white' : 'rounded-bl-md bg-surface-raised text-ink')}>{text}</span>
+      )}
+      <Modal open={!!open} onClose={() => setOpen(null)} title="Photo">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+        {open && <img src={open.url} alt="" className="w-full rounded-2xl" />}
+        {media.length > 1 && (
+          <div className="mt-2 flex gap-1 overflow-x-auto" data-no-tab-swipe>
+            {media.filter((item) => item.kind === 'image').map((item) => (
+              <button key={item.id} type="button" onClick={() => setOpen(item)} className={clsx('shrink-0 rounded-lg', item.id === open?.id && 'ring-2 ring-accent-solid')}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+                <img src={item.url} alt="" className="h-14 w-14 rounded-lg object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+/** How long a picked video may be, and how big (LP-84): the posts' limits. */
+async function videoDuration(file: File): Promise<number> {
+  const url = URL.createObjectURL(file);
+  try {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.src = url;
+    await new Promise<void>((resolve, reject) => {
+      video.onloadedmetadata = () => resolve();
+      video.onerror = () => reject(new Error('That video could not be read.'));
+    });
+    return Math.round(video.duration * 1000);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * The composer with a button for photos and short videos (LP-84). Photos are re-drawn on the
+ * phone like a post's (which drops their location); a video may be up to 30 seconds and 60 MB.
+ */
+function AttachingComposer({ onSend }: { onSend: (text: string, media: PreparedMedia[]) => void }) {
+  const [media, setMedia] = useState<PreparedMedia[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // Uploads use the posts' feature switch: no button where photos cannot be sent.
+  const canAttach = !!useApi<PortalState>('/portal').data?.access.postMedia;
+  const pick = async (files: File[]) => {
+    setBusy(true);
+    setProblem(null);
+    const next: PreparedMedia[] = [];
+    for (const file of files.slice(0, MAX_MESSAGE_MEDIA - media.length)) {
+      try {
+        if (file.type.startsWith('video/')) {
+          const durationMs = await videoDuration(file);
+          if (durationMs > MAX_VIDEO_SECONDS * 1000) throw new Error(`Videos can be up to ${MAX_VIDEO_SECONDS} seconds.`);
+          if (file.size > MEDIA_LIMITS.video.maxBytes) throw new Error('That video is too large. Record a shorter one, or at a lower quality.');
+          next.push(await prepareVideo(file, durationMs));
+        } else next.push(await prepareImage(file));
+      } catch (caught) {
+        setProblem(caught instanceof Error ? caught.message : 'That file could not be added.');
+      }
+    }
+    setMedia((now) => [...now, ...next].slice(0, MAX_MESSAGE_MEDIA));
+    setBusy(false);
+  };
+  return (
+    <div>
+      {media.length > 0 && (
+        <ul className="mb-2 flex gap-2 overflow-x-auto" aria-label="To send" data-no-tab-swipe>
+          {media.map((item, index) => (
+            <li key={item.previewUrl} className="relative shrink-0">
+              {item.kind === 'video' ? (
+                <video src={item.previewUrl} muted playsInline className="h-16 w-16 rounded-xl object-cover" />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element -- a local object URL.
+                <img src={item.previewUrl} alt="Photo to send" className="h-16 w-16 rounded-xl object-cover" />
+              )}
+              <button
+                type="button"
+                aria-label="Remove"
+                className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-surface text-ink shadow"
+                onClick={() => setMedia((now) => now.filter((_, at) => at !== index))}
+              >
+                <X size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {problem && <p className="mb-2 text-xs text-danger">{problem}</p>}
+      <div className="flex items-end gap-2">
+        <input
+          ref={input}
+          type="file"
+          accept="image/*,video/*"
+          multiple
+          className="hidden"
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = '';
+            if (files.length) void pick(files);
+          }}
+        />
+        {canAttach && (
+          <button type="button" className="btn-ghost h-11 w-11 shrink-0 justify-center p-0" aria-label="Add photos or a video" disabled={busy || media.length >= MAX_MESSAGE_MEDIA} onClick={() => input.current?.click()}>
+            <ImagePlus size={20} />
+          </button>
+        )}
+        <div className="min-w-0 flex-1">
+          <Composer
+            canSendEmpty={media.length > 0}
+            disabled={busy}
+            onSend={(text) => {
+              onSend(text, media);
+              setMedia([]);
+            }}
+          />
+        </div>
+      </div>
+    </div>
   );
 }

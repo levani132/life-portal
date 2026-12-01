@@ -41,7 +41,7 @@ export interface NotificationEvent {
   /** The comment or reply this is about, so opening it lands on that comment. */
   commentId?: string;
   /** For `message`: what was sent, and its text (shown only with message previews on). */
-  messageKind?: 'text' | 'post';
+  messageKind?: 'text' | 'post' | 'media';
   messageText?: string;
   /** For `pageInvite` (targetId is the page): its name. */
   pageName?: string;

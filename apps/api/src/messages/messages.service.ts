@@ -9,6 +9,7 @@ import {
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { MediaService } from '../media/media.service';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, isValidObjectId } from 'mongoose';
 import {
@@ -69,6 +70,7 @@ export class MessagesService implements OnModuleInit {
     private readonly graph: SocialGraphService,
     private readonly access: AccessService,
     private readonly social: SocialService,
+    private readonly mediaFiles: MediaService,
     private readonly posts: PostsService,
     private readonly notifications: NotificationsService,
     @Optional() private readonly follows?: FollowsService,
@@ -245,6 +247,9 @@ export class MessagesService implements OnModuleInit {
     if (row.unsentAt) return { ...base, kind: 'unsent' };
     if (row.kind === 'post' && row.postId)
       return { ...base, kind: 'post', post: await this.card(viewerId, row.postId) };
+    // LP-84: only the two members ever reach this (`mine()`); links are signed per read.
+    if (row.kind === 'media')
+      return { ...base, kind: 'media', media: await this.mediaFiles.sign(row.media), ...(row.text ? { text: row.text } : {}) };
     return { ...base, kind: 'text', text: row.text ?? '' };
   }
 
@@ -309,7 +314,7 @@ export class MessagesService implements OnModuleInit {
   async send(
     userId: string,
     id: string,
-    dto: { requestId: string; text?: string; postId?: string },
+    dto: { requestId: string; text?: string; postId?: string; mediaIds?: string[] },
     options: { byHand?: boolean } = {},
   ): Promise<ChatMessage> {
     const row = await this.mine(userId, id);
@@ -318,8 +323,10 @@ export class MessagesService implements OnModuleInit {
     const existing = await this.messages.findOne(filter).lean();
     if (existing) return this.dto(existing, userId);
 
-    if ((dto.text === undefined) === (dto.postId === undefined))
+    const withMedia = !!dto.mediaIds?.length;
+    if (!withMedia && (dto.text === undefined) === (dto.postId === undefined))
       throw new BadRequestException('Send either a message or a post.');
+    if (withMedia && dto.postId) throw new BadRequestException('Send photos or a post, not both.');
     const otherId = this.other(row, userId);
     const reason = await this.cannotSend(userId, otherId);
     if (reason) throw new ForbiddenException(CANNOT_SEND[reason]);
@@ -336,7 +343,9 @@ export class MessagesService implements OnModuleInit {
       // A link-only post opens for the person it is sent to.
       await this.posts.shareWith(userId, dto.postId, otherId);
     }
-    const text = dto.text?.trim();
+    // LP-84: each upload checked (finished, its size and type) and reserved for this request.
+    const media = withMedia ? await this.mediaFiles.reserve(userId, dto.requestId, dto.mediaIds!) : undefined;
+    const text = dto.text?.trim() || undefined;
     const byPerson = !!options.byHand && (await this.social.postAuthor(userId))?.aiManaged === true;
     const result = await this.messages
       .updateOne(
@@ -344,8 +353,8 @@ export class MessagesService implements OnModuleInit {
         {
           $setOnInsert: {
             ...filter,
-            kind: dto.postId ? 'post' : 'text',
-            ...(dto.postId ? { postId: dto.postId } : { text }),
+            kind: media ? 'media' : dto.postId ? 'post' : 'text',
+            ...(media ? { media, ...(text ? { text } : {}) } : dto.postId ? { postId: dto.postId } : { text }),
             ...(byPerson ? { byPerson: true } : {}),
             createdAt: now,
           },
@@ -358,6 +367,7 @@ export class MessagesService implements OnModuleInit {
       });
     const stored = await this.messages.findOne(filter).lean();
     if (!stored) throw new NotFoundException('Message not found.');
+    if (media) await this.mediaFiles.claim(userId, dto.requestId, `msg:${String(stored._id)}`);
     if (result.upsertedCount) {
       // Sending means the sender has read everything before it.
       await this.conversations.updateOne(
@@ -385,9 +395,11 @@ export class MessagesService implements OnModuleInit {
     if (!isValidObjectId(messageId)) throw new NotFoundException('Message not found.');
     const result = await this.messages.updateOne(
       { _id: messageId, conversationId: id, senderId: userId },
-      { $set: { unsentAt: this.now() }, $unset: { text: '', postId: '' } },
+      { $set: { unsentAt: this.now() }, $unset: { text: '', postId: '', media: '' } },
     );
     if (!result.matchedCount) throw new NotFoundException('Message not found.');
+    // LP-84: an unsent photo is gone for both: its files too.
+    await this.mediaFiles.removeForPost(`msg:${messageId}`);
     return { success: true };
   }
 

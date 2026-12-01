@@ -319,6 +319,8 @@ describe('notificationText for messages', () => {
         { showCommentPreviews: false, showMessagePreviews: true },
       ).body,
     ).toBe('shared a post');
+    // LP-84: a photo says so; its caption is never previewed.
+    expect(notificationText({ ...message, messageKind: 'media', messageText: 'caption' }, { showCommentPreviews: false, showMessagePreviews: false }).body).toBe('sent you a photo');
   });
 });
 

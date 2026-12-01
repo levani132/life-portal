@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Photos and videos in chats
+
+- The photo button in a conversation adds up to 10 photos and videos (up to 30 seconds each),
+  with a caption if you like. Only the two of you can see them; unsending deletes them.
+
 ## 2026-12-01: Send photos to the AI coach
 
 - The photo button next to the AI coach's message box adds a photo to your message (it counts as

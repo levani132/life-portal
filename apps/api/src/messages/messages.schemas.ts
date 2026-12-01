@@ -1,3 +1,4 @@
+import type { AttachedMedia } from '../posts/posts.schemas';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
 /**
@@ -46,9 +47,11 @@ export class Message {
   @Prop({ required: true }) conversationId!: string;
   @Prop({ required: true }) senderId!: string;
   @Prop({ required: true }) requestId!: string;
-  @Prop({ type: String, enum: ['text', 'post'], required: true }) kind!: 'text' | 'post';
+  @Prop({ type: String, enum: ['text', 'post', 'media'], required: true }) kind!: 'text' | 'post' | 'media';
   @Prop({ maxlength: 2000 }) text?: string;
   @Prop() postId?: string;
+  /** LP-84: the uploads, checked by `MediaService.reserve()` and claimed as `msg:<id>`. */
+  @Prop({ type: [Object], default: undefined }) media?: AttachedMedia[];
   @Prop() unsentAt?: Date;
   /** Spec 045: written by a person on a page run with AI, not by its assistant. */
   @Prop() byPerson?: boolean;

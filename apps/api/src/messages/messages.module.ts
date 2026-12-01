@@ -1,3 +1,4 @@
+import { MediaModule } from '../media/media.module';
 import {
   Body,
   Controller,
@@ -104,6 +105,7 @@ export class MessagesController {
   imports: [
     SocialModule,
     PostsModule,
+    MediaModule,
     MongooseModule.forFeature([
       { name: Conversation.name, schema: ConversationSchema },
       { name: Message.name, schema: MessageSchema },
