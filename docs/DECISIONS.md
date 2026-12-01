@@ -3345,3 +3345,13 @@ Left as it is: one person can take the free week on several accounts, each with 
 allowances bound what an account can cost, and the three-day rule removed most of what there
 was to gain.
 
+
+## 2026-12-02: A pinned chat cancels drags that have nothing to scroll (LP-103)
+
+While the keyboard is up, `useKeyboardFrame()` pins a chat to the visible area. A drag that
+started on the composer or header had no scroll container under it, so iOS panned the whole
+page instead; the frame followed the pan a frame late, so the chat shook and snapped back. The
+hook now cancels `touchmove` while pinned unless the touch is inside something that can scroll
+(the message list, a long message in the composer). The listener is non-passive and added at
+mount for the same reason as pull-to-refresh's: a listener added later is not consulted for a
+gesture that has already started.

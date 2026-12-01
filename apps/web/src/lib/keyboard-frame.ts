@@ -1,6 +1,15 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+
+/** Whether a drag that starts on `target` has something inside the chat to scroll. */
+function scrollsInside(target: EventTarget | null): boolean {
+  for (let el = target instanceof Element ? target : null; el && el !== document.body; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1) return true;
+  }
+  return false;
+}
 
 const editing = () => {
   const el = document.activeElement as HTMLElement | null;
@@ -14,9 +23,24 @@ const editing = () => {
  * window (the keyboard is up), the chat is pinned to exactly the visible area instead: header at
  * the top, messages scrolling in between, composer right on the keyboard. `null` the rest of the
  * time, when the chat scrolls with the page as usual.
+ *
+ * While pinned, a drag that starts where nothing scrolls (the composer, the header) must not pan
+ * the page: iOS would move the visible area, the frame would chase it a frame late, and the chat
+ * shakes and snaps back. Such drags are cancelled; the message list (and a long message in the
+ * composer) still scroll. The listener is non-passive and registered at mount, because a browser
+ * that finds no cancellable listener when the touch starts hands the gesture to the compositor.
  */
 export function useKeyboardFrame(): CSSProperties | null {
   const [frame, setFrame] = useState<{ top: number; height: number } | null>(null);
+  const pinned = useRef(false);
+  pinned.current = frame !== null;
+  useEffect(() => {
+    const hold = (event: TouchEvent) => {
+      if (pinned.current && event.cancelable && !scrollsInside(event.target)) event.preventDefault();
+    };
+    document.addEventListener('touchmove', hold, { passive: false });
+    return () => document.removeEventListener('touchmove', hold);
+  }, []);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;

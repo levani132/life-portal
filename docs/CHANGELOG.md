@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: The chat stays still while you type
+
+- With the keyboard up, dragging on the message box no longer makes the chat shake and jump
+  back. The messages above still scroll as before.
+
 ## 2026-12-01: The coach can add foods, and labels in meal photos are read
 
 - Ask the AI coach to add a food (from a label photo or its own estimate, with a brand) and it
