@@ -55,8 +55,8 @@ const QUESTIONS = [
 ];
 
 function Cell({ value, strong }: { value: string | boolean; strong?: boolean }) {
-  if (value === true) return <Check size={18} className={strong ? 'mx-auto text-accent' : 'mx-auto text-ink-faint'} aria-label="Included" />;
-  if (value === false) return <Minus size={18} className="mx-auto text-ink-faint/60" aria-label="Not included" />;
+  if (value === true) return <Check size={16} className={strong ? 'text-ink' : 'text-ink-faint'} aria-label="Included" />;
+  if (value === false) return <Minus size={16} className="text-ink-faint/60" aria-label="Not included" />;
   return <span className={strong ? 'font-semibold text-ink' : 'text-ink-muted'}>{value}</span>;
 }
 
@@ -68,113 +68,88 @@ function Cell({ value, strong }: { value: string | boolean; strong?: boolean }) 
  */
 export default function PricingPage() {
   return (
-    <div className="mx-auto max-w-5xl px-5 pt-[var(--top-chrome)]">
+    <div className="mx-auto max-w-4xl px-5 pt-[var(--top-chrome)]">
       <PublicHeader />
 
-      <section className="relative pb-4 pt-8 text-center sm:pt-12">
-        <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 -z-10 h-56 w-[36rem] max-w-full -translate-x-1/2 rounded-full bg-accent-solid/15 blur-3xl" />
-        <p className="mx-auto inline-flex rounded-full border border-border bg-surface-raised px-3 py-1 text-xs font-medium text-ink-muted">Pricing</p>
-        <h1 className="mx-auto mt-4 max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-          Free to track. <span className="text-accent">Plus when you want more AI.</span>
-        </h1>
-        <p className="mx-auto mt-4 max-w-xl text-base text-ink-muted">
-          Tracking, sharing and messages cost nothing. Plus gives you a meal photo for every meal and the AI coach every day, for one price.
+      <section className="pb-8 pt-10 sm:pt-14">
+        <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Pricing</h1>
+        <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-muted">
+          {APP_WORDMARK} is free to use: tracking, sharing and messages cost nothing. Plus is an optional subscription for people who want the AI to read
+          every meal and to talk to the coach every day.
         </p>
       </section>
 
-      <div className="py-6">
-        <PricingPlans />
-      </div>
+      <PricingPlans />
 
-      <section className="mx-auto max-w-4xl py-10" aria-label="Compare the plans">
-        <h2 className="text-center text-2xl font-bold tracking-tight">Compare the plans</h2>
-        <div className="card mt-6 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className="px-4 py-3 text-left font-medium text-ink-faint">
-                  <span className="sr-only">Feature</span>
-                </th>
-                <th scope="col" className="w-[26%] px-2 py-3 text-center font-semibold">
-                  Free
-                </th>
-                <th scope="col" className="w-[26%] bg-accent-solid/10 px-2 py-3 text-center font-semibold text-accent">
-                  Plus
+      <section className="border-t border-border py-10" aria-label="Compare the plans">
+        <h2 className="text-xl font-semibold">What each plan includes</h2>
+        <table className="mt-5 w-full text-sm">
+          <thead>
+            <tr className="border-b border-border text-left">
+              <th scope="col" className="py-2 font-normal text-ink-faint">
+                <span className="sr-only">Feature</span>
+              </th>
+              <th scope="col" className="w-[24%] py-2 font-semibold">
+                Free
+              </th>
+              <th scope="col" className="w-[24%] py-2 font-semibold">
+                Plus
+              </th>
+            </tr>
+          </thead>
+          {ROWS.map((group) => (
+            <tbody key={group.group}>
+              <tr>
+                <th scope="colgroup" colSpan={3} className="pb-1 pt-5 text-left text-xs font-semibold uppercase tracking-wide text-ink-faint">
+                  {group.group}
                 </th>
               </tr>
-            </thead>
-            {ROWS.map((group) => (
-              <tbody key={group.group}>
-                <tr>
-                  <th scope="colgroup" colSpan={2} className="px-4 pb-1 pt-4 text-left text-xs font-semibold uppercase tracking-wide text-ink-faint">
-                    {group.group}
+              {group.rows.map((row) => (
+                <tr key={row.label} className="border-b border-border/60 align-top">
+                  <th scope="row" className="py-2.5 pr-4 text-left font-normal">
+                    {row.label}
                   </th>
-                  <td className="bg-accent-solid/10" />
+                  <td className="py-2.5 pr-2">
+                    <Cell value={row.free} />
+                  </td>
+                  <td className="py-2.5">
+                    <Cell value={row.plus} strong />
+                  </td>
                 </tr>
-                {group.rows.map((row) => (
-                  <tr key={row.label} className="border-t border-border/60">
-                    <th scope="row" className="px-4 py-3 text-left font-normal">
-                      {row.label}
-                    </th>
-                    <td className="px-2 py-3 text-center">
-                      <Cell value={row.free} />
-                    </td>
-                    <td className="bg-accent-solid/10 px-2 py-3 text-center">
-                      <Cell value={row.plus} strong />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}
-          </table>
-        </div>
-        <p className="mt-3 text-center text-xs text-ink-faint">Answering the AI&rsquo;s questions about a meal never counts against your photos.</p>
-      </section>
-
-      <section className="mx-auto max-w-3xl py-6" aria-label="Questions">
-        <h2 className="text-center text-2xl font-bold tracking-tight">Questions</h2>
-        <div className="mt-6 divide-y divide-border rounded-xl border border-border bg-surface-raised">
-          {QUESTIONS.map((item) => (
-            <details key={item.q} className="group px-5 py-4">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium [&::-webkit-details-marker]:hidden">
-                {item.q}
-                <span aria-hidden className="shrink-0 text-xl leading-none text-ink-faint transition group-open:rotate-45">
-                  +
-                </span>
-              </summary>
-              <p className="mt-2 text-sm leading-relaxed text-ink-muted">{item.a}</p>
-            </details>
+              ))}
+            </tbody>
           ))}
-        </div>
+        </table>
+        <p className="mt-3 text-xs text-ink-faint">Answering the AI&rsquo;s questions about a meal never counts against your photos.</p>
       </section>
 
-      <section className="mx-auto max-w-3xl py-10 text-center">
-        <h2 className="text-2xl font-bold tracking-tight">Start free today</h2>
-        <p className="mt-2 text-sm text-ink-muted">Create an account in a minute. Add Plus whenever you like.</p>
-        <div className="mt-5 flex flex-wrap justify-center gap-3">
-          <Link href="/register" className="btn-primary px-5 py-2.5">
-            Create a free account
-          </Link>
-          <Link href="/login" className="btn-ghost px-5 py-2.5">
-            Sign in
-          </Link>
-        </div>
-        <p className="mx-auto mt-8 max-w-2xl text-xs leading-relaxed text-ink-faint">
-          Our order process is conducted by our online reseller Paddle.com, the Merchant of Record for all our orders. See{' '}
-          <Link href="/refunds" className="text-accent hover:underline">
-            Refunds and cancelling
-          </Link>
-          , the{' '}
-          <Link href="/terms" className="text-accent hover:underline">
-            Terms
-          </Link>{' '}
-          (section 7) and the{' '}
-          <Link href="/privacy" className="text-accent hover:underline">
-            Privacy Policy
-          </Link>
-          . Questions: <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent hover:underline">{SUPPORT_EMAIL}</a>.
-        </p>
+      <section className="border-t border-border py-10" aria-label="Questions">
+        <h2 className="text-xl font-semibold">Questions</h2>
+        <dl className="mt-5 grid gap-x-10 gap-y-6 md:grid-cols-2">
+          {QUESTIONS.map((item) => (
+            <div key={item.q}>
+              <dt className="font-medium">{item.q}</dt>
+              <dd className="mt-1 text-sm leading-relaxed text-ink-muted">{item.a}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
+
+      <p className="border-t border-border py-8 text-xs leading-relaxed text-ink-faint">
+        Our order process is conducted by our online reseller Paddle.com, the Merchant of Record for all our orders. See{' '}
+        <Link href="/refunds" className="text-accent hover:underline">
+          Refunds and cancelling
+        </Link>
+        , the{' '}
+        <Link href="/terms" className="text-accent hover:underline">
+          Terms
+        </Link>{' '}
+        (section 7) and the{' '}
+        <Link href="/privacy" className="text-accent hover:underline">
+          Privacy Policy
+        </Link>
+        . Questions: <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent hover:underline">{SUPPORT_EMAIL}</a>.
+      </p>
 
       <LandingFooter />
     </div>
