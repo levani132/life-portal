@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { BillingCurrency, BillingInterval } from '@life-portal/shared-types';
+import type { BillingCurrency, BillingEnvironment, BillingInterval } from '@life-portal/shared-types';
+import type { PaddleConfig } from '../config/configuration';
 import { CONFIG, type AppConfig } from '../config/configuration';
 
 /**
@@ -59,20 +60,23 @@ export class PaddleGateway {
   private readonly logger = new Logger(PaddleGateway.name);
   constructor(@Inject(CONFIG) private readonly config: AppConfig) {}
 
+  /** Either account is set up. */
   get configured(): boolean {
-    return !!this.config.paddle;
+    return !!(this.config.paddle || this.config.paddleSandbox);
   }
 
-  private get base(): string {
-    return this.config.paddle?.sandbox ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
+  /** That account's settings: live is what everyone pays through, the sandbox is the team's. */
+  settings(env: BillingEnvironment): PaddleConfig | undefined {
+    return env === 'sandbox' ? this.config.paddleSandbox : this.config.paddle;
   }
 
-  private async call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
-    const paddle = this.config.paddle;
+  private async call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, env: BillingEnvironment = 'live'): Promise<T> {
+    const paddle = this.settings(env);
+    const base = paddle?.sandbox ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
     if (!paddle) throw new ServiceUnavailableException({ code: 'BILLING_OFF', message: 'Paying for Plus is not open yet.' });
     let response: Response;
     try {
-      response = await fetch(`${this.base}${path}`, {
+      response = await fetch(`${base}${path}`, {
         method,
         headers: { authorization: `Bearer ${paddle.apiKey}`, 'content-type': 'application/json' },
         ...(body ? { body: JSON.stringify(body) } : {}),
@@ -93,12 +97,17 @@ export class PaddleGateway {
    * A transaction for one month of Plus, with the account id in `custom_data` (set here, never by
    * the browser); Paddle copies it to the subscription. The browser opens it in Paddle's checkout.
    */
-  async createTransaction(priceId: string, userId: string, customerId?: string, trialDays?: number): Promise<string> {
-    const data = await this.call<{ id: string }>('POST', '/transactions', {
-      items: [trialDays ? { price: await this.trialPrice(priceId, trialDays), quantity: 1 } : { price_id: priceId, quantity: 1 }],
-      custom_data: { userId },
-      ...(customerId ? { customer_id: customerId } : {}),
-    });
+  async createTransaction(priceId: string, userId: string, customerId?: string, trialDays?: number, env: BillingEnvironment = 'live'): Promise<string> {
+    const data = await this.call<{ id: string }>(
+      'POST',
+      '/transactions',
+      {
+        items: [trialDays ? { price: await this.trialPrice(priceId, trialDays, env), quantity: 1 } : { price_id: priceId, quantity: 1 }],
+        custom_data: { userId },
+        ...(customerId ? { customer_id: customerId } : {}),
+      },
+      env,
+    );
     return data.id;
   }
 
@@ -109,10 +118,12 @@ export class PaddleGateway {
    * added (a "custom" price), which keeps one price per currency and the trial's length in AI
    * settings.
    */
-  private async trialPrice(priceId: string, trialDays: number): Promise<Record<string, unknown>> {
+  private async trialPrice(priceId: string, trialDays: number, env: BillingEnvironment): Promise<Record<string, unknown>> {
     const price = await this.call<{ product_id: string; name?: string | null; unit_price: unknown; billing_cycle: unknown; tax_mode?: string; quantity?: unknown }>(
       'GET',
       `/prices/${encodeURIComponent(priceId)}`,
+      undefined,
+      env,
     );
     return {
       product_id: price.product_id,
@@ -134,29 +145,33 @@ export class PaddleGateway {
    * ten minutes. `undefined` when Paddle cannot be asked just now; the caller falls back to the
    * figure in AI settings.
    */
-  async priceCents(priceId: string): Promise<number | undefined> {
-    const kept = this.amounts.get(priceId);
+  async priceCents(priceId: string, env: BillingEnvironment = 'live'): Promise<number | undefined> {
+    const key = `${env}:${priceId}`;
+    const kept = this.amounts.get(key);
     if (kept && Date.now() - kept.at < 600_000) return kept.cents;
     try {
-      const price = await this.call<{ unit_price?: { amount?: string } }>('GET', `/prices/${encodeURIComponent(priceId)}`);
+      const price = await this.call<{ unit_price?: { amount?: string } }>('GET', `/prices/${encodeURIComponent(priceId)}`, undefined, env);
       const cents = Number(price.unit_price?.amount);
       if (!Number.isInteger(cents) || cents < 0) return kept?.cents;
-      this.amounts.set(priceId, { at: Date.now(), cents });
+      this.amounts.set(key, { at: Date.now(), cents });
       return cents;
     } catch {
       return kept?.cents;
     }
   }
 
-  subscription(id: string): Promise<PaddleSubscription> {
-    return this.call<PaddleSubscription>('GET', `/subscriptions/${encodeURIComponent(id)}`);
+  subscription(id: string, env: BillingEnvironment = 'live'): Promise<PaddleSubscription> {
+    return this.call<PaddleSubscription>('GET', `/subscriptions/${encodeURIComponent(id)}`, undefined, env);
   }
 
   /** Paddle's own page for the person: card, invoices, cancelling. */
-  async portal(customerId: string, subscriptionId?: string): Promise<string> {
-    const data = await this.call<{ urls: { general: { overview: string } } }>('POST', `/customers/${encodeURIComponent(customerId)}/portal-sessions`, {
-      ...(subscriptionId ? { subscription_ids: [subscriptionId] } : {}),
-    });
+  async portal(customerId: string, subscriptionId?: string, env: BillingEnvironment = 'live'): Promise<string> {
+    const data = await this.call<{ urls: { general: { overview: string } } }>(
+      'POST',
+      `/customers/${encodeURIComponent(customerId)}/portal-sessions`,
+      { ...(subscriptionId ? { subscription_ids: [subscriptionId] } : {}) },
+      env,
+    );
     return data.urls.general.overview;
   }
 
@@ -165,27 +180,46 @@ export class PaddleGateway {
    * scheduled change until the period ends, and removing it lets the subscription renew as before.
    * A subscription that has already ended cannot be brought back; that is a new purchase.
    */
-  keep(id: string): Promise<PaddleSubscription> {
-    return this.call<PaddleSubscription>('PATCH', `/subscriptions/${encodeURIComponent(id)}`, { scheduled_change: null });
+  keep(id: string, env: BillingEnvironment = 'live'): Promise<PaddleSubscription> {
+    return this.call<PaddleSubscription>('PATCH', `/subscriptions/${encodeURIComponent(id)}`, { scheduled_change: null }, env);
   }
 
-  async cancelNow(id: string): Promise<void> {
-    await this.call('POST', `/subscriptions/${encodeURIComponent(id)}/cancel`, { effective_from: 'immediately' });
+  async cancelNow(id: string, env: BillingEnvironment = 'live'): Promise<void> {
+    await this.call('POST', `/subscriptions/${encodeURIComponent(id)}/cancel`, { effective_from: 'immediately' }, env);
   }
 
-  verify(raw: Buffer, header: string): boolean {
-    return !!this.config.paddle && verifyPaddleSignature(raw, header, this.config.paddle.webhookSecret);
+  /**
+   * Which account signed a webhook (LP-94): both post to the same address, each with its own
+   * secret, so the secret that verifies says where the event came from. `undefined`: neither.
+   */
+  verify(raw: Buffer, header: string): BillingEnvironment | undefined {
+    for (const env of ['live', 'sandbox'] as const) {
+      const secret = this.settings(env)?.webhookSecret;
+      if (secret && verifyPaddleSignature(raw, header, secret)) return env;
+    }
+    return undefined;
   }
 }
 
 /** The price for a currency, or a 400 saying it is not sold in that currency. */
-export function paddlePrice(config: AppConfig, currency: BillingCurrency, interval: BillingInterval = 'month'): string {
-  const price = interval === 'year' ? config.paddle?.yearPrices?.[currency] : config.paddle?.prices[currency];
+export function paddlePrice(config: AppConfig, currency: BillingCurrency, interval: BillingInterval = 'month', env: BillingEnvironment = 'live'): string {
+  const paddle = env === 'sandbox' ? config.paddleSandbox : config.paddle;
+  const price = interval === 'year' ? paddle?.yearPrices?.[currency] : paddle?.prices[currency];
   if (!price) throw new BadRequestException({ code: 'BILLING_OFF', message: interval === 'year' ? 'Plus cannot be paid yearly in that currency yet.' : 'Plus cannot be bought in that currency yet.' });
   return price;
 }
 
 export const alreadySubscribed = () => new ConflictException({ code: 'ALREADY_SUBSCRIBED', message: 'You already have Plus. Manage it from the same place.' });
 export const trialUsed = () => new BadRequestException({ code: 'TRIAL_USED', message: 'The free week has already been used on this account.' });
+/**
+ * Which Paddle account a person pays through (LP-94), or none. Everyone pays for real. The
+ * developer and the team test in the sandbox when it is set up, unless they chose real payments;
+ * nobody else can ever reach the sandbox, where a test card would buy Plus for nothing.
+ */
+export function billingEnvironment(input: { live: boolean; sandbox: boolean; tester: boolean; prefersLive?: boolean }): BillingEnvironment | undefined {
+  if (input.tester && input.sandbox && !(input.prefersLive && input.live)) return 'sandbox';
+  return input.live ? 'live' : undefined;
+}
+
 export const notEnding = () => new ConflictException({ code: 'NOT_ENDING', message: 'Your subscription is not set to end.' });
 export const noSubscription = () => new NotFoundException('There is no subscription to manage.');

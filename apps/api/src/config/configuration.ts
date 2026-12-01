@@ -104,8 +104,10 @@ export interface AppConfig {
   imageCheck?: ImageCheckConfig;
   /** LP-69: Stripe for Plus on the web. Absent: no "Get Plus" button, nothing charged. */
   stripe?: StripeConfig;
-  /** Paddle, the merchant of record for Plus on the web (owner, 2026-12-01). Wins over Stripe when set. */
+  /** Paddle, the merchant of record for Plus on the web (owner, 2026-12-01): the account everyone pays through. Wins over Stripe when set. */
   paddle?: PaddleConfig;
+  /** Paddle's sandbox (LP-94): test payments, for the developer and the team only. */
+  paddleSandbox?: PaddleConfig;
   /** LP-71: RevenueCat's webhook for the native apps' purchases. Absent: the route answers 404. */
   revenueCat?: { webhookAuth: string; entitlement: string };
 }
@@ -162,24 +164,32 @@ export interface PaddleConfig {
   sandbox: boolean;
 }
 
-/** All or nothing, like Stripe: a half-set Paddle would take money without ever giving Plus. */
-export function paddleConfig(env: NodeJS.ProcessEnv): PaddleConfig | undefined {
-  const apiKey = env['PADDLE_API_KEY']?.trim() || '';
+/** One Paddle account's settings from env names starting with `prefix`. All or nothing, like Stripe: a half-set Paddle would take money without ever giving Plus. */
+function paddleSet(env: NodeJS.ProcessEnv, prefix: string, sandbox: boolean): PaddleConfig | undefined {
+  const read = (name: string) => env[`${prefix}${name}`]?.trim() || '';
+  const apiKey = read('API_KEY');
   if (!apiKey) return undefined;
-  const webhookSecret = env['PADDLE_WEBHOOK_SECRET']?.trim() || '';
-  const clientToken = env['PADDLE_CLIENT_TOKEN']?.trim() || '';
-  const prices = {
-    ...(env['PADDLE_PRICE_PLUS_USD']?.trim() ? { usd: env['PADDLE_PRICE_PLUS_USD'].trim() } : {}),
-    ...(env['PADDLE_PRICE_PLUS_EUR']?.trim() ? { eur: env['PADDLE_PRICE_PLUS_EUR'].trim() } : {}),
-  };
-  if (!webhookSecret) throw new Error('PADDLE_API_KEY needs PADDLE_WEBHOOK_SECRET.');
-  if (!clientToken) throw new Error('PADDLE_API_KEY needs PADDLE_CLIENT_TOKEN.');
-  if (!Object.keys(prices).length) throw new Error('PADDLE_API_KEY needs PADDLE_PRICE_PLUS_USD and/or PADDLE_PRICE_PLUS_EUR.');
-  const yearPrices = {
-    ...(env['PADDLE_PRICE_PLUS_YEAR_USD']?.trim() ? { usd: env['PADDLE_PRICE_PLUS_YEAR_USD'].trim() } : {}),
-    ...(env['PADDLE_PRICE_PLUS_YEAR_EUR']?.trim() ? { eur: env['PADDLE_PRICE_PLUS_YEAR_EUR'].trim() } : {}),
-  };
-  return { apiKey, webhookSecret, clientToken, prices, yearPrices, sandbox: env['PADDLE_SANDBOX'] === 'true' };
+  const webhookSecret = read('WEBHOOK_SECRET');
+  const clientToken = read('CLIENT_TOKEN');
+  const pair = (usd: string, eur: string) => ({ ...(read(usd) ? { usd: read(usd) } : {}), ...(read(eur) ? { eur: read(eur) } : {}) });
+  const prices = pair('PRICE_PLUS_USD', 'PRICE_PLUS_EUR');
+  if (!webhookSecret) throw new Error(`${prefix}API_KEY needs ${prefix}WEBHOOK_SECRET.`);
+  if (!clientToken) throw new Error(`${prefix}API_KEY needs ${prefix}CLIENT_TOKEN.`);
+  if (!Object.keys(prices).length) throw new Error(`${prefix}API_KEY needs ${prefix}PRICE_PLUS_USD and/or ${prefix}PRICE_PLUS_EUR.`);
+  return { apiKey, webhookSecret, clientToken, prices, yearPrices: pair('PRICE_PLUS_YEAR_USD', 'PRICE_PLUS_YEAR_EUR'), sandbox };
+}
+
+/**
+ * Paddle's two accounts (LP-94): live (`PADDLE_LIVE_*`), which everyone pays through, and the
+ * sandbox (`PADDLE_SANDBOX_*`), which only the developer and the team can use. The first names
+ * (`PADDLE_*` with `PADDLE_SANDBOX=true` for the sandbox) still work and fill whichever of the
+ * two has no names of its own, so nothing set before has to be renamed.
+ */
+export function paddleConfigs(env: NodeJS.ProcessEnv): { paddle?: PaddleConfig; paddleSandbox?: PaddleConfig } {
+  const first = paddleSet(env, 'PADDLE_', env['PADDLE_SANDBOX'] === 'true');
+  const paddle = paddleSet(env, 'PADDLE_LIVE_', false) ?? (first && !first.sandbox ? first : undefined);
+  const paddleSandbox = paddleSet(env, 'PADDLE_SANDBOX_', true) ?? (first?.sandbox ? first : undefined);
+  return { ...(paddle ? { paddle } : {}), ...(paddleSandbox ? { paddleSandbox } : {}) };
 }
 
 export interface GoogleConfig {
@@ -424,7 +434,7 @@ export function loadConfig(): AppConfig {
     google: googleConfig(process.env, web),
     imageCheck: imageCheckConfig(process.env),
     stripe: stripeConfig(process.env),
-    paddle: paddleConfig(process.env),
+    ...paddleConfigs(process.env),
     revenueCat: process.env['REVENUECAT_WEBHOOK_AUTH']?.trim()
       ? { webhookAuth: process.env['REVENUECAT_WEBHOOK_AUTH'].trim(), entitlement: process.env['REVENUECAT_ENTITLEMENT']?.trim() || 'plus' }
       : undefined,

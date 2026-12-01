@@ -3306,3 +3306,20 @@ dismissable): Menu shows the free week while it is unused, the Plus offer once i
 look for such things; everyday screens still carry no offer. Someone on Plus that renews sees
 nothing.
 
+## 2026-12-01 · Real payments for everyone, the sandbox for the team (LP-94)
+
+Owner's decision. Until now one switch (`PADDLE_SANDBOX`) put the whole app on Paddle's sandbox,
+where the test card pays: any visitor could have had Plus for nothing. Now both accounts are
+configured side by side and the server decides per account: everyone pays through live, the
+developer and the team test in the sandbox and may choose real payments for themselves.
+
+A global switch was rejected: flipping it strands every subscriber of the other account (their
+customer and subscription ids belong to it) and opens the test card to everyone while it is on
+the sandbox. The rule that matters is in the webhook, not the checkout: a sandbox subscription
+gives Plus only to an account in the team, so nothing a browser sends can turn a test payment
+into Plus for a real user. Until the live account is approved and its keys are set, people
+outside the team cannot buy Plus at all.
+
+Paddle's webhook is trusted by its signature (per account), not by its sender's address: the API
+runs behind Render's proxy, where an address list would be both fragile and weaker than the HMAC.
+

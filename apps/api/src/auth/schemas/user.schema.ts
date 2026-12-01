@@ -103,6 +103,10 @@ export class User {
   @Prop()
   aiManaged?: boolean;
 
+  /** LP-94, on the developer or a team member: pay for real instead of through Paddle's sandbox. */
+  @Prop()
+  billingLive?: boolean;
+
   /** On a person: how many pages they may create. Absent: the default; -1: no limit. */
   @Prop()
   pageLimit?: number;

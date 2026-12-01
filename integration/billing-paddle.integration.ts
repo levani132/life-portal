@@ -161,4 +161,49 @@ describe('Plus through Paddle', () => {
     expect((await api.call(bo, 'POST', '/account/delete', { confirmEmail: bo.email })).status).toBe(200);
     expect(calls.cancelled).toEqual(['sub_bo']);
   });
+
+  it('keeps the sandbox to the team: nobody else can pay there or get Plus from it (LP-94)', async () => {
+    const sandboxSecret = 'pdl_ntfset_sandbox';
+    Object.assign(api.app.get(CONFIG), {
+      paddleSandbox: { apiKey: 'pdl_sdbx_other', webhookSecret: sandboxSecret, clientToken: 'test_sandbox_token', prices: { usd: 'pri_sbx_usd' }, sandbox: true },
+    });
+    const fay = await api.account('fay');
+    const gio = await api.account('gio');
+    await api.db.collection('users').updateOne({ email: gio.email }, { $set: { cohort: 'team' } });
+
+    // Someone outside the team pays through the first account, and is not told about the other.
+    const outside = (await api.call<BillingStatus>(fay, 'GET', '/billing')).body;
+    expect(outside.paddle?.clientToken).toBe('test_client_token');
+    expect(outside.tester).toBeUndefined();
+    await api.call(fay, 'POST', '/billing/checkout', { currency: 'usd' });
+    expect(calls.transactions.at(-1)).toEqual({ price: 'pri_usd', userId: fay.id });
+    expect((await api.call(fay, 'POST', '/billing/environment', { live: false })).status).toBe(403);
+
+    // A sandbox subscription naming them, properly signed by the sandbox, gives them nothing.
+    subscription = {
+      id: 'sub_fake', status: 'active', customer_id: 'ctm_fake', currency_code: 'USD', custom_data: { userId: fay.id },
+      current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2027-01-01T09:00:00Z' }, scheduled_change: null,
+    };
+    expect((await hook({ event_type: 'subscription.created', data: { id: 'sub_fake' } }, sandboxSecret)).status).toBe(200);
+    expect((await api.call<MyPlan>(fay, 'GET', '/ai/plan?today=2026-12-15')).body.tier).toBe('free');
+    expect(await api.db.collection('billing_customers').countDocuments({ customerId: 'ctm_fake' })).toBe(0);
+
+    // A team member tests in the sandbox, and it does give them Plus.
+    const inside = (await api.call<BillingStatus>(gio, 'GET', '/billing')).body;
+    expect(inside.paddle).toEqual({ clientToken: 'test_sandbox_token', sandbox: true });
+    expect(inside.tester).toEqual({ environment: 'sandbox', canSwitch: true });
+    await api.call(gio, 'POST', '/billing/checkout', { currency: 'usd' });
+    expect(calls.transactions.at(-1)).toEqual({ price: 'pri_sbx_usd', userId: gio.id });
+    subscription = { ...subscription, id: 'sub_gio', customer_id: 'ctm_gio', custom_data: { userId: gio.id } };
+    await hook({ event_type: 'subscription.created', data: { id: 'sub_gio' } }, sandboxSecret);
+    expect((await api.call<MyPlan>(gio, 'GET', '/ai/plan?today=2026-12-15')).body).toMatchObject({ tier: 'plus', source: 'paddle' });
+    expect((await api.db.collection('billing_customers').findOne({ customerId: 'ctm_gio' }))?.['environment']).toBe('sandbox');
+
+    // They may choose real payments for themselves, and go back.
+    expect((await api.call<BillingStatus>(gio, 'POST', '/billing/environment', { live: true })).body.tester).toEqual({ environment: 'live', canSwitch: true });
+    expect((await api.call<BillingStatus>(gio, 'GET', '/billing')).body.paddle?.clientToken).toBe('test_client_token');
+    expect((await api.call<BillingStatus>(gio, 'POST', '/billing/environment', { live: false })).body.tester?.environment).toBe('sandbox');
+    delete (api.app.get(CONFIG) as { paddleSandbox?: unknown }).paddleSandbox;
+  });
 });
+

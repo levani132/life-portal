@@ -13,6 +13,17 @@ import { PlanPicker } from './plan-picker';
 export function PlusPurchase({ plan }: { plan: MyPlan }) {
   const checkout = usePlusCheckout();
   const { billing, chosen, others, setCurrency, pending, error, start, manage, keep } = checkout;
+  // LP-94: the developer and the team are told which payments they are using, and may switch.
+  const tester = billing?.tester && (
+    <p className="text-[11px] text-ink-faint">
+      {billing.tester.environment === 'sandbox' ? 'Test payments (Paddle sandbox): nothing is charged.' : 'Real payments: your card is charged.'}{' '}
+      {billing.tester.canSwitch && (
+        <button type="button" className="underline" disabled={pending} onClick={() => checkout.useRealPayments(billing.tester!.environment === 'sandbox')}>
+          {billing.tester.environment === 'sandbox' ? 'Use real payments' : 'Use test payments'}
+        </button>
+      )}
+    </p>
+  );
   if (!billing?.available) return null;
   const subscription = billing.subscription;
   const paying = subscription && ['active', 'trialing', 'past_due'].includes(subscription.status);
@@ -45,6 +56,7 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
           {pending ? 'Opening…' : 'Manage subscription'}
         </button>
         <p className="text-[11px] text-ink-faint">Change your card, see receipts or cancel there.</p>
+        {tester}
       </section>
     );
   }
@@ -75,6 +87,7 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
           ? 'The price includes tax. Sold by Paddle, our reseller, who handles payment, tax and receipts; your card never reaches LifePortal.'
           : 'Payments are handled by Stripe; your card never reaches LifePortal.'}
       </p>
+      {tester}
     </section>
   );
 }

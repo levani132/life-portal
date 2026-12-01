@@ -336,8 +336,10 @@ export class AiCoreService implements OnModuleInit {
   }
 
   /** Payments are set up, so the free week is the start of a subscription and needs a card. */
-  private get trialNeedsCard(): boolean {
-    return !!(this.config.paddle || this.config.stripe);
+  private async trialNeedsCard(userId: string): Promise<boolean> {
+    if (this.config.paddle || this.config.stripe) return true;
+    // Only Paddle's sandbox is set up (LP-94): it is the team's, so only they have a checkout.
+    return !!this.config.paddleSandbox && (await this.access.isTeam(userId));
   }
 
   /**
@@ -346,7 +348,7 @@ export class AiCoreService implements OnModuleInit {
    * only through the checkout (`POST /billing/checkout { trial: true }`), never from here.
    */
   async startTrial(userId: string, today: string): Promise<MyPlan> {
-    if (this.trialNeedsCard) throw new BadRequestException({ code: 'TRIAL_NEEDS_CARD', message: 'The free week now starts from the checkout.' });
+    if (await this.trialNeedsCard(userId)) throw new BadRequestException({ code: 'TRIAL_NEEDS_CARD', message: 'The free week now starts from the checkout.' });
     const settings = await this.settings();
     const facts = await this.facts(userId);
     if (facts?.trialStartedOn) throw new BadRequestException({ code: 'TRIAL_USED', message: 'The free week has already been used on this account.' });

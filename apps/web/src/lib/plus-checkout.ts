@@ -66,6 +66,7 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
         await openPaddleCheckout({
           clientToken: billing.paddle.clientToken,
           sandbox: billing.paddle.sandbox,
+          ...(billing.paddle.customerId ? { customerId: billing.paddle.customerId } : {}),
           transactionId: answer.transactionId,
           ...(onCompleted ? {} : { successUrl: `${window.location.origin}/settings/ai-usage?checkout=done` }),
           onEvent: (name) => {
@@ -101,6 +102,21 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
     price: plans.find((plan) => plan.interval === interval)?.label,
     start: (trial: boolean, onCompleted?: () => void) => chosen && go('/billing/checkout', { currency: chosen, interval, ...(trial ? { trial: true } : {}) }, onCompleted),
     manage: () => go('/billing/portal'),
+    /**
+     * The developer or a team member switches between test and real payments (LP-94). The page is
+     * loaded again, because Paddle.js is set up once per page for one of the two.
+     */
+    useRealPayments: (live: boolean) => {
+      setPending(true);
+      setError(null);
+      api
+        .post('/billing/environment', { live })
+        .then(() => window.location.reload())
+        .catch((caught: unknown) => {
+          setError(caught instanceof Error ? caught.message : 'That did not work. Try again.');
+          setPending(false);
+        });
+    },
     /** Take back a cancellation before the period ends: Plus renews as before, nothing is charged now. */
     keep: () => {
       setPending(true);

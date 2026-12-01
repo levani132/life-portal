@@ -123,6 +123,9 @@ export interface AiEconomics {
 /** LP-69: paying for Plus on the web (Stripe). */
 export const BILLING_CURRENCIES = ['usd', 'eur'] as const;
 export type BillingCurrency = (typeof BILLING_CURRENCIES)[number];
+/** Which Paddle account a payment goes through (LP-94): real money, or the sandbox for the team's tests. */
+export const BILLING_ENVIRONMENTS = ['live', 'sandbox'] as const;
+export type BillingEnvironment = (typeof BILLING_ENVIRONMENTS)[number];
 /** How often Plus is billed (LP-91). */
 export const BILLING_INTERVALS = ['month', 'year'] as const;
 export type BillingInterval = (typeof BILLING_INTERVALS)[number];
@@ -135,7 +138,12 @@ export interface BillingStatus {
   /** Who takes the payment: Paddle (merchant of record) when set up, else Stripe. */
   provider?: 'paddle' | 'stripe';
   /** For Paddle.js in the browser: its public client token and whether it is the sandbox. */
-  paddle?: { clientToken: string; sandbox: boolean };
+  paddle?: { clientToken: string; sandbox: boolean; /** The person's Paddle customer, once they have one: for Paddle Retain. */ customerId?: string };
+  /**
+   * Only for the developer and the team (LP-94): which payments this account uses, and whether
+   * both are set up so it can be switched. Everyone else pays for real and never sees this.
+   */
+  tester?: { environment: BillingEnvironment; canSwitch: boolean };
   /** Currencies with a monthly price, and the price in cents (from AI settings) for display. */
   prices: Partial<Record<BillingCurrency, number>>;
   /** Currencies that can also be paid yearly, and the yearly price in cents. */

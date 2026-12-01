@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Test payments are the team's alone
+
+- Paddle's sandbox, where a test card pays, can now be used only by the developer and the team.
+  Everyone else pays through the real account, once it is open.
+
 ## 2026-12-01: The price shown is always the price charged
 
 - The app now reads Plus's prices from Paddle, so the price on the button and in the checkout

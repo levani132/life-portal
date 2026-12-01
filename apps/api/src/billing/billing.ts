@@ -1,11 +1,12 @@
 import { timingSafeEqual } from 'node:crypto';
-import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
-import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingInterval, type BillingStatus } from '@life-portal/shared-types';
-import { alreadySubscribed, noSubscription, notEnding, PaddleGateway, paddlePrice, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
+import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingEnvironment, type BillingInterval, type BillingStatus } from '@life-portal/shared-types';
+import { alreadySubscribed, billingEnvironment, noSubscription, notEnding, PaddleGateway, paddlePrice, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
+import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
@@ -28,6 +29,8 @@ export class BillingCustomerRow {
   @Prop() until?: string;
   @Prop() endsAtPeriodEnd?: boolean;
   @Prop({ type: String }) currency?: BillingCurrency;
+  /** Which Paddle account the customer and subscription live in (LP-94); absent on rows from before it. */
+  @Prop({ type: String }) environment?: BillingEnvironment;
   /** Billed monthly or yearly (LP-91); absent on rows from before the yearly plan. */
   @Prop({ type: String }) interval?: BillingInterval;
   /** Whose customer and subscription these are; absent on rows from before Paddle (Stripe). */
@@ -100,37 +103,66 @@ export class BillingService {
     private readonly gateway: StripeGateway,
     private readonly paddle: PaddleGateway,
     private readonly ai: AiCoreService,
+    private readonly access: AccessService,
   ) {}
 
-  /** Paddle when it is set up (owner, 2026-12-01), else Stripe; both can be off. */
-  private get usePaddle(): boolean {
-    return this.paddle.configured;
+  /**
+   * Which Paddle account this person pays through (LP-94), or none (then Stripe, if set up).
+   * Everyone pays for real; the developer and the team use the sandbox unless they chose
+   * otherwise. Decided here, on the server, for every call: the browser never picks.
+   */
+  private async environmentFor(userId: string): Promise<BillingEnvironment | undefined> {
+    const sandbox = !!this.config.paddleSandbox;
+    const tester = sandbox && (await this.access.isTeam(userId));
+    const prefersLive = tester && isValidObjectId(userId) ? (await this.users.findById(userId).select('billingLive').lean())?.billingLive === true : false;
+    return billingEnvironment({ live: !!this.config.paddle, sandbox, tester, prefersLive });
+  }
+
+  /** Which account a stored subscription lives in. Rows from before LP-94 were all made in the sandbox, where there was one. */
+  private rowEnvironment(row: { environment?: BillingEnvironment }): BillingEnvironment {
+    return row.environment ?? (this.config.paddleSandbox ? 'sandbox' : 'live');
   }
 
   async status(userId: string): Promise<BillingStatus> {
-    const paddle = this.config.paddle;
-    const prices = (this.usePaddle ? paddle?.prices : this.config.stripe?.prices) ?? {};
+    const env = await this.environmentFor(userId);
+    const paddle = env ? this.paddle.settings(env) : undefined;
+    const prices = (paddle ? paddle.prices : this.config.stripe?.prices) ?? {};
     const settings = await this.ai.settings();
     const row = await this.customers.findOne({ userId }).lean();
-    const yearly = (this.usePaddle ? paddle?.yearPrices : undefined) ?? {};
+    const yearly = paddle?.yearPrices ?? {};
     const yearPrice = settings.plusYearPriceCents ?? PLUS_PRICE_DEFAULT.year;
     // With Paddle the figure shown is the one Paddle charges (LP-93); AI settings are the fallback
     // when Paddle cannot be asked, and what Stripe's display uses.
     const shown = async (ids: Partial<Record<BillingCurrency, string>>, fallback: Record<BillingCurrency, number>, only: (currency: BillingCurrency) => boolean) =>
       Object.fromEntries(
         await Promise.all(
-          BILLING_CURRENCIES.filter((currency) => ids[currency] && only(currency)).map(async (currency) => [currency, (this.usePaddle ? await this.paddle.priceCents(ids[currency]!) : undefined) ?? fallback[currency]] as const),
+          BILLING_CURRENCIES.filter((currency) => ids[currency] && only(currency)).map(async (currency) => [currency, (paddle && env ? await this.paddle.priceCents(ids[currency]!, env) : undefined) ?? fallback[currency]] as const),
         ),
       ) as Partial<Record<BillingCurrency, number>>;
+    // Paddle Retain wants the person's Paddle customer, from the account this checkout uses.
+    const customerId = row?.provider === 'paddle' && env && this.rowEnvironment(row) === env ? row.customerId : undefined;
+    const tester = !!this.config.paddleSandbox && (await this.access.isTeam(userId));
     return {
-      available: this.usePaddle || this.gateway.configured,
-      ...(this.usePaddle && paddle ? { provider: 'paddle' as const, paddle: { clientToken: paddle.clientToken, sandbox: paddle.sandbox } } : this.gateway.configured ? { provider: 'stripe' as const } : {}),
+      available: !!paddle || this.gateway.configured,
+      ...(paddle
+        ? { provider: 'paddle' as const, paddle: { clientToken: paddle.clientToken, sandbox: paddle.sandbox, ...(customerId ? { customerId } : {}) } }
+        : this.gateway.configured
+          ? { provider: 'stripe' as const }
+          : {}),
+      ...(tester && env ? { tester: { environment: env, canSwitch: !!this.config.paddle } } : {}),
       prices: await shown(prices, settings.plusPriceCents, () => true),
       yearPrices: await shown(yearly, yearPrice, (currency) => !!prices[currency]),
       ...(row?.subscriptionId && row.status
         ? { subscription: { status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd, ...(row.currency ? { currency: row.currency } : {}), ...(row.interval ? { interval: row.interval } : {}) } }
         : {}),
     };
+  }
+
+  /** The developer or a team member chooses real payments for themselves, or goes back to the sandbox (LP-94). */
+  async setEnvironment(userId: string, live: boolean): Promise<BillingStatus> {
+    if (!this.config.paddleSandbox || !(await this.access.isTeam(userId))) throw new ForbiddenException('Only the team can choose test payments.');
+    await this.users.updateOne({ _id: userId }, live ? { $set: { billingLive: true } } : { $unset: { billingLive: '' } });
+    return this.status(userId);
   }
 
   /**
@@ -144,9 +176,12 @@ export class BillingService {
     if (row?.status && PAID_STATUSES.has(row.status)) throw alreadySubscribed();
     if (trial && !(await this.ai.trialUnused(userId))) throw trialUsed();
     const trialDays = trial ? (await this.ai.settings()).trialDays : undefined;
-    if (this.usePaddle) {
-      const price = paddlePrice(this.config, currency, interval);
-      return { transactionId: await this.paddle.createTransaction(price, userId, row?.provider === 'paddle' ? row.customerId : undefined, trialDays) };
+    const env = await this.environmentFor(userId);
+    if (env) {
+      const price = paddlePrice(this.config, currency, interval, env);
+      // A customer belongs to one Paddle account: the stored one is reused only in the same account.
+      const customerId = row?.provider === 'paddle' && this.rowEnvironment(row) === env ? row.customerId : undefined;
+      return { transactionId: await this.paddle.createTransaction(price, userId, customerId, trialDays, env) };
     }
     if (interval === 'year') throw new BadRequestException({ code: 'BILLING_OFF', message: 'Plus cannot be paid yearly yet.' });
     return this.stripeCheckout(userId, currency, trialDays);
@@ -181,7 +216,7 @@ export class BillingService {
   async portal(userId: string): Promise<{ url: string }> {
     const row = await this.customers.findOne({ userId }).lean();
     if (!row) throw noSubscription();
-    if (row.provider === 'paddle') return { url: await this.paddle.portal(row.customerId, row.subscriptionId) };
+    if (row.provider === 'paddle') return { url: await this.paddle.portal(row.customerId, row.subscriptionId, this.rowEnvironment(row)) };
     return { url: await this.gateway.portal(row.customerId, `${this.config.webBaseUrl}/settings/ai-usage`) };
   }
 
@@ -194,7 +229,7 @@ export class BillingService {
     const row = await this.customers.findOne({ userId }).lean();
     if (!row?.subscriptionId) throw noSubscription();
     if (!row.endsAtPeriodEnd || !row.status || !PAID_STATUSES.has(row.status)) throw notEnding();
-    if (row.provider === 'paddle') await this.syncPaddle(await this.paddle.keep(row.subscriptionId));
+    if (row.provider === 'paddle') await this.syncPaddle(await this.paddle.keep(row.subscriptionId, this.rowEnvironment(row)), this.rowEnvironment(row));
     else await this.sync(await this.gateway.keep(row.subscriptionId));
     return this.status(userId);
   }
@@ -227,8 +262,10 @@ export class BillingService {
    * and the subscription is re-read from Paddle rather than trusted from the event.
    */
   async paddleWebhook(raw: Buffer | undefined, signature: string | undefined): Promise<{ received: true }> {
-    if (!this.usePaddle) throw new NotFoundException();
-    if (!raw || !signature || !this.paddle.verify(raw, signature)) throw new BadRequestException('Bad signature.');
+    if (!this.paddle.configured) throw new NotFoundException();
+    // Live and sandbox post here with their own secrets: the one that verifies says which sent it.
+    const env = raw && signature ? this.paddle.verify(raw, signature) : undefined;
+    if (!raw || !env) throw new BadRequestException('Bad signature.');
     let event: PaddleEvent;
     try {
       event = JSON.parse(raw.toString('utf8')) as PaddleEvent;
@@ -237,7 +274,7 @@ export class BillingService {
     }
     const type = event.event_type ?? '';
     const subscriptionId = type.startsWith('subscription.') ? event.data?.id : type.startsWith('transaction.') ? (event.data?.subscription_id ?? undefined) : undefined;
-    if (subscriptionId) await this.syncPaddle(await this.paddle.subscription(subscriptionId));
+    if (subscriptionId) await this.syncPaddle(await this.paddle.subscription(subscriptionId, env), env);
     return { received: true };
   }
 
@@ -246,9 +283,10 @@ export class BillingService {
     const row = await this.customers.findOne({ userId }).lean();
     if (!row?.subscriptionId || row.status === 'canceled') return;
     const paddle = row.provider === 'paddle';
-    if (paddle ? !this.paddle.configured : !this.gateway.configured) return;
+    const env = this.rowEnvironment(row);
+    if (paddle ? !this.paddle.settings(env) : !this.gateway.configured) return;
     try {
-      if (paddle) await this.paddle.cancelNow(row.subscriptionId);
+      if (paddle) await this.paddle.cancelNow(row.subscriptionId, env);
       else await this.gateway.cancel(row.subscriptionId);
     } catch (error) {
       this.logger.error(`Could not cancel a subscription before deleting its account: ${error instanceof Error ? error.message : String(error)}`);
@@ -265,12 +303,18 @@ export class BillingService {
   }
 
   /** Paddle's word on a subscription: who it is for, until when, and whether Plus is on. */
-  private async syncPaddle(subscription: PaddleSubscription): Promise<void> {
+  private async syncPaddle(subscription: PaddleSubscription, env: BillingEnvironment = 'live'): Promise<void> {
     const row = await this.customers.findOne({ customerId: subscription.customer_id }).lean();
     const fromData = subscription.custom_data?.['userId'];
     const userId = row?.userId ?? (typeof fromData === 'string' && isValidObjectId(fromData) ? fromData : undefined);
     if (!userId || !(await this.users.exists({ _id: userId }))) {
       this.logger.warn('A Paddle subscription names no account we know; ignored.');
+      return;
+    }
+    // LP-94: a sandbox subscription costs nothing, so it gives Plus to the developer and the team
+    // only. For anyone else it is ignored, whatever led to it.
+    if (env === 'sandbox' && !(await this.access.isTeam(userId))) {
+      this.logger.warn('A sandbox subscription for an account outside the team; ignored.');
       return;
     }
     const until = subscription.current_billing_period?.ends_at?.slice(0, 10) ?? subscription.canceled_at?.slice(0, 10);
@@ -284,6 +328,7 @@ export class BillingService {
       {
         $set: {
           provider: 'paddle',
+          environment: env,
           ...(interval ? { interval } : {}),
           customerId: subscription.customer_id,
           subscriptionId: subscription.id,
@@ -386,6 +431,10 @@ class CheckoutDto {
   @IsOptional() @IsIn(BILLING_INTERVALS) interval?: BillingInterval;
 }
 
+class EnvironmentDto {
+  @IsBoolean() live!: boolean;
+}
+
 /** Closed to pages: a page has no plan of its own. */
 @Controller('billing')
 export class BillingController {
@@ -405,6 +454,14 @@ export class BillingController {
   @HttpCode(200)
   checkout(@CurrentUser('userId') userId: string, @Body() dto: CheckoutDto) {
     return this.billing.checkout(userId, dto.currency, dto.trial === true, dto.interval ?? 'month');
+  }
+
+  /** The developer or a team member: real payments for themselves, or back to the sandbox. */
+  @AsPerson()
+  @Post('environment')
+  @HttpCode(200)
+  environment(@CurrentUser('userId') userId: string, @Body() dto: EnvironmentDto) {
+    return this.billing.setEnvironment(userId, dto.live);
   }
 
   @AsPerson()

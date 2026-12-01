@@ -12,6 +12,32 @@ LP-89), and being able to ask for the verified mark (`docs/modules/verification.
 
 ## Paddle
 
+### Two accounts: live for everyone, the sandbox for the team (LP-94)
+
+Owner, 2026-12-01. `AppConfig.paddle` is the live account, `AppConfig.paddleSandbox` the sandbox
+(`paddleConfigs()`): `PADDLE_LIVE_*` and `PADDLE_SANDBOX_*`, the same seven names each. The first
+names (`PADDLE_*`, with `PADDLE_SANDBOX=true` meaning the sandbox) still work and fill whichever
+account has no names of its own, so what was set before LP-94 is the sandbox without renaming.
+
+- **Who pays where** is `billingEnvironment()`, asked on the server for every call
+  (`BillingService.environmentFor`): everyone pays through live; the developer and the team
+  (`AccessService.isTeam`) use the sandbox when it is set up, unless they chose real payments for
+  themselves (`users.billingLive`, `POST /billing/environment { live }`, shown as a small line
+  under the Plus card). With only the sandbox set up, nobody outside the team can pay: for them
+  payments are off, and the free week is the one without a card.
+- **A sandbox payment never gives Plus to anyone outside the team.** Both accounts post to the
+  same webhook with their own secrets; the secret that verifies says which sent it
+  (`PaddleGateway.verify`), the subscription is re-read from that account, and `syncPaddle`
+  ignores a sandbox subscription for an account that is not in the team. Do not loosen this: in
+  the sandbox a test card buys Plus for nothing.
+- `billing_customers.environment` records which account a customer and subscription live in, so
+  the portal, "Keep Plus" and cancelling before deletion go to the right one. Rows from before
+  LP-94 have none and are the sandbox where there is one. A row holds one subscription: a tester
+  who switches account cancels the old one first.
+- `GET /billing` carries `tester: { environment, canSwitch }` for the team only, and
+  `paddle.customerId` (the person's Paddle customer in that account) for Paddle Retain
+  (`pwCustomer` in `Paddle.Initialize`).
+
 `apps/api/src/billing/paddle.ts` (`PaddleGateway`, plain HTTP; `verifyPaddleSignature`, tested).
 
 1. **Get Plus** (`POST /billing/checkout { currency, interval? }`, `interval` `month` (default)

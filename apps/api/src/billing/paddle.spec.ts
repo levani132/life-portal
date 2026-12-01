@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { AppConfig } from '../config/configuration';
-import { PaddleGateway, verifyPaddleSignature } from './paddle';
+import { paddleConfigs } from '../config/configuration';
+import { billingEnvironment, PaddleGateway, verifyPaddleSignature } from './paddle';
 
 const secret = 'pdl_ntfset_test';
 const body = Buffer.from('{"event_type":"subscription.created","data":{"id":"sub_01"}}');
@@ -63,5 +64,40 @@ describe('A Paddle transaction', () => {
     expect(await gateway.priceCents('pri_other')).toBeUndefined();
     // The kept figure still answers.
     expect(await gateway.priceCents('pri_usd')).toBe(500);
+  });
+});
+
+describe('Which Paddle account a person pays through (LP-94)', () => {
+  it('sends everyone to live, and nobody but the team to the sandbox', () => {
+    // Only the sandbox is set up: the team can test, nobody else can pay at all.
+    expect(billingEnvironment({ live: false, sandbox: true, tester: false })).toBeUndefined();
+    expect(billingEnvironment({ live: false, sandbox: true, tester: true })).toBe('sandbox');
+    // Both: real payments for everyone, the sandbox for the team unless they chose real ones.
+    expect(billingEnvironment({ live: true, sandbox: true, tester: false })).toBe('live');
+    expect(billingEnvironment({ live: true, sandbox: true, tester: false, prefersLive: true })).toBe('live');
+    expect(billingEnvironment({ live: true, sandbox: true, tester: true })).toBe('sandbox');
+    expect(billingEnvironment({ live: true, sandbox: true, tester: true, prefersLive: true })).toBe('live');
+    // Choosing real payments while there are none keeps the team in the sandbox.
+    expect(billingEnvironment({ live: false, sandbox: true, tester: true, prefersLive: true })).toBe('sandbox');
+    expect(billingEnvironment({ live: true, sandbox: false, tester: true })).toBe('live');
+    expect(billingEnvironment({ live: false, sandbox: false, tester: true })).toBeUndefined();
+  });
+
+  it('reads both accounts from the environment, and the first names into whichever has none of its own', () => {
+    const set = (prefix: string) => ({ [`${prefix}API_KEY`]: `${prefix}key`, [`${prefix}WEBHOOK_SECRET`]: 's', [`${prefix}CLIENT_TOKEN`]: 't', [`${prefix}PRICE_PLUS_USD`]: 'pri_1', [`${prefix}PRICE_PLUS_YEAR_USD`]: 'pri_2' });
+    expect(paddleConfigs({})).toEqual({});
+    // What is on the server today: the first names with PADDLE_SANDBOX=true are the sandbox.
+    const today = paddleConfigs({ ...set('PADDLE_'), PADDLE_SANDBOX: 'true' });
+    expect(today.paddle).toBeUndefined();
+    expect(today.paddleSandbox).toMatchObject({ apiKey: 'PADDLE_key', sandbox: true, prices: { usd: 'pri_1' }, yearPrices: { usd: 'pri_2' } });
+    // Live added beside it, under its own names.
+    const both = paddleConfigs({ ...set('PADDLE_'), PADDLE_SANDBOX: 'true', ...set('PADDLE_LIVE_') });
+    expect(both.paddle).toMatchObject({ apiKey: 'PADDLE_LIVE_key', sandbox: false });
+    expect(both.paddleSandbox).toMatchObject({ apiKey: 'PADDLE_key', sandbox: true });
+    // The first names without the flag are live, as before.
+    expect(paddleConfigs(set('PADDLE_'))).toMatchObject({ paddle: { apiKey: 'PADDLE_key', sandbox: false } });
+    expect(paddleConfigs({ ...set('PADDLE_SANDBOX_'), ...set('PADDLE_LIVE_') })).toMatchObject({ paddle: { sandbox: false }, paddleSandbox: { apiKey: 'PADDLE_SANDBOX_key', sandbox: true } });
+    // Half a set still refuses to boot.
+    expect(() => paddleConfigs({ PADDLE_LIVE_API_KEY: 'k' })).toThrow('PADDLE_LIVE_API_KEY needs PADDLE_LIVE_WEBHOOK_SECRET.');
   });
 });

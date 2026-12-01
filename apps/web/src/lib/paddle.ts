@@ -7,7 +7,7 @@
  */
 interface PaddleJs {
   Environment: { set: (environment: 'sandbox' | 'production') => void };
-  Initialize: (options: { token: string; eventCallback?: (event: { name?: string }) => void }) => void;
+  Initialize: (options: { token: string; pwCustomer?: { id: string }; eventCallback?: (event: { name?: string }) => void }) => void;
   Checkout: {
     open: (options: { transactionId: string; settings?: { displayMode?: 'overlay'; successUrl?: string; theme?: 'light' | 'dark'; allowLogout?: boolean } }) => void;
   };
@@ -25,14 +25,15 @@ let ready: Promise<PaddleJs> | null = null;
 let listener: ((name: string) => void) | undefined;
 
 /** Loads and initialises Paddle.js once per page. */
-export function loadPaddle(clientToken: string, sandbox: boolean, onEvent?: (name: string) => void): Promise<PaddleJs> {
+export function loadPaddle(clientToken: string, sandbox: boolean, onEvent?: (name: string) => void, customerId?: string): Promise<PaddleJs> {
   listener = onEvent;
   ready ??= new Promise<PaddleJs>((resolve, reject) => {
     const start = () => {
       const paddle = window.Paddle;
       if (!paddle) return reject(new Error('Paddle could not be loaded.'));
       if (sandbox) paddle.Environment.set('sandbox');
-      paddle.Initialize({ token: clientToken, eventCallback: (event) => event.name && listener?.(event.name) });
+      // `pwCustomer` is for Paddle Retain: the person's Paddle customer id, when they have one.
+      paddle.Initialize({ token: clientToken, ...(customerId ? { pwCustomer: { id: customerId } } : {}), eventCallback: (event) => event.name && listener?.(event.name) });
       resolve(paddle);
     };
     if (window.Paddle) return start();
@@ -50,8 +51,8 @@ export function loadPaddle(clientToken: string, sandbox: boolean, onEvent?: (nam
 }
 
 /** Opens Paddle's checkout over the page for a transaction our server made. */
-export async function openPaddleCheckout(input: { clientToken: string; sandbox: boolean; transactionId: string; successUrl?: string; onEvent?: (name: string) => void }) {
-  const paddle = await loadPaddle(input.clientToken, input.sandbox, input.onEvent);
+export async function openPaddleCheckout(input: { clientToken: string; sandbox: boolean; transactionId: string; customerId?: string; successUrl?: string; onEvent?: (name: string) => void }) {
+  const paddle = await loadPaddle(input.clientToken, input.sandbox, input.onEvent, input.customerId);
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   paddle.Checkout.open({ transactionId: input.transactionId, settings: { displayMode: 'overlay', ...(input.successUrl ? { successUrl: input.successUrl } : {}), theme: dark ? 'dark' : 'light', allowLogout: false } });
 }
