@@ -26,7 +26,10 @@ test('onboarding shows no tab bar', async ({ page }) => {
 
 test('the pricing page is public, with the reseller named', async ({ page }) => {
   await page.goto('/pricing');
-  await expect(page.getByRole('heading', { name: 'Plus · $5 or €5 a month' })).toBeVisible();
+  // The plans and the yearly price, whatever the page looks like.
+  await expect(page.getByRole('heading', { name: 'Plus', exact: true })).toBeVisible();
+  await expect(page.getByText(/\$79\.99/).first()).toBeVisible();
+  await snap(page, '01-pricing');
   await expect(page.getByText(/online reseller Paddle\.com/)).toBeVisible();
   await page.getByRole('link', { name: 'Terms' }).first().click();
   await expect(page.getByRole('heading', { name: '7. Free, Plus and paying' })).toBeVisible();
