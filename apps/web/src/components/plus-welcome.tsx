@@ -42,7 +42,7 @@ export function PlusWelcome({ usage }: { usage: AiUsageMe }) {
         </p>
         {slow && (
           <Link href="/" className="btn">
-            Go to home
+            Go to Home
           </Link>
         )}
       </div>
@@ -88,7 +88,7 @@ export function PlusWelcome({ usage }: { usage: AiUsageMe }) {
         ))}
       </ul>
       <button type="button" className="btn-primary w-full" onClick={() => router.replace('/')}>
-        Go to home
+        Go to Home
       </button>
       <p className="text-center text-[11px] text-ink-faint">Your allowance and your subscription are in Menu → AI this month.</p>
     </div>
