@@ -1,6 +1,6 @@
 # Posts and Wall
 
-Explicit publishing is separate from live widget sharing: a private Food widget can still have an intentionally shared food post. A post is any combination of text, up to 10 photos and videos, and one Food attachment, and needs at least one of them (spec 014). A Food attachment is always previewed before publishing; every post has an explicit audience. The composer starts at the Food profile's default visibility (**Only me** unless changed). Public means authenticated Life Portal users with the required features, not anonymous web access.
+Explicit publishing is separate from live widget sharing: a private Food widget can still have an intentionally shared food post. A post is any combination of text, up to 16 photos and videos, and one Food attachment, and needs at least one of them (spec 014). A Food attachment is always previewed before publishing; every post has an explicit audience. The composer starts at the Food profile's default visibility (**Only me** unless changed). Public means authenticated Life Portal users with the required features, not anonymous web access.
 
 ## Ownership and schema
 

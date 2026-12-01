@@ -342,7 +342,7 @@ export interface PostCommentsPage {
 
 export const MEDIA_KINDS = ['image', 'video'] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
-export const MAX_POST_MEDIA = 10;
+export const MAX_POST_MEDIA = 16;
 export const MAX_VIDEO_SECONDS = 30;
 /** Accepted types and sizes, checked when an upload is requested and again on attach. */
 export const MEDIA_LIMITS = {

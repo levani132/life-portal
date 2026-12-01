@@ -51,9 +51,9 @@ describe('mediaLimitError', () => {
 });
 
 describe('mediaListError', () => {
-  it('limits a post to 10 distinct items', () => {
+  it('limits a post to 16 distinct items', () => {
     expect(mediaListError(['a', 'b'])).toBeNull();
-    expect(mediaListError(Array.from({ length: 11 }, (_, i) => `${i}`))).toMatch(/at most 10/);
+    expect(mediaListError(Array.from({ length: 17 }, (_, i) => `${i}`))).toMatch(/at most 16/);
     expect(mediaListError(['a', 'a'])).toMatch(/twice/);
   });
 });

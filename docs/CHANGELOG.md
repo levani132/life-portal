@@ -2,6 +2,10 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Up to 16 photos and videos in a post
+
+- A post, yours or a page's, can now carry 16 photos and videos instead of 10.
+
 ## 2026-12-01: The AI coach remembers further back
 
 - Ask about something you said days ago and it searches the conversation instead of guessing;
