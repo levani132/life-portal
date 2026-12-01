@@ -14,7 +14,8 @@ LP-89), and being able to ask for the verified mark (`docs/modules/verification.
 
 `apps/api/src/billing/paddle.ts` (`PaddleGateway`, plain HTTP; `verifyPaddleSignature`, tested).
 
-1. **Get Plus** (`POST /billing/checkout { currency }`) makes a Paddle transaction on the server
+1. **Get Plus** (`POST /billing/checkout { currency, interval? }`, `interval` `month` (default)
+   or `year`, LP-91) makes a Paddle transaction on the server
    with `custom_data.userId` (never from the browser) and the person's Paddle customer when they
    had one; it returns `{ transactionId }`. The web loads Paddle.js (`lib/paddle.ts`, only on the
    tap) with the public client token and opens the overlay checkout; Paddle returns to
@@ -50,10 +51,12 @@ reseller, as Paddle's review requires.
 
 1. Sign up at paddle.com as an Individual (the IE's registered name); the sandbox account
    (sandbox-vendors.paddle.com) works at once, live needs Paddle's review of lifeportal.one.
-2. In the sandbox first: **Catalog → Products**: "LifePortal Plus", with two prices, monthly
-   recurring, USD 5.00 and EUR 5.00 (or as decided; keep `/pricing` and AI settings equal), with
-   tax mode **exclusive** (`tax_mode: external`; owner, 2026-12-01): the price is before tax and
-   Paddle adds the buyer's VAT or sales tax on top ($5.90 in Georgia). `/pricing` says so.
+2. In the sandbox first: **Catalog → Products**: "LifePortal Plus", with four recurring prices
+   (owner, 2026-12-01; LP-91): monthly USD 11.99 and EUR 11.99, yearly USD 79.99 and EUR 79.99,
+   all with tax mode **inclusive** (`tax_mode: internal`): the price shown is the price paid,
+   and Paddle takes the buyer's VAT or sales tax out of it. Keep `/pricing`, Terms section 7
+   and the four prices in Menu → AI settings equal to them: the app shows the settings' figures,
+   Paddle charges its own.
 3. **Checkout → Checkout settings**: default payment link `https://lifeportal.one/settings/ai-usage`;
    add `lifeportal.one` to the approved domains.
 4. **Developer tools → Authentication**: an API key (server) and a client-side token.
@@ -61,7 +64,9 @@ reseller, as Paddle's review requires.
    with `subscription.created`, `subscription.updated`, `subscription.activated`,
    `subscription.canceled`, `subscription.past_due`, `transaction.completed`; copy its secret key.
 6. On Render: `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_CLIENT_TOKEN`,
-   `PADDLE_PRICE_PLUS_USD`, `PADDLE_PRICE_PLUS_EUR`, and `PADDLE_SANDBOX=true` while testing.
+   `PADDLE_PRICE_PLUS_USD`, `PADDLE_PRICE_PLUS_EUR`, the yearly `PADDLE_PRICE_PLUS_YEAR_USD` and
+   `PADDLE_PRICE_PLUS_YEAR_EUR` (optional: without them Plus is monthly only), and
+   `PADDLE_SANDBOX=true` while testing.
 7. Test: Menu → AI this month → Get Plus, card `4242 4242 4242 4242`, any future date, CVC 100.
 8. Live: the same in the live account, without `PADDLE_SANDBOX`.
 
@@ -91,14 +96,16 @@ half-configured). Decisions: `docs/DECISIONS.md` (2026-11-30, payments; and LP-6
 5. **Deleting the account** cancels the subscription first (`cancelForDeletion`); if Stripe
    cannot be reached nothing is deleted and the person is asked to try again.
 
-`GET /billing` → `BillingStatus`: whether it is available, the price per offered currency (the
-display price from AI settings, `plusPriceCents`; Stripe's price is what is charged, keep them
+`GET /billing` → `BillingStatus`: whether it is available, the monthly price per offered currency
+and, where a yearly price is configured, the yearly one (`yearPrices`; the display prices from AI
+settings, `plusPriceCents` and `plusYearPriceCents`; Stripe's price is what is charged, keep them
 equal) and the subscription's state. All routes `@AsPerson`: a page has no plan.
 
 ## Collection
 
 `billing_customers` (owned): `userId`, `customerId`, `subscriptionId`, `status`, `until`,
-`endsAtPeriodEnd`, `currency`. No card data ever reaches the API.
+`endsAtPeriodEnd`, `currency`, `interval` (`month` or `year`, from the subscription's billing
+cycle; absent before LP-91). No card data ever reaches the API.
 
 ## Setting it up (owner)
 

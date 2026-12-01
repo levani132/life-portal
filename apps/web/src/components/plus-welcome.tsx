@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BadgeCheck, Camera, Flag, MessageCircle, ScanLine, Sparkles } from 'lucide-react';
 import type { AiUsageMe } from '@life-portal/shared-types';
-import { money, usePlusCheckout } from '../lib/plus-checkout';
+import { subscriptionPrice, usePlusCheckout } from '../lib/plus-checkout';
 import { AI_CHAT_PATH } from './ai-chat';
 import { Spinner } from './ui';
 
@@ -50,7 +50,7 @@ export function PlusWelcome({ usage }: { usage: AiUsageMe }) {
   }
 
   const trial = subscription.status === 'trialing';
-  const price = subscription.currency && billing.prices[subscription.currency] != null ? money(billing.prices[subscription.currency]!, subscription.currency) : undefined;
+  const price = subscriptionPrice(billing);
   const perks = [
     { icon: Camera, title: 'A photo for every meal', text: `Photograph a plate and the AI lists what is on it. Up to ${usage.photos.limit} photos a month.`, href: '/log', action: 'Photograph a meal' },
     { icon: MessageCircle, title: 'The AI coach, every day', text: 'It knows your day and your targets, and remembers what matters to you.', href: AI_CHAT_PATH, action: 'Ask the coach' },
@@ -65,7 +65,7 @@ export function PlusWelcome({ usage }: { usage: AiUsageMe }) {
         <h1 className="text-2xl font-semibold">{trial ? 'Your free week of Plus has started' : 'Welcome to Plus'}</h1>
         <p className="text-sm text-ink-muted">
           {trial && subscription.until
-            ? `Free until ${longDate(subscription.until)}. Then ${price ? `${price} a month plus tax` : 'billed monthly'}, unless you cancel before that day in Menu → AI this month.`
+            ? `Free until ${longDate(subscription.until)}. Then ${price ?? 'billed'}, unless you cancel before that day in Menu → AI this month.`
             : subscription.until
               ? `Thank you. Plus is on, and renews on ${longDate(subscription.until)}.`
               : 'Thank you. Plus is on.'}

@@ -22,7 +22,7 @@ export default function PricingPage() {
           <li>One free week of Plus, once: a card is needed, and it becomes Plus when the week ends unless you cancel first.</li>
         </ul>
       </LegalSection>
-      <LegalSection title="Plus · $5 or €5 a month">
+      <LegalSection title="Plus · $11.99 or €11.99 a month, or $79.99 or €79.99 a year">
         <ul>
           <li>Reading meals from a photo with AI for every meal: up to 150 photos a month (30 a day).</li>
           <li>Reading nutrition labels from a photo, and photos sent to the AI coach, from the same allowance.</li>
@@ -34,10 +34,11 @@ export default function PricingPage() {
           <li>Everything in Free.</li>
         </ul>
         <p>
-          Start with a free week (your card is charged for the first month only when the week ends, and not at all if you
-          cancel before then) or pay straight away. Billed monthly until you cancel; cancel any time and keep Plus to the
-          end of the month you paid for. A full
-          refund within 14 days of your first payment. Prices are before tax: VAT or sales tax for your country, where it applies, is added at checkout and shown before you pay.
+          Pay monthly, or yearly for a third less than twelve months. Start with a free week (your card is charged for
+          the first month or year only when the week ends, and not at all if you cancel before then) or pay straight
+          away. Billed each month or year until you cancel; cancel any time and keep Plus to the end of the period you
+          paid for. A full
+          refund within 14 days of your first payment. Prices include VAT or sales tax for your country, where it applies.
         </p>
         <p>
           Our order process is conducted by our online reseller Paddle.com, the Merchant of Record for all our orders.

@@ -156,6 +156,8 @@ export interface PaddleConfig {
   /** Client-side token: public by design, given to the browser for Paddle.js. */
   clientToken: string;
   prices: Partial<Record<'usd' | 'eur', string>>;
+  /** The yearly prices (LP-91), per currency; a currency without one is sold monthly only. */
+  yearPrices?: Partial<Record<'usd' | 'eur', string>>;
   /** Paddle's sandbox (test cards, sandbox-api.paddle.com) instead of live. */
   sandbox: boolean;
 }
@@ -173,7 +175,11 @@ export function paddleConfig(env: NodeJS.ProcessEnv): PaddleConfig | undefined {
   if (!webhookSecret) throw new Error('PADDLE_API_KEY needs PADDLE_WEBHOOK_SECRET.');
   if (!clientToken) throw new Error('PADDLE_API_KEY needs PADDLE_CLIENT_TOKEN.');
   if (!Object.keys(prices).length) throw new Error('PADDLE_API_KEY needs PADDLE_PRICE_PLUS_USD and/or PADDLE_PRICE_PLUS_EUR.');
-  return { apiKey, webhookSecret, clientToken, prices, sandbox: env['PADDLE_SANDBOX'] === 'true' };
+  const yearPrices = {
+    ...(env['PADDLE_PRICE_PLUS_YEAR_USD']?.trim() ? { usd: env['PADDLE_PRICE_PLUS_YEAR_USD'].trim() } : {}),
+    ...(env['PADDLE_PRICE_PLUS_YEAR_EUR']?.trim() ? { eur: env['PADDLE_PRICE_PLUS_YEAR_EUR'].trim() } : {}),
+  };
+  return { apiKey, webhookSecret, clientToken, prices, yearPrices, sandbox: env['PADDLE_SANDBOX'] === 'true' };
 }
 
 export interface GoogleConfig {

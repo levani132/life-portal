@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { BillingCurrency } from '@life-portal/shared-types';
+import type { BillingCurrency, BillingInterval } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
 
 /**
@@ -16,6 +16,7 @@ export interface PaddleSubscription {
   customer_id: string;
   currency_code?: string;
   custom_data?: Record<string, unknown> | null;
+  billing_cycle?: { interval: 'day' | 'week' | 'month' | 'year' | string; frequency: number } | null;
   current_billing_period?: { starts_at: string; ends_at: string } | null;
   scheduled_change?: { action: 'cancel' | 'pause' | 'resume' | string; effective_at: string } | null;
   canceled_at?: string | null;
@@ -147,9 +148,9 @@ export class PaddleGateway {
 }
 
 /** The price for a currency, or a 400 saying it is not sold in that currency. */
-export function paddlePrice(config: AppConfig, currency: BillingCurrency): string {
-  const price = config.paddle?.prices[currency];
-  if (!price) throw new BadRequestException({ code: 'BILLING_OFF', message: 'Plus cannot be bought in that currency yet.' });
+export function paddlePrice(config: AppConfig, currency: BillingCurrency, interval: BillingInterval = 'month'): string {
+  const price = interval === 'year' ? config.paddle?.yearPrices?.[currency] : config.paddle?.prices[currency];
+  if (!price) throw new BadRequestException({ code: 'BILLING_OFF', message: interval === 'year' ? 'Plus cannot be paid yearly in that currency yet.' : 'Plus cannot be bought in that currency yet.' });
   return price;
 }
 

@@ -4,7 +4,7 @@ import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestj
 import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
-import { BILLING_CURRENCIES, type BillingCheckout, type BillingCurrency, type BillingStatus } from '@life-portal/shared-types';
+import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingInterval, type BillingStatus } from '@life-portal/shared-types';
 import { alreadySubscribed, noSubscription, PaddleGateway, paddlePrice, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
@@ -28,6 +28,8 @@ export class BillingCustomerRow {
   @Prop() until?: string;
   @Prop() endsAtPeriodEnd?: boolean;
   @Prop({ type: String }) currency?: BillingCurrency;
+  /** Billed monthly or yearly (LP-91); absent on rows from before the yearly plan. */
+  @Prop({ type: String }) interval?: BillingInterval;
   /** Whose customer and subscription these are; absent on rows from before Paddle (Stripe). */
   @Prop({ type: String }) provider?: 'stripe' | 'paddle';
 }
@@ -105,12 +107,15 @@ export class BillingService {
     const prices = (this.usePaddle ? paddle?.prices : this.config.stripe?.prices) ?? {};
     const settings = await this.ai.settings();
     const row = await this.customers.findOne({ userId }).lean();
+    const yearly = (this.usePaddle ? paddle?.yearPrices : undefined) ?? {};
+    const yearPrice = settings.plusYearPriceCents ?? PLUS_PRICE_DEFAULT.year;
     return {
       available: this.usePaddle || this.gateway.configured,
       ...(this.usePaddle && paddle ? { provider: 'paddle' as const, paddle: { clientToken: paddle.clientToken, sandbox: paddle.sandbox } } : this.gateway.configured ? { provider: 'stripe' as const } : {}),
       prices: Object.fromEntries(BILLING_CURRENCIES.filter((currency) => prices[currency]).map((currency) => [currency, settings.plusPriceCents[currency]])),
+      yearPrices: Object.fromEntries(BILLING_CURRENCIES.filter((currency) => prices[currency] && yearly[currency]).map((currency) => [currency, yearPrice[currency]])),
       ...(row?.subscriptionId && row.status
-        ? { subscription: { status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd, ...(row.currency ? { currency: row.currency } : {}) } }
+        ? { subscription: { status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd, ...(row.currency ? { currency: row.currency } : {}), ...(row.interval ? { interval: row.interval } : {}) } }
         : {}),
     };
   }
@@ -121,15 +126,16 @@ export class BillingService {
    * comes first (owner, 2026-12-01): the card is taken now and charged when the week ends unless
    * the person cancels. Once per account; without `trial` the first month is charged at once.
    */
-  async checkout(userId: string, currency: BillingCurrency, trial = false): Promise<BillingCheckout> {
+  async checkout(userId: string, currency: BillingCurrency, trial = false, interval: BillingInterval = 'month'): Promise<BillingCheckout> {
     const row = await this.customers.findOne({ userId }).lean();
     if (row?.status && PAID_STATUSES.has(row.status)) throw alreadySubscribed();
     if (trial && !(await this.ai.trialUnused(userId))) throw trialUsed();
     const trialDays = trial ? (await this.ai.settings()).trialDays : undefined;
     if (this.usePaddle) {
-      const price = paddlePrice(this.config, currency);
+      const price = paddlePrice(this.config, currency, interval);
       return { transactionId: await this.paddle.createTransaction(price, userId, row?.provider === 'paddle' ? row.customerId : undefined, trialDays) };
     }
+    if (interval === 'year') throw new BadRequestException({ code: 'BILLING_OFF', message: 'Plus cannot be paid yearly yet.' });
     return this.stripeCheckout(userId, currency, trialDays);
   }
 
@@ -244,11 +250,14 @@ export class BillingService {
     const code = subscription.currency_code?.toLowerCase();
     const currency = code && (BILLING_CURRENCIES as readonly string[]).includes(code) ? (code as BillingCurrency) : undefined;
     const paid = PAID_STATUSES.has(subscription.status);
+    const cycle = subscription.billing_cycle;
+    const interval = cycle?.frequency === 1 && (BILLING_INTERVALS as readonly string[]).includes(cycle.interval) ? (cycle.interval as BillingInterval) : undefined;
     await this.customers.updateOne(
       { userId },
       {
         $set: {
           provider: 'paddle',
+          ...(interval ? { interval } : {}),
           customerId: subscription.customer_id,
           subscriptionId: subscription.id,
           status: subscription.status,
@@ -346,6 +355,8 @@ class CheckoutDto {
   @IsIn(BILLING_CURRENCIES) currency!: BillingCurrency;
   /** Start with the free week (card taken now, charged when it ends) instead of paying today. */
   @IsOptional() @IsBoolean() trial?: boolean;
+  /** Billed monthly (the default) or yearly. */
+  @IsOptional() @IsIn(BILLING_INTERVALS) interval?: BillingInterval;
 }
 
 /** Closed to pages: a page has no plan of its own. */
@@ -366,7 +377,7 @@ export class BillingController {
   @Post('checkout')
   @HttpCode(200)
   checkout(@CurrentUser('userId') userId: string, @Body() dto: CheckoutDto) {
-    return this.billing.checkout(userId, dto.currency, dto.trial === true);
+    return this.billing.checkout(userId, dto.currency, dto.trial === true, dto.interval ?? 'month');
   }
 
   @AsPerson()

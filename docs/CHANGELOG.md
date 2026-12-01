@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Plus is $11.99 a month or $79.99 a year
+
+- Plus costs $11.99 or €11.99 a month, or $79.99 or €79.99 a year, tax included: the price you
+  see is the price you pay. You choose monthly or yearly before the checkout.
+- The handwritten "Plus" beside the LifePortal name is larger, so it can be read on a phone.
+
 ## 2026-12-01: The verified mark
 
 - On Plus you can ask to be verified in Menu → Verification: give the name you are known by and

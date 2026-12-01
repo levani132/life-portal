@@ -3285,3 +3285,16 @@ theirs. Selling the word "verified" without a check invites impersonation.
 - The approval is for a name: changing the display name removes it and the person asks again.
 - People only. Pages keep "official"; whether a page pays once for a mark is not decided.
 
+## 2026-12-01 · Plus at $11.99 a month or $79.99 a year, tax included (LP-91)
+
+Owner's decision. $5 priced Plus like a workout logger and lost 15% to Paddle's 5% + 50¢; the
+apps it is compared with (AI calorie counters, Strava, MacroFactor) charge $10 to $12 a month,
+and a price near theirs says it belongs among them. $11.99 a month; $79.99 a year, a third less
+than twelve months, is the plan offered first, as those apps do. Prices include tax
+(`tax_mode: internal`), so the number advertised is the number charged, also in the EU where a
+consumer price must include VAT; this replaces the same day's tax-on-top setting.
+
+The app shows the prices kept in AI settings and Paddle charges its own, so the two are kept
+equal by hand. The economics page still estimates revenue from the monthly price for every
+paying person: a yearly subscriber is over-counted until it reads the plan.
+

@@ -85,7 +85,7 @@ export default function TermsPage() {
 
       <LegalSection title="7. Free, Plus and paying">
         <p>
-          Tracking, social features and messages are free. <strong>Plus</strong> is an optional monthly subscription
+          Tracking, social features and messages are free. <strong>Plus</strong> is an optional subscription, paid monthly or yearly,
           that adds more of the AI features (more meal photos read by AI, more of the AI coach). What each includes,
           and the price, are on the <Link href="/pricing">pricing page</Link> and are always shown before you pay.
         </p>
@@ -96,18 +96,19 @@ export default function TermsPage() {
             returns. Paddle&rsquo;s own buyer terms apply to the purchase.
           </li>
           <li>
-            <strong>Renewal and cancelling.</strong> Plus renews every month until you cancel. Cancel any time from Menu →
-            AI this month → Manage subscription; it then runs to the end of the month you paid for and does not renew.
+            <strong>Renewal and cancelling.</strong> Plus renews every month, or every year on the yearly plan, until you
+            cancel. Cancel any time from Menu → AI this month → Manage subscription; it then runs to the end of the month
+            or year you paid for and does not renew.
           </li>
           <li>
             <strong>Refunds.</strong> If Plus is not for you, ask for a refund within 14 days of your first payment and you
-            get all of it back. Later payments are not refunded for the part of a month already started, unless the law
+            get all of it back. Later payments are not refunded for the part of a month or year already started, unless the law
             where you live says otherwise.
           </li>
           <li>
             <strong>The free week.</strong> Each account can try Plus free for a week, once. It starts a subscription: you
-            give a card at the start, nothing is charged during the week, and the first month is charged when the week
-            ends unless you cancel before then, in the same place (Menu → AI this month → Manage subscription). The
+            give a card at the start, nothing is charged during the week, and the first month (or year, on the yearly
+            plan) is charged when the week ends unless you cancel before then, in the same place (Menu → AI this month → Manage subscription). The
             length of the free period, the price and the day of the first charge are shown before you start. You can also
             skip the free week and pay for Plus straight away.
           </li>

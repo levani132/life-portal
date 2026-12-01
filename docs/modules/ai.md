@@ -27,7 +27,7 @@ Developer-only (`GET/PUT /ai/admin/settings`, `@AsPerson`). Per tier (`AiTierSet
 `budgetMicros`, `photoEffort` and `chatEffort` (`low`/`medium`/`high`: how hard the model
 thinks; settings saved before these existed read as `low`) and `features { mealGuess, questions,
 chat, labels }`. Global: `providers.<p>
-{ enabled, monthlyCapMicros }`, `trialDays`, `plusPriceCents { usd, eur }` (for the economics page
+{ enabled, monthlyCapMicros }`, `trialDays`, `plusYearPriceCents { usd, eur }` (LP-91, shown to buyers), `plusPriceCents { usd, eur }` (for the economics page
 only). Read through a 30-second cache, so a save applies within half a minute without a deploy.
 Every save writes a readable diff (`describeChange()`, e.g. `free.photosPerMonth: 3 → 5`).
 

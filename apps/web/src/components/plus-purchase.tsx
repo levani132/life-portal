@@ -1,7 +1,8 @@
 'use client';
 
 import type { MyPlan } from '@life-portal/shared-types';
-import { money, usePlusCheckout } from '../lib/plus-checkout';
+import { subscriptionPrice, usePlusCheckout } from '../lib/plus-checkout';
+import { PlanPicker } from './plan-picker';
 
 /**
  * LP-69: buying Plus on the web, or managing it. The provider's own pages do the card, invoices
@@ -10,7 +11,8 @@ import { money, usePlusCheckout } from '../lib/plus-checkout';
  * unused the trial card above offers it; this card is then the way to pay at once instead.
  */
 export function PlusPurchase({ plan }: { plan: MyPlan }) {
-  const { billing, chosen, others, setCurrency, pending, error, start, manage } = usePlusCheckout();
+  const checkout = usePlusCheckout();
+  const { billing, chosen, others, setCurrency, pending, error, start, manage } = checkout;
   if (!billing?.available) return null;
   const subscription = billing.subscription;
   const paying = subscription && ['active', 'trialing', 'past_due'].includes(subscription.status);
@@ -18,7 +20,7 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
 
   // An ended subscription falls through to buying again.
   if (paying && subscription) {
-    const price = subscription.currency && billing.prices[subscription.currency] != null ? money(billing.prices[subscription.currency]!, subscription.currency) : undefined;
+    const price = subscriptionPrice(billing);
     return (
       <section className="card space-y-2 p-5">
         <h2 className="font-semibold">Your subscription</h2>
@@ -28,7 +30,7 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
             : subscription.endsAtPeriodEnd && subscription.until
               ? `Plus ends on ${longDate(subscription.until)} and will not renew.`
               : subscription.status === 'trialing' && subscription.until
-                ? `Your free week runs until ${longDate(subscription.until)}. Then Plus is ${price ? `${price} a month plus tax` : 'billed monthly'}, unless you cancel before that day.`
+                ? `Your free week runs until ${longDate(subscription.until)}. Then Plus is ${price ?? 'billed'}, unless you cancel before that day.`
                 : subscription.until
                   ? `Plus renews on ${longDate(subscription.until)}.`
                   : 'Plus is active.'}
@@ -42,8 +44,8 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
     );
   }
   if (plan.tier === 'plus' && plan.source !== 'trial') return null;
-  if (!chosen) return null;
-  const price = money(billing.prices[chosen]!, chosen);
+  if (!chosen || !checkout.price) return null;
+  const price = checkout.price;
   return (
     <section className="card space-y-3 p-5">
       <h2 className="font-semibold">Plus</h2>
@@ -51,11 +53,12 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
         <li>A meal photo for every meal, read by the strong model.</li>
         <li>The AI coach every day, with memory.</li>
         <li>Up to 10 pages of your own, instead of 3.</li>
-        <li>Cancel any time from here; it runs to the end of the month you paid for.</li>
+        <li>Cancel any time from here; it runs to the end of the period you paid for.</li>
       </ul>
+      <PlanPicker checkout={checkout} />
       {error && <p className="text-sm text-danger">{error}</p>}
       <button type="button" className={plan.trialAvailable ? 'btn' : 'btn-primary'} disabled={pending} onClick={() => start(false)}>
-        {pending ? 'Opening…' : plan.trialAvailable ? `Skip the free week · pay ${price} a month now` : `Get Plus · ${price} a month`}
+        {pending ? 'Opening…' : plan.trialAvailable ? `Skip the free week · pay ${price} now` : `Get Plus · ${price}`}
       </button>
       {others.map((other) => (
         <button key={other} type="button" className="ml-3 text-xs text-ink-faint underline" onClick={() => setCurrency(other)}>
@@ -64,7 +67,7 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
       ))}
       <p className="text-[11px] text-ink-faint">
         {billing.provider === 'paddle'
-          ? 'Tax for your country is added at checkout. Sold by Paddle, our reseller, who handles payment, tax and receipts; your card never reaches LifePortal.'
+          ? 'The price includes tax. Sold by Paddle, our reseller, who handles payment, tax and receipts; your card never reaches LifePortal.'
           : 'Payments are handled by Stripe; your card never reaches LifePortal.'}
       </p>
     </section>

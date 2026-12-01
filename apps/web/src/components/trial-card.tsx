@@ -5,7 +5,8 @@ import type { MyPlan } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { useAction } from '../lib/hooks';
 import { todayLocal } from '../lib/local-day';
-import { money, usePlusCheckout } from '../lib/plus-checkout';
+import { usePlusCheckout } from '../lib/plus-checkout';
+import { PlanPicker } from './plan-picker';
 import { ErrorNote } from './ui';
 
 /**
@@ -15,7 +16,7 @@ import { ErrorNote } from './ui';
  */
 export function trialTerms(days: number, price: string | undefined): string {
   return price
-    ? `${days} days free. It needs a card: after the ${days} days it becomes Plus at ${price} a month plus tax, unless you cancel before then in Menu → AI this month. Cancel in time and you pay nothing.`
+    ? `${days} days free. It needs a card: after the ${days} days it becomes Plus at ${price}, unless you cancel before then in Menu → AI this month. Cancel in time and you pay nothing.`
     : `${days} days, no card, nothing renews: afterwards you are simply back on Free.`;
 }
 
@@ -24,7 +25,7 @@ export function TrialCard({ plan, onStarted, onDismiss }: { plan: MyPlan; onStar
   const action = useAction();
   const checkout = usePlusCheckout();
   const withCard = !!checkout.billing?.available;
-  const price = withCard && checkout.chosen ? money(checkout.billing!.prices[checkout.chosen]!, checkout.chosen) : undefined;
+  const price = withCard ? checkout.price : undefined;
   const error = action.error ?? checkout.error;
   return (
     <section className="card space-y-2 p-5" aria-label="Free week of Plus">
@@ -32,6 +33,7 @@ export function TrialCard({ plan, onStarted, onDismiss }: { plan: MyPlan; onStar
         <Sparkles size={18} className="text-accent" aria-hidden /> A free week of Plus is waiting
       </p>
       <p className="text-sm text-ink-muted">Meal photos with every meal and the AI chat. {checkout.settled ? trialTerms(plan.trialDays, price) : ''}</p>
+      {withCard && <PlanPicker checkout={checkout} />}
       {error && <ErrorNote message={error} />}
       <div className="flex gap-2">
         <button

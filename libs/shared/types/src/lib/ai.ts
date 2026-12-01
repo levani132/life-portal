@@ -58,8 +58,10 @@ export interface AiSettings {
   /** A provider switched off, or past its monthly cap, is not used: the fallback model is. */
   providers: Record<MealGuessProvider, { enabled: boolean; monthlyCapMicros: number }>;
   trialDays: number;
-  /** Plus's price in cents, for the economics page (Stripe holds the real price). */
+  /** Plus's monthly price in cents, shown to buyers and used by the economics page (the provider holds the price charged: keep them equal). */
   plusPriceCents: { usd: number; eur: number };
+  /** Plus's yearly price in cents, shown to buyers (LP-91). Absent in settings saved before it existed. */
+  plusYearPriceCents?: { usd: number; eur: number };
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -121,6 +123,11 @@ export interface AiEconomics {
 /** LP-69: paying for Plus on the web (Stripe). */
 export const BILLING_CURRENCIES = ['usd', 'eur'] as const;
 export type BillingCurrency = (typeof BILLING_CURRENCIES)[number];
+/** How often Plus is billed (LP-91). */
+export const BILLING_INTERVALS = ['month', 'year'] as const;
+export type BillingInterval = (typeof BILLING_INTERVALS)[number];
+/** Plus's prices when nobody has set them: tax included (owner, 2026-12-01). */
+export const PLUS_PRICE_DEFAULT = { month: { usd: 1199, eur: 1199 }, year: { usd: 7999, eur: 7999 } } as const;
 
 export interface BillingStatus {
   /** Payments are configured: the "Get Plus" button can be shown. */
@@ -129,8 +136,10 @@ export interface BillingStatus {
   provider?: 'paddle' | 'stripe';
   /** For Paddle.js in the browser: its public client token and whether it is the sandbox. */
   paddle?: { clientToken: string; sandbox: boolean };
-  /** Currencies with a price, and the price in cents (from AI settings) for display. */
+  /** Currencies with a monthly price, and the price in cents (from AI settings) for display. */
   prices: Partial<Record<BillingCurrency, number>>;
+  /** Currencies that can also be paid yearly, and the yearly price in cents. */
+  yearPrices: Partial<Record<BillingCurrency, number>>;
   subscription?: {
     status: string;
     /** Paid until (YYYY-MM-DD), the end of the current period. */
@@ -138,6 +147,8 @@ export interface BillingStatus {
     /** Cancelled: it ends on `until` and does not renew. */
     endsAtPeriodEnd: boolean;
     currency?: BillingCurrency;
+    /** Billed monthly or yearly; absent on subscriptions from before the yearly plan. */
+    interval?: BillingInterval;
   };
 }
 

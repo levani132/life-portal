@@ -21,7 +21,8 @@ import { NutritionOnboarding } from './nutrition-onboarding';
 import { AppleHealthPanel } from './apple-health';
 import { useIsIOS } from '../lib/ios-device';
 import { todayLocal } from '../lib/local-day';
-import { money, usePlusCheckout } from '../lib/plus-checkout';
+import { usePlusCheckout } from '../lib/plus-checkout';
+import { PlanPicker } from './plan-picker';
 import { trialTerms } from './trial-card';
 import { InterestPicker, hasForYou, interestsCopy } from './for-you-preferences';
 
@@ -463,7 +464,7 @@ function SetupTrial({ onStarted }: { onStarted: () => void }) {
     return <p className="card p-5 text-sm text-ink-muted">{plan.data.tier === 'free' ? 'The free week has been used on this account.' : 'You already have Plus.'}</p>;
   }
   const withCard = !!checkout.billing?.available;
-  const price = withCard && checkout.chosen ? money(checkout.billing!.prices[checkout.chosen]!, checkout.chosen) : undefined;
+  const price = withCard ? checkout.price : undefined;
   const error = failed ?? checkout.error;
   const started = () => revalidate('/ai/').then(onStarted);
   return (
@@ -473,6 +474,7 @@ function SetupTrial({ onStarted }: { onStarted: () => void }) {
         <li>Chat with an AI that knows your day and your targets.</li>
         <li>{trialTerms(plan.data.trialDays, price)} Free keeps all your tracking.</li>
       </ul>
+      {withCard && <PlanPicker checkout={checkout} />}
       {error && <ErrorNote message={error} />}
       <button
         type="button"

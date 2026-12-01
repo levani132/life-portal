@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { BillingCheckout, BillingCurrency, BillingStatus } from '@life-portal/shared-types';
+import type { BillingCheckout, BillingCurrency, BillingInterval, BillingStatus } from '@life-portal/shared-types';
 import { api } from './api';
 import { useApi } from './hooks';
 import { openPaddleCheckout } from './paddle';
@@ -21,6 +21,17 @@ function likelyCurrency(prices: BillingStatus['prices']): BillingCurrency | unde
  * server makes the checkout; Plus turns on when the provider tells the server, never from here.
  * `billing` is undefined while loading; `billing.available` is false until payments are set up.
  */
+/** A subscription's price as words, from the status the server gave: "$11.99 a month". */
+export function subscriptionPrice(billing: BillingStatus): string | undefined {
+  const subscription = billing.subscription;
+  if (!subscription?.currency) return undefined;
+  const yearly = subscription.interval === 'year';
+  const cents = yearly ? billing.yearPrices?.[subscription.currency] : billing.prices[subscription.currency];
+  return cents == null ? undefined : `${money(cents, subscription.currency)} a ${yearly ? 'year' : 'month'}`;
+}
+
+export type PlusCheckout = ReturnType<typeof usePlusCheckout>;
+
 export function usePlusCheckout(options?: { poll?: boolean }) {
   const read = useApi<BillingStatus>('/billing', { refreshInterval: options?.poll ? 3000 : 0 });
   const billing = read.data;
@@ -29,6 +40,17 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
   const [currency, setCurrency] = useState<BillingCurrency | undefined>(undefined);
   const chosen = billing ? (currency ?? likelyCurrency(billing.prices)) : undefined;
   const others = billing ? (Object.keys(billing.prices) as BillingCurrency[]).filter((each) => each !== chosen) : [];
+  // Monthly or yearly (LP-91). Yearly is offered first where the currency has it.
+  const [picked, setInterval] = useState<BillingInterval | undefined>(undefined);
+  const yearCents = billing && chosen ? billing.yearPrices?.[chosen] : undefined;
+  const monthCents = billing && chosen ? billing.prices[chosen] : undefined;
+  const interval: BillingInterval = yearCents == null ? 'month' : (picked ?? 'year');
+  const plans = [
+    ...(yearCents != null && chosen ? [{ interval: 'year' as const, cents: yearCents, label: `${money(yearCents, chosen)} a year` }] : []),
+    ...(monthCents != null && chosen ? [{ interval: 'month' as const, cents: monthCents, label: `${money(monthCents, chosen)} a month` }] : []),
+  ];
+  /** How much less a year costs than twelve months, in whole percent; undefined when it is not less. */
+  const yearSaving = yearCents != null && monthCents ? Math.round((1 - yearCents / (monthCents * 12)) * 100) : undefined;
 
   const go = (path: string, body?: unknown, onCompleted?: () => void) => {
     setPending(true);
@@ -71,7 +93,13 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
     pending,
     error,
     /** `trial`: the free week first (card now, charged when it ends); otherwise the first month now. */
-    start: (trial: boolean, onCompleted?: () => void) => chosen && go('/billing/checkout', { currency: chosen, ...(trial ? { trial: true } : {}) }, onCompleted),
+    interval,
+    setInterval,
+    plans,
+    yearSaving: yearSaving && yearSaving > 0 ? yearSaving : undefined,
+    /** The chosen plan's price as words: "$79.99 a year". Undefined until prices are known. */
+    price: plans.find((plan) => plan.interval === interval)?.label,
+    start: (trial: boolean, onCompleted?: () => void) => chosen && go('/billing/checkout', { currency: chosen, interval, ...(trial ? { trial: true } : {}) }, onCompleted),
     manage: () => go('/billing/portal'),
   };
 }

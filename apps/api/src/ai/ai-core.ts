@@ -7,6 +7,7 @@ import {
   type AiEffort,
   AI_TIERS,
   MEAL_GUESS_MODELS,
+  PLUS_PRICE_DEFAULT,
   type AiEconomics,
   type AiSettings,
   type AiSettingsChange,
@@ -173,7 +174,8 @@ export function defaultAiSettings(photoModel?: string): AiSettings {
     },
     providers: { anthropic: { enabled: true, monthlyCapMicros: 50_000_000 }, openai: { enabled: true, monthlyCapMicros: 50_000_000 } },
     trialDays: 7,
-    plusPriceCents: { usd: 500, eur: 500 },
+    plusPriceCents: { ...PLUS_PRICE_DEFAULT.month },
+    plusYearPriceCents: { ...PLUS_PRICE_DEFAULT.year },
   };
 }
 
@@ -194,6 +196,7 @@ function describeChange(before: AiSettings, after: AiSettings): string {
     if (JSON.stringify(before.providers[provider]) !== JSON.stringify(after.providers[provider])) changes.push(`${provider}: ${JSON.stringify(after.providers[provider])}`);
   }
   if (before.trialDays !== after.trialDays) changes.push(`trialDays: ${before.trialDays} → ${after.trialDays}`);
+  if (JSON.stringify(before.plusYearPriceCents) !== JSON.stringify(after.plusYearPriceCents)) changes.push(`plusYearPriceCents: ${JSON.stringify(after.plusYearPriceCents)}`);
   if (JSON.stringify(before.plusPriceCents) !== JSON.stringify(after.plusPriceCents)) changes.push(`plusPriceCents: ${JSON.stringify(after.plusPriceCents)}`);
   return changes.join('; ').slice(0, 2000) || 'No change';
 }
@@ -249,6 +252,10 @@ export function checkAiSettings(input: AiSettings): AiSettings {
     providers: { anthropic: provider('anthropic'), openai: provider('openai') },
     trialDays: int(input.trialDays, 1, 60, 'trialDays'),
     plusPriceCents: { usd: int(input.plusPriceCents?.usd, 0, 100_000, 'plusPriceCents.usd'), eur: int(input.plusPriceCents?.eur, 0, 100_000, 'plusPriceCents.eur') },
+    // Absent is the default (an older page saving).
+    plusYearPriceCents: input.plusYearPriceCents
+      ? { usd: int(input.plusYearPriceCents.usd, 0, 1_000_000, 'plusYearPriceCents.usd'), eur: int(input.plusYearPriceCents.eur, 0, 1_000_000, 'plusYearPriceCents.eur') }
+      : { ...PLUS_PRICE_DEFAULT.year },
   };
 }
 
@@ -407,7 +414,7 @@ export class AiCoreService implements OnModuleInit {
       value = defaultAiSettings(typeof legacy?.['model'] === 'string' ? legacy['model'] : undefined);
     }
     // Settings saved before a field existed get its default.
-    value = { ...value, tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier, { photoEffort: 'low', chatEffort: 'low', ...value!.tiers[tier] }])) as AiSettings['tiers'] };
+    value = { ...value, plusYearPriceCents: value.plusYearPriceCents ?? { ...PLUS_PRICE_DEFAULT.year }, tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier, { photoEffort: 'low', chatEffort: 'low', ...value!.tiers[tier] }])) as AiSettings['tiers'] };
     this.cache = { at: Date.now(), value };
     return value;
   }
@@ -680,6 +687,7 @@ class AiSettingsDto {
   @IsObject() providers!: AiSettings['providers'];
   @IsInt() trialDays!: number;
   @IsObject() plusPriceCents!: AiSettings['plusPriceCents'];
+  @IsOptional() @IsObject() plusYearPriceCents?: AiSettings['plusYearPriceCents'];
 }
 
 @Controller('ai')

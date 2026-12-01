@@ -13,6 +13,7 @@ import {
   type AiTier,
   type AiTierSettings,
   type PortalState,
+  PLUS_PRICE_DEFAULT,
 } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { PageHeader } from '../../../components/page-header';
@@ -42,7 +43,7 @@ function Settings() {
   const [tier, setTier] = useState<AiTier>('plus');
   const action = useAction();
   useEffect(() => {
-    if (view.data && !draft) setDraft({ tiers: view.data.tiers, providers: view.data.providers, trialDays: view.data.trialDays, plusPriceCents: view.data.plusPriceCents });
+    if (view.data && !draft) setDraft({ tiers: view.data.tiers, providers: view.data.providers, trialDays: view.data.trialDays, plusPriceCents: view.data.plusPriceCents, plusYearPriceCents: view.data.plusYearPriceCents });
   }, [view.data, draft]);
   if (!portal.data) return <Spinner />;
   if (!developer) return <ErrorNote message="AI settings are for the developer." />;
@@ -51,7 +52,7 @@ function Settings() {
   const current = draft.tiers[tier];
   const setTierValue = <K extends keyof AiTierSettings>(key: K, value: AiTierSettings[K]) =>
     setDraft({ ...draft, tiers: { ...draft.tiers, [tier]: { ...current, [key]: value } } });
-  const changed = JSON.stringify(draft) !== JSON.stringify({ tiers: data.tiers, providers: data.providers, trialDays: data.trialDays, plusPriceCents: data.plusPriceCents });
+  const changed = JSON.stringify(draft) !== JSON.stringify({ tiers: data.tiers, providers: data.providers, trialDays: data.trialDays, plusPriceCents: data.plusPriceCents, plusYearPriceCents: data.plusYearPriceCents });
 
   const model = (key: 'photoModel' | 'photoFallbackModel' | 'chatModel' | 'chatFallbackModel', label: string, hint?: string) => (
     <Field label={label} hint={hint}>
@@ -169,12 +170,23 @@ function Settings() {
           <Field label="Trial days">
             <Input inputMode="numeric" value={String(draft.trialDays)} onChange={(event) => setDraft({ ...draft, trialDays: Math.max(1, Math.round(Number(event.target.value) || 1)) })} />
           </Field>
-          <Field label="Plus price (USD cents)" hint="For the economics page.">
+          <Field label="Plus monthly price (USD cents)" hint="Shown to buyers; keep equal to the price in Paddle.">
             <Input inputMode="numeric" value={String(draft.plusPriceCents.usd)} onChange={(event) => setDraft({ ...draft, plusPriceCents: { ...draft.plusPriceCents, usd: Math.max(0, Math.round(Number(event.target.value) || 0)) } })} />
           </Field>
-          <Field label="Plus price (EUR cents)">
+          <Field label="Plus monthly price (EUR cents)">
             <Input inputMode="numeric" value={String(draft.plusPriceCents.eur)} onChange={(event) => setDraft({ ...draft, plusPriceCents: { ...draft.plusPriceCents, eur: Math.max(0, Math.round(Number(event.target.value) || 0)) } })} />
           </Field>
+          {(['usd', 'eur'] as const).map((currency) => (
+            <Field key={currency} label={`Plus yearly price (${currency.toUpperCase()} cents)`}>
+              <Input
+                inputMode="numeric"
+                value={String(draft.plusYearPriceCents?.[currency] ?? PLUS_PRICE_DEFAULT.year[currency])}
+                onChange={(event) =>
+                  setDraft({ ...draft, plusYearPriceCents: { ...(draft.plusYearPriceCents ?? PLUS_PRICE_DEFAULT.year), [currency]: Math.max(0, Math.round(Number(event.target.value) || 0)) } })
+                }
+              />
+            </Field>
+          ))}
         </div>
       </section>
 
@@ -188,14 +200,14 @@ function Settings() {
             void action.run(async () => {
               const saved = await api.put<AiSettingsView>('/ai/admin/settings', draft);
               await view.mutate(saved, false);
-              setDraft({ tiers: saved.tiers, providers: saved.providers, trialDays: saved.trialDays, plusPriceCents: saved.plusPriceCents });
+              setDraft({ tiers: saved.tiers, providers: saved.providers, trialDays: saved.trialDays, plusPriceCents: saved.plusPriceCents, plusYearPriceCents: saved.plusYearPriceCents });
             })
           }
         >
           {action.pending ? 'Saving…' : 'Save'}
         </button>
         {changed && (
-          <button type="button" className="btn-ghost" onClick={() => setDraft({ tiers: data.tiers, providers: data.providers, trialDays: data.trialDays, plusPriceCents: data.plusPriceCents })}>
+          <button type="button" className="btn-ghost" onClick={() => setDraft({ tiers: data.tiers, providers: data.providers, trialDays: data.trialDays, plusPriceCents: data.plusPriceCents, plusYearPriceCents: data.plusYearPriceCents })}>
             Undo changes
           </button>
         )}

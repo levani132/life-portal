@@ -18,7 +18,7 @@ let subscription: PaddleSubscription;
 beforeAll(async () => {
   api = await startApi();
   Object.assign(api.app.get(CONFIG), {
-    paddle: { apiKey: 'pdl_sdbx_apikey', webhookSecret: secret, clientToken: 'test_client_token', prices: { usd: 'pri_usd', eur: 'pri_eur' }, sandbox: true },
+    paddle: { apiKey: 'pdl_sdbx_apikey', webhookSecret: secret, clientToken: 'test_client_token', prices: { usd: 'pri_usd', eur: 'pri_eur' }, yearPrices: { usd: 'pri_year_usd' }, sandbox: true },
   });
   const gateway = api.app.get(PaddleGateway);
   gateway.createTransaction = async (price, userId, customer, trialDays) => {
@@ -45,7 +45,9 @@ describe('Plus through Paddle', () => {
       available: true,
       provider: 'paddle',
       paddle: { clientToken: 'test_client_token', sandbox: true },
-      prices: { usd: 500, eur: 500 },
+      prices: { usd: 1199, eur: 1199 },
+      // Yearly only where a yearly price is configured.
+      yearPrices: { usd: 7999 },
     });
     expect((await api.call<{ transactionId: string }>(ana, 'POST', '/billing/checkout', { currency: 'eur' })).body).toEqual({ transactionId: 'txn_01' });
     expect(calls.transactions).toEqual([{ price: 'pri_eur', userId: ana.id }]);
@@ -106,6 +108,23 @@ describe('Plus through Paddle', () => {
     expect((await api.call<{ code: string }>(cy, 'POST', '/billing/checkout', { currency: 'usd', trial: true })).body.code).toBe('TRIAL_USED');
     await api.call(cy, 'POST', '/billing/checkout', { currency: 'usd' });
     expect(calls.transactions.at(-1)).toEqual({ price: 'pri_usd', userId: cy.id, customer: 'ctm_cy' });
+  });
+
+  it('sells the yearly plan where a yearly price exists, and records how the subscription is billed', async () => {
+    const di = await api.account('di');
+    await api.call(di, 'POST', '/billing/checkout', { currency: 'usd', interval: 'year' });
+    expect(calls.transactions.at(-1)).toEqual({ price: 'pri_year_usd', userId: di.id });
+    // No yearly price in euros: refused, not sold monthly instead.
+    expect((await api.call<{ code: string }>(di, 'POST', '/billing/checkout', { currency: 'eur', interval: 'year' })).body.code).toBe('BILLING_OFF');
+    expect((await api.call(di, 'POST', '/billing/checkout', { currency: 'usd', interval: 'week' })).status).toBe(400);
+
+    subscription = {
+      id: 'sub_di', status: 'active', customer_id: 'ctm_di', currency_code: 'USD', custom_data: { userId: di.id }, billing_cycle: { interval: 'year', frequency: 1 },
+      current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2027-12-01T09:00:00Z' }, scheduled_change: null,
+    };
+    await hook({ event_type: 'subscription.created', data: { id: 'sub_di' } });
+    expect((await api.call<BillingStatus>(di, 'GET', '/billing')).body.subscription).toEqual({ status: 'active', until: '2027-12-01', endsAtPeriodEnd: false, currency: 'usd', interval: 'year' });
+    expect((await api.call<MyPlan>(di, 'GET', '/ai/plan?today=2027-06-01')).body).toMatchObject({ tier: 'plus', until: '2027-12-01' });
   });
 
   it('ignores a subscription for no known account, and cancels a live one before the account is deleted', async () => {
