@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Plus in Menu, and keeping a plan you cancelled
+
+- Menu shows what you can take: the free week if you have not used it, the Plus offer if you
+  have, and "Keep Plus" if you cancelled and it has not ended yet.
+- "Keep Plus" takes the cancellation back: it renews as before and nothing is charged now.
+
 ## 2026-12-01: Plus is $11.99 a month or $79.99 a year
 
 - Plus costs $11.99 or €11.99 a month, or $79.99 or €79.99 a year, tax included: the price you

@@ -36,6 +36,11 @@ LP-89), and being able to ask for the verified mark (`docs/modules/verification.
    and `transaction.*` events re-read the subscription from Paddle; Plus is on while `active`,
    `trialing` or `past_due`, until `current_billing_period.ends_at`; a scheduled cancel shows as
    "ends on". The account comes from the stored customer, else `custom_data.userId`, and must exist.
+   **Keep Plus** (`POST /billing/keep`, LP-92): for a subscription that was cancelled and has not
+   ended yet, removes the scheduled cancel at Paddle (`PATCH /subscriptions/:id
+   { scheduled_change: null }`) and follows its answer; nothing is charged, it renews on the day
+   it would have ended. 404 without a subscription, 409 `NOT_ENDING` when it is not set to end.
+   One that has ended cannot be brought back: that is a new purchase.
 3. **Manage subscription** (Menu → AI this month) opens Paddle's customer portal (a portal
    session for the customer): card, receipts, cancelling. That is the one place to cancel, and the
    trial's terms name it before the person starts; do not move it deeper or hide it.

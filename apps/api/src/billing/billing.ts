@@ -5,7 +5,7 @@ import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
 import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingInterval, type BillingStatus } from '@life-portal/shared-types';
-import { alreadySubscribed, noSubscription, PaddleGateway, paddlePrice, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
+import { alreadySubscribed, noSubscription, notEnding, PaddleGateway, paddlePrice, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
@@ -77,6 +77,11 @@ export class StripeGateway {
 
   async cancel(id: string): Promise<void> {
     await this.stripe().subscriptions.cancel(id);
+  }
+
+  /** Take back a cancellation that has not happened yet. */
+  keep(id: string): Promise<Stripe.Subscription> {
+    return this.stripe().subscriptions.update(id, { cancel_at_period_end: false });
   }
 
   event(raw: Buffer, signature: string): Stripe.Event {
@@ -170,6 +175,20 @@ export class BillingService {
     if (!row) throw noSubscription();
     if (row.provider === 'paddle') return { url: await this.paddle.portal(row.customerId, row.subscriptionId) };
     return { url: await this.gateway.portal(row.customerId, `${this.config.webBaseUrl}/settings/ai-usage`) };
+  }
+
+  /**
+   * "Keep Plus" (LP-92): the person cancelled, the period has not ended, and they changed their
+   * mind. The cancellation is removed at the provider and the row follows the provider's answer.
+   * Nothing is charged now: the subscription simply renews on the day it would have ended.
+   */
+  async keep(userId: string): Promise<BillingStatus> {
+    const row = await this.customers.findOne({ userId }).lean();
+    if (!row?.subscriptionId) throw noSubscription();
+    if (!row.endsAtPeriodEnd || !row.status || !PAID_STATUSES.has(row.status)) throw notEnding();
+    if (row.provider === 'paddle') await this.syncPaddle(await this.paddle.keep(row.subscriptionId));
+    else await this.sync(await this.gateway.keep(row.subscriptionId));
+    return this.status(userId);
   }
 
   /**
@@ -378,6 +397,13 @@ export class BillingController {
   @HttpCode(200)
   checkout(@CurrentUser('userId') userId: string, @Body() dto: CheckoutDto) {
     return this.billing.checkout(userId, dto.currency, dto.trial === true, dto.interval ?? 'month');
+  }
+
+  @AsPerson()
+  @Post('keep')
+  @HttpCode(200)
+  keep(@CurrentUser('userId') userId: string) {
+    return this.billing.keep(userId);
   }
 
   @AsPerson()

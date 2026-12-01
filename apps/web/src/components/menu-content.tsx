@@ -20,17 +20,16 @@ import {
   BadgeCheck,
 } from 'lucide-react';
 import { MODULES, type MyPlan, type PortalState } from '@life-portal/shared-types';
-import { api } from '../lib/api';
 import { todayLocal } from '../lib/local-day';
-import { TrialCard } from './trial-card';
+import { PlusInvite } from './plus-invite';
 import { useAuth } from '../lib/auth-context';
-import { revalidate, useApi } from '../lib/hooks';
+import { useApi } from '../lib/hooks';
 import { IdentitySwitcher } from './identity-switcher';
 import { isTeam, openBugReport } from '../lib/team';
 export function MenuContent() {
   const { logout } = useAuth();
   const { data } = useApi<PortalState>('/portal');
-  // Spec 053: the gentle reminder that a free week is waiting (three times at most, weeks apart).
+  // LP-92: the invitation to Plus (the free week, the offer, or keeping a cancelled plan).
   const plan = useApi<MyPlan>(data?.access.nutrition && !data.page ? `/ai/plan?today=${todayLocal()}` : null);
   const requests = useApi<{ count: number; more: boolean }>(
     data?.access.social ? '/social/requests/count' : null,
@@ -144,13 +143,9 @@ export function MenuContent() {
   return (
     <div className="mx-auto max-w-2xl">
       <IdentitySwitcher />
-      {plan.data?.offerTrialNow && (
-        <div className="mb-3">
-          <TrialCard
-            plan={plan.data}
-            onStarted={() => void revalidate('/ai/')}
-            onDismiss={() => void api.post(`/ai/plan/trial-offer-seen?today=${todayLocal()}`).then(() => revalidate('/ai/'))}
-          />
+      {plan.data && (
+        <div className="mb-3 empty:hidden">
+          <PlusInvite plan={plan.data} />
         </div>
       )}
       <div className="card divide-y divide-border">

@@ -3298,3 +3298,11 @@ The app shows the prices kept in AI settings and Paddle charges its own, so the 
 equal by hand. The economics page still estimates revenue from the monthly price for every
 paying person: a yearly subscriber is over-counted until it reads the plan.
 
+## 2026-12-01 · Menu always invites to Plus (LP-92)
+
+Owner's decision, replacing the reminder of 2026-11-30 (three times at most, weeks apart,
+dismissable): Menu shows the free week while it is unused, the Plus offer once it is used, and
+"Keep Plus" for someone who cancelled and still has time left. Menu is where a person goes to
+look for such things; everyday screens still carry no offer. Someone on Plus that renews sees
+nothing.
+

@@ -67,7 +67,7 @@ export class PaddleGateway {
     return this.config.paddle?.sandbox ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
   }
 
-  private async call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  private async call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
     const paddle = this.config.paddle;
     if (!paddle) throw new ServiceUnavailableException({ code: 'BILLING_OFF', message: 'Paying for Plus is not open yet.' });
     let response: Response;
@@ -138,6 +138,15 @@ export class PaddleGateway {
     return data.urls.general.overview;
   }
 
+  /**
+   * Take back a cancellation that has not happened yet (LP-92): Paddle keeps a cancel as a
+   * scheduled change until the period ends, and removing it lets the subscription renew as before.
+   * A subscription that has already ended cannot be brought back; that is a new purchase.
+   */
+  keep(id: string): Promise<PaddleSubscription> {
+    return this.call<PaddleSubscription>('PATCH', `/subscriptions/${encodeURIComponent(id)}`, { scheduled_change: null });
+  }
+
   async cancelNow(id: string): Promise<void> {
     await this.call('POST', `/subscriptions/${encodeURIComponent(id)}/cancel`, { effective_from: 'immediately' });
   }
@@ -156,4 +165,5 @@ export function paddlePrice(config: AppConfig, currency: BillingCurrency, interv
 
 export const alreadySubscribed = () => new ConflictException({ code: 'ALREADY_SUBSCRIBED', message: 'You already have Plus. Manage it from the same place.' });
 export const trialUsed = () => new BadRequestException({ code: 'TRIAL_USED', message: 'The free week has already been used on this account.' });
+export const notEnding = () => new ConflictException({ code: 'NOT_ENDING', message: 'Your subscription is not set to end.' });
 export const noSubscription = () => new NotFoundException('There is no subscription to manage.');

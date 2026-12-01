@@ -69,8 +69,11 @@ everyday screens.
 renews. That is the free week only while payments are not set up: once they are, it is the start
 of a subscription, taken with a card through the checkout, and this route answers 400
 `TRIAL_NEEDS_CARD` (`docs/modules/billing.md`, "The free week"). A person on that week is `plus`
-from the provider, not `trial`. Offered once in setup (step `plus-trial-v1`, only with Food on; "Not now" skips) and as a
-dismissable card at the top of Menu (`POST /ai/plan/trial-offer-seen`). The developer gives or
+from the provider, not `trial`. Offered once in setup (step `plus-trial-v1`, only with Food on; "Not now" skips) and at the top
+of Menu (`PlusInvite`, LP-92), which always shows what the person could take: the free week while
+it is unused, the Plus offer once it is used and they are on Free, and "Keep Plus" when they
+cancelled and still have time left. `offerTrialNow` and `POST /ai/plan/trial-offer-seen` (the
+earlier, dismissable reminder) are no longer used by the web. The developer gives or
 takes back Plus in Menu → People (`GET/PUT /ai/admin/plus/:userId`); only a gift can be taken back
 there.
 

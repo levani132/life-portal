@@ -28,6 +28,7 @@ beforeAll(async () => {
   gateway.subscription = async () => subscription;
   gateway.portal = async (customer) => `https://sandbox-customer-portal.paddle.com/${customer}`;
   gateway.cancelNow = async (id) => void calls.cancelled.push(id);
+  gateway.keep = async () => (subscription = { ...subscription, scheduled_change: null });
 });
 afterAll(() => api?.close());
 
@@ -125,6 +126,24 @@ describe('Plus through Paddle', () => {
     await hook({ event_type: 'subscription.created', data: { id: 'sub_di' } });
     expect((await api.call<BillingStatus>(di, 'GET', '/billing')).body.subscription).toEqual({ status: 'active', until: '2027-12-01', endsAtPeriodEnd: false, currency: 'usd', interval: 'year' });
     expect((await api.call<MyPlan>(di, 'GET', '/ai/plan?today=2027-06-01')).body).toMatchObject({ tier: 'plus', until: '2027-12-01' });
+  });
+
+  it('lets a person keep a subscription they cancelled, until it has ended', async () => {
+    const eli = await api.account('eli');
+    expect((await api.call(eli, 'POST', '/billing/keep')).status).toBe(404);
+    subscription = {
+      id: 'sub_eli', status: 'active', customer_id: 'ctm_eli', currency_code: 'USD', custom_data: { userId: eli.id }, billing_cycle: { interval: 'month', frequency: 1 },
+      current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2027-01-01T09:00:00Z' }, scheduled_change: null,
+    };
+    await hook({ event_type: 'subscription.created', data: { id: 'sub_eli' } });
+    // Nothing to take back while it renews.
+    expect((await api.call<{ code: string }>(eli, 'POST', '/billing/keep')).body.code).toBe('NOT_ENDING');
+    subscription = { ...subscription, scheduled_change: { action: 'cancel', effective_at: '2027-01-01T09:00:00Z' } };
+    await hook({ event_type: 'subscription.updated', data: { id: 'sub_eli' } });
+    expect((await api.call<BillingStatus>(eli, 'GET', '/billing')).body.subscription?.endsAtPeriodEnd).toBe(true);
+    const kept = await api.call<BillingStatus>(eli, 'POST', '/billing/keep');
+    expect(kept.body.subscription).toEqual({ status: 'active', until: '2027-01-01', endsAtPeriodEnd: false, currency: 'usd', interval: 'month' });
+    expect((await api.call<MyPlan>(eli, 'GET', '/ai/plan?today=2026-12-20')).body.tier).toBe('plus');
   });
 
   it('ignores a subscription for no known account, and cancels a live one before the account is deleted', async () => {

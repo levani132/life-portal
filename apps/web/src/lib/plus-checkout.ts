@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { BillingCheckout, BillingCurrency, BillingInterval, BillingStatus } from '@life-portal/shared-types';
 import { api } from './api';
-import { useApi } from './hooks';
+import { revalidate, useApi } from './hooks';
 import { openPaddleCheckout } from './paddle';
 
 export const money = (cents: number, currency: BillingCurrency) =>
@@ -101,5 +101,15 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
     price: plans.find((plan) => plan.interval === interval)?.label,
     start: (trial: boolean, onCompleted?: () => void) => chosen && go('/billing/checkout', { currency: chosen, interval, ...(trial ? { trial: true } : {}) }, onCompleted),
     manage: () => go('/billing/portal'),
+    /** Take back a cancellation before the period ends: Plus renews as before, nothing is charged now. */
+    keep: () => {
+      setPending(true);
+      setError(null);
+      api
+        .post('/billing/keep')
+        .then(() => Promise.all([revalidate('/billing'), revalidate('/ai/')]))
+        .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That did not work. Try again.'))
+        .finally(() => setPending(false));
+    },
   };
 }

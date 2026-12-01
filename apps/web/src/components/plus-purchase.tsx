@@ -12,7 +12,7 @@ import { PlanPicker } from './plan-picker';
  */
 export function PlusPurchase({ plan }: { plan: MyPlan }) {
   const checkout = usePlusCheckout();
-  const { billing, chosen, others, setCurrency, pending, error, start, manage } = checkout;
+  const { billing, chosen, others, setCurrency, pending, error, start, manage, keep } = checkout;
   if (!billing?.available) return null;
   const subscription = billing.subscription;
   const paying = subscription && ['active', 'trialing', 'past_due'].includes(subscription.status);
@@ -36,6 +36,11 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
                   : 'Plus is active.'}
         </p>
         {error && <p className="text-sm text-danger">{error}</p>}
+        {subscription.endsAtPeriodEnd && subscription.status !== 'past_due' && (
+          <button type="button" className="btn-primary mr-2" disabled={pending} onClick={keep}>
+            Keep Plus
+          </button>
+        )}
         <button type="button" className="btn" disabled={pending} onClick={manage}>
           {pending ? 'Opening…' : 'Manage subscription'}
         </button>
