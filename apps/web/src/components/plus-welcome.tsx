@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Camera, Flag, MessageCircle, ScanLine, Sparkles } from 'lucide-react';
+import { BadgeCheck, Camera, Flag, MessageCircle, ScanLine, Sparkles } from 'lucide-react';
 import type { AiUsageMe } from '@life-portal/shared-types';
 import { money, usePlusCheckout } from '../lib/plus-checkout';
 import { AI_CHAT_PATH } from './ai-chat';
@@ -56,6 +56,7 @@ export function PlusWelcome({ usage }: { usage: AiUsageMe }) {
     { icon: MessageCircle, title: 'The AI coach, every day', text: 'It knows your day and your targets, and remembers what matters to you.', href: AI_CHAT_PATH, action: 'Ask the coach' },
     { icon: ScanLine, title: 'Labels and photos in chat', text: 'Read a nutrition label from a photo, or send the coach a picture, from the same allowance.' },
     { icon: Flag, title: 'More pages', text: 'Create up to 10 pages of your own, instead of 3.' },
+    { icon: BadgeCheck, title: 'The verified mark', text: 'Show people this account is really you. We check each request by hand.', href: '/settings/verification', action: 'Ask to be verified' },
   ];
   return (
     <div className="mx-auto max-w-xl space-y-5 py-4">

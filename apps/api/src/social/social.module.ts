@@ -83,6 +83,8 @@ import { FxModule } from '../fx/fx.module';
 import { MediaService } from '../media/media.service';
 import { SharedWidgetsService } from './shared-widgets.service';
 import { ForPages } from '../auth/acting';
+import { AiCoreService } from '../ai/ai-core';
+import { AiCoreModule } from '../ai/ai-core.module';
 
 @Schema({ ...baseSchemaOptions, collection: 'social_profiles' })
 class SocialProfile {
@@ -103,6 +105,12 @@ class SocialProfile {
   @Prop() official?: boolean;
   /** Spec 040: run with AI, as its manager declared; a copy of `users.aiManaged`. */
   @Prop() aiManaged?: boolean;
+  /**
+   * LP-90: the owner approved this person's verification, for the display name they had then.
+   * Set only by `VerificationService`; removed when the display name changes. Whether the mark
+   * shows is decided on read: it also needs Plus today.
+   */
+  @Prop() verified?: boolean;
 }
 const ProfileSchema = SchemaFactory.createForClass(SocialProfile);
 export class ProfileUpdateDto implements SocialProfileUpdate {
@@ -178,6 +186,7 @@ export class SocialService implements OnModuleInit {
     private readonly media: MediaService,
     @Optional() @Inject(IMAGE_CHECKER) private readonly imageChecker: ImageChecker | null = null,
     @Optional() private readonly follows?: FollowsService,
+    @Optional() private readonly ai?: AiCoreService,
   ) {}
   /** Friend notifications and their Activity rows (docs/modules/notifications.md). */
   onModuleInit() {
@@ -219,7 +228,7 @@ export class SocialService implements OnModuleInit {
     if (!userIds.length) return new Map();
     const rows = await this.profiles
       .find({ userId: { $in: [...new Set(userIds)] } })
-      .select('userId displayName username avatarKey kind official aiManaged')
+      .select('userId displayName username avatarKey kind official aiManaged verified')
       .lean();
     return new Map(
       await Promise.all(
@@ -241,7 +250,23 @@ export class SocialService implements OnModuleInit {
       ...(profile.kind === 'page' ? { isPage: true as const } : {}),
       ...(profile.kind === 'page' && profile.official ? { official: true as const } : {}),
       ...(profile.kind === 'page' && profile.aiManaged ? { aiManaged: true as const } : {}),
+      ...((await this.showsVerified(profile)) ? { verified: true as const } : {}),
     };
+  }
+  /** LP-90: the mark shows for an approved person while they are on Plus; never stored as such. */
+  private async showsVerified(profile: SocialProfile): Promise<boolean> {
+    if (!profile.verified || profile.kind === 'page' || !this.ai) return false;
+    return (await this.ai.tierOf(profile.userId, new Date().toISOString().slice(0, 10))) === 'plus';
+  }
+  /** LP-90: the owner's decision on a person's verification. Only `VerificationService` calls this. */
+  async setVerified(userId: string, verified: boolean): Promise<void> {
+    await this.profiles.updateOne({ userId, kind: { $ne: 'page' } }, verified ? { $set: { verified: true } } : { $unset: { verified: '' } });
+  }
+  /** LP-90: the stored approval and the name it would vouch for, for the verification screens. */
+  async verificationFacts(userIds: string[]): Promise<Map<string, { displayName: string; username: string; verified: boolean }>> {
+    if (!userIds.length) return new Map();
+    const rows = await this.profiles.find({ userId: { $in: userIds } }).select('userId displayName username verified').lean();
+    return new Map(rows.map((row) => [row.userId, { displayName: row.displayName, username: row.username, verified: row.verified === true }]));
   }
   /**
    * Spec 040: a page's profile, made with the page. The username comes from the same pool as
@@ -510,6 +535,9 @@ export class SocialService implements OnModuleInit {
     if (!dto.displayName.trim())
       throw new ConflictException('Choose a display name.');
     await this.own(userId);
+    // LP-90: a verified mark vouches for a name; under another name it would vouch for nothing.
+    const before = await this.profiles.findOne({ userId }).select('displayName verified').lean();
+    const renamed = !!before?.verified && before.displayName !== dto.displayName.trim();
     try {
       await this.profiles.updateOne(
         { userId },
@@ -519,6 +547,7 @@ export class SocialService implements OnModuleInit {
             displayName: dto.displayName.trim(),
             bio: dto.bio.trim(),
           },
+          ...(renamed ? { $unset: { verified: '' } } : {}),
         },
       );
     } catch (error) {
@@ -848,6 +877,7 @@ export class SocialController {
     FxModule,
     TrainingModule,
     DashboardModule,
+    AiCoreModule,
   ],
   controllers: [SocialController],
   providers: [SocialService, SharedWidgetsService, SocialNoStore],

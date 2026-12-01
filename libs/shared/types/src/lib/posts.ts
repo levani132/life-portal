@@ -99,6 +99,8 @@ export interface PostAuthor {
   isPage?: true;
   /** Spec 040: the app's own page. */
   official?: true;
+  /** LP-90: a person the owner verified, while they are on Plus. */
+  verified?: true;
   /** Spec 040: a page its manager says is run with AI. */
   aiManaged?: true;
 }

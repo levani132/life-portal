@@ -68,6 +68,8 @@ export interface SocialPerson {
   isPage?: true;
   /** Spec 040: the app's own page. */
   official?: true;
+  /** LP-90: a person the owner verified, while they are on Plus. */
+  verified?: true;
   /** Spec 040: a page its manager says is run with AI. */
   aiManaged?: true;
   /** Whether the viewer follows this account: on a page for anyone, on a person only when the viewer is a page. */

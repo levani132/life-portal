@@ -34,3 +34,4 @@ export * from './lib/programmes';
 export * from './lib/meal-guess';
 export * from './lib/ai';
 export * from './lib/ai-chat';
+export * from './lib/verification';

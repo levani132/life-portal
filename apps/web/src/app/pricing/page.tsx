@@ -29,6 +29,7 @@ export default function PricingPage() {
           <li>The AI coach every day: up to 60 messages a day, with memory of what matters to you.</li>
           <li>Answering the AI&rsquo;s questions about a meal never counts.</li>
           <li>Up to 10 pages of your own, instead of 3.</li>
+          <li>The verified mark beside your name, once we have checked that the account is yours.</li>
           <li>A handwritten Plus on the LifePortal name in your app.</li>
           <li>Everything in Free.</li>
         </ul>

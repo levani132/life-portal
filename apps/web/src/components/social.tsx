@@ -52,7 +52,7 @@ import { api } from '../lib/api';
 import { actingPageId } from '../lib/identity';
 import { revalidate, useAction, useApi } from '../lib/hooks';
 import { PageMark } from './identity-switcher';
-import { FollowToggle, OfficialMark, PageFollow } from './follow';
+import { FollowToggle, OfficialMark, PageFollow, VerifiedMark } from './follow';
 import { ErrorNote, Input, Spinner } from './ui';
 import { Avatar } from './avatar';
 import { DropdownMenu, type DropdownItem } from './dropdown-menu';
@@ -499,6 +499,7 @@ export function ProfileView({ userId }: { userId?: string }) {
               <h1 className="row-start-2 min-w-0 break-words text-xl font-semibold leading-tight sm:text-2xl">
                 {person.displayName}
                 {person.official && <OfficialMark className="ml-1.5" />}
+                {person.verified && <VerifiedMark className="ml-1.5" />}
                 {person.isPage && <PageMark className="ml-2" ai={person.aiManaged} />}
               </h1>
               {/* One line: a long username is cut short, so the chip never wraps under it (two

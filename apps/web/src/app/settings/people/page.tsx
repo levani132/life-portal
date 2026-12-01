@@ -12,6 +12,7 @@ import {
   type AdminAccountsPage,
   type MyPlan,
   type PortalState,
+  type VerificationReview,
 } from '@life-portal/shared-types';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { OfficialMark } from '../../../components/follow';
@@ -88,6 +89,7 @@ function People() {
           </button>
         ))}
       </div>
+      <VerificationRequests />
       <div className="mb-3">
         <AssistantCapsEditor />
       </div>
@@ -129,6 +131,67 @@ function People() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * LP-90: people asking for the verified mark. The owner opens each link, checks that it names
+ * this account or links back to it, and approves or declines with a reason the person will read.
+ */
+function VerificationRequests() {
+  const requests = useApi<VerificationReview[]>('/verification/admin');
+  const action = useAction();
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  if (!requests.data?.length) return null;
+  const decide = (userId: string, approve: boolean) =>
+    void action.run(() => api.put(`/verification/admin/${userId}`, { approve, ...(approve || !reasons[userId]?.trim() ? {} : { reason: reasons[userId]!.trim() }) }).then(() => revalidate('/verification')), {
+      revalidate: false,
+    });
+  return (
+    <section className="card mb-3 space-y-3 p-4" aria-label="Verification requests">
+      <h2 className="font-semibold">Verification requests ({requests.data.length})</h2>
+      {action.error && <ErrorNote message={action.error} />}
+      <ul className="space-y-4">
+        {requests.data.map((request) => (
+          <li key={request.userId} className="space-y-2 border-t border-border pt-3 first:border-t-0 first:pt-0">
+            <p className="text-sm">
+              <Link href={`/people/${request.userId}`} className="font-semibold hover:text-accent-hover">
+                {request.displayName || 'No profile'}
+              </Link>{' '}
+              <span className="text-ink-faint">@{request.username}</span>
+            </p>
+            <p className="text-sm text-ink-muted">
+              Asks to be verified as <span className="font-semibold text-ink">{request.name}</span>
+            </p>
+            <ul className="space-y-1 text-sm">
+              {request.links.map((link) => (
+                <li key={link} className="break-all">
+                  <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline">
+                    {link}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            {request.note && <p className="whitespace-pre-wrap text-sm text-ink-muted">{request.note}</p>}
+            <Input
+              aria-label="Reason, if declining"
+              placeholder="Reason, if declining (the person reads it)"
+              maxLength={300}
+              value={reasons[request.userId] ?? ''}
+              onChange={(event) => setReasons({ ...reasons, [request.userId]: event.target.value })}
+            />
+            <div className="flex gap-2">
+              <button type="button" className="btn-primary" disabled={action.pending} onClick={() => decide(request.userId, true)}>
+                Approve
+              </button>
+              <button type="button" className="btn-danger" disabled={action.pending} onClick={() => decide(request.userId, false)}>
+                Decline
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

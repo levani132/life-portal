@@ -47,7 +47,7 @@ import { CopyTrainingButton, TrainingAttachmentView } from './training/training-
 import { revalidate, useAction, useApi } from '../lib/hooks';
 import { ByPersonMark, PageMark } from './identity-switcher';
 import { recordPostView } from '../lib/post-views';
-import { OfficialMark } from './follow';
+import { OfficialMark, VerifiedMark } from './follow';
 import { SOCIAL_REFRESH } from '../lib/social-hooks';
 import {
   FeedMetricsContext,
@@ -549,6 +549,7 @@ export function PostCard({
             {post.author.displayName}
           </Link>
           {post.author.official && <OfficialMark className="ml-1" />}
+          {post.author.verified && <VerifiedMark className="ml-1" />}
           {post.author.isPage && <PageMark className="ml-1.5" ai={post.author.aiManaged} />}
           {post.byPerson && <ByPersonMark className="ml-1" />}
           <div className="flex items-center gap-1 text-[11px] leading-tight text-ink-faint">

@@ -19,6 +19,15 @@ export function OfficialMark({ className = '' }: { className?: string }) {
   );
 }
 
+/** LP-90: a person the owner verified, shown beside their name while they are on Plus. */
+export function VerifiedMark({ className = '' }: { className?: string }) {
+  return (
+    <span title="Verified" className={`inline-flex shrink-0 align-middle text-info ${className}`}>
+      <BadgeCheck size={15} aria-label="Verified" />
+    </span>
+  );
+}
+
 const followers = (count: number) => `${count.toLocaleString()} ${count === 1 ? 'follower' : 'followers'}`;
 
 function useFollow(pageId: string) {

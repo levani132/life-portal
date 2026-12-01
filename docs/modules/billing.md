@@ -7,7 +7,8 @@ Rows record their `provider`, so both can run side by side during a move.
 
 What Plus gives beyond the AI allowances (`docs/modules/ai.md`): ten pages instead of three
 (`docs/modules/pages.md`) and the handwritten "Plus" on the header's wordmark (`Wordmark plus`,
-LP-89). `/pricing` lists all of it.
+LP-89), and being able to ask for the verified mark (`docs/modules/verification.md`, LP-90).
+`/pricing` lists all of it.
 
 ## Paddle
 

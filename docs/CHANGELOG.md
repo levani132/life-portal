@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: The verified mark
+
+- On Plus you can ask to be verified in Menu → Verification: give the name you are known by and
+  links that show the account is yours. We check each request by hand; no documents are asked
+  for. Once approved, a mark shows beside your name on your profile and posts.
+
 ## 2026-12-01: More pages and a mark for Plus
 
 - On Plus you can create up to 10 pages instead of 3.

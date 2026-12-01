@@ -15,6 +15,8 @@ export interface ChatPerson {
   /** Spec 040: a page, not a person; and the app's own page. */
   isPage?: true;
   official?: true;
+  /** LP-90: a verified person. */
+  verified?: true;
   aiManaged?: true;
 }
 

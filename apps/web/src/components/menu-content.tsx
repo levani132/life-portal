@@ -17,6 +17,7 @@ import {
   KanbanSquare,
   BarChart3,
   Database,
+  BadgeCheck,
 } from 'lucide-react';
 import { MODULES, type MyPlan, type PortalState } from '@life-portal/shared-types';
 import { api } from '../lib/api';
@@ -63,6 +64,8 @@ export function MenuContent() {
     },
     // Spec 053: this month's AI, for people with Food (pages cannot use it).
     ...(data?.access.nutrition && !data.page ? [{ href: '/settings/ai-usage', label: 'AI this month', icon: Sparkles }] : []),
+    // LP-90: asking for the verified mark (a person on Plus; pages have the official mark).
+    ...(data?.access.social && !data.page ? [{ href: '/settings/verification', label: 'Verification', icon: BadgeCheck }] : []),
     { href: '/settings', label: 'Settings', icon: Settings },
     { href: '/settings/data', label: 'Your data and account', icon: Database },
     ...(data?.access.nutrition

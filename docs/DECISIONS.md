@@ -3272,3 +3272,16 @@ up the week is as before: no card, nothing renews (there is nothing to take a ca
   a charge with a hidden way out is what card schemes, consumer law in the EU and the US, and
   Paddle as merchant of record all act on, and it produces chargebacks rather than revenue.
 
+## 2026-12-01 · Verified means checked, by links, and only while on Plus (LP-90)
+
+Owner's decision. The verified mark is a Plus perk, but it is not sold: a person on Plus may ask
+for it, and gets it only after the owner has checked, by hand, links that show the account is
+theirs. Selling the word "verified" without a check invites impersonation.
+
+- Links only, no identity documents: the app holds no passport or ID images, so there is nothing
+  of that kind to protect, export or delete. An AI pre-check may be added if requests grow.
+- The approval is stored (`social_profiles.verified`); the mark is derived on read, because it
+  also needs Plus today. Plus ending hides it without anything being written.
+- The approval is for a name: changing the display name removes it and the person asks again.
+- People only. Pages keep "official"; whether a page pays once for a mark is not decided.
+
