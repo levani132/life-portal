@@ -50,6 +50,7 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
       <ul className="space-y-1 text-sm text-ink-muted">
         <li>A meal photo for every meal, read by the strong model.</li>
         <li>The AI coach every day, with memory.</li>
+        <li>Up to 10 pages of your own, instead of 3.</li>
         <li>Cancel any time from here; it runs to the end of the month you paid for.</li>
       </ul>
       {error && <p className="text-sm text-danger">{error}</p>}

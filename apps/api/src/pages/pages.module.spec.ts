@@ -18,6 +18,7 @@ async function world(options: { pagesOff?: string[] } = {}) {
   for (const id of [DEV, ANA, BEKA]) await users.create({ _id: new Types.ObjectId(id), email: `${id}@example.com`, name: id });
   const profiles = new Map<string, { displayName: string; username: string; bio: string }>();
   const erased: string[] = [];
+  const plusFor = new Set<string>();
   const access = {
     forUser: async (id: string) => {
       const row = users.docs.find((doc) => String(doc['_id']) === id);
@@ -38,8 +39,8 @@ async function world(options: { pagesOff?: string[] } = {}) {
     summaries: async (ids: string[]) => new Map(ids.flatMap((id) => (profiles.has(id) ? [[id, profiles.get(id)!] as const] : []))),
   };
   const accounts = { erase: async (id: string) => { erased.push(id); } };
-  const service = new PagesService(users as never, access as never, social as never, accounts as never, { developerUserId: DEV } as AppConfig, { followerCount: async () => 0 } as never, { registerPageResolver: () => undefined, register: () => undefined } as never, {} as never, {} as never);
-  return { service, users, profiles, erased };
+  const service = new PagesService(users as never, access as never, social as never, accounts as never, { developerUserId: DEV } as AppConfig, { followerCount: async () => 0 } as never, { registerPageResolver: () => undefined, register: () => undefined } as never, {} as never, {} as never, { tierOf: async () => plusFor.has(ANA) ? 'plus' : 'free' } as never);
+  return { service, users, profiles, erased, plusFor };
 }
 
 describe('PagesService', () => {
@@ -53,6 +54,20 @@ describe('PagesService', () => {
     expect(String(row['email'])).toMatch(/\.invalid$/);
     expect((await w.service.mine(ANA)).pages.map((one) => one.id)).toEqual([page.id]);
     expect((await w.service.mine(BEKA)).pages).toEqual([]);
+  });
+
+  it('lets a person on Plus create ten pages, and keeps them when Plus ends', async () => {
+    const w = await world();
+    for (const n of [1, 2, 3]) await w.service.create(ANA, { name: `P${n}`, username: `ana-${n}` });
+    await expect(w.service.create(ANA, { name: 'P4', username: 'ana-4' })).rejects.toMatchObject({ response: { code: 'PAGE_LIMIT', message: expect.stringContaining('Plus raises it to 10') } });
+    w.plusFor.add(ANA);
+    expect((await w.service.mine(ANA)).remaining).toBe(7);
+    for (const n of [4, 5, 6, 7, 8, 9, 10]) await w.service.create(ANA, { name: `P${n}`, username: `ana-${n}` });
+    await expect(w.service.create(ANA, { name: 'P11', username: 'ana-11' })).rejects.toMatchObject({ response: { code: 'PAGE_LIMIT' } });
+    w.plusFor.delete(ANA);
+    const mine = await w.service.mine(ANA);
+    expect(mine.pages).toHaveLength(10);
+    expect(mine.remaining).toBe(0);
   });
 
   it('holds a person to three pages, the developer to none, and a set limit to its number', async () => {

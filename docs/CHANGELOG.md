@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: More pages and a mark for Plus
+
+- On Plus you can create up to 10 pages instead of 3.
+- On Plus the LifePortal name at the top of the app carries a handwritten "Plus".
+
 ## 2026-12-01: A welcome to Plus
 
 - After paying for Plus or starting the free week, a short welcome shows what you now have,

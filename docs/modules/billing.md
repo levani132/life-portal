@@ -5,6 +5,10 @@ $500), while Paddle sells as the merchant of record to an Individual Entrepreneu
 When Paddle's keys are set it wins; the Stripe code below stays, off, for a US company later.
 Rows record their `provider`, so both can run side by side during a move.
 
+What Plus gives beyond the AI allowances (`docs/modules/ai.md`): ten pages instead of three
+(`docs/modules/pages.md`) and the handwritten "Plus" on the header's wordmark (`Wordmark plus`,
+LP-89). `/pricing` lists all of it.
+
 ## Paddle
 
 `apps/api/src/billing/paddle.ts` (`PaddleGateway`, plain HTTP; `verifyPaddleSignature`, tested).

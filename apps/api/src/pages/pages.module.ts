@@ -29,6 +29,7 @@ import {
   ACT_AS_HEADER,
   PAGE_BIO_MAX,
   PAGE_LIMIT_MAX,
+  PAGE_LIMIT_PLUS,
   PAGE_LIMIT_NONE,
   type AdminAccount,
   type AdminAccountsPage,
@@ -48,6 +49,8 @@ import { SocialGraphService } from '../social-graph/social-graph.module';
 import { AccessService, RequireModule } from '../access/access.module';
 import { FollowsService } from '../follows/follows.module';
 import { AccountModule } from '../account/account.module';
+import { AiCoreService } from '../ai/ai-core';
+import { AiCoreModule } from '../ai/ai-core.module';
 import { AccountService } from '../account/account.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ACT_MODE, AsPerson, ForPages, type ActMode } from '../auth/acting';
@@ -136,7 +139,13 @@ export class PagesService {
     private readonly notifications: NotificationsService,
     @InjectModel(PageInviteRecord.name) private readonly invites: Model<PageInviteRecord>,
     private readonly graph: SocialGraphService,
+    private readonly ai: AiCoreService,
   ) {}
+
+  /** Plus raises the number of pages a person may create (LP-89); the server's day is close enough for that. */
+  private async onPlus(personId: string): Promise<boolean> {
+    return (await this.ai.tierOf(personId, new Date().toISOString().slice(0, 10))) === 'plus';
+  }
 
   /** A page has no devices: its notifications go to its managers' (docs/modules/notifications.md). */
   onModuleInit() {
@@ -178,18 +187,19 @@ export class PagesService {
   async mine(personId: string): Promise<MyPages> {
     const { access } = await this.access.forUser(personId);
     if (!access.pages) return { pages: [], remaining: 0, assistant: false };
-    const [rows, person, created, own] = await Promise.all([
+    const [rows, person, created, own, plus] = await Promise.all([
       this.users.find({ kind: 'page', managers: personId }).sort({ createdAt: 1 }).lean<PageRow[]>(),
       this.users.findById(personId).select('pageLimit assistantPages').lean(),
       this.users.countDocuments({ kind: 'page', createdBy: personId }),
       // The person's own photo: while acting as a page, "my profile" is the page's.
       this.social.summaries([personId]),
+      this.onPlus(personId),
     ]);
     const personAvatarUrl = own.get(personId)?.avatarUrl;
     return {
       ...(personAvatarUrl ? { personAvatarUrl } : {}),
       pages: (await this.summaries(rows)).map((page, index) => ({ ...page, youOwn: pageOwner(rows[index]) === personId })),
-      remaining: pagesRemaining({ pageLimit: person?.pageLimit, developer: personId === this.config.developerUserId, created }),
+      remaining: pagesRemaining({ pageLimit: person?.pageLimit, developer: personId === this.config.developerUserId, plus, created }),
       assistant: person?.assistantPages === true,
     };
   }
@@ -203,8 +213,15 @@ export class PagesService {
       this.users.countDocuments({ kind: 'page', createdBy: personId }),
     ]);
     if (!person || person.kind === 'page') throw notManager();
-    if (!mayCreatePage({ pageLimit: person.pageLimit, developer: personId === this.config.developerUserId, created })) {
-      throw new ForbiddenException({ code: 'PAGE_LIMIT', message: 'You have reached the number of pages you can create. Write to support if you need more.' });
+    const plus = await this.onPlus(personId);
+    if (!mayCreatePage({ pageLimit: person.pageLimit, developer: personId === this.config.developerUserId, plus, created })) {
+      throw new ForbiddenException({
+        code: 'PAGE_LIMIT',
+        message:
+          plus || typeof person.pageLimit === 'number'
+            ? 'You have reached the number of pages you can create. Write to support if you need more.'
+            : `You have reached the number of pages you can create. Plus raises it to ${PAGE_LIMIT_PLUS}.`,
+      });
     }
     // Checked first for a clear answer; the profile's unique index is what actually decides.
     if (!(await this.social.usernameFree(dto.username))) throw usernameTaken();
@@ -803,7 +820,7 @@ export class IdentityController {
 
 @Global()
 @Module({
-  imports: [MongooseModule.forFeature([{ name: User.name, schema: UserSchema }, { name: PageInviteRecord.name, schema: PageInviteSchema }]), SocialModule, AccountModule],
+  imports: [MongooseModule.forFeature([{ name: User.name, schema: UserSchema }, { name: PageInviteRecord.name, schema: PageInviteSchema }]), SocialModule, AccountModule, AiCoreModule],
   controllers: [PagesController, PageOfficialController, PeopleAdminController, IdentityController, FollowsController],
   providers: [PagesService, ActingGuard],
   exports: [PagesService, ActingGuard],

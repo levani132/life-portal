@@ -23,6 +23,17 @@ describe('pages rules (spec 040)', () => {
     expect(pagesRemaining({ developer: false, created: 5, pageLimit: 2 })).toBe(0);
     expect(pagesRemaining({ developer: false, created: 1, pageLimit: -1 })).toBeNull();
   });
+
+  it('gives a person on Plus ten pages, unless the owner set their own number', () => {
+    expect(pageLimitFor({ developer: false, plus: true })).toBe(10);
+    expect(mayCreatePage({ developer: false, plus: true, created: 9 })).toBe(true);
+    expect(mayCreatePage({ developer: false, plus: true, created: 10 })).toBe(false);
+    // The owner's number wins both ways.
+    expect(pageLimitFor({ developer: false, plus: true, pageLimit: 2 })).toBe(2);
+    expect(pageLimitFor({ developer: false, plus: true, pageLimit: 40 })).toBe(40);
+    // Plus ending deletes nothing: the pages stay, no more can be made.
+    expect(pagesRemaining({ developer: false, plus: false, created: 7 })).toBe(0);
+  });
 });
 
 describe('followingAuthors', () => {

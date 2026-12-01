@@ -20,7 +20,7 @@ finds a page's name, features and suspension the way it finds a person's.
 | `createdBy` | Who created it; what that person's limit counts, even after a handover |
 | `ownerId` | Spec 045: the owner after a handover. Absent: the creator. `pageOwner()` answers who owns it |
 | `official`, `aiManaged` | The app's own page; run with AI (shown from slices 2 and 3) |
-| `pageLimit` (on a person) | How many pages they may create. Absent: 3. `-1`: no limit |
+| `pageLimit` (on a person) | How many pages they may create. Absent: 3, or 10 on Plus (`PAGE_LIMIT_PLUS`, LP-89). `-1`: no limit. A number set here wins over the plan |
 
 A page has no password and no sign-in identity. `users.email` is required and unique, so a page
 carries `<id>@pages.lifeportal.invalid`, which cannot receive mail; sign-in refuses any account
@@ -180,8 +180,9 @@ is also where a page is deleted (the username is typed to confirm).
 
 ## Limits and deletion
 
-`mayCreatePage()`: three pages per person by default, counted by `createdBy`; `pageLimit` on the
-person changes it; the developer has none. Deleting a page runs the account deletion for it.
+`mayCreatePage()`: three pages per person by default, ten on Plus (LP-89; `AiCoreService.tierOf`,
+so a gift, a paid plan or the card trial all count), counted by `createdBy`; `pageLimit` on the
+person replaces either; the developer has none. Plus ending deletes nothing. Deleting a page runs the account deletion for it.
 Deleting a person deletes every page only they manage, and removes them from pages others also
 manage.
 

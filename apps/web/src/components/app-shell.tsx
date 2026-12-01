@@ -28,7 +28,8 @@ import {
   LibraryBig,
   type LucideIcon,
 } from 'lucide-react';
-import type { PortalState } from '@life-portal/shared-types';
+import type { MyPlan, PortalState } from '@life-portal/shared-types';
+import { todayLocal } from '../lib/local-day';
 import { moduleForPath } from '@life-portal/shared-domain';
 import { useAuth } from '../lib/auth-context';
 import { RECOVERS, useApi } from '../lib/hooks';
@@ -92,6 +93,8 @@ function Portal({ children }: { children: ReactNode }) {
   );
   // Spec 040: a page has no badges, workouts or health data, so nothing asks for them.
   const isPage = !!portal.data?.page;
+  // The same read Menu makes, so it is asked once: a person on Plus gets the hand-written mark.
+  const plan = useApi<MyPlan>(portal.data?.access.nutrition && !isPage ? `/ai/plan?today=${todayLocal()}` : null);
   // Spec 051: which camera mode the centre button opens; read after mount (it lives on the device).
   const [captureMode, setCaptureMode] = useState<'food' | 'post'>('food');
   useEffect(() => setCaptureMode(lastCaptureMode()), [pathname]);
@@ -180,7 +183,7 @@ function Portal({ children }: { children: ReactNode }) {
               <SyncStatus />
             </div>
             <Link href="/" aria-label="Home">
-              <Wordmark className="wordmark-title" />
+              <Wordmark className="wordmark-title" plus={plan.data?.tier === 'plus'} />
             </Link>
             <div className="flex items-center justify-end gap-1 pr-2">
               {isPage && portal.data.access.social && (

@@ -8,6 +8,8 @@ export const ACT_AS_HEADER = 'x-lp-act-as';
 
 /** How many pages a person may create unless the owner set another limit for them. */
 export const PAGE_LIMIT_DEFAULT = 3;
+/** How many pages a person on Plus may create, unless the owner set their own number (LP-89). */
+export const PAGE_LIMIT_PLUS = 10;
 /** `pageLimit` value meaning "no limit". */
 export const PAGE_LIMIT_NONE = -1;
 
