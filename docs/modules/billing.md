@@ -60,8 +60,9 @@ reseller, as Paddle's review requires.
    (owner, 2026-12-01; LP-91): monthly USD 11.99 and EUR 11.99, yearly USD 79.99 and EUR 79.99,
    all with tax mode **inclusive** (`tax_mode: internal`): the price shown is the price paid,
    and Paddle takes the buyer's VAT or sales tax out of it. Keep `/pricing`, Terms section 7
-   and the four prices in Menu → AI settings equal to them: the app shows the settings' figures,
-   Paddle charges its own.
+   and the four prices in Menu → AI settings equal to them. The app shows what Paddle charges
+   (`PaddleGateway.priceCents`, read from Paddle and kept ten minutes, LP-93); the settings'
+   figures are the fallback when Paddle cannot be asked, and what the economics page uses.
 3. **Checkout → Checkout settings**: default payment link `https://lifeportal.one/settings/ai-usage`;
    add `lifeportal.one` to the approved domains.
 4. **Developer tools → Authentication**: an API key (server) and a client-side token.

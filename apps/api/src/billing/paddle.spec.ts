@@ -51,4 +51,17 @@ describe('A Paddle transaction', () => {
       custom_data: { userId: 'u1' },
     });
   });
+
+  it('reads what a price charges from Paddle, keeps it, and answers nothing when Paddle cannot be asked', async () => {
+    const gateway = new PaddleGateway(config);
+    expect(await gateway.priceCents('pri_usd')).toBe(500);
+    expect(await gateway.priceCents('pri_usd')).toBe(500);
+    expect(sent).toHaveLength(1);
+    global.fetch = (async () => {
+      throw new Error('offline');
+    }) as unknown as typeof fetch;
+    expect(await gateway.priceCents('pri_other')).toBeUndefined();
+    // The kept figure still answers.
+    expect(await gateway.priceCents('pri_usd')).toBe(500);
+  });
 });

@@ -25,6 +25,8 @@ beforeAll(async () => {
     calls.transactions.push({ price, userId, ...(customer ? { customer } : {}), ...(trialDays ? { trialDays } : {}) });
     return 'txn_01';
   };
+  // What Paddle charges is what the app shows; where Paddle cannot be asked, AI settings' figure.
+  gateway.priceCents = async (id) => ({ pri_usd: 1250, pri_year_usd: 8000 })[id];
   gateway.subscription = async () => subscription;
   gateway.portal = async (customer) => `https://sandbox-customer-portal.paddle.com/${customer}`;
   gateway.cancelNow = async (id) => void calls.cancelled.push(id);
@@ -46,9 +48,10 @@ describe('Plus through Paddle', () => {
       available: true,
       provider: 'paddle',
       paddle: { clientToken: 'test_client_token', sandbox: true },
-      prices: { usd: 1199, eur: 1199 },
+      // Dollars as Paddle has them; euros from AI settings, because Paddle did not answer for them.
+      prices: { usd: 1250, eur: 1199 },
       // Yearly only where a yearly price is configured.
-      yearPrices: { usd: 7999 },
+      yearPrices: { usd: 8000 },
     });
     expect((await api.call<{ transactionId: string }>(ana, 'POST', '/billing/checkout', { currency: 'eur' })).body).toEqual({ transactionId: 'txn_01' });
     expect(calls.transactions).toEqual([{ price: 'pri_eur', userId: ana.id }]);

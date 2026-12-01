@@ -126,6 +126,28 @@ export class PaddleGateway {
     };
   }
 
+  private readonly amounts = new Map<string, { at: number; cents: number }>();
+
+  /**
+   * What a catalogue price charges, in cents, as Paddle has it (LP-93): the figure the app shows
+   * a buyer, so the price on the button can never differ from the price in the checkout. Kept for
+   * ten minutes. `undefined` when Paddle cannot be asked just now; the caller falls back to the
+   * figure in AI settings.
+   */
+  async priceCents(priceId: string): Promise<number | undefined> {
+    const kept = this.amounts.get(priceId);
+    if (kept && Date.now() - kept.at < 600_000) return kept.cents;
+    try {
+      const price = await this.call<{ unit_price?: { amount?: string } }>('GET', `/prices/${encodeURIComponent(priceId)}`);
+      const cents = Number(price.unit_price?.amount);
+      if (!Number.isInteger(cents) || cents < 0) return kept?.cents;
+      this.amounts.set(priceId, { at: Date.now(), cents });
+      return cents;
+    } catch {
+      return kept?.cents;
+    }
+  }
+
   subscription(id: string): Promise<PaddleSubscription> {
     return this.call<PaddleSubscription>('GET', `/subscriptions/${encodeURIComponent(id)}`);
   }

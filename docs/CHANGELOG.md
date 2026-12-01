@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: The price shown is always the price charged
+
+- The app now reads Plus's prices from Paddle, so the price on the button and in the checkout
+  cannot differ.
+
 ## 2026-12-01: Plus in Menu, and keeping a plan you cancelled
 
 - Menu shows what you can take: the free week if you have not used it, the Plus offer if you

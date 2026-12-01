@@ -114,11 +114,19 @@ export class BillingService {
     const row = await this.customers.findOne({ userId }).lean();
     const yearly = (this.usePaddle ? paddle?.yearPrices : undefined) ?? {};
     const yearPrice = settings.plusYearPriceCents ?? PLUS_PRICE_DEFAULT.year;
+    // With Paddle the figure shown is the one Paddle charges (LP-93); AI settings are the fallback
+    // when Paddle cannot be asked, and what Stripe's display uses.
+    const shown = async (ids: Partial<Record<BillingCurrency, string>>, fallback: Record<BillingCurrency, number>, only: (currency: BillingCurrency) => boolean) =>
+      Object.fromEntries(
+        await Promise.all(
+          BILLING_CURRENCIES.filter((currency) => ids[currency] && only(currency)).map(async (currency) => [currency, (this.usePaddle ? await this.paddle.priceCents(ids[currency]!) : undefined) ?? fallback[currency]] as const),
+        ),
+      ) as Partial<Record<BillingCurrency, number>>;
     return {
       available: this.usePaddle || this.gateway.configured,
       ...(this.usePaddle && paddle ? { provider: 'paddle' as const, paddle: { clientToken: paddle.clientToken, sandbox: paddle.sandbox } } : this.gateway.configured ? { provider: 'stripe' as const } : {}),
-      prices: Object.fromEntries(BILLING_CURRENCIES.filter((currency) => prices[currency]).map((currency) => [currency, settings.plusPriceCents[currency]])),
-      yearPrices: Object.fromEntries(BILLING_CURRENCIES.filter((currency) => prices[currency] && yearly[currency]).map((currency) => [currency, yearPrice[currency]])),
+      prices: await shown(prices, settings.plusPriceCents, () => true),
+      yearPrices: await shown(yearly, yearPrice, (currency) => !!prices[currency]),
       ...(row?.subscriptionId && row.status
         ? { subscription: { status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd, ...(row.currency ? { currency: row.currency } : {}), ...(row.interval ? { interval: row.interval } : {}) } }
         : {}),
