@@ -232,14 +232,14 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
  * messages, cards the person taps to log, and what the AI remembers, which they can delete.
  */
 export function AiConversation({ draft, scan }: { draft?: string; scan?: string }) {
-  // iOS: while the keyboard is up, the chat is pinned to what is visible (lib/keyboard-frame.ts).
+  // LP-110: always a fixed box the size of what is visible, like the post composer; the
+  // keyboard only makes it shorter (lib/keyboard-frame.ts).
   const frame = useKeyboardFrame();
   // LP-106: a triple tap on the picture shows what iOS reports (lib/keyboard-debug.tsx).
   const kbDebug = useKeyboardDebugToggle();
   const frameList = useRef<HTMLDivElement>(null);
-  const framed = frame !== null;
   // LP-107: kept as the distance from the newest message, across the keyboard and older pages.
-  const scroll = useChatScroll(framed, frameList);
+  const scroll = useChatScroll(frameList);
   const today = todayLocal();
   const view = useApi<AiChatView>(`/ai/chat?today=${today}`);
   const [messages, setMessages] = useState<AiChatMessage[] | null>(null);
@@ -318,7 +318,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   };
 
   return (
-    <div data-kb-frame className={clsx('mx-auto flex max-w-2xl flex-col', frame ? 'bg-surface px-4' : 'min-h-dvh')} style={frame ?? undefined}>
+    <div data-kb-frame className="mx-auto flex max-w-2xl flex-col bg-surface px-4" style={frame.style}>
       <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
         <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
           <ArrowLeft size={20} />
@@ -335,8 +335,8 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         </button>
       </div>
 
-      <div ref={frameList} className={clsx('flex-1 space-y-2 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
-        <OlderMessages hasMore={hasMore} load={loadOlder} root={framed ? frameList.current : null} />
+      <div ref={frameList} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pb-3">
+        <OlderMessages hasMore={hasMore} load={loadOlder} root={frameList.current} />
         {!messages.length && !pending && (
           <div className="space-y-2 py-8 text-center text-sm text-ink-muted">
             <p>Ask about your day, your protein, what to eat tonight, or say what you ate and it will offer to log it.</p>
@@ -370,9 +370,9 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         )}
       </div>
 
-      <div data-kb-composer className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+      <div data-kb-composer className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {/* LP-106: just above the composer, so it shows even when the chat is placed wrong. */}
-        {kbDebug.on && <KeyboardDebug frame={frame} />}
+        {kbDebug.on && <KeyboardDebug frame={frame.keyboard ? { top: frame.top, height: frame.height } : null} />}
         {!data.enabled ? (
           <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>
         ) : !data.consented && data.provider ? (

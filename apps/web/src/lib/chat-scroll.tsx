@@ -3,89 +3,51 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 /**
- * LP-107: where a chat is scrolled, kept as the distance from the newest message, whichever
- * element scrolls at the moment: the page, or the message list while the chat is pinned above
- * the keyboard (`useKeyboardFrame`). Measuring from the bottom is what survives every change a
- * chat goes through:
+ * LP-107/LP-110: where a chat's message list is scrolled, kept as the distance from the newest
+ * message. The list is the only thing that scrolls in a chat (the chat is a fixed box, like the
+ * post composer). Measuring from the bottom is what survives every change:
  *
- * - the keyboard opening or closing swaps the page for the list (and back), and iOS clamps the
- *   page's scroll on the way, which used to drop the reader somewhere far up the conversation;
- * - older messages loaded above leave the distance from the bottom unchanged;
- * - "to the newest" is distance 0, so the last card is never left under the sticky composer.
+ * - the keyboard opening or closing makes the list shorter or taller; the newest message stays
+ *   just above the composer, like a native chat, instead of going under the keyboard;
+ * - older messages loaded above leave the distance from the bottom unchanged (`hold()`);
+ * - "to the newest" is distance 0.
  *
  * The returned functions are stable, so a polling callback can use them.
  */
 const NEAR_BOTTOM = 120;
-/** How long the keyboard's animation keeps moving things after the frame switches. */
-const SWITCH_MS = 700;
 
-export function useChatScroll(framed: boolean, list: RefObject<HTMLDivElement | null>) {
+export function useChatScroll(list: RefObject<HTMLDivElement | null>) {
   const fromBottom = useRef(0);
-  const framedNow = useRef(framed);
-  framedNow.current = framed;
-  /** While the frame switches, the page's own scroll events are iOS's clamping, not the reader. */
-  const quietUntil = useRef(0);
   const held = useRef<number | null>(null);
 
   const read = useCallback(() => {
-    const el = framedNow.current ? list.current : null;
-    if (el) return el.scrollHeight - el.scrollTop - el.clientHeight;
-    return document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+    const el = list.current;
+    return el ? el.scrollHeight - el.scrollTop - el.clientHeight : 0;
   }, [list]);
   const apply = useCallback(
     (distance: number) => {
-      const el = framedNow.current ? list.current : null;
+      const el = list.current;
       if (el) el.scrollTop = el.scrollHeight - el.clientHeight - distance;
-      else window.scrollTo({ top: document.documentElement.scrollHeight - window.innerHeight - distance });
       fromBottom.current = distance;
     },
     [list],
   );
 
-  // The reader's own scrolling, on the page and in the pinned list.
-  useEffect(() => {
-    const onPage = () => {
-      if (!framedNow.current && performance.now() > quietUntil.current) fromBottom.current = Math.max(0, read());
-    };
-    window.addEventListener('scroll', onPage, { passive: true });
-    return () => window.removeEventListener('scroll', onPage);
-  }, [read]);
   useEffect(() => {
     const el = list.current;
-    if (!framed || !el) return;
-    const onList = () => {
-      if (performance.now() > quietUntil.current) fromBottom.current = Math.max(0, read());
+    if (!el) return;
+    const onScroll = () => {
+      fromBottom.current = Math.max(0, read());
     };
-    el.addEventListener('scroll', onList, { passive: true });
-    return () => el.removeEventListener('scroll', onList);
-  }, [framed, list, read]);
-
-  // The keyboard opened or closed: the same distance from the bottom, held while things move.
-  const first = useRef(true);
-  useLayoutEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    const distance = fromBottom.current;
-    quietUntil.current = performance.now() + SWITCH_MS;
-    let id = 0;
-    let stopped = false;
-    const stop = () => {
-      stopped = true;
-    };
-    window.addEventListener('touchstart', stop, { passive: true, once: true });
-    const hold = () => {
-      if (stopped) return;
-      apply(distance);
-      if (performance.now() < quietUntil.current) id = requestAnimationFrame(hold);
-    };
-    hold();
+    // The list changed size (the keyboard, the composer growing): same distance from the bottom.
+    const resized = new ResizeObserver(() => apply(fromBottom.current));
+    el.addEventListener('scroll', onScroll, { passive: true });
+    resized.observe(el);
     return () => {
-      cancelAnimationFrame(id);
-      window.removeEventListener('touchstart', stop);
+      el.removeEventListener('scroll', onScroll);
+      resized.disconnect();
     };
-  }, [framed, apply]);
+  });
 
   // Older messages prepended: `hold()` before the update keeps the reader where they were.
   useLayoutEffect(() => {

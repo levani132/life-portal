@@ -23,9 +23,22 @@ test('a long chat opens at the newest message and loads older ones while scrolli
   await page.waitForTimeout(1000);
   await expect(page.getByText('Message number 15', { exact: true })).toHaveCount(0);
   await snap(page, '11-chat-newest');
+  // Nothing scrolls the page itself: the header can never move.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+
+  // The keyboard makes the visible area shorter: the header stays at the top and the newest
+  // message stays just above the composer (the browser here resizes; iOS shrinks the viewport).
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height: size.height - 340 });
+  await expect(page.getByText('Message number 45', { exact: true })).toBeInViewport();
+  expect(await page.getByRole('link', { name: 'Back to messages' }).evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(80);
+  await snap(page, '11-chat-keyboard');
+  await page.setViewportSize(size);
+  await expect(page.getByText('Message number 45', { exact: true })).toBeInViewport();
 
   // Scrolling up brings the older page in, and what was on screen stays on screen.
-  await page.evaluate(() => window.scrollTo({ top: 0 }));
+  // The chat is a fixed box (LP-110): its message list is what scrolls.
+  await page.locator('[data-kb-frame] .overflow-y-auto').first().evaluate((list) => list.scrollTo({ top: 0 }));
   const anchor = page.getByText('Message number 16', { exact: true });
   await expect(page.getByText('Message number 1', { exact: true })).toHaveCount(1);
   await expect(anchor).toBeInViewport();

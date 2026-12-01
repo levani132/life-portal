@@ -3409,3 +3409,16 @@ height over 300 ms, about the keyboard's own duration, with a CSS transition. On
 back to the full height before letting go of the chat. `useChatScroll` re-applies the distance
 from the newest message every frame during the switch, so the messages slide with it. Reduced
 motion turns the transition off.
+
+## 2026-12-02: A chat is a fixed box, like the post composer (LP-110)
+
+LP-104 to LP-109 patched one design: a chat scrolled with the page and was pinned to the visible
+area only while the keyboard was up. Every switch between the two moved the header, jumped the
+messages and depended on iOS's numbers at the worst moment. The owner pointed at the post
+composer, which never had the problem. It is always a fixed box the size of what is visible,
+and the keyboard only makes it shorter. Chats now work the same way. `useKeyboardFrame()` gives
+the box's style (top from the probe, height from `visualViewport`) and whether the keyboard is
+up. The message list is the only scroller, and `useChatScroll()` keeps its distance from the
+newest message whenever it is resized, so the newest message rides above the composer. The page
+itself never scrolls in a chat (a screen test checks), so the header cannot move. The LP-109
+height animation is gone: the box follows the keyboard the way the post composer's does.

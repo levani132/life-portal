@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Chats stay still when the keyboard opens
+
+- A chat now works like the new-post screen: the header stays where it is, and the message box
+  and the newest messages move up with the keyboard. No more jumps or gaps.
+
 ## 2026-12-02: Chats scroll the way you expect
 
 - A chat opens at its newest message, with the last card fully above the message box.

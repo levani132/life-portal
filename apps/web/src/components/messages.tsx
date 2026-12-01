@@ -273,14 +273,14 @@ function mergeMessages(
 }
 
 export function Conversation({ id }: { id: string }) {
-  // iOS: while the keyboard is up, the chat is pinned to what is visible (lib/keyboard-frame.ts).
+  // LP-110: always a fixed box the size of what is visible, like the post composer; the
+  // keyboard only makes it shorter (lib/keyboard-frame.ts).
   const frame = useKeyboardFrame();
   // LP-106: a triple tap on the picture shows what iOS reports (lib/keyboard-debug.tsx).
   const kbDebug = useKeyboardDebugToggle();
   const frameList = useRef<HTMLDivElement>(null);
-  const framed = frame !== null;
   // LP-107: kept as the distance from the newest message, across the keyboard and older pages.
-  const { atBottom, toBottom, hold } = useChatScroll(framed, frameList);
+  const { atBottom, toBottom, hold } = useChatScroll(frameList);
   const view = useApi<ConversationView>(`/messages/conversations/${id}`);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [nextBefore, setNextBefore] = useState<string | undefined>();
@@ -485,7 +485,7 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div data-kb-frame className={clsx('mx-auto flex max-w-2xl flex-col', frame ? 'bg-surface px-4' : 'min-h-dvh')} style={frame ?? undefined}>
+    <div data-kb-frame className="mx-auto flex max-w-2xl flex-col bg-surface px-4" style={frame.style}>
       <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
         <Link
           href="/messages"
@@ -517,8 +517,8 @@ export function Conversation({ id }: { id: string }) {
         </button>
       </div>
 
-      <div ref={frameList} className={clsx('flex-1 space-y-1 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
-        <OlderMessages hasMore={!!nextBefore} load={loadOlder} root={framed ? frameList.current : null} />
+      <div ref={frameList} className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pb-3">
+        <OlderMessages hasMore={!!nextBefore} load={loadOlder} root={frameList.current} />
         {!messages.length && !shownPending.length && (
           <p className="py-10 text-center text-sm text-ink-faint">
             Say hi to {other.displayName}. Messages are only between the two of
@@ -573,9 +573,9 @@ export function Conversation({ id }: { id: string }) {
       </div>
 
       {error && <ErrorNote message={error} />}
-      <div data-kb-composer className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+      <div data-kb-composer className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {/* LP-106: just above the composer, so it shows even when the chat is placed wrong. */}
-        {kbDebug.on && <KeyboardDebug frame={frame} />}
+        {kbDebug.on && <KeyboardDebug frame={frame.keyboard ? { top: frame.top, height: frame.height } : null} />}
         {canSend ? (
           <AttachingComposer
             onSend={(text, media) =>

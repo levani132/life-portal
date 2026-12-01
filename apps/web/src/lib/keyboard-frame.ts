@@ -40,43 +40,40 @@ function probeTop(): number {
   return probe.getBoundingClientRect().top;
 }
 
-/** About how long iOS's keyboard takes to slide, and a curve like its own. */
-const KEYBOARD_MS = 300;
-const KEYBOARD_CURVE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
-const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 const editing = () => {
   const el = document.activeElement as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 };
 
 /**
- * A chat while the on-screen keyboard is up. iOS does not shrink the page for the keyboard: it
- * pans what is visible inside it, so a full-height chat is left half off screen with blank space
- * around the composer. While a field has focus and the visible area is clearly shorter than the
- * window (the keyboard is up), the chat is pinned to exactly the visible area instead: header at
- * the top, messages scrolling in between, composer right on the keyboard. `null` the rest of the
- * time, when the chat scrolls with the page as usual.
+ * LP-110: a chat is laid out like the post composer: always a fixed box exactly the size of what
+ * is visible, header at the top, messages scrolling inside, composer at the bottom. The keyboard
+ * only makes the box shorter, so the header never moves and the composer rides the keyboard.
+ * (Before, the chat scrolled with the page and was pinned only while the keyboard was up; every
+ * switch between the two jumped, and iOS's stale numbers left gaps. See docs/DECISIONS.md.)
  *
- * While pinned, a drag that starts where nothing scrolls (the composer, the header) must not pan
- * the page: iOS would move the visible area, the frame would chase it a frame late, and the chat
- * shakes and snaps back. Such drags are cancelled, and one that goes down far enough closes the
- * keyboard; the message list (and a long message in the composer) still scroll. The listener is non-passive and registered at mount, because a browser
- * that finds no cancellable listener when the touch starts hands the gesture to the compositor.
+ * The box sits at the real offset of the visible area (the probe above: iOS can report a stale
+ * `offsetTop`) and is as tall as the visible area. `keyboard` says whether the keyboard is up,
+ * judged against the tallest the window has been, because iOS shrinks innerHeight with it.
+ *
+ * A drag that starts where nothing scrolls (the composer, the header) is cancelled so it cannot
+ * pan the page under the box; with the keyboard up, one that goes down far enough closes it
+ * (LP-104). The message list and a long message in the composer still scroll. The listener is
+ * non-passive and registered at mount, because a browser that finds no cancellable listener when
+ * the touch starts hands the gesture to the compositor.
  */
-export function useKeyboardFrame(): CSSProperties | null {
-  const [frame, setFrame] = useState<{ top: number; height: number } | null>(null);
-  const pinned = useRef(false);
-  pinned.current = frame !== null;
+export function useKeyboardFrame(): { style: CSSProperties; keyboard: boolean; top: number; height: number | null } {
+  const [frame, setFrame] = useState<{ top: number; height: number | null; keyboard: boolean }>({ top: 0, height: null, keyboard: false });
+  const keyboardUp = useRef(false);
+  keyboardUp.current = frame.keyboard;
   useEffect(() => {
     let startY: number | null = null;
     const start = (event: TouchEvent) => {
-      startY = pinned.current && !scrollsInside(event.target) ? (event.touches[0]?.clientY ?? null) : null;
+      startY = keyboardUp.current && !scrollsInside(event.target) ? (event.touches[0]?.clientY ?? null) : null;
     };
     const hold = (event: TouchEvent) => {
-      if (!pinned.current || scrollsInside(event.target)) return;
+      if (scrollsInside(event.target)) return;
       if (event.cancelable) event.preventDefault();
-      // LP-104: a swipe down on the composer or header puts the keyboard away, like native chats.
       const y = event.touches[0]?.clientY;
       if (startY !== null && y !== undefined && y - startY > SWIPE_TO_CLOSE) {
         startY = null;
@@ -94,47 +91,21 @@ export function useKeyboardFrame(): CSSProperties | null {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const state = keyboardFrameState;
-    // LP-109: iOS reports the keyboard's final size as soon as it starts to slide, so the frame
-    // would snap to it while the keyboard is still moving. Instead it opens at the full height
-    // and shrinks with the keyboard (a CSS transition), and on closing grows back to the full
-    // height before it lets go of the chat.
-    let wasOpen = false;
-    let closing = 0;
     const measure = () => {
-      // iOS shrinks innerHeight while the keyboard is up (956 to 729 on the owner's phone), so the
-      // keyboard is judged against the tallest the window has been, not its current height.
       state.tallest = Math.max(state.tallest, window.innerHeight, document.documentElement.clientHeight);
-      const open = editing() && state.tallest - viewport.height > 120;
-      state.open = open;
+      const keyboard = editing() && state.tallest - viewport.height > 120;
+      state.open = keyboard;
       state.reported = viewport.offsetTop;
       const probed = -probeTop();
       // Which way this browser measures is learnt once, from a moment the two agree (iOS: a probe
       // at the page's top reads minus the offset). Elsewhere the reported offset is used as is.
       if (!state.visualRects && viewport.offsetTop > 20 && Math.abs(probed - viewport.offsetTop) < 2) state.visualRects = true;
       state.real = state.visualRects ? probed : viewport.offsetTop;
-      const top = Math.round(state.real);
-      if (!open) {
-        if (wasOpen) {
-          wasOpen = false;
-          window.clearTimeout(closing);
-          closing = window.setTimeout(() => setFrame(null), KEYBOARD_MS);
-        }
-        // While closing, the frame follows the screen at its full height.
-        setFrame((now) => (now && closing ? { top, height: Math.round(viewport.height) } : null));
-        return;
-      }
-      window.clearTimeout(closing);
-      closing = 0;
-      // Opening: one frame at the full height first, so the next one has something to shrink from.
-      const height = wasOpen ? Math.round(viewport.height) : state.tallest;
-      wasOpen = true;
-      const next = { top, height };
-      setFrame((now) => (now?.top === next.top && now?.height === next.height ? now : next));
+      const next = { top: Math.round(state.real), height: Math.round(viewport.height), keyboard };
+      setFrame((now) => (now.top === next.top && now.height === next.height && now.keyboard === next.keyboard ? now : next));
     };
-    // LP-105: iOS animates the page into place as the keyboard opens, and its events can fire
-    // mid-way, leaving the chat measured short (a gap under the composer, the header off screen)
-    // until something else fires. So after any event it is measured again every frame until the
-    // animation is surely over.
+    // iOS's events can arrive while the keyboard is still moving things, so after any event the
+    // box is measured again every frame until that is surely over (LP-105).
     let frameId = 0;
     let until = 0;
     const settle = () => {
@@ -152,7 +123,6 @@ export function useKeyboardFrame(): CSSProperties | null {
     window.addEventListener('focusin', update);
     window.addEventListener('focusout', update);
     return () => {
-      window.clearTimeout(closing);
       cancelAnimationFrame(frameId);
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
@@ -161,5 +131,10 @@ export function useKeyboardFrame(): CSSProperties | null {
       window.removeEventListener('focusout', update);
     };
   }, []);
-  return frame ? { position: 'fixed', left: 0, right: 0, top: frame.top, height: frame.height, zIndex: 45, transition: reducedMotion() ? undefined : `height ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}` } : null;
+  return {
+    style: { position: 'fixed', left: 0, right: 0, top: frame.top, height: frame.height ?? '100dvh', zIndex: 45 },
+    keyboard: frame.keyboard,
+    top: frame.top,
+    height: frame.height,
+  };
 }
