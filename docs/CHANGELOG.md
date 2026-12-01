@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: A first page that says what LifePortal is
+
+- The sign-in page now says what the app does, with links to pricing, the terms, refunds and
+  how to contact us. A new page explains refunds and cancelling in one place.
+
 ## 2026-12-01: Test payments are the team's alone
 
 - Paddle's sandbox, where a test card pays, can now be used only by the developer and the team.

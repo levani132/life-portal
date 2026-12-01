@@ -76,7 +76,9 @@ account has no names of its own, so what was set before LP-94 is the sandbox wit
 The CSP allows `https://*.paddle.com` for network and images and Paddle's checkout frames
 (`buy.paddle.com`, `sandbox-buy.paddle.com`); the script itself is loaded by ours under
 `'strict-dynamic'`. `/pricing` is the public price list and `/terms` section 7 names Paddle as
-reseller, as Paddle's review requires.
+reseller, as Paddle's review requires. `/refunds` (LP-95) restates section 7 on a page of its
+own, and the sign-in page (`components/landing.tsx`) says what the app is and links to all of
+them and to the support address: what a reviewer sees first. Change `/refunds` with section 7.
 
 ### Setting up Paddle (owner)
 

@@ -42,7 +42,7 @@ export default function PricingPage() {
         </p>
         <p>
           Our order process is conducted by our online reseller Paddle.com, the Merchant of Record for all our orders.
-          See the <Link href="/terms">Terms</Link> (section 7) and the <Link href="/privacy">Privacy Policy</Link>.
+          See <Link href="/refunds">Refunds and cancelling</Link>, the <Link href="/terms">Terms</Link> (section 7) and the <Link href="/privacy">Privacy Policy</Link>.
         </p>
       </LegalSection>
       <LegalSection title="Questions">

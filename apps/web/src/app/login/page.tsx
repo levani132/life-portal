@@ -1,6 +1,4 @@
 'use client';
-import { Wordmark } from '../../components/wordmark';
-
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { nextPath } from '../../lib/next-path';
@@ -11,6 +9,7 @@ import { useAuth } from '../../lib/auth-context';
 import { ErrorNote, Field, Input } from '../../components/ui';
 import { GoogleButton, OrDivider } from '../../components/google-button';
 import { LegalAgreement } from '../../components/legal-page';
+import { LandingFooter, LandingIntro } from '../../components/landing';
 
 export default function LoginPage() {
   const { login, user, loading } = useAuth();
@@ -66,13 +65,11 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm">
-        <h1 className="mb-1 text-lg">
-          <Wordmark />
-        </h1>
-        <p className="mb-6 text-sm text-ink-muted">Sign in to see where you stand.</p>
-
+    <div className="mx-auto grid min-h-[100dvh] max-w-6xl grid-rows-[1fr_auto] px-5 pt-[max(1rem,var(--top-chrome))]">
+      <div className="grid items-center gap-8 py-6 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
+        <LandingIntro />
+        <div className="mx-auto w-full max-w-sm">
+          <h2 className="mb-3 font-semibold">Sign in</h2>
         {resetDone && (
           <p role="status" className="card mb-4 p-4 text-sm">
             Your password was changed and every device was signed out. Sign in with the new password.
@@ -127,16 +124,15 @@ export default function LoginPage() {
           )}
         </form>
 
-        <p className="mt-4 text-center text-xs text-ink-faint">
-          No account yet?{' '}
-          <Link href="/register" className="text-accent hover:underline">
-            Create one
+          <Link href="/register" className="btn-ghost mt-4 w-full">
+            Create new account
           </Link>
-        </p>
-        <div className="mt-3">
-          <LegalAgreement action="signing in" />
+          <div className="mt-3">
+            <LegalAgreement action="signing in" />
+          </div>
         </div>
       </div>
+      <LandingFooter />
     </div>
   );
 }
