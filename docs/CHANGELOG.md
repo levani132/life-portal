@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Your meal scans are kept
+
+- Every meal photo the AI reads is now kept as a scan: the photo for 90 days in your own private
+  storage, and what the AI saw and what you logged until you delete it. The camera asks once
+  more, with the new wording.
+
 ## 2026-11-30: The meal guess handles variants
 
 - Tell it "it's khinkali, but deep fried" and it estimates the fried version itself, starting from

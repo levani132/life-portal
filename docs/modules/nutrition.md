@@ -373,6 +373,18 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
   follow-up (`followUpPrompt` quotes the person's words as data) that never asks again
   (`followUp: true`). Follow-ups are free for the person (owner, 2026-11-30): they never count as
   photos, have their own bound (`meal_guess_counts.followUps`, 30 a day), and their cost is recorded.
+- Scans (LP-80, `meal-scans.ts`): every meal guess is kept in `meal_scans` (owned, in
+  `FILE_COLLECTIONS`): the photo as sent (1024 px) and the browser's 256 px thumbnail at
+  `scans/<userId>/<scanId>.jpg` and `-t.jpg`, cleaned with `cleanJpeg()`, read only through signed
+  links; `photoUntil` = the eater's day + `SCAN_PHOTO_DAYS` (90). A daily job
+  (`expire-scan-photos`, 03:00) deletes photos past it and keeps the result: items as matched
+  (`scanItems()`: name, amount, kind, matched name, kcal and protein at the time), the note, the
+  person's answers, and which items were logged (`POST meal-scans/:id/logged` from the review,
+  with the diary rows). `GET /nutrition/meal-scans?before=&day=` (30 a page), `GET /:id`,
+  `DELETE /:id` (files first). Keeping a scan never fails a guess. The guess returns `scanId`; a
+  follow-up sends it back and replaces the items. The camera asks a separate consent (`scan`,
+  saying the photo is kept 90 days in the person's own storage); label and leftover photos keep
+  the old one and are not kept.
 - Label reading (LP-62): `POST /nutrition/meal-guess/label` `{ photo, consent }` → `LabelReading`
   (per-100 facts as printed, in whole kcal and mg; `readable: false` without energy and all three
   macros). Same providers through `MealGuesser.ask(model, photos, LABEL_TASK)`, its own

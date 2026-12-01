@@ -140,6 +140,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   ai_settings: noPerson('One row: the AI settings per tier.'),
   ai_settings_log: noPerson('Changes to the AI settings: who changed them (the developer), never a person’s data.'),
   ai_usage: owned,
+  meal_scans: owned,
   billing_customers: owned,
   ai_chat_messages: owned,
   ai_memories: owned,
@@ -150,4 +151,4 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
 };
 
 /** Collections whose rows may point at stored files that go with the account. */
-export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts'] as const;
+export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans'] as const;

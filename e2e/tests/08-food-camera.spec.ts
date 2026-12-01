@@ -127,7 +127,7 @@ test('a meal photo is read, checked and logged (spec 052; the AI answer is stubb
       await route.fulfill({ json: { enabled: true, model: 'claude-haiku-5-5', provider: 'anthropic', remainingToday: 30 } });
       return;
     }
-    expect(route.request().postDataJSON()).toMatchObject({ consent: true, photo: expect.any(String) });
+    expect(route.request().postDataJSON()).toMatchObject({ consent: true, photo: expect.any(String), thumb: expect.any(String) });
     await route.fulfill({
       json: {
         model: 'claude-haiku-5-5',

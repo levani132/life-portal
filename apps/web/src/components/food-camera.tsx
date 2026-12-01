@@ -430,8 +430,8 @@ function MealPhoto({
     if (!provider) return;
     setPhase('reading');
     try {
-      const photo = await mealPhotoBase64(media.blob);
-      onGuess(await api.post<MealGuess>('/nutrition/meal-guess', { photo, consent: true }), photo);
+      const [photo, thumb] = await Promise.all([mealPhotoBase64(media.blob), mealPhotoBase64(media.blob, 256)]);
+      onGuess(await api.post<MealGuess>('/nutrition/meal-guess', { photo, thumb, consent: true }), photo);
     } catch (caught) {
       setProblem(caught instanceof NetworkError ? 'Reading a photo needs a connection. Search instead; your own foods work offline.' : caught instanceof Error ? caught.message : 'The photo could not be read.');
       setPhase('failed');
@@ -441,7 +441,7 @@ function MealPhoto({
   // Agreed before on this device: no question, straight to reading.
   const started = useRef(false);
   useEffect(() => {
-    if (enabled && provider && hasMealGuessConsent(provider) && !started.current) {
+    if (enabled && provider && hasMealGuessConsent(provider, 'scan') && !started.current) {
       started.current = true;
       void send();
     }
@@ -476,7 +476,7 @@ function MealPhoto({
               <Sparkles size={18} className="text-accent" aria-hidden /> Read this meal with AI?
             </p>
             <p className="mt-1 text-sm text-ink-muted">
-              The photo is sent to {PROVIDER_NAME[provider]} to recognise the food and estimate amounts. Nothing else about you is sent, and the photo is not kept. You check everything before it is logged.
+              The photo is sent to {PROVIDER_NAME[provider]} to recognise the food and estimate amounts; nothing else about you is sent. It is also kept for 90 days in your own private storage, so you can find your scans later: only you can see it, and you can delete it. You check everything before it is logged.
             </p>
           </>
         )}
@@ -487,7 +487,7 @@ function MealPhoto({
                 type="button"
                 className="btn-primary"
                 onClick={() => {
-                  giveMealGuessConsent(provider);
+                  giveMealGuessConsent(provider, 'scan');
                   void send();
                 }}
               >

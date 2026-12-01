@@ -3224,3 +3224,19 @@ own Khinkali is 80 g a piece, and the follow-up ("it's my khinkali, 8 not 7") co
 - **The person's words are searched without AI**: filler and numbers dropped, word starts and
   one-letter typos matched; a wrong hit is one line the model ignores.
 - **Only refs the server offered count.** A ref the model makes up falls back to normal matching.
+
+---
+
+## 2026-12-01 · Meal photos are kept 90 days, in the person's own storage (LP-80)
+
+Owner's decision: people should enjoy scanning, finding their scans, and later sharing them and
+asking the coach about them, so the photo is no longer thrown away.
+- **90 days for the photo, until deleted for the result.** The result is small text; the photo is
+  what costs storage and privacy, so it goes on its own after 90 days.
+- **Our own storage, never the provider's**: providers still get the photo once per call and keep
+  nothing for us. Private bucket, signed links per read, deleted with the scan or the account.
+- **A new consent with its own key**, so everyone is asked again with the new wording, and a
+  label or leftovers photo (still not kept) can never stand in for it. Privacy page updated,
+  LEGAL_VERSION 2026-12-05.
+- **Keeping a scan never fails a guess**: without storage, or if a write fails, the scan keeps
+  the result without its photo.

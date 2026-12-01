@@ -98,6 +98,8 @@ export interface MealGuessUsage {
 }
 
 export interface MealGuess {
+  /** LP-80: the scan this guess was kept as (absent when it could not be kept). */
+  scanId?: string;
   model: string;
   items: MealGuessItem[];
   /** Said plainly when the model could not see food, or could not answer. */
@@ -200,4 +202,46 @@ export interface MealLeftovers {
   left: number[];
   note?: string;
   model: string;
+}
+
+/**
+ * LP-80: a meal photo kept as a scan. The photo and its thumbnail stay 90 days in the person's
+ * private storage (signed links, per read); the result stays until the scan is deleted.
+ */
+export const SCAN_PHOTO_DAYS = 90;
+
+export interface MealScanItem {
+  name: string;
+  amount: number;
+  unit: 'g' | 'ml';
+  /** What it was matched to: the person's food, the database, or the AI's own estimate. */
+  kind: 'own' | 'world' | 'estimate';
+  /** The matched food's name, when it is not the AI's estimate. */
+  matchName?: string;
+  energyKcal: number;
+  proteinMg: number;
+  /** Logged from this scan. Absent until the person logs (or for items left out). */
+  logged?: true;
+}
+
+export interface MealScan {
+  id: string;
+  /** The day the meal belongs to (the eater's day). */
+  day: string;
+  createdAt: string;
+  items: MealScanItem[];
+  note?: string;
+  /** The person's answers to the AI's questions, if any, in order. */
+  answers?: string[];
+  status: 'open' | 'logged';
+  /** Signed, expiring links; absent once the photo's 90 days are over. */
+  thumbUrl?: string;
+  photoUrl?: string;
+  /** Until when the photo is kept (YYYY-MM-DD). */
+  photoUntil?: string;
+}
+
+export interface MealScansPage {
+  scans: MealScan[];
+  hasMore: boolean;
 }

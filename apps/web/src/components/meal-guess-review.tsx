@@ -105,9 +105,16 @@ export function MealGuessReview({
       error={action.error}
       onSubmit={() =>
         void action.run(async () => {
+          const entryIds: string[] = [];
           for (const row of kept) {
             const foodId = await foodFor(shown(row));
-            await api.post('/nutrition/entries', { day, slot, foodId, amount: Math.round(Number(row.amount)), note: ENTRY_NOTE });
+            entryIds.push((await api.post<{ id: string }>('/nutrition/entries', { day, slot, foodId, amount: Math.round(Number(row.amount)), note: ENTRY_NOTE })).id);
+          }
+          // LP-80: the scan records which of its items were logged. Not awaited; never in the way.
+          if (guess.scanId) {
+            void api
+              .post(`/nutrition/meal-scans/${guess.scanId}/logged`, { items: rows.flatMap((row, index) => (kept.includes(row) ? [index] : [])), entryIds })
+              .catch(() => undefined);
           }
           // Spec 053 (LP-65): how much was corrected, by model only; never the foods. Not awaited.
           void api
@@ -152,6 +159,7 @@ export function MealGuessReview({
               await api.post<MealGuess>('/nutrition/meal-guess/answer', {
                 photo,
                 ...(extraPhoto ? { extraPhoto } : {}),
+                ...(guess.scanId ? { scanId: guess.scanId } : {}),
                 consent: true,
                 earlier: rows.map((row) => ({ name: row.item.name, amount: Number(row.amount) || row.item.amount, unit: row.item.unit })),
                 answers,

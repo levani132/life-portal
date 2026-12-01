@@ -33,6 +33,7 @@ import { CONFIG, type AppConfig } from '../config/configuration';
 import { NutritionService } from './nutrition.service';
 import { AiCoreService } from '../ai/ai-core';
 import { searchWords, WorldFoodsService } from './world-foods';
+import { MealScansService } from './meal-scans';
 
 /**
  * Spec 052: the meal guess. A photo of a meal is sent to one AI model, which names the foods and
@@ -94,6 +95,8 @@ const PHOTO_MAX_BASE64 = 1_800_000;
 
 export class MealGuessDto {
   @IsString() @MaxLength(PHOTO_MAX_BASE64) photo!: string;
+  /** LP-80: a small copy (about 256 px) for the scans list; kept with the scan. */
+  @IsOptional() @IsString() @MaxLength(200_000) thumb?: string;
   /** The person agreed, on this device, to their meal photos going to the provider. */
   @IsBoolean() consent!: boolean;
 }
@@ -109,6 +112,8 @@ export class MealLeftoversDto {
 }
 export class MealGuessAnswerDto {
   @IsString() @MaxLength(PHOTO_MAX_BASE64) photo!: string;
+  /** LP-80: the scan the first answer was kept as; the corrected result replaces it. */
+  @IsOptional() @IsString() @MaxLength(40) scanId?: string;
   /** A second view, when the model asked for one. */
   @IsOptional() @IsString() @MaxLength(PHOTO_MAX_BASE64) extraPhoto?: string;
   @IsBoolean() consent!: boolean;
@@ -462,6 +467,7 @@ export class MealGuessService {
     private readonly world: WorldFoodsService,
     private readonly access: AccessService,
     private readonly ai: AiCoreService,
+    private readonly scans: MealScansService,
     anthropic: AnthropicGuesser,
     openai: OpenAiGuesser,
   ) {
@@ -515,7 +521,7 @@ export class MealGuessService {
     }
     void this.ai.record(userId, today, 'photo', model, answer.usage);
     const questions = grant.settings.features.questions ? answer.questions : undefined;
-    return {
+    const result: MealGuess = {
       model: model.id,
       items: await this.match(answer.items, candidates),
       ...(answer.note ? { note: answer.note } : {}),
@@ -525,6 +531,9 @@ export class MealGuessService {
       unsureBelow: model.unsureBelow,
       basis: BASIS,
     };
+    // LP-80: kept as a scan (the photo for 90 days in the person's private storage).
+    const scanId = await this.scans.keep(userId, today, result, photo, dto.thumb);
+    return { ...result, ...(scanId ? { scanId } : {}) };
   }
 
   /**
@@ -594,7 +603,9 @@ export class MealGuessService {
     }
     void this.ai.record(userId, today, 'followUp', model, answer.usage);
     // One round of questions only: a follow-up never asks again.
-    return { model: model.id, items: await this.match(answer.items, candidates), ...(answer.note ? { note: answer.note } : {}), ...(answer.looksEaten ? { looksEaten: true } : {}), followUp: true, unsureBelow: model.unsureBelow, basis: BASIS };
+    const result: MealGuess = { model: model.id, items: await this.match(answer.items, candidates), ...(answer.note ? { note: answer.note } : {}), ...(answer.looksEaten ? { looksEaten: true } : {}), followUp: true, unsureBelow: model.unsureBelow, basis: BASIS };
+    await this.scans.corrected(userId, dto.scanId, result, dto.answers.map((pair) => pair.answer));
+    return { ...result, ...(dto.scanId ? { scanId: dto.scanId } : {}) };
   }
 
   /** Developer only: the same photo through several models, side by side, with what each cost. */
