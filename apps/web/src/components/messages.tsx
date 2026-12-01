@@ -750,6 +750,7 @@ export function Composer({
   placeholder = 'Message…',
   maxLength = MAX_MESSAGE_LENGTH,
   disabled = false,
+  canSendEmpty = false,
 }: {
   onSend: (text: string) => void;
   /** A draft to start from (LP-61: "Ask in chat" from the meal guess). */
@@ -757,12 +758,14 @@ export function Composer({
   placeholder?: string;
   maxLength?: number;
   disabled?: boolean;
+  /** LP-83: sending with no text is allowed (a photo goes with it). */
+  canSendEmpty?: boolean;
 }) {
   const [text, setText] = useState(initial);
   const area = useRef<HTMLTextAreaElement>(null);
   const trimmed = text.trim();
   const submit = () => {
-    if (!trimmed || trimmed.length > maxLength || disabled) return;
+    if ((!trimmed && !canSendEmpty) || trimmed.length > maxLength || disabled) return;
     onSend(trimmed);
     setText('');
     area.current?.focus();
@@ -807,7 +810,7 @@ export function Composer({
       <button
         type="submit"
         className="btn-primary h-11 w-11 shrink-0 justify-center p-0"
-        disabled={!trimmed || disabled}
+        disabled={(!trimmed && !canSendEmpty) || disabled}
         aria-label="Send"
       >
         <Send size={18} />

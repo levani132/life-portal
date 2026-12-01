@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Brain, Check, ImageOff, Images, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowLeft, Brain, Check, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
   type AiChatMessage,
@@ -20,6 +20,7 @@ import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
 import { todayLocal } from '../lib/local-day';
 import { PROVIDER_NAME } from '../lib/meal-guess';
+import { mealPhotoBase64 } from '../lib/media';
 import { Composer } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { ErrorNote, Modal, Spinner } from './ui';
@@ -122,8 +123,27 @@ function LogCard({ message, card, onChange }: { message: AiChatMessage; card: Ai
 
 function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
   const mine = message.role === 'user';
+  const [viewing, setViewing] = useState(false);
   return (
     <div className={clsx('flex flex-col', mine ? 'items-end' : 'items-start')}>
+      {message.photo && (
+        message.photo.thumbUrl ? (
+          <button type="button" className="mb-1" aria-label="Open the photo" onClick={() => setViewing(true)}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+            <img src={message.photo.thumbUrl} alt="Your photo" className="h-40 w-40 rounded-2xl object-cover" />
+          </button>
+        ) : (
+          <span className="mb-1 flex items-center gap-1 text-[11px] text-ink-faint">
+            <ImageOff size={12} aria-hidden /> Photo (kept 90 days)
+          </span>
+        )
+      )}
+      {message.photo?.photoUrl && (
+        <Modal open={viewing} onClose={() => setViewing(false)} title="Your photo">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+          <img src={message.photo.photoUrl} alt="Your photo" className="w-full rounded-2xl" />
+        </Modal>
+      )}
       <span
         className={clsx(
           'max-w-[85%] whitespace-pre-wrap break-words px-3.5 py-2 text-[15px]',
@@ -159,6 +179,9 @@ export function AiConversation({ draft }: { draft?: string }) {
   const [failed, setFailed] = useState<{ text: string; error: string } | null>(null);
   const [memoriesOpen, setMemoriesOpen] = useState(false);
   const [scansOpen, setScansOpen] = useState(false);
+  // LP-83: a photo waiting to go with the next message (re-drawn on the phone: no location).
+  const [attachment, setAttachment] = useState<{ previewUrl: string; photo: string; thumb: string } | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   // LP-81: "Ask about this" on a scan puts a draft in the composer (remounted with it).
   const [composerDraft, setComposerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
   const [clearOpen, setClearOpen] = useState(false);
@@ -181,17 +204,20 @@ export function AiConversation({ draft }: { draft?: string }) {
   const data = view.data;
 
   const replace = (next: AiChatMessage) => setMessages((list) => (list ?? []).map((each) => (each.id === next.id ? next : each)));
-  const send = (text: string) => {
-    setPending(text);
+  const send = (text: string, withPhoto = attachment) => {
+    setPending(text || (withPhoto ? 'Photo' : ''));
     setFailed(null);
+    setAttachment(null);
     api
-      .post<AiChatSendResult>(`/ai/chat/messages?today=${todayLocal()}`, { text })
+      .post<AiChatSendResult>(`/ai/chat/messages?today=${todayLocal()}`, { text, ...(withPhoto ? { photo: withPhoto.photo, thumb: withPhoto.thumb } : {}) })
       .then((result) => {
         setMessages((list) => [...(list ?? []), ...result.messages]);
         void view.mutate();
       })
       .catch((caught: unknown) => {
         setFailed({ text, error: errorText(caught, 'The AI could not answer. Try again.') });
+        // The photo is offered again rather than lost.
+        if (withPhoto) setAttachment(withPhoto);
         if (caught instanceof ApiError && caught.status === 403) void view.mutate();
       })
       .finally(() => setPending(null));
@@ -273,7 +299,40 @@ export function AiConversation({ draft }: { draft?: string }) {
         ) : !data.consented && data.provider ? (
           <Consent provider={data.provider} onAgreed={() => void view.mutate()} />
         ) : (
-          <Composer key={composerDraft.key} onSend={send} initial={composerDraft.text} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} />
+          <>
+            {attachment && (
+              <div className="mb-2 flex items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL. */}
+                <img src={attachment.previewUrl} alt="Photo to send" className="h-14 w-14 rounded-xl object-cover" />
+                <span className="flex-1 text-xs text-ink-muted">Goes with your next message; counts as one of your photos.</span>
+                <button type="button" className="btn-ghost px-2" aria-label="Remove the photo" onClick={() => setAttachment(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            <div className="flex items-end gap-2">
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (!file) return;
+                  void Promise.all([mealPhotoBase64(file), mealPhotoBase64(file, 256)])
+                    .then(([photo, thumb]) => setAttachment({ previewUrl: URL.createObjectURL(file), photo, thumb }))
+                    .catch(() => setFailed({ text: '', error: 'That photo could not be opened.' }));
+                }}
+              />
+              <button type="button" className="btn-ghost h-11 w-11 shrink-0 justify-center p-0" aria-label="Add a photo" disabled={!!pending} onClick={() => photoInput.current?.click()}>
+                <ImagePlus size={20} />
+              </button>
+              <div className="min-w-0 flex-1">
+                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={!!attachment} />
+              </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -336,7 +395,7 @@ function Consent({ provider, onAgreed }: { provider: 'anthropic' | 'openai'; onA
   return (
     <div className="space-y-2 py-1 text-sm">
       <p className="text-ink-muted">
-        Each message you send goes to {PROVIDER_NAME[provider]} with what the AI needs to answer: your targets, what you logged, your weigh-ins when it looks them up, and the facts it remembers. Not your name or email. {PROVIDER_NAME[provider]} does not train on it.
+        Each message you send goes to {PROVIDER_NAME[provider]} with what the AI needs to answer: your targets, what you logged, your weigh-ins when it looks them up, the facts it remembers, and any photo you add. Not your name or email. Photos you add are kept 90 days in your own private storage. {PROVIDER_NAME[provider]} does not train on it.
       </p>
       <button
         type="button"

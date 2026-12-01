@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import type { AiChatMessage } from '@life-portal/shared-types';
 import { account, call, expect, signIn, snap, test, today } from '../support';
 
@@ -29,7 +30,17 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
     await route.fulfill({ status: 204 });
   });
   await page.route('**/api/ai/chat/messages?*', async (route) => {
-    expect(route.request().postDataJSON()).toEqual({ text: 'I had 60 g of oats for breakfast' });
+    const body = route.request().postDataJSON();
+    if (body.photo) {
+      // LP-83: a photo goes as a re-drawn JPEG with a small copy, even with no text.
+      expect(body).toMatchObject({ text: '', photo: expect.any(String), thumb: expect.any(String) });
+      await route.fulfill({ json: { messages: [
+        { id: '6b0000000000000000000002', role: 'user', text: 'What do you think of this photo?', photo: { thumbUrl: '/meal-tests/banana-oatmeal.jpg', photoUrl: '/meal-tests/banana-oatmeal.jpg' }, createdAt: new Date().toISOString() },
+        { id: '6b0000000000000000000003', role: 'assistant', text: 'Oatmeal with berries, about 300 g.', createdAt: new Date().toISOString() },
+      ] } });
+      return;
+    }
+    expect(body).toEqual({ text: 'I had 60 g of oats for breakfast' });
     await route.fulfill({ json: { messages: [{ id: '6b0000000000000000000000', role: 'user', text: 'I had 60 g of oats for breakfast', createdAt: new Date().toISOString() }, reply] } });
   });
   // The tap logs through the diary's own write; the card's state comes back from the server.
@@ -59,6 +70,15 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   await expect(page.getByText('Logged', { exact: true })).toBeVisible();
   const entries = await call<{ facts: { name: string }; amount: number }[]>(ana, 'GET', `/nutrition/entries?day=${day}`);
   expect(entries).toEqual([expect.objectContaining({ amount: 60, facts: expect.objectContaining({ name: food.name }) })]);
+
+  // LP-83: a photo with no words; it shows in the bubble.
+  await page.getByRole('button', { name: 'Add a photo' }).click();
+  await page.locator('input[type="file"][accept="image/*"]').last().setInputFiles(join(__dirname, '../../apps/web/public/meal-tests/banana-oatmeal.jpg'));
+  await expect(page.getByRole('img', { name: 'Photo to send' })).toBeVisible();
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Oatmeal with berries, about 300 g.')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
+  await snap(page, '09-ai-photo');
 
   // LP-81: the scans are a tap away; a scan opens to what the AI saw, and "Ask about this" drafts a
   // message naming it. (The list is stubbed: the test server keeps no photos.)

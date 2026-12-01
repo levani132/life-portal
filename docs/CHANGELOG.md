@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Send photos to the AI coach
+
+- The photo button next to the AI coach's message box adds a photo to your message (it counts as
+  one of your photos). It is kept 90 days in your private storage, like your scans.
+
 ## 2026-12-01: The AI coach remembers further back
 
 - Ask about something you said days ago and it searches the conversation instead of guessing;

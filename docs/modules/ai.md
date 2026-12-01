@@ -142,3 +142,15 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   up to 80 of them into the summary (at most 12 lines). Recorded as feature `summary`: the
   person's chat tokens and cost, never one of the day's messages. Shown to the model in the
   context as "Earlier in your conversation (a summary…)". Clearing the conversation clears it.
+
+### Photos in the coach (LP-83)
+
+`POST /ai/chat/messages { text, photo?, thumb? }`: a JPEG re-drawn on the phone (1024 px, no
+location) and a 256 px copy. Checked with `cleanJpeg()`; `grant('photo')` must pass as well as
+`grant('chat')`, and a sent photo is `record('photo')` with no cost (its cost is in the chat
+call). It goes to the model with that message only; later turns carry
+`[photo <id> sent with this message; your reply after it describes it; look_at_photo can look again]`.
+`look_at_photo { messageId, question }` re-reads it through `MealGuessService.lookAgain` (one more
+photo). Files at `scans/<user>/chat-<messageId>.jpg` and `-t.jpg`, `photoUntil` = day + 90,
+`expire-chat-photos` deletes them daily (`photoSent` stays for the placeholder);
+`ai_chat_messages` is in `FILE_COLLECTIONS`; clearing the conversation deletes them first.

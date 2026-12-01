@@ -6,6 +6,7 @@
 import type { AiChatMessage, AiChatSendResult, AiChatView, MealGuess, MealGuessStatus, MealScan } from '@life-portal/shared-types';
 import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/meal-guess';
 import { MealScansService } from '../apps/api/src/nutrition/meal-scans';
+import { StorageService } from '../apps/api/src/storage/storage.module';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { AiChatService } from '../apps/api/src/ai/ai-chat';
 import type { ChatProvider, ChatTurn } from '../apps/api/src/ai/chat-providers';
@@ -211,6 +212,59 @@ describe('the AI chat', () => {
     // Clearing the conversation clears the summary.
     await api.call(eli, 'DELETE', '/ai/chat');
     expect((await api.db.collection('ai_chat_settings').findOne({ userId: eli.id }))?.['summary']).toBeUndefined();
+  });
+
+  it('takes a photo with a message: sent once, counted as a photo, kept 90 days, a placeholder afterwards (LP-83)', async () => {
+    const files = new Map<string, Uint8Array>();
+    const storage = api.app.get(StorageService);
+    Object.defineProperty(storage, 'configured', { get: () => true, configurable: true });
+    storage.write = async (key, _type, bytes) => void files.set(key, bytes);
+    storage.delete = async (key) => files.delete(key) || true;
+    storage.presignGet = async (key) => `https://files.test/${key}?signed`;
+    storage.read = async (key) => files.get(key) ?? null;
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    guesser.ask = async () => ({ json: { answer: 'Nine khinkali.' }, refused: false, usage: { inputTokens: 1600, outputTokens: 20, costMicros: 180, ms: 400 } });
+
+    const fay = await api.account('fay');
+    const view = (await api.call<AiChatView>(fay, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    await api.call(fay, 'POST', '/ai/chat/consent', { provider: view.provider });
+    script = async () => 'I see a plate of khinkali.';
+    const sent = (await api.call<AiChatSendResult>(fay, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: '', photo: jpeg(), thumb: jpeg(256, 192) })).body;
+    const mine = sent.messages[0];
+    expect(mine).toMatchObject({ text: 'What do you think of this photo?', photo: { thumbUrl: `https://files.test/scans/${fay.id}/chat-${mine.id}-t.jpg?signed`, photoUrl: expect.stringContaining(`chat-${mine.id}.jpg`) } });
+    expect(turns.at(-1)!.history.at(-1)).toMatchObject({ role: 'user', text: 'What do you think of this photo?', image: expect.any(String) });
+    expect([...files.keys()].sort()).toEqual([`scans/${fay.id}/chat-${mine.id}-t.jpg`, `scans/${fay.id}/chat-${mine.id}.jpg`]);
+    await settle();
+    expect((await api.call<MealGuessStatus>(fay, 'GET', `/nutrition/meal-guess?today=${TODAY}`)).body.remainingMonth).toBe(2);
+
+    // The next turn carries a placeholder, never the picture; looking again is one more photo.
+    const looked: string[] = [];
+    script = async (execute) => {
+      looked.push(await execute('look_at_photo', { messageId: mine.id, question: 'How many?' }));
+      return 'Nine of them.';
+    };
+    await api.call(fay, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'How many were there?' });
+    const history = turns.at(-1)!.history;
+    expect(history.some((entry) => entry.image)).toBe(false);
+    expect(history.find((entry) => entry.text.includes(`[photo ${mine.id} sent`))).toBeTruthy();
+    expect(looked[0]).toBe('Nine khinkali.');
+    await settle();
+    expect((await api.call<MealGuessStatus>(fay, 'GET', `/nutrition/meal-guess?today=${TODAY}`)).body.remainingMonth).toBe(1);
+
+    // After 90 days the files go; the placeholder stays.
+    await api.app.get(AiChatService).expirePhotos('2027-03-08');
+    expect([...files.keys()].filter((key) => key.includes(fay.id))).toEqual([]);
+    const later = (await api.call<AiChatView>(fay, 'GET', `/ai/chat?today=${TODAY}`)).body.messages.find((message) => message.id === mine.id)!;
+    expect(later.photo).toEqual({});
+
+    // Out of photos: a photo is refused, a plain message still goes.
+    await api.call(fay, 'POST', `/nutrition/meal-guess?today=${TODAY}`, { photo: jpeg(), consent: true }).catch(() => undefined);
+    await settle();
+    script = async () => 'ok';
+    const refused = await api.call<{ code: string }>(fay, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'And this?', photo: jpeg() });
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe('AI_MONTH_LIMIT');
   });
 });
 

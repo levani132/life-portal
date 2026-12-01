@@ -21,7 +21,8 @@ export interface ChatTurn {
   system: string;
   /** This person's context for this turn: today, targets, memories. */
   context: string;
-  history: { role: 'user' | 'assistant'; text: string }[];
+  /** `image` (LP-83): a JPEG, base64, sent with that one message only. */
+  history: { role: 'user' | 'assistant'; text: string; image?: string }[];
   tools: ChatTool[];
   maxReplyTokens: number;
   /** The tier's chat effort (spec 053). */
@@ -70,7 +71,11 @@ export class AnthropicChat implements ChatProvider {
       input_schema: tool.parameters as Anthropic.Tool.InputSchema,
       strict: true,
     }));
-    const messages: Anthropic.MessageParam[] = turn.history.map((entry) => ({ role: entry.role, content: entry.text }));
+    const messages: Anthropic.MessageParam[] = turn.history.map((entry) =>
+      entry.image && entry.role === 'user'
+        ? { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: entry.image } }, { type: 'text', text: entry.text }] }
+        : { role: entry.role, content: entry.text },
+    );
     const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0 };
     try {
       for (let round = 0; ; round += 1) {
@@ -135,7 +140,11 @@ export class OpenAiChat implements ChatProvider {
     const tools = turn.tools.map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters, strict: true }));
     const input: unknown[] = [
       { role: 'developer', content: turn.context },
-      ...turn.history.map((entry) => ({ role: entry.role, content: entry.text })),
+      ...turn.history.map((entry) =>
+        entry.image && entry.role === 'user'
+          ? { role: 'user', content: [{ type: 'input_text', text: entry.text }, { type: 'input_image', image_url: `data:image/jpeg;base64,${entry.image}`, detail: 'auto' }] }
+          : { role: entry.role, content: entry.text },
+      ),
     ];
     const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0 };
     for (let round = 0; ; round += 1) {

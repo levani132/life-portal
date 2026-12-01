@@ -43,6 +43,8 @@ export interface AiChatMessage {
   cards?: AiLogCard[];
   /** The answer came from the fallback model (the month's budget was spent). */
   onStandard?: true;
+  /** LP-83: a photo the person sent; links are signed and absent once its 90 days are over. */
+  photo?: { thumbUrl?: string; photoUrl?: string };
   createdAt: string;
 }
 

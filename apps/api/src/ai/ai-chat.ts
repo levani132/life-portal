@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, Param, Post, Query, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Injectable, Logger, NotFoundException, Param, Post, Query, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
@@ -9,6 +9,7 @@ import {
   AI_MEMORY_MAX_LENGTH,
   MEAL_GUESS_PROVIDERS,
   MEAL_SLOTS,
+  SCAN_PHOTO_DAYS,
   type AiChatMessage,
   type AiChatSendResult,
   type AiChatView,
@@ -19,8 +20,11 @@ import {
   type MealGuessProvider,
   type MealSlot,
 } from '@life-portal/shared-types';
-import { chatWindow, cleanMemory, meaningfulWords, mgToG } from '@life-portal/shared-domain';
+import { chatWindow, cleanJpeg, cleanMemory, meaningfulWords, mgToG } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { StorageService } from '../storage/storage.module';
+import { CONFIG, type AppConfig } from '../config/configuration';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
 import { NutritionService } from '../nutrition/nutrition.service';
@@ -60,10 +64,16 @@ export class AiChatMessageRow {
   @Prop({ required: true, maxlength: 8000 }) text!: string;
   @Prop({ type: [SchemaFactory.createForClass(AiLogCardRow)], default: undefined }) cards?: AiLogCardRow[];
   @Prop() onStandard?: boolean;
+  /** LP-83: a photo the person sent, kept like a scan (90 days, private); `photoSent` outlives it. */
+  @Prop({ type: Object }) photo?: { key: string };
+  @Prop({ type: Object }) thumb?: { key: string };
+  @Prop() photoUntil?: string;
+  @Prop() photoSent?: boolean;
   createdAt!: Date;
 }
 export const AiChatMessageSchema = SchemaFactory.createForClass(AiChatMessageRow);
 AiChatMessageSchema.index({ userId: 1, _id: -1 });
+AiChatMessageSchema.index({ photoUntil: 1 }, { sparse: true });
 
 /** A fact the AI saved about a person, shown to them in the chat and deletable there. */
 @Schema({ collection: 'ai_memories', timestamps: true, versionKey: false })
@@ -176,6 +186,11 @@ const TOOLS: ChatTool[] = [
     parameters: { type: 'object', properties: { scanId: { type: 'string' }, question: { type: 'string' } }, required: ['scanId', 'question'], additionalProperties: false },
   },
   {
+    name: 'look_at_photo',
+    description: 'Look again at a photo the person sent earlier in this conversation (its id is in "[photo <id> ...]") to answer one question. Costs the person one photo: only when your earlier reply does not answer it.',
+    parameters: { type: 'object', properties: { messageId: { type: 'string' }, question: { type: 'string' } }, required: ['messageId', 'question'], additionalProperties: false },
+  },
+  {
     name: 'remember',
     description: 'Save one short fact about the person for later conversations. They can see and delete it.',
     parameters: { type: 'object', properties: { fact: { type: 'string' } }, required: ['fact'], additionalProperties: false },
@@ -199,6 +214,7 @@ const PAGE = 30;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ENTRY_NOTE = 'Proposed in the AI chat';
 
+const addDays = (day: string, count: number) => daysBefore(day, -count);
 const daysBefore = (day: string, count: number) => {
   const date = new Date(`${day}T12:00:00Z`);
   date.setUTCDate(date.getUTCDate() - count);
@@ -222,6 +238,8 @@ export class AiChatService {
     private readonly world: WorldFoodsService,
     private readonly scans: MealScansService,
     private readonly guess: MealGuessService,
+    private readonly storage: StorageService,
+    @Inject(CONFIG) private readonly config: AppConfig,
     anthropic: AnthropicChat,
     openai: OpenAiChat,
   ) {
@@ -246,7 +264,7 @@ export class AiChatService {
     return {
       ...access,
       consented: !!(access.provider && settings?.consent?.[access.provider]),
-      messages: page.map((row) => this.serialize(row)),
+      messages: await Promise.all(page.map((row) => this.withPhoto(row))),
       hasMore: rows.length > PAGE,
       memories: memories.map((row) => this.serializeMemory(row)),
     };
@@ -257,10 +275,16 @@ export class AiChatService {
   }
 
   /** The person's message, the model's answer (with any cards it proposed), both stored. */
-  async send(userId: string, today: string, text: string): Promise<AiChatSendResult> {
-    const message = text.trim();
+  async send(userId: string, today: string, text: string, photoData?: string, thumbData?: string): Promise<AiChatSendResult> {
+    const photo = photoData ? cleanJpeg(new Uint8Array(Buffer.from(photoData.replace(/^data:image\/jpeg;base64,/, ''), 'base64'))) : null;
+    if (photoData && (!photo || photo.width < 64 || photo.height < 64 || photo.width > 4096 || photo.height > 4096)) {
+      throw new BadRequestException({ code: 'NOT_A_PHOTO', message: 'That is not a photo the AI can read.' });
+    }
+    const message = text.trim() || (photo ? 'What do you think of this photo?' : '');
     if (!message) throw new BadRequestException('Write a message first.');
     const grant = await this.ai.grant(userId, today, 'chat');
+    // LP-83: a photo is one of the person's photos too, so its allowance is checked first.
+    if (photo) await this.ai.grant(userId, today, 'photo');
     const model = grant.model;
     const consent = await this.settings.findOne({ userId }).lean();
     if (!consent?.consent?.[model.provider]) {
@@ -268,7 +292,10 @@ export class AiChatService {
     }
     const earlier = await this.messages.find({ userId }).sort({ _id: -1 }).limit(WINDOW_MESSAGES).lean();
     const history = chatWindow(
-      [...earlier.reverse().map((row) => ({ role: row.role, text: this.historyText(row) })), { role: 'user' as const, text: message }],
+      [
+        ...earlier.reverse().map((row) => ({ role: row.role, text: this.historyText(row) })),
+        { role: 'user' as const, text: message, ...(photo ? { image: Buffer.from(photo.bytes).toString('base64') } : {}) },
+      ],
       WINDOW_CHARS,
       WINDOW_MESSAGES,
     );
@@ -285,14 +312,65 @@ export class AiChatService {
       throw new ServiceUnavailableException({ code: 'AI_CHAT_FAILED', message: error instanceof Error ? error.message : 'The AI could not answer. Try again.' });
     }
     void this.ai.record(userId, today, 'chat', model, result.usage);
+    // The photo counts as one of the month's photos; its cost is already in the chat call's.
+    if (photo) void this.ai.record(userId, today, 'photo', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 });
     // LP-82: messages that have left the window are folded into the summary. Not awaited.
     void this.summarize(userId, today, model);
     const reply = result.refused ? 'I can’t help with that one.' : result.text || (cards.length ? 'Here it is: check it and tap Log.' : 'Sorry, I lost my words there. Ask me again?');
+    const mineId = new Types.ObjectId();
+    const files = photo ? await this.keepPhoto(userId, String(mineId), photo.bytes, thumbData) : {};
     const [mine, theirs] = await this.messages.create([
-      { userId, role: 'user', text: message.slice(0, AI_CHAT_MAX_LENGTH) },
+      { _id: mineId, userId, role: 'user', text: message.slice(0, AI_CHAT_MAX_LENGTH), ...(photo ? { photoSent: true, ...files, ...(files.photo ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
       { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards } : {}), ...(grant.onStandard ? { onStandard: true } : {}) },
     ]);
-    return { messages: [this.serialize(mine.toObject()), this.serialize(theirs.toObject())] };
+    return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
+  }
+
+  /** LP-83: the photo and its small copy in the person's private storage. Never throws. */
+  private async keepPhoto(userId: string, messageId: string, bytes: Uint8Array, thumbData?: string): Promise<{ photo?: { key: string }; thumb?: { key: string } }> {
+    if (!this.storage.configured) return {};
+    const files: { photo?: { key: string }; thumb?: { key: string } } = {};
+    const thumb = thumbData ? cleanJpeg(new Uint8Array(Buffer.from(thumbData, 'base64'))) : null;
+    for (const [field, data, suffix] of [['photo', bytes, ''], ['thumb', thumb?.bytes, '-t']] as const) {
+      if (!data) continue;
+      const key = `scans/${userId}/chat-${messageId}${suffix}.jpg`;
+      try {
+        await this.storage.write(key, 'image/jpeg', data);
+        files[field] = { key };
+      } catch (error) {
+        this.logger.warn(`A chat photo could not be stored: ${(error as Error).message}`);
+      }
+    }
+    return files;
+  }
+
+  /** A message with its photo's signed links, when it has one. */
+  private async withPhoto(row: Parameters<AiChatService['serialize']>[0] & { photo?: { key: string }; thumb?: { key: string }; photoSent?: boolean }): Promise<AiChatMessage> {
+    const base = this.serialize(row);
+    if (!row.photoSent) return base;
+    const sign = async (file?: { key: string }) => (file && this.storage.configured ? await this.storage.presignGet(file.key).catch(() => undefined) : undefined);
+    const [thumbUrl, photoUrl] = await Promise.all([sign(row.thumb), sign(row.photo)]);
+    return { ...base, photo: { ...(thumbUrl ? { thumbUrl } : {}), ...(photoUrl ? { photoUrl } : {}) } };
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: 'expire-chat-photos' })
+  async expireDaily(): Promise<void> {
+    if (this.config.disableSchedules) return;
+    await this.expirePhotos(new Date().toISOString().slice(0, 10));
+  }
+
+  /** Chat photos past their 90 days are deleted; the message and `photoSent` stay. */
+  async expirePhotos(today: string): Promise<number> {
+    const rows = await this.messages.find({ photoUntil: { $lt: today } }).limit(500).lean();
+    let done = 0;
+    for (const row of rows) {
+      const files = [row.photo, row.thumb].filter((file): file is { key: string } => !!file);
+      const deleted = this.storage.configured ? (await Promise.all(files.map((file) => this.storage.delete(file.key)))).every(Boolean) : true;
+      if (!deleted) continue;
+      await this.messages.updateOne({ _id: row._id }, { $unset: { photo: '', thumb: '', photoUntil: '' } });
+      done += 1;
+    }
+    return done;
   }
 
   /**
@@ -401,6 +479,11 @@ export class AiChatService {
 
   /** "Clear the conversation": every message goes; remembered facts stay until deleted. */
   async clear(userId: string): Promise<void> {
+    if (this.storage.configured) {
+      for (const row of await this.messages.find({ userId, $or: [{ photo: { $exists: true } }, { thumb: { $exists: true } }] }).lean()) {
+        for (const file of [row.photo, row.thumb]) if (file) await this.storage.delete(file.key);
+      }
+    }
     await this.messages.deleteMany({ userId });
     await this.settings.updateOne({ userId }, { $unset: { summary: '', summaryUntil: '' } });
   }
@@ -420,9 +503,11 @@ export class AiChatService {
   }
 
   /** Earlier messages as the model reads them: a card becomes a line saying what happened to it. */
-  private historyText(row: { text: string; cards?: AiLogCardRow[] }): string {
+  private historyText(row: { _id?: unknown; text: string; cards?: AiLogCardRow[]; photoSent?: boolean }): string {
     const cards = (row.cards ?? []).map((card) => `[card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status}]`);
-    return [row.text, ...cards].join('\n');
+    // LP-83: an earlier photo is a placeholder; the reply after it says what was in it.
+    const photo = row.photoSent ? [`[photo ${String(row._id)} sent with this message; your reply after it describes it; look_at_photo can look again]`] : [];
+    return [row.text, ...photo, ...cards].join('\n');
   }
 
   /** What the model knows about this person this turn: today, targets, today's totals, memories. */
@@ -518,6 +603,20 @@ export class AiChatService {
           const words = typeof args['words'] === 'string' ? meaningfulWords(args['words']).slice(0, 5) : [];
           const rows = await this.scans.find(userId, id ? { id, limit: 1 } : { day, words, limit: 10 });
           return rows.length ? rows.map((row) => MealScansService.line(row)).join('\n') : 'No scans found.';
+        }
+        case 'look_at_photo': {
+          const id = typeof args['messageId'] === 'string' && isValidObjectId(args['messageId']) ? args['messageId'] : '';
+          const row = id ? await this.messages.findOne({ _id: id, userId }).lean() : null;
+          if (!row?.photo || !this.storage.configured) return 'That photo is not kept any more (photos are kept 90 days), or there is no such photo.';
+          const bytes = await this.storage.read(row.photo.key, 3_000_000).catch(() => null);
+          if (!bytes) return 'That photo could not be read.';
+          const question = typeof args['question'] === 'string' && args['question'].trim() ? args['question'] : 'What is in this photo?';
+          try {
+            return await this.guess.lookAgain(userId, today, Buffer.from(bytes).toString('base64'), question);
+          } catch (error) {
+            const message = (error as { response?: { message?: string } }).response?.message;
+            return message ? `The photo could not be looked at: ${message}` : 'The photo could not be looked at just now.';
+          }
         }
         case 'look_at_scan': {
           const id = typeof args['scanId'] === 'string' ? args['scanId'] : '';
@@ -633,7 +732,11 @@ export class AiChatService {
 // ---------------------------------------------------------------- routes
 
 class AiChatSendDto {
-  @IsString() @MinLength(1) @MaxLength(AI_CHAT_MAX_LENGTH) text!: string;
+  /** May be empty when a photo is sent. */
+  @IsString() @MaxLength(AI_CHAT_MAX_LENGTH) text!: string;
+  /** LP-83: a JPEG re-drawn on the phone (1024 px, no location) and a 256 px copy for the bubble. */
+  @IsOptional() @IsString() @MaxLength(1_800_000) photo?: string;
+  @IsOptional() @IsString() @MaxLength(200_000) thumb?: string;
 }
 class AiChatConsentDto {
   @IsIn(MEAL_GUESS_PROVIDERS) provider!: MealGuessProvider;
@@ -667,7 +770,7 @@ export class AiChatController {
   @Post('messages')
   @HttpCode(200)
   send(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatSendDto) {
-    return this.chat.send(userId, today, dto.text);
+    return this.chat.send(userId, today, dto.text, dto.photo, dto.thumb);
   }
 
   @Post('messages/:id/cards/:cardId/log')
