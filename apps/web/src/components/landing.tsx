@@ -122,7 +122,9 @@ export function LandingIntro() {
       <p className="mt-4 max-w-md text-base text-ink-muted">
         LifePortal keeps your food, your training and your progress together, and lets you show friends the parts you choose.
       </p>
-      <div className="mt-8">
+      {/* The collage shows on wide screens only; on a phone its margin alone made the sign-in page
+          a few points taller than an iPhone Pro Max's screen (LP-108). */}
+      <div className="mt-8 hidden lg:block">
         <Collage />
       </div>
       <ul className="mt-6 hidden flex-wrap gap-2 sm:flex">

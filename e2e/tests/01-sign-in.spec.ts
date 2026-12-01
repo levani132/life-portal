@@ -34,3 +34,13 @@ test('the pricing page is public, with the reseller named', async ({ page }) => 
   await page.getByRole('link', { name: 'Terms' }).first().click();
   await expect(page.getByRole('heading', { name: '7. Free, Plus and paying' })).toBeVisible();
 });
+
+// LP-108: on an iPhone Pro Max installed as an app (956 pt tall, about 68 pt of it the status
+// bar's inset), the sign-in page fits without a scroll.
+test('the sign-in page fits a Pro Max screen without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 440, height: 956 - 68 });
+  await page.goto('/login');
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
