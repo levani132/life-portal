@@ -13,7 +13,8 @@ Rows record their `provider`, so both can run side by side during a move.
    with `custom_data.userId` (never from the browser) and the person's Paddle customer when they
    had one; it returns `{ transactionId }`. The web loads Paddle.js (`lib/paddle.ts`, only on the
    tap) with the public client token and opens the overlay checkout; Paddle returns to
-   `/settings/ai-usage?checkout=done`, which only polls.
+   `/settings/ai-usage?checkout=done`, which only polls: it shows the welcome (`PlusWelcome`,
+   LP-88) once the server says Plus is on, with the person's own allowance, and leads home.
    **The free week** (owner, 2026-12-01; LP-87): `{ currency, trial: true }` puts a trial of
    `trialDays` (AI settings) in front of the same price, with `requires_payment_method`: Paddle
    takes the card, charges nothing, and bills the first month when the week ends unless the person

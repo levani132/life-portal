@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: A welcome to Plus
+
+- After paying for Plus or starting the free week, a short welcome shows what you now have,
+  with shortcuts to photograph a meal and to the AI coach, and takes you home.
+
 ## 2026-12-01: The free week starts with a card, or skip it and pay
 
 - When payments open, the free week of Plus asks for a card first: nothing is charged during the

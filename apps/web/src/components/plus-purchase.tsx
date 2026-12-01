@@ -5,12 +5,12 @@ import { money, usePlusCheckout } from '../lib/plus-checkout';
 
 /**
  * LP-69: buying Plus on the web, or managing it. The provider's own pages do the card, invoices
- * and cancelling; Plus turns on when the provider tells the server, so the return page only says
- * so. Hidden until payments are set up (no keys: nothing to show). While the free week is still
+ * and cancelling; Plus turns on when the provider tells the server, and the return from the
+ * checkout is the welcome (`plus-welcome.tsx`). Hidden until payments are set up (no keys: nothing to show). While the free week is still
  * unused the trial card above offers it; this card is then the way to pay at once instead.
  */
-export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boolean }) {
-  const { billing, chosen, others, setCurrency, pending, error, start, manage } = usePlusCheckout({ poll: returned });
+export function PlusPurchase({ plan }: { plan: MyPlan }) {
+  const { billing, chosen, others, setCurrency, pending, error, start, manage } = usePlusCheckout();
   if (!billing?.available) return null;
   const subscription = billing.subscription;
   const paying = subscription && ['active', 'trialing', 'past_due'].includes(subscription.status);
@@ -42,9 +42,6 @@ export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boole
     );
   }
   if (plan.tier === 'plus' && plan.source !== 'trial') return null;
-  if (returned) {
-    return <p className="card p-5 text-sm text-ink-muted">Thank you. Plus turns on as soon as the payment is confirmed, usually within a few seconds.</p>;
-  }
   if (!chosen) return null;
   const price = money(billing.prices[chosen]!, chosen);
   return (

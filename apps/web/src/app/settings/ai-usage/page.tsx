@@ -4,6 +4,7 @@ import { AI_TIER_LABELS, type AiUsageMe } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { PageHeader } from '../../../components/page-header';
 import { PlusPurchase } from '../../../components/plus-purchase';
+import { PlusWelcome } from '../../../components/plus-welcome';
 import { TrialCard } from '../../../components/trial-card';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
@@ -50,6 +51,8 @@ function Usage() {
   if (usage.error) return <ErrorNote message="Your AI use could not be loaded." />;
   if (!usage.data) return <Spinner />;
   const data = usage.data;
+  // Back from the checkout: the welcome, which waits for the provider's word and then leads home.
+  if (returned) return <PlusWelcome usage={data} />;
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <PageHeader title="AI this month" />
@@ -80,8 +83,8 @@ function Usage() {
           </p>
         )}
       </section>
-      {data.plan.trialAvailable && !returned && <TrialCard plan={data.plan} onStarted={() => void revalidate('/ai/')} />}
-      <PlusPurchase plan={data.plan} returned={returned} />
+      {data.plan.trialAvailable && <TrialCard plan={data.plan} onStarted={() => void revalidate('/ai/')} />}
+      <PlusPurchase plan={data.plan} />
     </div>
   );
 }
