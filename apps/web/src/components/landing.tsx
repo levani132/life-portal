@@ -117,7 +117,7 @@ export function LandingIntro() {
       <h1 className="text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.4rem]">
         Eat, train and share,
         <br />
-        <span className="text-accent">all in one place.</span>
+        all in one place.
       </h1>
       <p className="mt-4 max-w-md text-base text-ink-muted">
         LifePortal keeps your food, your training and your progress together, and lets you show friends the parts you choose.
