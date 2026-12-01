@@ -11,6 +11,9 @@ function scrollsInside(target: EventTarget | null): boolean {
   return false;
 }
 
+/** How far a finger moves down on the composer before the keyboard goes away, in CSS px. */
+const SWIPE_TO_CLOSE = 40;
+
 const editing = () => {
   const el = document.activeElement as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -26,8 +29,8 @@ const editing = () => {
  *
  * While pinned, a drag that starts where nothing scrolls (the composer, the header) must not pan
  * the page: iOS would move the visible area, the frame would chase it a frame late, and the chat
- * shakes and snaps back. Such drags are cancelled; the message list (and a long message in the
- * composer) still scroll. The listener is non-passive and registered at mount, because a browser
+ * shakes and snaps back. Such drags are cancelled, and one that goes down far enough closes the
+ * keyboard; the message list (and a long message in the composer) still scroll. The listener is non-passive and registered at mount, because a browser
  * that finds no cancellable listener when the touch starts hands the gesture to the compositor.
  */
 export function useKeyboardFrame(): CSSProperties | null {
@@ -35,11 +38,26 @@ export function useKeyboardFrame(): CSSProperties | null {
   const pinned = useRef(false);
   pinned.current = frame !== null;
   useEffect(() => {
-    const hold = (event: TouchEvent) => {
-      if (pinned.current && event.cancelable && !scrollsInside(event.target)) event.preventDefault();
+    let startY: number | null = null;
+    const start = (event: TouchEvent) => {
+      startY = pinned.current && !scrollsInside(event.target) ? (event.touches[0]?.clientY ?? null) : null;
     };
+    const hold = (event: TouchEvent) => {
+      if (!pinned.current || scrollsInside(event.target)) return;
+      if (event.cancelable) event.preventDefault();
+      // LP-104: a swipe down on the composer or header puts the keyboard away, like native chats.
+      const y = event.touches[0]?.clientY;
+      if (startY !== null && y !== undefined && y - startY > SWIPE_TO_CLOSE) {
+        startY = null;
+        (document.activeElement as HTMLElement | null)?.blur();
+      }
+    };
+    document.addEventListener('touchstart', start, { passive: true });
     document.addEventListener('touchmove', hold, { passive: false });
-    return () => document.removeEventListener('touchmove', hold);
+    return () => {
+      document.removeEventListener('touchstart', start);
+      document.removeEventListener('touchmove', hold);
+    };
   }, []);
   useEffect(() => {
     const viewport = window.visualViewport;

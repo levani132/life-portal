@@ -174,6 +174,15 @@ brand resolved by `BrandsService` as always; notes say "from a label" or "the AI
 then logs `log.amount` when there is one. A failure puts the card back. Later turns read the
 card as `[new food card: …; added as own:<id>]`.
 
+### A card that was promised (LP-104)
+
+An answer that tells the person about a card (`claimsCard()`: "card", "tap Log/Add", not "no
+card") when this turn made none is sent back once, in the same message, with a note from the
+app: call the tool now, or say no card was made; "OK" when it only meant earlier cards. If a card
+is made the first answer is kept; if not, the second (with "No card was made this time" when it
+still claims one). Both calls count as the message's tokens. Each turn logs the tool names it
+used and how many cards it made: never an input, a result or the person.
+
 ### A meal photo brought into the chat (LP-102)
 
 `POST /ai/chat/scans/:scanId` ("Ask in chat instead" in the meal review, "Ask about this" on a

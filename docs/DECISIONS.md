@@ -3355,3 +3355,13 @@ hook now cancels `touchmove` while pinned unless the touch is inside something t
 (the message list, a long message in the composer). The listener is non-passive and added at
 mount for the same reason as pull-to-refresh's: a listener added later is not consulted for a
 gesture that has already started.
+
+## 2026-12-02: A promised card is checked, not trusted (LP-104)
+
+The coach told the owner "I've prepared a card" and none appeared; no tool had failed. A model
+that has used its tool rounds (the last round may not call tools), or that follows its own earlier
+"I can't add foods", can still write that a card is ready. The server cannot make the card for
+it, so an answer that claims one when the turn made none is sent back once with a note from the
+app. A second miss says plainly that no card was made. The extra call is paid only when this
+happens. A regex decides "claims a card"; a false alarm costs one short call ("OK") and changes
+nothing the person sees.

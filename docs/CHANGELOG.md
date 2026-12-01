@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: The coach's cards always show; swipe down to close the keyboard
+
+- When the coach says it prepared a card, the card is there. If it could not make one, it says so.
+- In a chat, swipe down on the message box to put the keyboard away.
+
 ## 2026-12-02: The chat stays still while you type
 
 - With the keyboard up, dragging on the message box no longer makes the chat shake and jump

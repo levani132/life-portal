@@ -234,6 +234,37 @@ describe('the AI chat', () => {
     expect(turns.at(-1)!.history.map((message) => message.text).join('\n')).toContain(`added as own:${foods[0].id}`);
   });
 
+  it('sends back an answer that claims a card it never made, once (LP-104)', async () => {
+    const fia = await api.account('fia');
+    const view = (await api.call<AiChatView>(fia, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    await api.call(fia, 'POST', '/ai/chat/consent', { provider: view.provider });
+    const food = { name: 'Repair pelmeni', brand: 'Nikora', unit: 'g', energyKcal: 214, proteinG: 9.2, carbG: 24, fatG: 9, sugarG: -1, satFatG: -1, fibreG: -1, saltG: -1, servingSize: 400, source: 'label', logAmount: 600, day: TODAY, slot: 'dinner' };
+    let calls = 0;
+    script = async (execute) => {
+      calls += 1;
+      if (calls === 1) return 'I\'ve prepared a card to add Repair pelmeni and log 600 g. Tap Add when ready.';
+      await execute('propose_food', food);
+      return 'Done.';
+    };
+    const before = turns.length;
+    const sent = (await api.call<AiChatSendResult>(fia, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Add it and log 600 g' })).body;
+    expect(turns.length - before).toBe(2);
+    expect(turns.at(-1)!.history.at(-1)!.text).toContain('This note is from the app');
+    // The card exists now, and the first answer (which described it) is the one kept.
+    expect(sent.messages[1]).toMatchObject({ text: expect.stringContaining('I\'ve prepared a card'), cards: [expect.objectContaining({ kind: 'food', log: expect.objectContaining({ amount: 600 }) })] });
+
+    // Still nothing on the second try: the person is told no card was made.
+    script = async () => 'Your card is ready, tap Log.';
+    const failed = (await api.call<AiChatSendResult>(fia, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'And the other one' })).body;
+    expect(failed.messages[1].cards).toBeUndefined();
+    expect(failed.messages[1].text).toContain('No card was made this time');
+
+    // Talking only about earlier cards is left alone.
+    script = async () => (turns.at(-1)!.history.at(-1)!.text.includes('This note is from the app') ? 'OK' : 'Tap Log on the card above when you are ready.');
+    const earlier = (await api.call<AiChatSendResult>(fia, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'What now?' })).body;
+    expect(earlier.messages[1].text).toBe('Tap Log on the card above when you are ready.');
+  });
+
   it('recalls what was said before: search_past finds it, and older messages become a summary (LP-82)', async () => {
     const eli = await api.account('eli');
     const view = (await api.call<AiChatView>(eli, 'GET', `/ai/chat?today=${TODAY}`)).body;
