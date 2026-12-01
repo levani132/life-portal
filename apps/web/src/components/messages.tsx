@@ -517,7 +517,6 @@ export function Conversation({ id }: { id: string }) {
         </button>
       </div>
 
-      {kbDebug.on && <KeyboardDebug frame={frame} />}
       <div ref={frameList} className={clsx('flex-1 space-y-1 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
         <OlderMessages hasMore={!!nextBefore} load={loadOlder} root={framed ? frameList.current : null} />
         {!messages.length && !shownPending.length && (
@@ -575,6 +574,8 @@ export function Conversation({ id }: { id: string }) {
 
       {error && <ErrorNote message={error} />}
       <div data-kb-composer className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+        {/* LP-106: just above the composer, so it shows even when the chat is placed wrong. */}
+        {kbDebug.on && <KeyboardDebug frame={frame} />}
         {canSend ? (
           <AttachingComposer
             onSend={(text, media) =>

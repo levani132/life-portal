@@ -17,6 +17,29 @@ const SWIPE_TO_CLOSE = 40;
 /** How long the keyboard's own animation may keep moving the visible area after an event. */
 const SETTLE_MS = 700;
 
+/**
+ * LP-106: what the last measurement used, for the diagnostic (`lib/keyboard-debug.tsx`).
+ * `real` is the offset read from the probe; `reported` what `visualViewport` said.
+ */
+export const keyboardFrameState = { tallest: 0, reported: 0, real: 0, visualRects: false, open: false };
+
+/**
+ * An invisible element pinned to the top of the page. iOS gives a fixed element's position
+ * relative to what is on screen, so the probe's top is minus how far the visible area has really
+ * moved down the page, even while `visualViewport.offsetTop` still reports an old value (the gap
+ * under the composer, LP-106: iOS's own value was 165 when right, and stale by about 110 when not).
+ */
+let probe: HTMLElement | null = null;
+function probeTop(): number {
+  if (!probe || !probe.isConnected) {
+    probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+  }
+  return probe.getBoundingClientRect().top;
+}
+
 const editing = () => {
   const el = document.activeElement as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -65,10 +88,25 @@ export function useKeyboardFrame(): CSSProperties | null {
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
+    const state = keyboardFrameState;
     const measure = () => {
-      const open = editing() && window.innerHeight - viewport.height > 120;
-      const next = open ? { top: Math.round(viewport.offsetTop), height: Math.round(viewport.height) } : null;
-      setFrame((now) => (now?.top === next?.top && now?.height === next?.height ? now : next));
+      // iOS shrinks innerHeight while the keyboard is up (956 to 729 on the owner's phone), so the
+      // keyboard is judged against the tallest the window has been, not its current height.
+      state.tallest = Math.max(state.tallest, window.innerHeight, document.documentElement.clientHeight);
+      const open = editing() && state.tallest - viewport.height > 120;
+      state.open = open;
+      if (!open) {
+        setFrame(null);
+        return;
+      }
+      state.reported = viewport.offsetTop;
+      const probed = -probeTop();
+      // Which way this browser measures is learnt once, from a moment the two agree (iOS: a probe
+      // at the page's top reads minus the offset). Elsewhere the reported offset is used as is.
+      if (!state.visualRects && viewport.offsetTop > 20 && Math.abs(probed - viewport.offsetTop) < 2) state.visualRects = true;
+      state.real = state.visualRects ? probed : viewport.offsetTop;
+      const next = { top: Math.round(state.real), height: Math.round(viewport.height) };
+      setFrame((now) => (now?.top === next.top && now?.height === next.height ? now : next));
     };
     // LP-105: iOS animates the page into place as the keyboard opens, and its events can fire
     // mid-way, leaving the chat measured short (a gap under the composer, the header off screen)
@@ -87,12 +125,14 @@ export function useKeyboardFrame(): CSSProperties | null {
     update();
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
+    window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('focusin', update);
     window.addEventListener('focusout', update);
     return () => {
       cancelAnimationFrame(frameId);
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
+      window.removeEventListener('scroll', update);
       window.removeEventListener('focusin', update);
       window.removeEventListener('focusout', update);
     };

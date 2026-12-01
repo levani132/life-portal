@@ -3386,3 +3386,16 @@ the keyboard switch (for the length of the animation, unless the finger comes do
 older messages are prepended (`hold()`), and as 0 for "to the newest". Older pages load when a
 sentinel 200 px from the top comes into view, only after the chat has first been shown at the
 bottom, so opening a chat never fetches every page.
+
+## 2026-12-02: The keyboard frame is placed from a probe, not from iOS's offset (LP-106)
+
+The owner's diagnostic showed that iOS (installed app, iOS 26) reports a fixed element's
+position relative to what is on screen: pinned at `offsetTop` 165, the chat's box read 0, and the
+composer ended exactly on the keyboard. In the gap case the chat sat about 110 pt too high
+(header off screen), which means `visualViewport.offsetTop` was stale. `window.innerHeight` also
+shrank from 956 to 729 with the keyboard up, so "keyboard up" can no longer be judged from it.
+Now an invisible probe pinned at `top: 0` gives the real offset (minus its on-screen top). That
+is used once the browser has been seen to measure this way; elsewhere `offsetTop` is used as
+before. "Keyboard up" compares against the tallest the window has been, and page scroll events
+re-measure too. The diagnostic now sits above the composer, so it shows when the chat is placed
+wrong.

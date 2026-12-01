@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { keyboardFrameState } from './keyboard-frame';
 
 /**
  * LP-106: what iOS reports while a chat is pinned above the keyboard, shown live in the chat so a
@@ -54,7 +55,8 @@ export function KeyboardDebug({ frame }: { frame: { top?: unknown; height?: unkn
         `${standalone ? 'app' : 'browser'} · screen ${screen.height} · inner ${window.innerHeight} · client ${document.documentElement.clientHeight}`,
         `vv h ${px(vv?.height)} · top ${px(vv?.offsetTop)} · pageTop ${px(vv?.pageTop)} · scale ${vv?.scale.toFixed(2)}`,
         `scrollY ${px(window.scrollY)} · shift ${root.getPropertyValue('--vv-top-shift') || '0'} · focus ${document.activeElement?.tagName ?? '-'}`,
-        `frame set top ${frame ? String(frame.top) : 'off'} h ${frame ? String(frame.height) : '-'}`,
+        `frame set top ${frame ? String(frame.top) : 'off'} h ${frame ? String(frame.height) : '-'} · open ${keyboardFrameState.open} · tallest ${keyboardFrameState.tallest}`,
+        `offset reported ${px(keyboardFrameState.reported)} · real ${px(keyboardFrameState.real)} · visual rects ${keyboardFrameState.visualRects}`,
         `frame box ${px(box?.top)}→${px(box?.bottom)} · composer bottom ${px(composer?.bottom)}`,
       ]);
     };
@@ -63,7 +65,7 @@ export function KeyboardDebug({ frame }: { frame: { top?: unknown; height?: unkn
     return () => window.clearInterval(id);
   }, [frame]);
   return (
-    <pre className="pointer-events-none -mx-4 mb-1 whitespace-pre-wrap bg-warning-solid/15 px-3 py-1 text-[10px] leading-tight text-ink" aria-hidden>
+    <pre className="pointer-events-none -mx-4 -mt-3 mb-2 whitespace-pre-wrap bg-warning-solid/15 px-3 py-1 text-[10px] leading-tight text-ink" aria-hidden>
       {lines.join('\n')}
     </pre>
   );
