@@ -1,49 +1,161 @@
 import Link from 'next/link';
-import { Camera, Dumbbell, Lock, Users } from 'lucide-react';
+import { Camera, Dumbbell, Flame, Heart, Lock, MessageCircle, ScanBarcode, Trophy } from 'lucide-react';
 import { LEGAL_OPERATOR, SUPPORT_EMAIL } from '../lib/brand';
 import { Wordmark } from './wordmark';
 
 /**
- * What a signed-out visitor reads beside the sign-in form (owner, 2026-12-01; LP-95): what the
- * app is, in one screen, with the way to the prices. It is also what a payment provider's
- * reviewer and a search engine see, so it says plainly what is sold. No prices here: they live
- * on `/pricing`, in one place.
+ * What a signed-out visitor sees beside the sign-in form (owner, 2026-12-01; LP-95, rebuilt in
+ * LP-96): what the app is, on one screen. It is also what a payment provider's reviewer and a
+ * search engine see, so it says plainly what the product does. No prices here: they live on
+ * `/pricing`, in one place. The picture is drawn from the app's own pieces (a day's rings, a
+ * meal, a set, a post) with the theme's colours, so it follows light, dark and any theme.
  */
+
+/** One ring of the day, as the Food screen draws them. Decorative: the numbers are an example. */
+function Ring({ share, role, label, value }: { share: number; role: string; label: string; value: string }) {
+  const around = 2 * Math.PI * 15;
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <svg viewBox="0 0 36 36" className="h-11 w-11 -rotate-90">
+        <circle cx="18" cy="18" r="15" fill="none" strokeWidth="4" stroke="rgb(var(--ink) / 0.1)" />
+        <circle cx="18" cy="18" r="15" fill="none" strokeWidth="4" strokeLinecap="round" stroke={`rgb(var(--${role}))`} strokeDasharray={`${around * share} ${around}`} />
+      </svg>
+      <span className="text-[11px] font-semibold leading-none">{value}</span>
+      <span className="text-[10px] leading-none text-ink-faint">{label}</span>
+    </div>
+  );
+}
+
+const shadow = 'shadow-[0_18px_40px_-18px_rgb(var(--ink)/0.35)]';
+
+/** The app in four cards, overlapping like things on a desk. Hidden from assistive tech: the headline and the list say it in words. */
+function Collage() {
+  return (
+    <div aria-hidden className="relative mx-auto hidden h-[300px] w-full max-w-[520px] select-none lg:block">
+      <div className="absolute -left-6 top-6 h-48 w-48 rounded-full bg-accent-solid/20 blur-3xl" />
+      <div className="absolute bottom-0 right-0 h-40 w-40 rounded-full bg-special-solid/20 blur-3xl" />
+
+      <div className={`card absolute left-0 top-2 w-[250px] -rotate-3 p-4 ${shadow}`}>
+        <div className="flex items-baseline justify-between">
+          <span className="text-xs font-semibold text-ink-muted">Today</span>
+          <span className="text-[11px] text-ink-faint">620 kcal left</span>
+        </div>
+        <div className="mt-3 grid grid-cols-4 gap-1">
+          <Ring share={0.72} role="macro-kcal" label="kcal" value="1,580" />
+          <Ring share={0.84} role="macro-protein" label="protein" value="126 g" />
+          <Ring share={0.58} role="macro-carbs" label="carbs" value="148 g" />
+          <Ring share={0.66} role="macro-fat" label="fat" value="52 g" />
+        </div>
+      </div>
+
+      <div className={`card absolute right-0 top-0 w-[240px] rotate-2 p-3 ${shadow}`}>
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-solid/15 text-accent">
+            <Camera size={18} />
+          </span>
+          <div>
+            <p className="text-sm font-semibold leading-tight">Chicken rice bowl</p>
+            <p className="text-xs text-ink-muted">540 kcal · 42 g protein</p>
+          </div>
+        </div>
+        <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-success-solid/15 px-2 py-0.5 text-[11px] font-medium text-success">
+          <ScanBarcode size={12} /> Read from your photo
+        </p>
+      </div>
+
+      <div className={`card absolute bottom-3 left-10 w-[230px] rotate-1 p-3 ${shadow}`}>
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-train-push-solid/15 text-train-push">
+            <Dumbbell size={18} />
+          </span>
+          <div>
+            <p className="text-sm font-semibold leading-tight">Bench press</p>
+            <p className="text-xs text-ink-muted">80 kg × 5 · set 3 of 4</p>
+          </div>
+        </div>
+        <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning-solid/15 px-2 py-0.5 text-[11px] font-medium text-warning">
+          <Trophy size={12} /> New record
+        </p>
+      </div>
+
+      <div className={`card absolute bottom-0 right-4 w-[220px] -rotate-2 p-3 ${shadow}`}>
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-special-solid/20 text-xs font-bold text-special">N</span>
+          <div>
+            <p className="text-xs font-semibold leading-tight">Nino</p>
+            <p className="text-[11px] text-ink-faint">shared a workout</p>
+          </div>
+        </div>
+        <div className="mt-2 flex items-center gap-3 text-[11px] text-ink-muted">
+          <span className="inline-flex items-center gap-1 text-danger">
+            <Heart size={12} fill="currentColor" /> 24
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <MessageCircle size={12} /> 6
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Flame size={12} /> 7-day streak
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const POINTS = [
-  { icon: Camera, title: 'Food without the typing', text: 'Scan a barcode or photograph your plate, and see your calories and macros for the day.' },
-  { icon: Dumbbell, title: 'Training that remembers', text: 'Log workouts from your own plans, with your last weights and your records beside you.' },
-  { icon: Users, title: 'Share what you choose', text: 'Post a meal or a workout, follow pages, and message friends.' },
-  { icon: Lock, title: 'Private by default', text: 'What you log is yours alone until you decide to show it.' },
+  { icon: Camera, text: 'Log food by barcode or photo' },
+  { icon: Dumbbell, text: 'Track workouts and records' },
+  { icon: Heart, text: 'Share with friends, follow pages' },
+  { icon: Lock, text: 'Private until you share' },
 ];
 
 export function LandingIntro() {
   return (
-    <section aria-label="About LifePortal">
-      <p className="text-2xl">
-        <Wordmark />
-      </p>
-      <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-        Track what you eat and how you train. <span className="text-accent">Share what you want.</span>
+    <section aria-label="About LifePortal" className="min-w-0">
+      <h1 className="text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.4rem]">
+        Eat, train and share,
+        <br />
+        <span className="text-accent">all in one place.</span>
       </h1>
-      <ul className="mt-6 hidden gap-x-6 gap-y-4 sm:grid sm:grid-cols-2">
+      <p className="mt-4 max-w-md text-base text-ink-muted">
+        LifePortal keeps your food, your training and your progress together, and lets you show friends the parts you choose.
+      </p>
+      <div className="mt-8">
+        <Collage />
+      </div>
+      <ul className="mt-6 hidden flex-wrap gap-2 sm:flex">
         {POINTS.map((point) => (
-          <li key={point.title} className="flex items-start gap-3">
-            <point.icon size={20} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-            <div>
-              <p className="text-sm font-semibold">{point.title}</p>
-              <p className="text-sm text-ink-muted">{point.text}</p>
-            </div>
+          <li key={point.text} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-raised px-3 py-1.5 text-xs text-ink-muted">
+            <point.icon size={14} className="shrink-0 text-accent" aria-hidden />
+            {point.text}
           </li>
         ))}
       </ul>
-      <p className="mt-6 text-sm text-ink-muted">
-        Free to use. Plus adds more of the AI, for one monthly or yearly price:{' '}
-        <Link href="/pricing" className="text-accent hover:underline">
-          see pricing
-        </Link>
-        .
-      </p>
     </section>
+  );
+}
+
+/** The bar across the top of the public pages: the name, and the way in. */
+export function PublicHeader({ signIn = true }: { signIn?: boolean }) {
+  return (
+    <header className="flex items-center justify-between gap-4 py-4">
+      <Link href="/login" className="text-xl" aria-label="LifePortal">
+        <Wordmark />
+      </Link>
+      <nav aria-label="Main" className="flex items-center gap-2 text-sm">
+        <Link href="/pricing" className={`whitespace-nowrap rounded-lg px-3 py-2 font-medium text-ink-muted hover:text-ink ${signIn ? 'hidden sm:block' : ''}`}>
+          Pricing
+        </Link>
+        {signIn && (
+          <Link href="/login" className="btn-ghost whitespace-nowrap">
+            Sign in
+          </Link>
+        )}
+        <Link href="/register" className="btn-primary whitespace-nowrap">
+          Create account
+        </Link>
+      </nav>
+    </header>
   );
 }
 

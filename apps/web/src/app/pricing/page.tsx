@@ -1,55 +1,182 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { LegalPage, LegalSection } from '../../components/legal-page';
+import { Check, Minus } from 'lucide-react';
+import { LandingFooter, PublicHeader } from '../../components/landing';
+import { PricingPlans } from '../../components/pricing-plans';
 import { APP_WORDMARK, SUPPORT_EMAIL } from '../../lib/brand';
 
-export const metadata: Metadata = { title: `Pricing · ${APP_WORDMARK}` };
+export const metadata: Metadata = {
+  title: `Pricing · ${APP_WORDMARK}`,
+  description: `${APP_WORDMARK} is free to use. Plus adds more of the AI: a meal photo for every meal and the AI coach every day.`,
+};
+
+/** What each plan has, row by row. `true` is a tick, `false` a dash, text is the amount. */
+const ROWS: { group: string; rows: { label: string; free: string | boolean; plus: string | boolean }[] }[] = [
+  {
+    group: 'Tracking',
+    rows: [
+      { label: 'Food, training and weight, with your history', free: true, plus: true },
+      { label: 'Barcode scanner and food database', free: true, plus: true },
+      { label: 'Workout plans, records and rest timer', free: true, plus: true },
+    ],
+  },
+  {
+    group: 'AI',
+    rows: [
+      { label: 'Meals read from a photo', free: '3 a month', plus: '150 a month' },
+      { label: 'Nutrition labels read from a photo', free: false, plus: true },
+      { label: 'AI coach', free: '5 messages a day', plus: '60 messages a day' },
+      { label: 'The coach remembers what matters to you', free: false, plus: true },
+    ],
+  },
+  {
+    group: 'Sharing',
+    rows: [
+      { label: 'Posts, friends and messages', free: true, plus: true },
+      { label: 'Pages of your own', free: 'Up to 3', plus: 'Up to 10' },
+      { label: 'The verified mark, after a check', free: false, plus: true },
+    ],
+  },
+];
+
+const QUESTIONS = [
+  {
+    q: 'How does the free week work?',
+    a: 'You choose monthly or yearly and give a card. Nothing is charged for seven days. If you cancel before the week ends you pay nothing; otherwise the first month or year is charged when it ends. Each account gets one free week.',
+  },
+  { q: 'Can I pay without the free week?', a: 'Yes. Skip it and Plus starts, and is charged, straight away.' },
+  {
+    q: 'How do I cancel?',
+    a: 'In the app: Menu → AI this month → Manage subscription. Plus then runs to the end of the month or year you paid for and does not renew. You keep everything you logged, and you can take the cancellation back until it ends.',
+  },
+  { q: 'Can I get my money back?', a: 'Yes: a full refund within 14 days of your first payment, no reason needed.' },
+  { q: 'Is tax included?', a: 'Yes. The price you see includes VAT or sales tax for your country, where it applies.' },
+  { q: 'What happens to my data if I stop paying?', a: 'Nothing is deleted. You go back to Free, with all your food, training and posts where they were.' },
+];
+
+function Cell({ value, strong }: { value: string | boolean; strong?: boolean }) {
+  if (value === true) return <Check size={18} className={strong ? 'mx-auto text-accent' : 'mx-auto text-ink-faint'} aria-label="Included" />;
+  if (value === false) return <Minus size={18} className="mx-auto text-ink-faint/60" aria-label="Not included" />;
+  return <span className={strong ? 'font-semibold text-ink' : 'text-ink-muted'}>{value}</span>;
+}
 
 /**
- * The public price list (owner, 2026-12-01): readable without an account, as Paddle's review and
- * any buyer need. The numbers are the starting AI settings (`defaultAiSettings()`) and the Paddle
- * prices: change them here in the same change as either (docs/modules/billing.md).
+ * The public price list (owner, 2026-12-01; rebuilt in LP-96): readable without an account, as a
+ * buyer and Paddle's review need. The allowances are the starting AI settings
+ * (`defaultAiSettings()`) and the prices are `PLUS_PRICE_DEFAULT`, the same as the Paddle
+ * catalogue: change this page in the same change as either (docs/modules/billing.md).
  */
 export default function PricingPage() {
   return (
-    <LegalPage title="Pricing" lead={`${APP_WORDMARK} is free to use. Plus adds more of the AI, for one monthly price.`}>
-      <LegalSection title="Free">
-        <ul>
-          <li>Food, training, weight and every tracker, with your history kept.</li>
-          <li>Posts, friends, pages and messages.</li>
-          <li>Reading meals from a photo with AI: 3 photos a month.</li>
-          <li>The AI coach: 5 messages a day.</li>
-          <li>One free week of Plus, once: a card is needed, and it becomes Plus when the week ends unless you cancel first.</li>
-        </ul>
-      </LegalSection>
-      <LegalSection title="Plus · $11.99 or €11.99 a month, or $79.99 or €79.99 a year">
-        <ul>
-          <li>Reading meals from a photo with AI for every meal: up to 150 photos a month (30 a day).</li>
-          <li>Reading nutrition labels from a photo, and photos sent to the AI coach, from the same allowance.</li>
-          <li>The AI coach every day: up to 60 messages a day, with memory of what matters to you.</li>
-          <li>Answering the AI&rsquo;s questions about a meal never counts.</li>
-          <li>Up to 10 pages of your own, instead of 3.</li>
-          <li>The verified mark beside your name, once we have checked that the account is yours.</li>
-          <li>A handwritten Plus on the LifePortal name in your app.</li>
-          <li>Everything in Free.</li>
-        </ul>
-        <p>
-          Pay monthly, or yearly for a third less than twelve months. Start with a free week (your card is charged for
-          the first month or year only when the week ends, and not at all if you cancel before then) or pay straight
-          away. Billed each month or year until you cancel; cancel any time and keep Plus to the end of the period you
-          paid for. A full
-          refund within 14 days of your first payment. Prices include VAT or sales tax for your country, where it applies.
+    <div className="mx-auto max-w-5xl px-5 pt-[var(--top-chrome)]">
+      <PublicHeader />
+
+      <section className="relative pb-4 pt-8 text-center sm:pt-12">
+        <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 -z-10 h-56 w-[36rem] max-w-full -translate-x-1/2 rounded-full bg-accent-solid/15 blur-3xl" />
+        <p className="mx-auto inline-flex rounded-full border border-border bg-surface-raised px-3 py-1 text-xs font-medium text-ink-muted">Pricing</p>
+        <h1 className="mx-auto mt-4 max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+          Free to track. <span className="text-accent">Plus when you want more AI.</span>
+        </h1>
+        <p className="mx-auto mt-4 max-w-xl text-base text-ink-muted">
+          Tracking, sharing and messages cost nothing. Plus gives you a meal photo for every meal and the AI coach every day, for one price.
         </p>
-        <p>
-          Our order process is conducted by our online reseller Paddle.com, the Merchant of Record for all our orders.
-          See <Link href="/refunds">Refunds and cancelling</Link>, the <Link href="/terms">Terms</Link> (section 7) and the <Link href="/privacy">Privacy Policy</Link>.
+      </section>
+
+      <div className="py-6">
+        <PricingPlans />
+      </div>
+
+      <section className="mx-auto max-w-4xl py-10" aria-label="Compare the plans">
+        <h2 className="text-center text-2xl font-bold tracking-tight">Compare the plans</h2>
+        <div className="card mt-6 overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className="px-4 py-3 text-left font-medium text-ink-faint">
+                  <span className="sr-only">Feature</span>
+                </th>
+                <th scope="col" className="w-[26%] px-2 py-3 text-center font-semibold">
+                  Free
+                </th>
+                <th scope="col" className="w-[26%] bg-accent-solid/10 px-2 py-3 text-center font-semibold text-accent">
+                  Plus
+                </th>
+              </tr>
+            </thead>
+            {ROWS.map((group) => (
+              <tbody key={group.group}>
+                <tr>
+                  <th scope="colgroup" colSpan={2} className="px-4 pb-1 pt-4 text-left text-xs font-semibold uppercase tracking-wide text-ink-faint">
+                    {group.group}
+                  </th>
+                  <td className="bg-accent-solid/10" />
+                </tr>
+                {group.rows.map((row) => (
+                  <tr key={row.label} className="border-t border-border/60">
+                    <th scope="row" className="px-4 py-3 text-left font-normal">
+                      {row.label}
+                    </th>
+                    <td className="px-2 py-3 text-center">
+                      <Cell value={row.free} />
+                    </td>
+                    <td className="bg-accent-solid/10 px-2 py-3 text-center">
+                      <Cell value={row.plus} strong />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+        <p className="mt-3 text-center text-xs text-ink-faint">Answering the AI&rsquo;s questions about a meal never counts against your photos.</p>
+      </section>
+
+      <section className="mx-auto max-w-3xl py-6" aria-label="Questions">
+        <h2 className="text-center text-2xl font-bold tracking-tight">Questions</h2>
+        <div className="mt-6 divide-y divide-border rounded-xl border border-border bg-surface-raised">
+          {QUESTIONS.map((item) => (
+            <details key={item.q} className="group px-5 py-4">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium [&::-webkit-details-marker]:hidden">
+                {item.q}
+                <span aria-hidden className="shrink-0 text-xl leading-none text-ink-faint transition group-open:rotate-45">
+                  +
+                </span>
+              </summary>
+              <p className="mt-2 text-sm leading-relaxed text-ink-muted">{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-3xl py-10 text-center">
+        <h2 className="text-2xl font-bold tracking-tight">Start free today</h2>
+        <p className="mt-2 text-sm text-ink-muted">Create an account in a minute. Add Plus whenever you like.</p>
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <Link href="/register" className="btn-primary px-5 py-2.5">
+            Create a free account
+          </Link>
+          <Link href="/login" className="btn-ghost px-5 py-2.5">
+            Sign in
+          </Link>
+        </div>
+        <p className="mx-auto mt-8 max-w-2xl text-xs leading-relaxed text-ink-faint">
+          Our order process is conducted by our online reseller Paddle.com, the Merchant of Record for all our orders. See{' '}
+          <Link href="/refunds" className="text-accent hover:underline">
+            Refunds and cancelling
+          </Link>
+          , the{' '}
+          <Link href="/terms" className="text-accent hover:underline">
+            Terms
+          </Link>{' '}
+          (section 7) and the{' '}
+          <Link href="/privacy" className="text-accent hover:underline">
+            Privacy Policy
+          </Link>
+          . Questions: <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent hover:underline">{SUPPORT_EMAIL}</a>.
         </p>
-      </LegalSection>
-      <LegalSection title="Questions">
-        <p>
-          Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
-        </p>
-      </LegalSection>
-    </LegalPage>
+      </section>
+
+      <LandingFooter />
+    </div>
   );
 }

@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: A new pricing page and first page
+
+- The pricing page shows the two plans side by side, with a monthly or yearly switch, a
+  comparison of what each includes and answers to common questions.
+- The sign-in page has a clearer headline and a picture of what the app does.
+
 ## 2026-12-01: A first page that says what LifePortal is
 
 - The sign-in page now says what the app does, with links to pricing, the terms, refunds and
