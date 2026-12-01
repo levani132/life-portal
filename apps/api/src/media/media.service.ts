@@ -15,6 +15,7 @@ import {
   MAX_VIDEO_SECONDS,
   MEDIA_LIMITS,
   type MediaConfig,
+  type MediaKind,
   type MediaUploadTicket,
   type PostMedia,
 } from '@life-portal/shared-types';
@@ -284,6 +285,44 @@ export class MediaService {
       width: Math.max(1, Math.round(row.width * scale)),
       height: Math.max(1, Math.round(row.height * scale)),
     };
+  }
+
+  /**
+   * LP-85: independent copies of stored files for a forwarded message (or a shared scan), owned by
+   * the person forwarding and reserved under `requestId`, so the usual `claim()` ties them to the
+   * new message and unsending either message never touches the other's files.
+   */
+  async copyForMessage(
+    userId: string,
+    requestId: string,
+    items: { kind: MediaKind; key: string; posterKey?: string; contentType: string; width: number; height: number; durationMs?: number }[],
+  ): Promise<AttachedMedia[]> {
+    await this.requireAvailable(userId);
+    const copied: AttachedMedia[] = [];
+    for (const item of items) {
+      const id = new Types.ObjectId();
+      const extension = item.key.slice(item.key.lastIndexOf('.'));
+      const key = `media/${userId}/${id.toHexString()}${extension}`;
+      await this.storage.copy(item.key, key);
+      const posterKey = item.posterKey ? `media/${userId}/${id.toHexString()}-poster.jpg` : undefined;
+      if (item.posterKey && posterKey) await this.storage.copy(item.posterKey, posterKey);
+      const [file, poster] = await Promise.all([this.storage.head(key), posterKey ? this.storage.head(posterKey) : null]);
+      await this.media.create({
+        _id: id,
+        userId,
+        kind: item.kind,
+        key,
+        contentType: item.contentType,
+        bytes: file?.bytes ?? 0,
+        width: item.width,
+        height: item.height,
+        ...(item.durationMs !== undefined ? { durationMs: item.durationMs } : {}),
+        ...(posterKey ? { posterKey, posterBytes: poster?.bytes ?? 0 } : {}),
+        requestId,
+      });
+      copied.push({ id: id.toHexString(), kind: item.kind, key, ...(posterKey ? { posterKey } : {}), contentType: item.contentType, width: item.width, height: item.height, ...(item.durationMs !== undefined ? { durationMs: item.durationMs } : {}) });
+    }
+    return copied;
   }
 
   /**

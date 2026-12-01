@@ -47,3 +47,15 @@ export class PageQueryDto {
 export class MuteDto {
   @IsBoolean() muted!: boolean;
 }
+
+/** LP-85: forwarding a message into conversation `to`. */
+export class ForwardMessageDto {
+  @IsUUID() requestId!: string;
+  @IsMongoId() to!: string;
+}
+
+/** LP-85: sending one of the person's meal scans. */
+export class ShareScanDto {
+  @IsUUID() requestId!: string;
+  @IsMongoId() scanId!: string;
+}

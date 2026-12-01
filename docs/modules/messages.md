@@ -142,3 +142,19 @@ the phone (no location); a video from the library is up to `MAX_VIDEO_SECONDS` (
 sent as recorded (transcoding waits for the video service, LP-41). Not sent to any AI and not
 checked by the photo check (a chat is private to two people). Inbox preview "Photo: caption",
 notification "sent you a photo".
+
+## Forwarding and sending a scan (LP-85)
+
+- `POST /messages/conversations/:id/messages/:messageId/forward { requestId, to }`: from a
+  conversation the person is in, never an unsent message, only where they may write (checked
+  before anything is copied). Text is sent again; a post is sent by id (its card is re-checked for
+  the new reader, as always); photos and videos are copied (`MediaService.copyForMessage()`: new
+  files under `media/<forwarder>/`, ledger rows reserved under the request and claimed by the new
+  message), so unsending either message never touches the other's files. A retry with the same
+  `requestId` returns the same message.
+- `POST /messages/conversations/:id/scans { requestId, scanId }`: one of the person's own meal
+  scans (`MealScansService.forSharing()`): a copy of its photo while kept, with what the AI saw as
+  the caption ("Khinkali 400 g · about 800 kcal"). It becomes an ordinary photo message, so it
+  can be forwarded and unsent like any other; the scan stays the person's own.
+- Web: "Forward" in a message's options and "Send to a friend" on a scan (AI coach → Scans) open
+  `ChooseChat`, the inbox as a list; tapping a conversation sends at once.

@@ -21,6 +21,9 @@ import { StorageService } from '../storage/storage.module';
 @Schema({ _id: false, versionKey: false })
 class ScanFileRow {
   @Prop({ required: true }) key!: string;
+  /** LP-85: the picture's size, so a shared scan is laid out before it loads. */
+  @Prop() width?: number;
+  @Prop() height?: number;
 }
 const ScanFileSchema = SchemaFactory.createForClass(ScanFileRow);
 
@@ -100,7 +103,7 @@ export class MealScansService {
           const key = `scans/${userId}/${String(id)}${suffix}.jpg`;
           try {
             await this.storage.write(key, 'image/jpeg', bytes.bytes);
-            files[field] = { key };
+            files[field] = { key, width: bytes.width, height: bytes.height };
           } catch (error) {
             this.logger.warn(`A scan's ${field} could not be stored: ${(error as Error).message}`);
           }
@@ -183,6 +186,17 @@ export class MealScansService {
 
   async get(userId: string, scanId: string): Promise<MealScan> {
     return this.view(await this.own(userId, scanId));
+  }
+
+  /**
+   * LP-85: what is needed to send a scan into a chat: its photo (if still kept) and a caption
+   * listing what the AI saw. The caller copies the file; nothing here leaves the owner's scans.
+   */
+  async forSharing(userId: string, scanId: string): Promise<{ photo?: { key: string; width: number; height: number }; caption: string }> {
+    const row = await this.own(userId, scanId);
+    const total = row.items.reduce((sum, item) => sum + item.energyKcal, 0);
+    const caption = `${row.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(' · ') || 'A meal'} · about ${total} kcal`;
+    return { ...(row.photo ? { photo: { key: row.photo.key, width: row.photo.width ?? 1024, height: row.photo.height ?? 1024 } } : {}), caption: caption.slice(0, 1000) };
   }
 
   /** A scan's own photo, as stored, for the AI to look at again (LP-81). Null once it has expired. */

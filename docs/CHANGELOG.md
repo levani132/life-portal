@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Forward messages and send your scans
+
+- Any message (text, a post, photos) can be forwarded to another chat from its options.
+- A meal scan can be sent to a friend from your scans in the AI coach: its photo with what the AI
+  saw.
+
 ## 2026-12-01: Photos and videos in chats
 
 - The photo button in a conversation adds up to 10 photos and videos (up to 30 seconds each),

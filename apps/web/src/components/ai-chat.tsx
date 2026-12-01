@@ -21,7 +21,7 @@ import { actingPageId } from '../lib/identity';
 import { todayLocal } from '../lib/local-day';
 import { PROVIDER_NAME } from '../lib/meal-guess';
 import { mealPhotoBase64 } from '../lib/media';
-import { Composer } from './messages';
+import { ChooseChat, Composer } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { ErrorNote, Modal, Spinner } from './ui';
 
@@ -427,6 +427,8 @@ function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => vo
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<MealScan | null>(null);
+  // LP-85: a scan sent into a chat: a copy of its photo with what the AI saw.
+  const [sharing, setSharing] = useState<string | null>(null);
   const load = (before?: string) => {
     setLoading(true);
     setError(null);
@@ -479,6 +481,9 @@ function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => vo
             <button type="button" className="btn-primary" onClick={() => onAsk(chosen)}>
               Ask about this
             </button>
+            <button type="button" className="btn-ghost" onClick={() => setSharing(chosen.id)}>
+              Send to a friend
+            </button>
             <button
               type="button"
               className="btn-ghost text-danger"
@@ -526,6 +531,12 @@ function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => vo
           )}
         </>
       )}
+      <ChooseChat
+        open={!!sharing}
+        title="Send this scan to"
+        onClose={() => setSharing(null)}
+        onPick={(conversationId) => api.post(`/messages/conversations/${conversationId}/scans`, { requestId: crypto.randomUUID(), scanId: sharing })}
+      />
     </Modal>
   );
 }

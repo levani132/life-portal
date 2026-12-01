@@ -10,6 +10,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { MediaService } from '../media/media.service';
+import { MealScansService } from '../nutrition/meal-scans';
+import type { AttachedMedia } from '../posts/posts.schemas';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, isValidObjectId } from 'mongoose';
 import {
@@ -71,6 +73,7 @@ export class MessagesService implements OnModuleInit {
     private readonly access: AccessService,
     private readonly social: SocialService,
     private readonly mediaFiles: MediaService,
+    private readonly scans: MealScansService,
     private readonly posts: PostsService,
     private readonly notifications: NotificationsService,
     @Optional() private readonly follows?: FollowsService,
@@ -315,7 +318,8 @@ export class MessagesService implements OnModuleInit {
     userId: string,
     id: string,
     dto: { requestId: string; text?: string; postId?: string; mediaIds?: string[] },
-    options: { byHand?: boolean } = {},
+    /** `preparedMedia` (LP-85): copies already made for a forward or a shared scan. */
+    options: { byHand?: boolean; preparedMedia?: AttachedMedia[] } = {},
   ): Promise<ChatMessage> {
     const row = await this.mine(userId, id);
     const filter = { conversationId: id, senderId: userId, requestId: dto.requestId };
@@ -323,7 +327,7 @@ export class MessagesService implements OnModuleInit {
     const existing = await this.messages.findOne(filter).lean();
     if (existing) return this.dto(existing, userId);
 
-    const withMedia = !!dto.mediaIds?.length;
+    const withMedia = !!dto.mediaIds?.length || !!options.preparedMedia?.length;
     if (!withMedia && (dto.text === undefined) === (dto.postId === undefined))
       throw new BadRequestException('Send either a message or a post.');
     if (withMedia && dto.postId) throw new BadRequestException('Send photos or a post, not both.');
@@ -344,7 +348,11 @@ export class MessagesService implements OnModuleInit {
       await this.posts.shareWith(userId, dto.postId, otherId);
     }
     // LP-84: each upload checked (finished, its size and type) and reserved for this request.
-    const media = withMedia ? await this.mediaFiles.reserve(userId, dto.requestId, dto.mediaIds!) : undefined;
+    const media = options.preparedMedia?.length
+      ? options.preparedMedia
+      : dto.mediaIds?.length
+        ? await this.mediaFiles.reserve(userId, dto.requestId, dto.mediaIds)
+        : undefined;
     const text = dto.text?.trim() || undefined;
     const byPerson = !!options.byHand && (await this.social.postAuthor(userId))?.aiManaged === true;
     const result = await this.messages
@@ -387,6 +395,49 @@ export class MessagesService implements OnModuleInit {
       });
     }
     return this.dto(stored, userId);
+  }
+
+  /**
+   * LP-85: a message forwarded into another conversation. Text and posts are sent again (a post's
+   * card is re-checked for the new reader); photos and videos are copied, so either message can
+   * be unsent without touching the other. Only from a conversation the person is in, never an
+   * unsent message, and only where they may write.
+   */
+  async forward(userId: string, fromId: string, messageId: string, toId: string, requestId: string): Promise<ChatMessage> {
+    await this.mine(userId, fromId);
+    const retried = await this.messages.findOne({ conversationId: toId, senderId: userId, requestId }).lean();
+    if (retried) return this.dto(retried, userId);
+    const source = isValidObjectId(messageId) ? await this.messages.findOne({ _id: messageId, conversationId: fromId }).lean() : null;
+    if (!source || source.unsentAt) throw new NotFoundException('Message not found.');
+    if (source.kind === 'post' && source.postId) return this.send(userId, toId, { requestId, postId: source.postId });
+    if (source.kind === 'media' && source.media?.length) {
+      await this.mayWrite(userId, toId);
+      const copies = await this.mediaFiles.copyForMessage(userId, requestId, source.media);
+      return this.send(userId, toId, { requestId, ...(source.text ? { text: source.text } : {}) }, { preparedMedia: copies });
+    }
+    return this.send(userId, toId, { requestId, text: source.text ?? '' });
+  }
+
+  /**
+   * LP-85: one of the person's meal scans sent into a chat: a copy of its photo (while kept) with
+   * what the AI saw as the caption. The scan itself stays the person's own.
+   */
+  async shareScan(userId: string, toId: string, scanId: string, requestId: string): Promise<ChatMessage> {
+    const retried = await this.messages.findOne({ conversationId: toId, senderId: userId, requestId }).lean();
+    if (retried) return this.dto(retried, userId);
+    await this.mayWrite(userId, toId);
+    const scan = await this.scans.forSharing(userId, scanId);
+    const copies = scan.photo
+      ? await this.mediaFiles.copyForMessage(userId, requestId, [{ kind: 'image', key: scan.photo.key, contentType: 'image/jpeg', width: scan.photo.width, height: scan.photo.height }])
+      : undefined;
+    return this.send(userId, toId, { requestId, text: scan.caption }, copies ? { preparedMedia: copies } : {});
+  }
+
+  /** Copies are made only where the message could be sent anyway. */
+  private async mayWrite(userId: string, conversationId: string) {
+    const row = await this.mine(userId, conversationId);
+    const reason = await this.cannotSend(userId, this.other(row, userId));
+    if (reason) throw new ForbiddenException(CANNOT_SEND[reason]);
   }
 
   /** Erases the content for both members; only the sender can (spec FR-006). */

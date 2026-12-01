@@ -71,6 +71,7 @@ function fixture() {
     access as never,
     social as never,
     { sign: jest.fn(async () => []), reserve: jest.fn(), claim: jest.fn(), removeForPost: jest.fn() } as never,
+    {} as never,
     posts as never,
     notifications as never,
   );

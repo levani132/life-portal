@@ -1,3 +1,4 @@
+import { NutritionModule } from '../nutrition/nutrition.module';
 import { MediaModule } from '../media/media.module';
 import {
   Body,
@@ -22,6 +23,8 @@ import {
   OpenConversationDto,
   PageQueryDto,
   SendMessageDto,
+  ForwardMessageDto,
+  ShareScanDto,
   SyncDto,
 } from './messages.dto';
 import {
@@ -85,6 +88,23 @@ export class MessagesController {
     // Through the app as a page: a person's hand (spec 045). The assistant calls the service.
     return this.messages.send(user.userId, id, dto, { byHand: !!user.actorId && user.actorId !== user.userId });
   }
+  /** LP-85: a message of this conversation into another one (`to`). */
+  @Post('conversations/:id/messages/:messageId/forward') forward(
+    @CurrentUser('userId') userId: string,
+    @Param('id') id: string,
+    @Param('messageId') messageId: string,
+    @Body() dto: ForwardMessageDto,
+  ) {
+    return this.messages.forward(userId, id, messageId, dto.to, dto.requestId);
+  }
+  /** LP-85: one of the person's meal scans into this conversation. */
+  @Post('conversations/:id/scans') shareScan(
+    @CurrentUser('userId') userId: string,
+    @Param('id') id: string,
+    @Body() dto: ShareScanDto,
+  ) {
+    return this.messages.shareScan(userId, id, dto.scanId, dto.requestId);
+  }
   @Delete('conversations/:id/messages/:messageId') unsend(
     @CurrentUser('userId') userId: string,
     @Param('id') id: string,
@@ -106,6 +126,7 @@ export class MessagesController {
     SocialModule,
     PostsModule,
     MediaModule,
+    NutritionModule,
     MongooseModule.forFeature([
       { name: Conversation.name, schema: ConversationSchema },
       { name: Message.name, schema: MessageSchema },

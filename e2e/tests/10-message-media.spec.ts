@@ -13,6 +13,13 @@ test('a photo with a caption goes into a chat and shows in the bubble', async ({
   await call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
   await call(beka, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
   const { id: conversation } = await call<{ id: string }>(ana, 'POST', '/messages/conversations', { userId: beka.id });
+  // A second friend, to forward to (LP-85).
+  const cy = await account('Cy');
+  await call(cy, 'GET', '/social/me');
+  await call(ana, 'PUT', `/social/connections/${cy.id}`, { action: 'request' });
+  await call(cy, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
+  const { id: withCy } = await call<{ id: string }>(ana, 'POST', '/messages/conversations', { userId: cy.id });
+  await call(ana, 'POST', `/messages/conversations/${withCy}/messages`, { requestId: crypto.randomUUID(), text: 'Hi Cy' });
 
   // Photos in chats use the posts' switch; this server may have it off.
   await page.route('**/api/portal', async (route) => {
@@ -47,4 +54,17 @@ test('a photo with a caption goes into a chat and shows in the bubble', async ({
   await snap(page, '10-message-photo');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '10-message-photo-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // LP-85: forward it to Cy from the message's options.
+  let forwarded: Record<string, unknown> | undefined;
+  await page.route('**/api/messages/conversations/*/messages/*/forward', async (route) => {
+    forwarded = route.request().postDataJSON();
+    await route.fulfill({ status: 201, json: { id: '6b0000000000000000000012', mine: true, kind: 'media', createdAt: new Date().toISOString(), media: [] } });
+  });
+  await page.getByRole('button', { name: 'Message options' }).last().click();
+  await page.getByRole('button', { name: 'Forward' }).click();
+  await page.getByRole('dialog', { name: 'Forward to' }).getByRole('button', { name: /Cy/ }).click();
+  await expect(page.getByText('Sent to Cy.')).toBeVisible();
+  expect(forwarded).toMatchObject({ to: withCy, requestId: expect.any(String) });
 });

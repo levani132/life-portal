@@ -296,6 +296,7 @@ export function Conversation({ id }: { id: string }) {
   const [canSend, setCanSend] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [unsendId, setUnsendId] = useState<string | null>(null);
+  const [forwarding, setForwarding] = useState<string | null>(null);
   const since = useRef<string | undefined>(undefined);
   const latest = useRef<string | undefined>(undefined);
   const stickToBottom = useRef(true);
@@ -558,6 +559,7 @@ export function Conversation({ id }: { id: string }) {
                   ? () => setUnsendId(message.id)
                   : undefined
               }
+              onForward={message.kind !== 'unsent' ? () => setForwarding(message.id) : undefined}
             />
           </div>
         ))}
@@ -611,6 +613,14 @@ export function Conversation({ id }: { id: string }) {
           </p>
         )}
       </div>
+
+      <ChooseChat
+        open={!!forwarding}
+        exclude={id}
+        title="Forward to"
+        onClose={() => setForwarding(null)}
+        onPick={(to) => api.post(`/messages/conversations/${id}/messages/${forwarding}/forward`, { requestId: crypto.randomUUID(), to })}
+      />
 
       <Modal
         open={!!unsendId}
@@ -693,34 +703,45 @@ function PostCard({ post, mine }: { post: SharedPostCard; mine: boolean }) {
 function Bubble({
   message,
   onUnsend,
+  onForward,
 }: {
   message: ChatMessage;
   onUnsend?: () => void;
+  /** LP-85: any message that is not unsent can be forwarded. */
+  onForward?: () => void;
 }) {
   const [menu, setMenu] = useState(false);
   const mine = message.mine;
-  return (
-    <div
-      className={clsx(
-        'group flex items-center gap-1',
-        mine ? 'justify-end' : 'justify-start',
-      )}
-    >
-      {onUnsend && (
-        <span className="relative">
-          <button
-            type="button"
-            className="rounded-full p-1 text-ink-faint opacity-60 hover:opacity-100"
-            aria-label="Message options"
-            aria-expanded={menu}
-            onClick={() => setMenu((open) => !open)}
-          >
-            <MoreHorizontal size={16} />
-          </button>
-          {menu && (
+  // The options sit on the inner side of the bubble: left of yours, right of theirs.
+  const options = (onUnsend || onForward) && (
+    <span className={clsx('relative', !mine && 'order-last')}>
+      <button
+        type="button"
+        className="rounded-full p-1 text-ink-faint opacity-60 hover:opacity-100"
+        aria-label="Message options"
+        aria-expanded={menu}
+        onClick={() => setMenu((open) => !open)}
+      >
+        <MoreHorizontal size={16} />
+      </button>
+      {menu && (
+        <span className={clsx('absolute top-7 z-10 flex flex-col overflow-hidden rounded-lg border border-border bg-surface text-sm shadow-lg', mine ? 'right-0' : 'left-0')}>
+          {onForward && (
             <button
               type="button"
-              className="absolute right-0 top-7 z-10 whitespace-nowrap rounded-lg border border-border bg-surface px-3 py-2 text-sm text-danger shadow-lg"
+              className="whitespace-nowrap px-3 py-2 text-left text-ink hover:bg-surface-raised"
+              onClick={() => {
+                setMenu(false);
+                onForward();
+              }}
+            >
+              Forward
+            </button>
+          )}
+          {onUnsend && (
+            <button
+              type="button"
+              className="whitespace-nowrap px-3 py-2 text-left text-danger hover:bg-surface-raised"
               onClick={() => {
                 setMenu(false);
                 onUnsend();
@@ -731,6 +752,16 @@ function Bubble({
           )}
         </span>
       )}
+    </span>
+  );
+  return (
+    <div
+      className={clsx(
+        'group flex items-center gap-1',
+        mine ? 'justify-end' : 'justify-start',
+      )}
+    >
+      {options}
       {message.kind === 'unsent' ? (
         <span className="rounded-2xl border border-border px-3.5 py-2 text-sm italic text-ink-faint">
           Message unsent
@@ -983,5 +1014,72 @@ function AttachingComposer({ onSend }: { onSend: (text: string, media: PreparedM
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * LP-85: choose a conversation to send something to (a forwarded message, a scan). Lists the
+ * inbox, newest first; tapping one sends at once and says so.
+ */
+export function ChooseChat({
+  open,
+  title,
+  exclude,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  title: string;
+  /** The conversation it comes from, left out of the list. */
+  exclude?: string;
+  onClose: () => void;
+  onPick: (conversationId: string) => Promise<unknown>;
+}) {
+  const inbox = useApi<InboxEntry[]>(open ? '/messages/conversations' : null);
+  const [sending, setSending] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) {
+      setDone(null);
+      setError(null);
+    }
+  }, [open]);
+  const entries = (inbox.data ?? []).filter((entry) => entry.id !== exclude);
+  return (
+    <Modal open={open} onClose={onClose} title={title}>
+      {error && <ErrorNote message={error} />}
+      {done ? (
+        <p className="text-sm text-ink-muted" role="status">Sent to {done}.</p>
+      ) : inbox.isLoading ? (
+        <Spinner />
+      ) : entries.length === 0 ? (
+        <p className="text-sm text-ink-muted">No other conversations yet. Start one from a friend’s profile.</p>
+      ) : (
+        <ul className="-mx-2 max-h-96 overflow-y-auto" aria-label="Conversations">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <button
+                type="button"
+                disabled={!!sending}
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-raised active:bg-surface-raised"
+                onClick={() => {
+                  setSending(entry.id);
+                  setError(null);
+                  onPick(entry.id)
+                    .then(() => setDone(entry.other.displayName))
+                    .catch((caught: unknown) => setError(errorText(caught, 'It could not be sent.')))
+                    .finally(() => setSending(null));
+                }}
+              >
+                <Avatar name={entry.other.displayName} url={entry.other.avatarUrl} size={40} />
+                <span className="min-w-0 flex-1 truncate font-medium">{entry.other.displayName}</span>
+                {sending === entry.id && <span className="text-xs text-ink-faint">Sending…</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
   );
 }
