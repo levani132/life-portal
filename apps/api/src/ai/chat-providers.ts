@@ -85,8 +85,8 @@ export class AnthropicChat implements ChatProvider {
             { type: 'text', text: turn.context },
           ],
           // A history with tool calls must keep the tools defined; the last round only forbids using them.
-          tools,
-          ...(last ? { tool_choice: { type: 'none' as const } } : {}),
+          // No tools at all (a summary) sends none.
+          ...(tools.length ? { tools, ...(last ? { tool_choice: { type: 'none' as const } } : {}) } : {}),
           messages,
         });
         usage.inputTokens += response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0);
@@ -149,8 +149,7 @@ export class OpenAiChat implements ChatProvider {
             model: model.id,
             instructions: turn.system,
             input,
-            tools,
-            ...(last ? { tool_choice: 'none' } : {}),
+            ...(tools.length ? { tools, ...(last ? { tool_choice: 'none' } : {}) } : {}),
             reasoning: { effort: turn.effort },
             // Reasoning is passed back between tool rounds without storing anything at OpenAI.
             include: ['reasoning.encrypted_content'],

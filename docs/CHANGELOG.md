@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: The AI coach remembers further back
+
+- Ask about something you said days ago and it searches the conversation instead of guessing;
+  ask it to remember that, and it saves it (see and delete under the brain button).
+- Long conversations keep their thread: older messages are summarised for it.
+
 ## 2026-12-01: The AI coach knows your scans
 
 - The images button in the AI coach opens all your meal scans: the photo, what the AI saw and

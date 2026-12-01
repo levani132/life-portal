@@ -126,7 +126,8 @@ export class AiQualityRow {
 export const AiQualitySchema = SchemaFactory.createForClass(AiQualityRow);
 AiQualitySchema.index({ day: 1, model: 1 }, { unique: true });
 
-export type AiFeature = 'photo' | 'followUp' | 'label' | 'chat';
+/** `summary` (LP-82): the coach summarising older messages: the person's chat tokens and cost, never a message. */
+export type AiFeature = 'photo' | 'followUp' | 'label' | 'chat' | 'summary';
 
 // ------------------------------------------------------------------ defaults
 
@@ -485,11 +486,13 @@ export class AiCoreService implements OnModuleInit {
       const inc: Record<string, number> = {};
       const dayInc: Record<string, number> = {};
       if (failed) inc['failures'] = 1;
-      else if (feature === 'chat') {
-        inc['chatMessages'] = 1;
+      else if (feature === 'chat' || feature === 'summary') {
         inc['chatTokens'] = usage.inputTokens + usage.outputTokens;
         inc['chatCostMicros'] = usage.costMicros;
-        dayInc['chatMessages'] = 1;
+        if (feature === 'chat') {
+          inc['chatMessages'] = 1;
+          dayInc['chatMessages'] = 1;
+        }
       } else {
         inc[feature === 'followUp' ? 'followUps' : 'photos'] = 1;
         inc['photoCostMicros'] = usage.costMicros;

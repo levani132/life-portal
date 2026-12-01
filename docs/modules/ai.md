@@ -131,3 +131,14 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
 - **Web**: the images button in the coach's header lists scans (thumbnails, by day; "Show older"),
   a scan opens to its photo (or a note that the 90 days are over), its items and what was logged,
   "Ask about this" (a draft naming `[scan <id>]`) and Delete.
+
+### Recall (LP-82)
+
+- `search_past { words }`: the person's older messages containing any of the words (filler
+  dropped, `meaningfulWords()`), 8 newest, plus up to 3 matching scans. The instructions say to
+  search before guessing, and to `remember` what the person asks to keep from before.
+- **Running summary** (`ai_chat_settings.summary`, `summaryUntil`): after a reply, once at least
+  16 messages have left the 24-message window since the last summary, one call with no tools folds
+  up to 80 of them into the summary (at most 12 lines). Recorded as feature `summary`: the
+  person's chat tokens and cost, never one of the day's messages. Shown to the model in the
+  context as "Earlier in your conversation (a summary…)". Clearing the conversation clears it.

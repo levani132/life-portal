@@ -167,5 +167,50 @@ describe('the AI chat', () => {
     await settle();
     expect((await api.call<MealGuessStatus>(dia, 'GET', `/nutrition/meal-guess?today=${TODAY}`)).body.remainingMonth).toBe(1);
   });
+
+  it('recalls what was said before: search_past finds it, and older messages become a summary (LP-82)', async () => {
+    const eli = await api.account('eli');
+    const view = (await api.call<AiChatView>(eli, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    await api.call(eli, 'POST', '/ai/chat/consent', { provider: view.provider });
+    // 40 older messages, written straight to the collection; one of them mentions a sore knee.
+    const base = Date.UTC(2026, 10, 20);
+    await api.db.collection('ai_chat_messages').insertMany(
+      Array.from({ length: 40 }, (_, index) => ({
+        userId: eli.id,
+        role: index % 2 ? 'assistant' : 'user',
+        text: index === 4 ? 'My left knee hurts after squats, so no jumping for now.' : `Message number ${index}`,
+        createdAt: new Date(base + index * 60_000),
+        updatedAt: new Date(base + index * 60_000),
+      })),
+    );
+    const seen: string[] = [];
+    script = async (execute) => {
+      const turn = turns.at(-1)!;
+      if (turn.system.startsWith('You keep a short running summary')) return 'Has a sore left knee after squats; avoids jumping.';
+      seen.push(await execute('search_past', { words: 'my knee' }));
+      seen.push(await execute('remember', { fact: 'Sore left knee: no jumping' }));
+      return 'Noted your knee.';
+    };
+    await api.call(eli, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Remember what I told you about my knee?' });
+    expect(seen[0]).toContain('they said: My left knee hurts after squats, so no jumping for now.');
+    expect(seen[1]).toMatch(/^Remembered/);
+
+    // The summary call ran without tools, and the next message carries it.
+    await settle();
+    const summaryTurn = turns.find((turn) => turn.system.startsWith('You keep a short running summary'))!;
+    expect(summaryTurn.tools).toEqual([]);
+    expect(summaryTurn.history[0].text).toContain('Person: Message number 0');
+    expect((await api.db.collection('ai_chat_settings').findOne({ userId: eli.id }))?.['summary']).toBe('Has a sore left knee after squats; avoids jumping.');
+    script = async () => 'ok';
+    await api.call(eli, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'And today?' });
+    expect(turns.filter((turn) => !turn.system.startsWith('You keep')).at(-1)!.context).toContain('Earlier in your conversation (a summary');
+    // The summary counts as chat tokens, never as one of the day's messages.
+    await settle();
+    expect((await api.db.collection('ai_day_counts').findOne({ userId: eli.id, day: TODAY }))?.['chatMessages']).toBe(2);
+
+    // Clearing the conversation clears the summary.
+    await api.call(eli, 'DELETE', '/ai/chat');
+    expect((await api.db.collection('ai_chat_settings').findOne({ userId: eli.id }))?.['summary']).toBeUndefined();
+  });
 });
 
