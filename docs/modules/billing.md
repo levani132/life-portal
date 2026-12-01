@@ -12,6 +12,26 @@ LP-89), and being able to ask for the verified mark (`docs/modules/verification.
 
 ## Paddle
 
+### What the webhook believes (LP-98)
+
+Three rules, each closing a way to have Plus without paying. Do not loosen them.
+
+- **Whose subscription it is.** A subscription the row already holds is its owner's. A new one
+  is adopted only when its `custom_data` carries the server's tag for an account
+  (`accountTag`: an HMAC of the account id under `JWT_SECRET`, put there by
+  `createTransaction`). Anyone holding the public client token can open a checkout with any
+  `custom_data`, and with any customer's email, so neither the id nor the Paddle customer is
+  proof. A subscription that is not paying never replaces the one that is.
+- **Past due is three days, not thirty.** `plusUntil()`: paid up, Plus lasts to the period's
+  end; `past_due`, to `PAST_DUE_GRACE_DAYS` after the unpaid period began. Paddle keeps retrying
+  the card for up to 30 days, and a recovered payment makes the subscription `active` and Plus
+  whole again. Before this, a card that passed the free week's check and then had no money
+  bought a month of Plus.
+- **Money back ends it.** `adjustment.created` / `adjustment.updated`: a refund Paddle has
+  `approved` for the payment's whole amount, or a chargeback, cancels the subscription
+  immediately (`moneyReturned`). A partial refund changes nothing. A refund alone does not
+  cancel anything in Paddle.
+
 ### Two accounts: live for everyone, the sandbox for the team (LP-94)
 
 Owner, 2026-12-01. `AppConfig.paddle` is the live account, `AppConfig.paddleSandbox` the sandbox
@@ -96,7 +116,8 @@ them and to the support address: what a reviewer sees first. Change `/refunds` w
 4. **Developer tools → Authentication**: an API key (server) and a client-side token.
 5. **Developer tools → Notifications**: a destination `https://life-portal.onrender.com/api/billing/paddle-webhook`
    with `subscription.created`, `subscription.updated`, `subscription.activated`,
-   `subscription.canceled`, `subscription.past_due`, `transaction.completed`; copy its secret key.
+   `subscription.canceled`, `subscription.past_due`, `transaction.completed`,
+   `adjustment.created`, `adjustment.updated` (refunds and chargebacks, LP-98); copy its secret key.
 6. On Render: `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_CLIENT_TOKEN`,
    `PADDLE_PRICE_PLUS_USD`, `PADDLE_PRICE_PLUS_EUR`, the yearly `PADDLE_PRICE_PLUS_YEAR_USD` and
    `PADDLE_PRICE_PLUS_YEAR_EUR` (optional: without them Plus is monthly only), and

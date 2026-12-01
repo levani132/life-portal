@@ -7,13 +7,16 @@
 import { createHmac } from 'node:crypto';
 import type { BillingStatus, MyPlan } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
-import { PaddleGateway, type PaddleSubscription } from '../apps/api/src/billing/paddle';
+import { accountTag, PaddleGateway, type PaddleSubscription } from '../apps/api/src/billing/paddle';
 import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
 const secret = 'pdl_ntfset_secret';
 const calls: { transactions: { price: string; userId: string; customer?: string; trialDays?: number }[]; cancelled: string[] } = { transactions: [], cancelled: [] };
 let subscription: PaddleSubscription;
+/** What the server puts in a purchase it starts: the account, and its tag proving the server started it. */
+const tag = (userId: string) => ({ userId, sig: accountTag(api.app.get(CONFIG).jwtSecret, userId) });
+const totals: Record<string, number> = {};
 
 beforeAll(async () => {
   api = await startApi();
@@ -29,8 +32,12 @@ beforeAll(async () => {
   gateway.priceCents = async (id) => ({ pri_usd: 1250, pri_year_usd: 8000 })[id];
   gateway.subscription = async () => subscription;
   gateway.portal = async (customer) => `https://sandbox-customer-portal.paddle.com/${customer}`;
-  gateway.cancelNow = async (id) => void calls.cancelled.push(id);
   gateway.keep = async () => (subscription = { ...subscription, scheduled_change: null });
+  gateway.transactionTotal = async (id) => totals[id];
+  gateway.cancelNow = async (id) => {
+    calls.cancelled.push(id);
+    subscription = { ...subscription, status: 'canceled', current_billing_period: null, canceled_at: '2026-12-10T10:00:00Z', scheduled_change: null };
+  };
 });
 afterAll(() => api?.close());
 
@@ -58,7 +65,7 @@ describe('Plus through Paddle', () => {
     expect((await api.call<MyPlan>(ana, 'GET', '/ai/plan')).body.tier).toBe('free');
 
     subscription = {
-      id: 'sub_01', status: 'active', customer_id: 'ctm_01', currency_code: 'EUR', custom_data: { userId: ana.id },
+      id: 'sub_01', status: 'active', customer_id: 'ctm_01', currency_code: 'EUR', custom_data: tag(ana.id),
       current_billing_period: { starts_at: '2026-12-01T10:00:00Z', ends_at: '2027-01-01T10:00:00Z' }, scheduled_change: null,
     };
     // A forged signature changes nothing.
@@ -98,7 +105,7 @@ describe('Plus through Paddle', () => {
 
     // Paddle says the trial began: Plus is on until the week ends, and the one free week is used.
     subscription = {
-      id: 'sub_cy', status: 'trialing', customer_id: 'ctm_cy', currency_code: 'USD', custom_data: { userId: cy.id }, started_at: '2026-12-01T09:00:00Z',
+      id: 'sub_cy', status: 'trialing', customer_id: 'ctm_cy', currency_code: 'USD', custom_data: tag(cy.id), started_at: '2026-12-01T09:00:00Z',
       current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2026-12-08T09:00:00Z' }, scheduled_change: null,
     };
     await hook({ event_type: 'subscription.created', data: { id: 'sub_cy' } });
@@ -123,7 +130,7 @@ describe('Plus through Paddle', () => {
     expect((await api.call(di, 'POST', '/billing/checkout', { currency: 'usd', interval: 'week' })).status).toBe(400);
 
     subscription = {
-      id: 'sub_di', status: 'active', customer_id: 'ctm_di', currency_code: 'USD', custom_data: { userId: di.id }, billing_cycle: { interval: 'year', frequency: 1 },
+      id: 'sub_di', status: 'active', customer_id: 'ctm_di', currency_code: 'USD', custom_data: tag(di.id), billing_cycle: { interval: 'year', frequency: 1 },
       current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2027-12-01T09:00:00Z' }, scheduled_change: null,
     };
     await hook({ event_type: 'subscription.created', data: { id: 'sub_di' } });
@@ -135,7 +142,7 @@ describe('Plus through Paddle', () => {
     const eli = await api.account('eli');
     expect((await api.call(eli, 'POST', '/billing/keep')).status).toBe(404);
     subscription = {
-      id: 'sub_eli', status: 'active', customer_id: 'ctm_eli', currency_code: 'USD', custom_data: { userId: eli.id }, billing_cycle: { interval: 'month', frequency: 1 },
+      id: 'sub_eli', status: 'active', customer_id: 'ctm_eli', currency_code: 'USD', custom_data: tag(eli.id), billing_cycle: { interval: 'month', frequency: 1 },
       current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2027-01-01T09:00:00Z' }, scheduled_change: null,
     };
     await hook({ event_type: 'subscription.created', data: { id: 'sub_eli' } });
@@ -150,12 +157,12 @@ describe('Plus through Paddle', () => {
   });
 
   it('ignores a subscription for no known account, and cancels a live one before the account is deleted', async () => {
-    subscription = { id: 'sub_x', status: 'active', customer_id: 'ctm_x', custom_data: { userId: '6b0000000000000000000000' }, current_billing_period: { starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' } };
+    subscription = { id: 'sub_x', status: 'active', customer_id: 'ctm_x', custom_data: tag('6b0000000000000000000000'), current_billing_period: { starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' } };
     expect((await hook({ event_type: 'subscription.created', data: { id: 'sub_x' } })).status).toBe(200);
     expect(await api.db.collection('billing_customers').countDocuments({ customerId: 'ctm_x' })).toBe(0);
 
     const bo = await api.account('bo');
-    subscription = { id: 'sub_bo', status: 'active', customer_id: 'ctm_bo', custom_data: { userId: bo.id }, current_billing_period: { starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' } };
+    subscription = { id: 'sub_bo', status: 'active', customer_id: 'ctm_bo', custom_data: tag(bo.id), current_billing_period: { starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' } };
     await hook({ event_type: 'subscription.activated', data: { id: 'sub_bo' } });
     await api.db.collection('users').updateOne({ email: bo.email }, { $unset: { passwordHash: 1 } });
     expect((await api.call(bo, 'POST', '/account/delete', { confirmEmail: bo.email })).status).toBe(200);
@@ -181,7 +188,7 @@ describe('Plus through Paddle', () => {
 
     // A sandbox subscription naming them, properly signed by the sandbox, gives them nothing.
     subscription = {
-      id: 'sub_fake', status: 'active', customer_id: 'ctm_fake', currency_code: 'USD', custom_data: { userId: fay.id },
+      id: 'sub_fake', status: 'active', customer_id: 'ctm_fake', currency_code: 'USD', custom_data: tag(fay.id),
       current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2027-01-01T09:00:00Z' }, scheduled_change: null,
     };
     expect((await hook({ event_type: 'subscription.created', data: { id: 'sub_fake' } }, sandboxSecret)).status).toBe(200);
@@ -194,7 +201,7 @@ describe('Plus through Paddle', () => {
     expect(inside.tester).toEqual({ environment: 'sandbox', canSwitch: true });
     await api.call(gio, 'POST', '/billing/checkout', { currency: 'usd' });
     expect(calls.transactions.at(-1)).toEqual({ price: 'pri_sbx_usd', userId: gio.id });
-    subscription = { ...subscription, id: 'sub_gio', customer_id: 'ctm_gio', custom_data: { userId: gio.id } };
+    subscription = { ...subscription, id: 'sub_gio', customer_id: 'ctm_gio', custom_data: tag(gio.id) };
     await hook({ event_type: 'subscription.created', data: { id: 'sub_gio' } }, sandboxSecret);
     expect((await api.call<MyPlan>(gio, 'GET', '/ai/plan?today=2026-12-15')).body).toMatchObject({ tier: 'plus', source: 'paddle' });
     expect((await api.db.collection('billing_customers').findOne({ customerId: 'ctm_gio' }))?.['environment']).toBe('sandbox');
@@ -204,6 +211,67 @@ describe('Plus through Paddle', () => {
     expect((await api.call<BillingStatus>(gio, 'GET', '/billing')).body.paddle?.clientToken).toBe('test_client_token');
     expect((await api.call<BillingStatus>(gio, 'POST', '/billing/environment', { live: false })).body.tester?.environment).toBe('sandbox');
     delete (api.app.get(CONFIG) as { paddleSandbox?: unknown }).paddleSandbox;
+  });
+
+  it('believes a new subscription only with the server\u2019s tag, and never lets an ended one replace the paying one (LP-98)', async () => {
+    const hal = await api.account('hal');
+    const period = { starts_at: '2026-12-01T09:00:00Z', ends_at: '2027-01-01T09:00:00Z' };
+    // Opened by someone with the public token, naming hal's account without the tag: ignored.
+    subscription = { id: 'sub_forged', status: 'active', customer_id: 'ctm_forged', currency_code: 'USD', custom_data: { userId: hal.id }, current_billing_period: period, scheduled_change: null };
+    await hook({ event_type: 'subscription.created', data: { id: 'sub_forged' } });
+    expect((await api.call<MyPlan>(hal, 'GET', '/ai/plan?today=2026-12-15')).body.tier).toBe('free');
+    subscription = { ...subscription, custom_data: { userId: hal.id, sig: 'f'.repeat(32) } };
+    await hook({ event_type: 'subscription.created', data: { id: 'sub_forged' } });
+    expect(await api.db.collection('billing_customers').countDocuments({ userId: hal.id })).toBe(0);
+
+    // The real one, tagged by the server.
+    subscription = { id: 'sub_hal', status: 'active', customer_id: 'ctm_hal', currency_code: 'USD', custom_data: tag(hal.id), current_billing_period: period, scheduled_change: null };
+    await hook({ event_type: 'subscription.created', data: { id: 'sub_hal' } });
+    expect((await api.call<MyPlan>(hal, 'GET', '/ai/plan?today=2026-12-15')).body.tier).toBe('plus');
+    // A second subscription on hal's Paddle customer, bought and cancelled by someone else: hal keeps Plus.
+    subscription = { id: 'sub_other', status: 'canceled', customer_id: 'ctm_hal', currency_code: 'USD', custom_data: null, current_billing_period: null, canceled_at: '2026-12-05T10:00:00Z' };
+    await hook({ event_type: 'subscription.canceled', data: { id: 'sub_other' } });
+    expect((await api.call<MyPlan>(hal, 'GET', '/ai/plan?today=2026-12-15')).body.tier).toBe('plus');
+    expect((await api.db.collection('billing_customers').findOne({ userId: hal.id }))?.['subscriptionId']).toBe('sub_hal');
+  });
+
+  it('keeps Plus only a few days after a charge fails, and gives it back when the payment recovers (LP-98)', async () => {
+    const ida = await api.account('ida');
+    const first = { id: 'sub_ida', customer_id: 'ctm_ida', currency_code: 'USD', custom_data: tag(ida.id), scheduled_change: null };
+    // The free week ends and the first charge fails: Paddle says past due, and will retry for a month.
+    subscription = { ...first, status: 'past_due', current_billing_period: { starts_at: '2026-12-08T09:00:00Z', ends_at: '2027-01-08T09:00:00Z' } };
+    await hook({ event_type: 'subscription.past_due', data: { id: 'sub_ida' } });
+    expect((await api.call<BillingStatus>(ida, 'GET', '/billing')).body.subscription).toMatchObject({ status: 'past_due', until: '2026-12-11' });
+    expect((await api.call<MyPlan>(ida, 'GET', '/ai/plan?today=2026-12-11')).body.tier).toBe('plus');
+    expect((await api.call<MyPlan>(ida, 'GET', '/ai/plan?today=2026-12-12')).body.tier).toBe('free');
+    // The card is fixed: Plus to the end of the period.
+    subscription = { ...subscription, status: 'active' };
+    await hook({ event_type: 'subscription.updated', data: { id: 'sub_ida' } });
+    expect((await api.call<MyPlan>(ida, 'GET', '/ai/plan?today=2026-12-20')).body).toMatchObject({ tier: 'plus', until: '2027-01-08' });
+  });
+
+  it('ends the subscription when the whole payment is refunded or charged back, not for a partial refund (LP-98)', async () => {
+    const jon = await api.account('jon');
+    subscription = {
+      id: 'sub_jon', status: 'active', customer_id: 'ctm_jon', currency_code: 'USD', custom_data: tag(jon.id),
+      current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2027-01-01T09:00:00Z' }, scheduled_change: null,
+    };
+    await hook({ event_type: 'subscription.created', data: { id: 'sub_jon' } });
+    totals['txn_jon'] = 1199;
+    const adjustment = (extra: Record<string, unknown>) => hook({ event_type: 'adjustment.updated', data: { id: 'adj_1', subscription_id: 'sub_jon', transaction_id: 'txn_jon', ...extra } });
+    const before = calls.cancelled.length;
+    // Asked for, not approved yet; then part of it given back as a courtesy: nothing ends.
+    await adjustment({ action: 'refund', status: 'pending_approval', totals: { total: '1199' } });
+    await adjustment({ action: 'refund', status: 'approved', totals: { total: '500' } });
+    expect(calls.cancelled.length).toBe(before);
+    expect((await api.call<MyPlan>(jon, 'GET', '/ai/plan?today=2026-12-15')).body.tier).toBe('plus');
+    // All of it, approved: cancelled at once, and Plus is off.
+    await adjustment({ action: 'refund', status: 'approved', totals: { total: '1199' } });
+    expect(calls.cancelled.at(-1)).toBe('sub_jon');
+    expect((await api.call<MyPlan>(jon, 'GET', '/ai/plan?today=2026-12-15')).body.tier).toBe('free');
+    // An adjustment for a subscription that is not ours does nothing.
+    await hook({ event_type: 'adjustment.created', data: { id: 'adj_x', action: 'chargeback', status: 'approved', subscription_id: 'sub_unknown', transaction_id: 'txn_x' } });
+    expect(calls.cancelled.at(-1)).toBe('sub_jon');
   });
 });
 

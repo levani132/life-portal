@@ -5,7 +5,7 @@ import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
 import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingEnvironment, type BillingInterval, type BillingStatus } from '@life-portal/shared-types';
-import { alreadySubscribed, billingEnvironment, noSubscription, notEnding, PaddleGateway, paddlePrice, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
+import { alreadySubscribed, billingEnvironment, noSubscription, notEnding, PaddleGateway, paddlePrice, plusUntil, taggedAccount, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
@@ -273,9 +273,37 @@ export class BillingService {
       throw new BadRequestException('Not JSON.');
     }
     const type = event.event_type ?? '';
+    if (type.startsWith('adjustment.')) {
+      await this.moneyReturned(event.data ?? {}, env);
+      return { received: true };
+    }
     const subscriptionId = type.startsWith('subscription.') ? event.data?.id : type.startsWith('transaction.') ? (event.data?.subscription_id ?? undefined) : undefined;
     if (subscriptionId) await this.syncPaddle(await this.paddle.subscription(subscriptionId, env), env);
     return { received: true };
+  }
+
+  /**
+   * LP-98: the money for a subscription went back, so the subscription ends now. A refund does
+   * not cancel anything in Paddle, which left a refunded buyer on Plus to the end of the period
+   * (or for good, if nobody cancelled by hand). Ends it on a refund Paddle has approved for the
+   * whole payment, and on a chargeback; a partial refund is a courtesy and changes nothing. The
+   * event is signed by Paddle and `approved` is final, so its own fields are used; the payment's
+   * total and the subscription are read from Paddle.
+   */
+  private async moneyReturned(data: NonNullable<PaddleEvent['data']>, env: BillingEnvironment): Promise<void> {
+    const subscriptionId = data.subscription_id;
+    if (!subscriptionId) return;
+    const refund = data.action === 'refund' && data.status === 'approved';
+    if (!refund && data.action !== 'chargeback') return;
+    if (!(await this.customers.exists({ subscriptionId }))) return;
+    if (refund) {
+      const returned = Number(data.totals?.total);
+      const paid = data.transaction_id ? await this.paddle.transactionTotal(data.transaction_id, env) : undefined;
+      if (!Number.isFinite(returned) || paid === undefined || returned < paid) return;
+    }
+    const subscription = await this.paddle.subscription(subscriptionId, env);
+    if (subscription.status !== 'canceled') await this.paddle.cancelNow(subscriptionId, env);
+    await this.syncPaddle(await this.paddle.subscription(subscriptionId, env), env);
   }
 
   /** Before an account is erased: its subscription is cancelled at once, so nobody is charged for a deleted account. */
@@ -304,20 +332,26 @@ export class BillingService {
 
   /** Paddle's word on a subscription: who it is for, until when, and whether Plus is on. */
   private async syncPaddle(subscription: PaddleSubscription, env: BillingEnvironment = 'live'): Promise<void> {
-    const row = await this.customers.findOne({ customerId: subscription.customer_id }).lean();
-    const fromData = subscription.custom_data?.['userId'];
-    const userId = row?.userId ?? (typeof fromData === 'string' && isValidObjectId(fromData) ? fromData : undefined);
+    // LP-98: whose subscription this is. One we already hold is its owner's. A new one is believed
+    // only when it carries the server's tag for an account (`taggedAccount`): the account id in
+    // `custom_data`, and even the Paddle customer, can be chosen by whoever opens a checkout.
+    const held = await this.customers.findOne({ subscriptionId: subscription.id }).lean();
+    const userId = held?.userId ?? taggedAccount(subscription.custom_data, this.config.jwtSecret);
     if (!userId || !(await this.users.exists({ _id: userId }))) {
-      this.logger.warn('A Paddle subscription names no account we know; ignored.');
+      this.logger.warn('A Paddle subscription that is neither known nor tagged for an account; ignored.');
       return;
     }
+    // Another, ended subscription never replaces the one that is paying for Plus now.
+    const row = held ?? (await this.customers.findOne({ userId }).lean());
+    if (row?.subscriptionId && row.subscriptionId !== subscription.id && row.status && PAID_STATUSES.has(row.status) && !PAID_STATUSES.has(subscription.status)) return;
     // LP-94: a sandbox subscription costs nothing, so it gives Plus to the developer and the team
     // only. For anyone else it is ignored, whatever led to it.
     if (env === 'sandbox' && !(await this.access.isTeam(userId))) {
       this.logger.warn('A sandbox subscription for an account outside the team; ignored.');
       return;
     }
-    const until = subscription.current_billing_period?.ends_at?.slice(0, 10) ?? subscription.canceled_at?.slice(0, 10);
+    // Past due is good for a few days only (`PAST_DUE_GRACE_DAYS`), not for Paddle's month of retries.
+    const until = plusUntil(subscription, new Date().toISOString());
     const code = subscription.currency_code?.toLowerCase();
     const currency = code && (BILLING_CURRENCIES as readonly string[]).includes(code) ? (code as BillingCurrency) : undefined;
     const paid = PAID_STATUSES.has(subscription.status);

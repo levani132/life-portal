@@ -28,7 +28,57 @@ export interface PaddleEvent {
   event_id?: string;
   event_type?: string;
   occurred_at?: string;
-  data?: { id?: string; subscription_id?: string | null; custom_data?: Record<string, unknown> | null } & Record<string, unknown>;
+  data?: {
+    id?: string;
+    subscription_id?: string | null;
+    transaction_id?: string | null;
+    custom_data?: Record<string, unknown> | null;
+    /** On `adjustment.*` events: `refund`, `chargeback`, … and where it stands. */
+    action?: string;
+    status?: string;
+    totals?: { total?: string } | null;
+  } & Record<string, unknown>;
+}
+
+/**
+ * LP-98: how long Plus stays on after a charge fails. Paddle keeps a subscription `past_due`
+ * while it retries the card, for up to 30 days; treating all of that as paid gave a month of Plus
+ * to anyone whose card passed the free week's check and then had no money.
+ */
+export const PAST_DUE_GRACE_DAYS = 3;
+
+/**
+ * The last day Plus is good for, from Paddle's word on a subscription (YYYY-MM-DD). Paid up:
+ * the end of the period. Past due: a few days after the unpaid period began, never past its end;
+ * a recovered payment makes the subscription `active` again and this moves back to the period's
+ * end. `now` is passed in, for a subscription that names no period.
+ */
+export function plusUntil(subscription: PaddleSubscription, now: string): string | undefined {
+  const end = subscription.current_billing_period?.ends_at?.slice(0, 10) ?? subscription.canceled_at?.slice(0, 10);
+  if (subscription.status !== 'past_due') return end;
+  const from = new Date(subscription.current_billing_period?.starts_at ?? now);
+  from.setUTCDate(from.getUTCDate() + PAST_DUE_GRACE_DAYS);
+  const grace = from.toISOString().slice(0, 10);
+  return end && end < grace ? end : grace;
+}
+
+/**
+ * LP-98: the proof that a purchase was started by our server for an account. Anyone holding the
+ * public checkout token can open a checkout carrying any `custom_data`, so the account id in it
+ * is believed only with this beside it: an HMAC of the id under a key only the server has.
+ */
+export function accountTag(key: string, userId: string): string {
+  return createHmac('sha256', key).update(`paddle:account:${userId}`).digest('hex').slice(0, 32);
+}
+
+/** The account a purchase was made for, if its `custom_data` carries the server's tag for it. */
+export function taggedAccount(customData: Record<string, unknown> | null | undefined, key: string): string | undefined {
+  const userId = customData?.['userId'];
+  const sig = customData?.['sig'];
+  if (typeof userId !== 'string' || typeof sig !== 'string' || !/^[0-9a-f]{24}$/.test(userId)) return undefined;
+  const expected = Buffer.from(accountTag(key, userId));
+  const given = Buffer.from(sig);
+  return given.length === expected.length && timingSafeEqual(given, expected) ? userId : undefined;
 }
 
 /** How old a webhook's signed time may be: Paddle retries with a fresh signature. */
@@ -103,7 +153,7 @@ export class PaddleGateway {
       '/transactions',
       {
         items: [trialDays ? { price: await this.trialPrice(priceId, trialDays, env), quantity: 1 } : { price_id: priceId, quantity: 1 }],
-        custom_data: { userId },
+        custom_data: { userId, sig: accountTag(this.config.jwtSecret, userId) },
         ...(customerId ? { customer_id: customerId } : {}),
       },
       env,
@@ -162,6 +212,13 @@ export class PaddleGateway {
 
   subscription(id: string, env: BillingEnvironment = 'live'): Promise<PaddleSubscription> {
     return this.call<PaddleSubscription>('GET', `/subscriptions/${encodeURIComponent(id)}`, undefined, env);
+  }
+
+  /** What a payment came to, in cents, as Paddle has it: to tell a full refund from a partial one. */
+  async transactionTotal(id: string, env: BillingEnvironment = 'live'): Promise<number | undefined> {
+    const transaction = await this.call<{ details?: { totals?: { total?: string } } }>('GET', `/transactions/${encodeURIComponent(id)}`, undefined, env);
+    const total = Number(transaction.details?.totals?.total);
+    return Number.isFinite(total) ? total : undefined;
   }
 
   /** Paddle's own page for the person: card, invoices, cancelling. */

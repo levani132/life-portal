@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { AppConfig } from '../config/configuration';
 import { paddleConfigs } from '../config/configuration';
-import { billingEnvironment, PaddleGateway, verifyPaddleSignature } from './paddle';
+import { accountTag, billingEnvironment, PaddleGateway, plusUntil, taggedAccount, verifyPaddleSignature, type PaddleSubscription } from './paddle';
 
 const secret = 'pdl_ntfset_test';
 const body = Buffer.from('{"event_type":"subscription.created","data":{"id":"sub_01"}}');
@@ -22,7 +22,7 @@ describe('Paddle webhook signatures', () => {
 });
 
 describe('A Paddle transaction', () => {
-  const config = { paddle: { apiKey: 'pdl_sdbx_apikey', webhookSecret: secret, clientToken: 'test_token', prices: { usd: 'pri_usd' }, sandbox: true } } as unknown as AppConfig;
+  const config = { jwtSecret: 'k'.repeat(32), paddle: { apiKey: 'pdl_sdbx_apikey', webhookSecret: secret, clientToken: 'test_token', prices: { usd: 'pri_usd' }, sandbox: true } } as unknown as AppConfig;
   const catalogue = { product_id: 'pro_plus', name: 'Monthly', unit_price: { amount: '500', currency_code: 'USD' }, billing_cycle: { interval: 'month', frequency: 1 }, tax_mode: 'location', quantity: { minimum: 1, maximum: 1 } };
   const sent: { method: string; url: string; body?: Record<string, unknown> }[] = [];
   const realFetch = global.fetch;
@@ -40,7 +40,7 @@ describe('A Paddle transaction', () => {
   it('pays the catalogue price at once when no free week is asked for', async () => {
     expect(await new PaddleGateway(config).createTransaction('pri_usd', 'u1', 'ctm_1')).toBe('txn_01');
     expect(sent).toEqual([
-      { method: 'POST', url: 'https://sandbox-api.paddle.com/transactions', body: { items: [{ price_id: 'pri_usd', quantity: 1 }], custom_data: { userId: 'u1' }, customer_id: 'ctm_1' } },
+      { method: 'POST', url: 'https://sandbox-api.paddle.com/transactions', body: { items: [{ price_id: 'pri_usd', quantity: 1 }], custom_data: { userId: 'u1', sig: accountTag('k'.repeat(32), 'u1') }, customer_id: 'ctm_1' } },
     ]);
   });
 
@@ -49,7 +49,7 @@ describe('A Paddle transaction', () => {
     expect(sent.map((call) => `${call.method} ${call.url}`)).toEqual(['GET https://sandbox-api.paddle.com/prices/pri_usd', 'POST https://sandbox-api.paddle.com/transactions']);
     expect(sent[1]?.body).toEqual({
       items: [{ quantity: 1, price: { ...catalogue, description: 'Plus with 7 free days', trial_period: { interval: 'day', frequency: 7, requires_payment_method: true } } }],
-      custom_data: { userId: 'u1' },
+      custom_data: { userId: 'u1', sig: accountTag('k'.repeat(32), 'u1') },
     });
   });
 
@@ -99,5 +99,34 @@ describe('Which Paddle account a person pays through (LP-94)', () => {
     expect(paddleConfigs({ ...set('PADDLE_SANDBOX_'), ...set('PADDLE_LIVE_') })).toMatchObject({ paddle: { sandbox: false }, paddleSandbox: { apiKey: 'PADDLE_SANDBOX_key', sandbox: true } });
     // Half a set still refuses to boot.
     expect(() => paddleConfigs({ PADDLE_LIVE_API_KEY: 'k' })).toThrow('PADDLE_LIVE_API_KEY needs PADDLE_LIVE_WEBHOOK_SECRET.');
+  });
+});
+
+describe('What a purchase proves, and how long Plus lasts (LP-98)', () => {
+  const key = 'k'.repeat(32);
+  const ana = '64f0c1e2a3b4c5d6e7f80912';
+  const other = '64f0c1e2a3b4c5d6e7f80913';
+
+  it('believes the account in a purchase only with the server\u2019s tag for that account', () => {
+    expect(taggedAccount({ userId: ana, sig: accountTag(key, ana) }, key)).toBe(ana);
+    // No tag, a tag made for another account, a tag under another key, or nonsense.
+    expect(taggedAccount({ userId: ana }, key)).toBeUndefined();
+    expect(taggedAccount({ userId: other, sig: accountTag(key, ana) }, key)).toBeUndefined();
+    expect(taggedAccount({ userId: ana, sig: accountTag('x'.repeat(32), ana) }, key)).toBeUndefined();
+    expect(taggedAccount({ userId: 'not-an-id', sig: accountTag(key, 'not-an-id') }, key)).toBeUndefined();
+    expect(taggedAccount(null, key)).toBeUndefined();
+  });
+
+  it('gives a paid-up subscription its period, and a past-due one three days', () => {
+    const period = { starts_at: '2026-12-08T09:00:00Z', ends_at: '2027-01-08T09:00:00Z' };
+    const base = { id: 'sub_1', customer_id: 'ctm_1' };
+    const now = '2026-12-20T00:00:00Z';
+    expect(plusUntil({ ...base, status: 'active', current_billing_period: period } as PaddleSubscription, now)).toBe('2027-01-08');
+    expect(plusUntil({ ...base, status: 'trialing', current_billing_period: period } as PaddleSubscription, now)).toBe('2027-01-08');
+    expect(plusUntil({ ...base, status: 'past_due', current_billing_period: period } as PaddleSubscription, now)).toBe('2026-12-11');
+    // Never past the period's own end, and from now when Paddle names no period.
+    expect(plusUntil({ ...base, status: 'past_due', current_billing_period: { starts_at: '2026-12-08T09:00:00Z', ends_at: '2026-12-09T09:00:00Z' } } as PaddleSubscription, now)).toBe('2026-12-09');
+    expect(plusUntil({ ...base, status: 'past_due', current_billing_period: null } as PaddleSubscription, now)).toBe('2026-12-23');
+    expect(plusUntil({ ...base, status: 'canceled', current_billing_period: null, canceled_at: '2026-12-05T10:00:00Z' } as PaddleSubscription, now)).toBe('2026-12-05');
   });
 });

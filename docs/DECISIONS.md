@@ -3323,3 +3323,25 @@ outside the team cannot buy Plus at all.
 Paddle's webhook is trusted by its signature (per account), not by its sender's address: the API
 runs behind Render's proxy, where an address list would be both fragile and weaker than the HMAC.
 
+## 2026-12-01 · Three ways to have Plus without paying, closed (LP-98)
+
+A review the day live payments opened. None involved the sandbox, which was already the team's
+alone.
+
+- **A failed charge kept Plus for a month.** `past_due` counted as paid for as long as Paddle
+  retried the card (30 days). With the card-required free week that meant: pass the card check,
+  have no money, keep Plus for five weeks, repeat on a new account. Now three days.
+- **The account id in a purchase was believed.** Paddle lets anyone with the public client token
+  open a checkout carrying any `custom_data` or any customer's email. Nobody got Plus free that
+  way, but a subscription bought in another person's name and then cancelled switched that
+  person's Plus off. The server now signs the id it sends and adopts nothing unsigned.
+- **A refund left the subscription running.** Paddle treats a refund and a cancellation as
+  separate. A refunded buyer kept Plus to the period's end and was charged again the next month
+  unless someone remembered to cancel. A full refund or a chargeback now cancels at once; the
+  owner asked whether to keep charging people who were told to cancel themselves, and chose not
+  to.
+
+Left as it is: one person can take the free week on several accounts, each with a card. The
+allowances bound what an account can cost, and the three-day rule removed most of what there
+was to gain.
+

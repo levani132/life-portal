@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Refunds end the subscription; a failed payment keeps Plus three days
+
+- When a payment is refunded in full, the subscription is cancelled at once, so nobody is
+  charged again after a refund.
+- If a payment fails, Plus stays on for three days while the card is retried, then pauses until
+  a payment goes through.
+
 ## 2026-12-01: A new pricing page and first page
 
 - The pricing page shows the two plans side by side, with a monthly or yearly switch, a
