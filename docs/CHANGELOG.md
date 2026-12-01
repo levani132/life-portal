@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Typing in a chat on a phone
+
+- The message box sits right on the keyboard when it opens, without an empty gap below it.
+- Tapping Send with the keyboard open sends the message and keeps the keyboard up.
+
 ## 2026-12-02: The coach's cards always show; swipe down to close the keyboard
 
 - When the coach says it prepared a card, the card is there. If it could not make one, it says so.

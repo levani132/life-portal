@@ -860,6 +860,14 @@ export function Composer({
         className="btn-primary h-11 w-11 shrink-0 justify-center p-0"
         disabled={(!trimmed && !canSendEmpty) || disabled}
         aria-label="Send"
+        // LP-105: pressing Send must not take focus from the message: on a phone that closes the
+        // keyboard, the chat jumps, and the tap lands somewhere else instead of sending.
+        // iOS moves focus before mousedown can stop it, so a tap sends from touchend, which cancels the rest.
+        onMouseDown={(event) => event.preventDefault()}
+        onTouchEnd={(event) => {
+          event.preventDefault();
+          submit();
+        }}
       >
         <Send size={18} />
       </button>

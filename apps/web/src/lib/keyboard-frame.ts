@@ -14,6 +14,9 @@ function scrollsInside(target: EventTarget | null): boolean {
 /** How far a finger moves down on the composer before the keyboard goes away, in CSS px. */
 const SWIPE_TO_CLOSE = 40;
 
+/** How long the keyboard's own animation may keep moving the visible area after an event. */
+const SETTLE_MS = 700;
+
 const editing = () => {
   const el = document.activeElement as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -62,9 +65,24 @@ export function useKeyboardFrame(): CSSProperties | null {
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    const update = () => {
+    const measure = () => {
       const open = editing() && window.innerHeight - viewport.height > 120;
-      setFrame(open ? { top: Math.round(viewport.offsetTop), height: Math.round(viewport.height) } : null);
+      const next = open ? { top: Math.round(viewport.offsetTop), height: Math.round(viewport.height) } : null;
+      setFrame((now) => (now?.top === next?.top && now?.height === next?.height ? now : next));
+    };
+    // LP-105: iOS animates the page into place as the keyboard opens, and its events can fire
+    // mid-way, leaving the chat measured short (a gap under the composer, the header off screen)
+    // until something else fires. So after any event it is measured again every frame until the
+    // animation is surely over.
+    let frameId = 0;
+    let until = 0;
+    const settle = () => {
+      measure();
+      frameId = performance.now() < until ? requestAnimationFrame(settle) : 0;
+    };
+    const update = () => {
+      until = performance.now() + SETTLE_MS;
+      if (!frameId) settle();
     };
     update();
     viewport.addEventListener('resize', update);
@@ -72,6 +90,7 @@ export function useKeyboardFrame(): CSSProperties | null {
     window.addEventListener('focusin', update);
     window.addEventListener('focusout', update);
     return () => {
+      cancelAnimationFrame(frameId);
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
       window.removeEventListener('focusin', update);

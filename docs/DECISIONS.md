@@ -3365,3 +3365,12 @@ it, so an answer that claims one when the turn made none is sent back once with 
 app. A second miss says plainly that no card was made. The extra call is paid only when this
 happens. A regex decides "claims a card"; a false alarm costs one short call ("OK") and changes
 nothing the person sees.
+
+## 2026-12-02: The keyboard frame settles; Send keeps the focus (LP-105)
+
+iOS animates the visible area as the keyboard opens, and its `visualViewport` events can arrive
+mid-way: the chat was pinned to a stale position (a gap under the composer, the header off
+screen) until another event came. `useKeyboardFrame()` now measures every frame for 700 ms after
+each event. Separately, tapping Send moved focus off the message: on iOS that closes the keyboard
+and unpins the chat before the click lands, so the tap missed. The button sends on `touchend`
+(which it cancels, so no click or focus change follows) and cancels `mousedown` on desktop.
