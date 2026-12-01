@@ -115,3 +115,19 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   so a double tap logs once, and puts it back if a write fails; world foods are added to the
   person's foods first (`addWorldFood`), then `createEntry` snapshots the facts as always.
 - Earlier messages go to the model as text; a card becomes one line with its outcome.
+
+### Scans in the coach (LP-81)
+
+- **Context**: today's scans (up to 6) as one line each, from `MealScansService.line()`:
+  `[scan <id> · <day>: 0 Khinkali 720 g (their food, 1260 kcal, logged); 1 Adjika 30 g (AI estimate, 24 kcal, not logged)]`.
+  No photo is sent with a message.
+- **Tools**: `find_scans { day, words, id }` (empty strings when unused; 10 at most);
+  `look_at_scan { scanId, question }` reads the kept photo and asks the photo model one question
+  (`MealGuessService.lookAgain`, `grant('photo')`: it costs a photo, so the instructions say only
+  when the scan's text cannot answer); `propose_log` takes `scan:<id>:<item>` refs: the item's
+  matched food, or for an AI estimate a card item `{ kind: 'estimate', per100 }`.
+- **Log** on a card: an estimate becomes a food first (numbers labelled as the AI's), then the
+  entry; the scan's items are marked logged.
+- **Web**: the images button in the coach's header lists scans (thumbnails, by day; "Show older"),
+  a scan opens to its photo (or a note that the 90 days are over), its items and what was logged,
+  "Ask about this" (a draft naming `[scan <id>]`) and Delete.

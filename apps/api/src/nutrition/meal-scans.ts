@@ -67,7 +67,11 @@ export function scanItems(guess: Pick<MealGuess, 'items'>): MealScanItem[] {
       amount: item.amount,
       unit: item.unit,
       kind: item.match.kind,
-      ...(item.match.kind === 'own' ? { matchName: item.match.food.name } : item.match.kind === 'world' ? { matchName: item.match.result.name } : {}),
+      ...(item.match.kind === 'own'
+        ? { matchName: item.match.food.name, ref: `own:${item.match.food.id}` }
+        : item.match.kind === 'world'
+          ? { matchName: item.match.result.name, ...(item.match.result.worldId ? { ref: `world:${item.match.result.worldId}` } : {}) }
+          : { per100: item.per100 }),
       energyKcal: Math.round((facts.energyKcal * item.amount) / 100),
       proteinMg: Math.round((facts.proteinMg * item.amount) / 100),
     };
@@ -151,14 +155,30 @@ export class MealScansService {
   }
 
   /** The scans of a day or matching words, for the AI coach (LP-81). Text only. */
-  async find(userId: string, options: { day?: string; words?: string[]; limit: number }): Promise<(MealScanRow & { _id: unknown })[]> {
+  async find(userId: string, options: { id?: string; day?: string; words?: string[]; limit: number }): Promise<(MealScanRow & { _id: unknown })[]> {
     const filter: Record<string, unknown> = { userId };
+    if (options.id) {
+      if (!isValidObjectId(options.id)) return [];
+      filter['_id'] = new Types.ObjectId(options.id);
+    }
     if (options.day && DAY.test(options.day)) filter['day'] = options.day;
     if (options.words?.length) {
       const pattern = options.words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
       filter['$or'] = [{ 'items.name': { $regex: pattern, $options: 'i' } }, { 'items.matchName': { $regex: pattern, $options: 'i' } }, { note: { $regex: pattern, $options: 'i' } }];
     }
     return this.scans.find(filter).sort({ _id: -1 }).limit(options.limit).lean();
+  }
+
+  /** One item of a person's scan, or nothing (LP-81: logging from a scan in the coach). */
+  async item(userId: string, scanId: string, index: number): Promise<MealScanItem | undefined> {
+    const row = isValidObjectId(scanId) ? await this.scans.findOne({ _id: scanId, userId }).lean() : null;
+    return Number.isInteger(index) ? row?.items[index] : undefined;
+  }
+
+  /** A scan as the coach reads it: one line, items numbered, nothing private beyond the person's own. */
+  static line(row: { _id: unknown; day: string; items: MealScanItem[]; status: string; photo?: unknown }): string {
+    const items = row.items.map((item, index) => `${index} ${item.name} ${item.amount} ${item.unit} (${item.kind === 'own' ? 'their food' : item.kind === 'world' ? 'database' : 'AI estimate'}, ${item.energyKcal} kcal, ${item.logged ? 'logged' : 'not logged'})`);
+    return `[scan ${String(row._id)} · ${row.day}${row.photo ? '' : ' · no photo'}: ${items.join('; ') || 'no food found'}]`;
   }
 
   async get(userId: string, scanId: string): Promise<MealScan> {

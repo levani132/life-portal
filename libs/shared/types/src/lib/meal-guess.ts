@@ -222,6 +222,10 @@ export interface MealScanItem {
   proteinMg: number;
   /** Logged from this scan. Absent until the person logs (or for items left out). */
   logged?: true;
+  /** LP-81: the food it was matched to ("own:<id>" or "world:<id>"), so it can be logged later. */
+  ref?: string;
+  /** LP-81: the AI's own numbers per 100, for an estimate (whole kcal and mg). */
+  per100?: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number };
 }
 
 export interface MealScan {

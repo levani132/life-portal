@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: The AI coach knows your scans
+
+- The images button in the AI coach opens all your meal scans: the photo, what the AI saw and
+  what you logged. "Ask about this" starts a message about that scan.
+- Ask "log the sauce I left out earlier" and it finds it in today's scans and offers a card.
+- It can look at a scan's photo again when the text is not enough (that counts as a photo).
+
 ## 2026-12-01: Your meal scans are kept
 
 - Every meal photo the AI reads is now kept as a scan: the photo for 90 days in your own private

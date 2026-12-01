@@ -3,13 +3,15 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Brain, Check, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowLeft, Brain, Check, ImageOff, Images, Sparkles, Trash2 } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
   type AiChatMessage,
   type AiChatSendResult,
   type AiChatView,
   type AiLogCard,
+  type MealScan,
+  type MealScansPage,
   type PortalState,
 } from '@life-portal/shared-types';
 import { mgToG } from '@life-portal/shared-domain';
@@ -156,6 +158,9 @@ export function AiConversation({ draft }: { draft?: string }) {
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ text: string; error: string } | null>(null);
   const [memoriesOpen, setMemoriesOpen] = useState(false);
+  const [scansOpen, setScansOpen] = useState(false);
+  // LP-81: "Ask about this" on a scan puts a draft in the composer (remounted with it).
+  const [composerDraft, setComposerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
   const [clearOpen, setClearOpen] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -212,6 +217,9 @@ export function AiConversation({ draft }: { draft?: string }) {
         </Link>
         <AiMark />
         <span className="min-w-0 flex-1 truncate font-semibold">AI coach</span>
+        <button type="button" className="btn-ghost px-2" onClick={() => setScansOpen(true)} aria-label="Your scans">
+          <Images size={18} />
+        </button>
         <button type="button" className="btn-ghost px-2" onClick={() => setMemoriesOpen(true)} aria-label="What the AI remembers">
           <Brain size={18} />
         </button>
@@ -265,10 +273,18 @@ export function AiConversation({ draft }: { draft?: string }) {
         ) : !data.consented && data.provider ? (
           <Consent provider={data.provider} onAgreed={() => void view.mutate()} />
         ) : (
-          <Composer onSend={send} initial={draft} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} />
+          <Composer key={composerDraft.key} onSend={send} initial={composerDraft.text} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} />
         )}
       </div>
 
+      <ScansSheet
+        open={scansOpen}
+        onClose={() => setScansOpen(false)}
+        onAsk={(scan) => {
+          setScansOpen(false);
+          setComposerDraft((now) => ({ key: now.key + 1, text: `About my scan from ${shortDay(scan.day)} [scan ${scan.id}]: ` }));
+        }}
+      />
       <Modal open={memoriesOpen} onClose={() => setMemoriesOpen(false)} title="What the AI remembers">
         {data.memories.length === 0 ? (
           <p className="text-sm text-ink-muted">Nothing yet. When you tell it something worth keeping (a diet, an allergy, a routine), it saves it here, and you can delete it.</p>
@@ -337,5 +353,120 @@ function Consent({ provider, onAgreed }: { provider: 'anthropic' | 'openai'; onA
         Agree and start
       </button>
     </div>
+  );
+}
+
+const shortDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+/**
+ * LP-81: every meal photo the person scanned, newest first, in the coach's header. A scan opens
+ * to its photo (kept 90 days), what the AI saw and what was logged, with "Ask about this" (a draft
+ * naming the scan, so the coach can find it) and Delete.
+ */
+function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => void; onAsk: (scan: MealScan) => void }) {
+  const [pages, setPages] = useState<MealScansPage[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<MealScan | null>(null);
+  const load = (before?: string) => {
+    setLoading(true);
+    setError(null);
+    api
+      .get<MealScansPage>(`/nutrition/meal-scans${before ? `?before=${before}` : ''}`)
+      .then((page) => setPages((now) => (before ? [...now, page] : [page])))
+      .catch((caught: unknown) => setError(errorText(caught, 'Your scans could not be loaded.')))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    if (open) {
+      setChosen(null);
+      load();
+    }
+  }, [open]); // Reloaded each time it opens.
+  const scans = pages.flatMap((page) => page.scans);
+  const last = pages.at(-1);
+
+  return (
+    <Modal open={open} onClose={chosen ? () => setChosen(null) : onClose} title={chosen ? `Scan · ${shortDay(chosen.day)}` : 'Your scans'}>
+      {error && <ErrorNote message={error} />}
+      {chosen ? (
+        <div className="space-y-3">
+          {chosen.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link.
+            <img src={chosen.photoUrl} alt="Your meal" className="max-h-72 w-full rounded-2xl object-cover" />
+          ) : (
+            <p className="flex items-center gap-2 rounded-xl bg-ink/5 px-3 py-2 text-xs text-ink-muted">
+              <ImageOff size={14} aria-hidden /> The photo is kept 90 days; this one is gone.
+            </p>
+          )}
+          <ul className="divide-y divide-border text-sm">
+            {chosen.items.map((item, index) => (
+              <li key={index} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="min-w-0">
+                  <span className="block truncate">{item.name}</span>
+                  <span className="block text-xs text-ink-faint">
+                    {item.amount} {item.unit} · {item.kind === 'own' ? 'your food' : item.kind === 'world' ? item.matchName : 'AI estimate'}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-xs text-ink-muted">
+                  <span className="tabular">{item.energyKcal} kcal</span>
+                  {item.logged ? <Check size={14} className="text-success" aria-label="Logged" /> : <span className="text-ink-faint">· not logged</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {chosen.answers?.length ? <p className="text-xs text-ink-muted">Your answers: {chosen.answers.join(' · ')}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-primary" onClick={() => onAsk(chosen)}>
+              Ask about this
+            </button>
+            <button
+              type="button"
+              className="btn-ghost text-danger"
+              onClick={() => {
+                if (!window.confirm('Delete this scan and its photo? Anything you logged from it stays.')) return;
+                void api.delete(`/nutrition/meal-scans/${chosen.id}`).then(() => {
+                  setPages((now) => now.map((page) => ({ ...page, scans: page.scans.filter((scan) => scan.id !== chosen.id) })));
+                  setChosen(null);
+                });
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      ) : scans.length === 0 && !loading ? (
+        <p className="text-sm text-ink-muted">No scans yet. Photograph a meal with the camera (the button in the middle of the bar) and it appears here.</p>
+      ) : (
+        <>
+          <ul className="grid grid-cols-3 gap-2" aria-label="Scans">
+            {scans.map((scan) => (
+              <li key={scan.id}>
+                <button type="button" className="w-full text-left" onClick={() => setChosen(scan)} aria-label={`Scan from ${shortDay(scan.day)}: ${scan.items.map((item) => item.name).join(', ')}`}>
+                  {scan.thumbUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link.
+                    <img src={scan.thumbUrl} alt="" className="aspect-square w-full rounded-xl object-cover" />
+                  ) : (
+                    <span className="flex aspect-square w-full items-center justify-center rounded-xl bg-ink/5 text-ink-faint">
+                      <ImageOff size={20} aria-hidden />
+                    </span>
+                  )}
+                  <span className="mt-1 block truncate text-[11px] text-ink-muted">
+                    {shortDay(scan.day)} · {scan.items[0]?.name ?? 'nothing found'}
+                  </span>
+                  {scan.status === 'logged' && <span className="block text-[11px] text-success">Logged</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {loading && <Spinner />}
+          {last?.hasMore && !loading && (
+            <button type="button" className="btn-ghost mt-2 w-full justify-center" onClick={() => load(scans.at(-1)?.id)}>
+              Show older scans
+            </button>
+          )}
+        </>
+      )}
+    </Modal>
   );
 }

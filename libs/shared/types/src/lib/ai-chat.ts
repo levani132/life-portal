@@ -13,7 +13,13 @@ export const AI_MEMORY_MAX_LENGTH = 200;
 
 /** One food in a proposed log: the person's own food, or one from the world database. */
 export interface AiLogItem {
-  ref: { kind: 'own'; foodId: Id } | { kind: 'world'; worldId: string };
+  /** `estimate` (LP-81): an item of a scan the AI estimated; Log makes it a food first. */
+  ref:
+    | { kind: 'own'; foodId: Id }
+    | { kind: 'world'; worldId: string }
+    | { kind: 'estimate'; per100: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number } };
+  /** LP-81: the scan item it came from, marked logged when the card is. */
+  scan?: { id: Id; index: number };
   name: string;
   amount: number;
   unit: 'g' | 'ml';

@@ -3,7 +3,9 @@
  * for real: it searches the person's foods, proposes a card, remembers a fact, and reads the day.
  * Nothing is logged until the person taps Log, and a card logs once.
  */
-import type { AiChatMessage, AiChatSendResult, AiChatView } from '@life-portal/shared-types';
+import type { AiChatMessage, AiChatSendResult, AiChatView, MealGuess, MealGuessStatus, MealScan } from '@life-portal/shared-types';
+import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/meal-guess';
+import { MealScansService } from '../apps/api/src/nutrition/meal-scans';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { AiChatService } from '../apps/api/src/ai/ai-chat';
 import type { ChatProvider, ChatTurn } from '../apps/api/src/ai/chat-providers';
@@ -29,6 +31,10 @@ afterAll(() => api?.close());
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 const TODAY = '2026-12-07';
+function jpeg(width = 640, height = 480): string {
+  const sof = [0xff, 0xc0, 0x00, 0x0b, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x01, 0x01, 0x11, 0x00];
+  return Buffer.from([0xff, 0xd8, ...sof, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x00, 0xff, 0xd9]).toString('base64');
+}
 
 describe('the AI chat', () => {
   it('needs consent, proposes a card from the person’s own foods, remembers, and logs only on a tap', async () => {
@@ -109,4 +115,57 @@ describe('the AI chat', () => {
     expect(over.body.code).toBe('AI_DAY_LIMIT');
     expect((await api.call<AiChatView>(cy, 'GET', `/ai/chat?today=${TODAY}`)).body).toMatchObject({ enabled: false });
   });
+
+  it('uses scans: today’s are in its context, it finds them, looks again, and logs from one (LP-81)', async () => {
+    const dia = await api.account('dia');
+    const guessService = api.app.get(MealGuessService);
+    const guesser = guessService.guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    guesser.guess = async () => ({
+      items: [
+        { name: 'Khinkali', searchTerm: 'khinkali', amount: 400, unit: 'g', confidence: 0.7, per100: { energyKcal: 200, proteinMg: 9000, carbMg: 25000, fatMg: 8000 } },
+        { name: 'Adjika', searchTerm: 'adjika', amount: 30, unit: 'g', confidence: 0.4, per100: { energyKcal: 80, proteinMg: 1000, carbMg: 12000, fatMg: 3000 } },
+      ],
+      usage: { inputTokens: 1500, outputTokens: 300, costMicros: 300, ms: 700 },
+    });
+    let looked = '';
+    guesser.ask = async (_model, _photos, task) => {
+      looked = task.prompt;
+      return { json: { answer: 'About nine khinkali and a small bowl of red sauce.' }, refused: false, usage: { inputTokens: 1600, outputTokens: 30, costMicros: 190, ms: 500 } };
+    };
+    // The test API has no storage, so the scan keeps its result without a photo; give it one to read.
+    const scanId = (await api.call<MealGuess>(dia, 'POST', `/nutrition/meal-guess?today=${TODAY}`, { photo: jpeg(), consent: true })).body.scanId!;
+    const scansService = api.app.get(MealScansService);
+    jest.spyOn(scansService, 'photoBase64').mockResolvedValue(jpeg());
+
+    const view = (await api.call<AiChatView>(dia, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    await api.call(dia, 'POST', '/ai/chat/consent', { provider: view.provider });
+    const seen: string[] = [];
+    script = async (execute) => {
+      seen.push(await execute('find_scans', { day: '', words: 'khinkali', id: '' }));
+      seen.push(await execute('look_at_scan', { scanId, question: 'How many khinkali?' }));
+      seen.push(await execute('propose_log', { day: TODAY, slot: 'dinner', items: [{ ref: `scan:${scanId}:1`, amount: 30 }, { ref: `scan:${scanId}:9`, amount: 10 }] }));
+      return 'Here is the sauce you left out.';
+    };
+    const sent = (await api.call<AiChatSendResult>(dia, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Please log the sauce I left out earlier' })).body;
+    expect(turns.at(-1)!.context).toContain(`[scan ${scanId} · ${TODAY} · no photo: 0 Khinkali 400 g (AI estimate, 800 kcal, not logged); 1 Adjika 30 g (AI estimate, 24 kcal, not logged)]`);
+    expect(seen[0]).toContain(`[scan ${scanId}`);
+    expect(seen[1]).toBe('About nine khinkali and a small bowl of red sauce.');
+    expect(looked).toContain('How many khinkali?');
+    expect(seen[2]).toContain('no such scan item');
+    const card = sent.messages[1].cards![0];
+    expect(card.items).toEqual([expect.objectContaining({ name: 'Adjika', amount: 30, energyKcal: 24, ref: { kind: 'estimate', per100: { energyKcal: 80, proteinMg: 1000, carbMg: 12000, fatMg: 3000 } }, scan: { id: scanId, index: 1 } })]);
+
+    // Logging makes the estimate a food, logs it, and the scan says that item was logged.
+    await api.call(dia, 'POST', `/ai/chat/messages/${sent.messages[1].id}/cards/${card.id}/log`);
+    const entries = (await api.call<{ facts: { name: string }; amount: number }[]>(dia, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
+    expect(entries).toEqual([expect.objectContaining({ amount: 30, facts: expect.objectContaining({ name: 'Adjika' }) })]);
+    const scan = (await api.call<MealScan>(dia, 'GET', `/nutrition/meal-scans/${scanId}`)).body;
+    expect(scan.items.map((item) => !!item.logged)).toEqual([false, true]);
+    expect(scan.status).toBe('logged');
+    // Looking again cost one photo: two of Free's three are used.
+    await settle();
+    expect((await api.call<MealGuessStatus>(dia, 'GET', `/nutrition/meal-guess?today=${TODAY}`)).body.remainingMonth).toBe(1);
+  });
 });
+

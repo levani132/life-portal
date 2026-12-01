@@ -60,6 +60,26 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   const entries = await call<{ facts: { name: string }; amount: number }[]>(ana, 'GET', `/nutrition/entries?day=${day}`);
   expect(entries).toEqual([expect.objectContaining({ amount: 60, facts: expect.objectContaining({ name: food.name }) })]);
 
+  // LP-81: the scans are a tap away; a scan opens to what the AI saw, and "Ask about this" drafts a
+  // message naming it. (The list is stubbed: the test server keeps no photos.)
+  await page.route('**/api/nutrition/meal-scans*', async (route) => {
+    await route.fulfill({
+      json: {
+        hasMore: false,
+        scans: [{ id: '6b0000000000000000000009', day, createdAt: new Date().toISOString(), status: 'open', photoUntil: '2027-03-01', items: [
+          { name: 'Khinkali', amount: 720, unit: 'g', kind: 'own', matchName: 'Khinkali', energyKcal: 1260, proteinMg: 57600, logged: true },
+          { name: 'Adjika', amount: 30, unit: 'g', kind: 'estimate', energyKcal: 24, proteinMg: 300 },
+        ] }],
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Your scans' }).click();
+  await page.getByRole('button', { name: /Scan from .*: Khinkali, Adjika/ }).click();
+  await expect(page.getByText('· not logged')).toBeVisible();
+  await snap(page, '09-ai-scan');
+  await page.getByRole('button', { name: 'Ask about this' }).click();
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue(/\[scan 6b0000000000000000000009\]: $/);
+
   // What it remembers is one tap away, and empty until it saves something.
   await page.getByRole('button', { name: 'What the AI remembers' }).click();
   await expect(page.getByText(/Nothing yet/)).toBeVisible();

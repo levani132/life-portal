@@ -18,12 +18,14 @@ import {
   type MealGuessProvider,
   type MealSlot,
 } from '@life-portal/shared-types';
-import { chatWindow, cleanMemory, mgToG } from '@life-portal/shared-domain';
+import { chatWindow, cleanMemory, meaningfulWords, mgToG } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
 import { NutritionService } from '../nutrition/nutrition.service';
 import { WorldFoodsService } from '../nutrition/world-foods';
+import { MealScansService } from '../nutrition/meal-scans';
+import { MealGuessService } from '../nutrition/meal-guess';
 import { AiCoreService } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
 
@@ -37,6 +39,7 @@ class AiLogItemRow {
   @Prop({ type: String, required: true }) unit!: 'g' | 'ml';
   @Prop({ required: true }) energyKcal!: number;
   @Prop({ required: true }) proteinMg!: number;
+  @Prop({ type: Object }) scan?: { id: string; index: number };
 }
 
 @Schema({ _id: false, versionKey: false })
@@ -92,6 +95,7 @@ const SYSTEM = [
   'Be warm, brief and practical: usually two to five short sentences, plain text, no headings or tables. Use "-" for a short list when it helps. Use the units the diary uses (kcal, grams).',
   'Use the tools to look things up instead of guessing: get_day for one day, get_recent_days for a trend, get_weight for weigh-ins, search_foods before proposing anything to log.',
   'You never log anything yourself. When the person wants something logged, find the foods with search_foods and call propose_log; the app shows a card and the person taps Log. Say that a card is ready, not that it is logged. Prefer the person\'s own foods (refs starting with "own:") over the world database.',
+  'Meal photos the person scanned are "scans": items numbered from 0, each matched to their food, the database, or the AI\'s estimate, and logged or not. To log items from a scan, call propose_log with refs "scan:<scan id>:<item number>" (amounts may be changed). Use look_at_scan only when the scan\'s text cannot answer the question: it costs the person a photo.',
   'Remember a fact with remember only when it will help later and the person would expect it (a diet, an allergy, a dislike, a routine, a goal in their words). Never remember health conditions unless the person asks you to. If the person asks you to forget something, call forget.',
   'You coach; you do not diagnose or treat. For symptoms, medication, pregnancy, a medical condition or anything urgent, say plainly that a doctor or dietitian should advise, and keep any general information general.',
   'Be careful with signs of disordered eating (very low intake, fear of food, purging, guilt about eating, wanting to go far below the targets): do not encourage restriction or praise eating less, be kind, and suggest talking to a professional. Never push intake below the targets the app calculated.',
@@ -143,6 +147,25 @@ const TOOLS: ChatTool[] = [
     },
   },
   {
+    name: 'find_scans',
+    description: 'The person\'s meal photos (scans): what the AI saw in each, numbered items, which were logged. Today\'s are already in the context. Use empty strings for filters you do not need.',
+    parameters: {
+      type: 'object',
+      properties: {
+        day: { type: 'string', description: 'YYYY-MM-DD, or empty.' },
+        words: { type: 'string', description: 'Words in a food\'s name, or empty.' },
+        id: { type: 'string', description: 'One scan\'s id (from a "[scan <id> ...]" in the conversation), or empty.' },
+      },
+      required: ['day', 'words', 'id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'look_at_scan',
+    description: 'Look at a scan\'s photo again to answer one question about it. Costs the person one photo from their allowance: only when the scan\'s text cannot answer it.',
+    parameters: { type: 'object', properties: { scanId: { type: 'string' }, question: { type: 'string' } }, required: ['scanId', 'question'], additionalProperties: false },
+  },
+  {
     name: 'remember',
     description: 'Save one short fact about the person for later conversations. They can see and delete it.',
     parameters: { type: 'object', properties: { fact: { type: 'string' } }, required: ['fact'], additionalProperties: false },
@@ -182,6 +205,8 @@ export class AiChatService {
     private readonly ai: AiCoreService,
     private readonly nutrition: NutritionService,
     private readonly world: WorldFoodsService,
+    private readonly scans: MealScansService,
+    private readonly guess: MealGuessService,
     anthropic: AnthropicChat,
     openai: OpenAiChat,
   ) {
@@ -269,10 +294,37 @@ export class AiChatService {
     }
     const card = claimed.cards!.find((each) => each.id === cardId)!;
     try {
+      const fromScans = new Map<string, { indexes: number[]; entryIds: string[] }>();
       for (const item of card.items) {
-        const foodId = item.ref.kind === 'own' ? item.ref.foodId : (await this.nutrition.addWorldFood(userId, item.ref.worldId)).id;
-        await this.nutrition.createEntry(userId, { day: card.day, slot: card.slot, foodId, amount: Math.round(item.amount), note: ENTRY_NOTE });
+        const foodId =
+          item.ref.kind === 'own'
+            ? item.ref.foodId
+            : item.ref.kind === 'world'
+              ? (await this.nutrition.addWorldFood(userId, item.ref.worldId)).id
+              : // LP-81: a scan's estimate becomes a food first, saying its numbers are the AI's.
+                (
+                  await this.nutrition.createFood(userId, {
+                    name: item.name.slice(0, 160),
+                    unit: item.unit,
+                    servingSize: Math.max(1, Math.min(5000, Math.round(item.amount))),
+                    entryMode: 'per_100',
+                    energyKcal: item.ref.per100.energyKcal,
+                    proteinMg: item.ref.per100.proteinMg,
+                    fatMg: item.ref.per100.fatMg,
+                    carbMg: item.ref.per100.carbMg,
+                    notes: 'Estimated by AI from a photo: these numbers are the AI\'s estimate, not from a label.',
+                  } as never)
+                ).id;
+        const entry = await this.nutrition.createEntry(userId, { day: card.day, slot: card.slot, foodId, amount: Math.round(item.amount), note: ENTRY_NOTE });
+        if (item.scan) {
+          const group = fromScans.get(item.scan.id) ?? { indexes: [], entryIds: [] };
+          group.indexes.push(item.scan.index);
+          group.entryIds.push(entry.id);
+          fromScans.set(item.scan.id, group);
+        }
       }
+      // The scans these came from now say which of their items were logged.
+      for (const [scanId, group] of fromScans) await this.scans.logged(userId, scanId, group.indexes, group.entryIds).catch(() => undefined);
     } catch (error) {
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': cardId }, { $set: { 'cards.$.status': 'proposed' } });
       throw error;
@@ -322,11 +374,12 @@ export class AiChatService {
 
   /** What the model knows about this person this turn: today, targets, today's totals, memories. */
   private async context(userId: string, today: string): Promise<string> {
-    const [profile, targets, day, memories] = await Promise.all([
+    const [profile, targets, day, memories, scans] = await Promise.all([
       this.nutrition.profile(userId).catch(() => undefined),
       this.nutrition.targets(userId, today).catch(() => undefined),
       this.nutrition.dayView(userId, today),
       this.memories.find({ userId }).sort({ _id: 1 }).lean(),
+      this.scans.find(userId, { day: today, limit: 6 }).catch(() => []),
     ]);
     const lines = [`Today is ${today} for the person.`];
     if (profile?.goal) lines.push(`Their goal: ${profile.goal}.`);
@@ -334,6 +387,7 @@ export class AiChatService {
       lines.push(`Daily targets: ${targets.energyKcal.value} kcal${targets.proteinG ? `, protein ${targets.proteinG.value} g` : ''}${targets.carbG ? `, carbohydrate ${targets.carbG.value} g` : ''}${targets.fatG ? `, fat ${targets.fatG.value} g` : ''}.`);
     } else lines.push('No calorie target yet (the profile is incomplete).');
     lines.push(`Logged today so far: ${day.totals.energyKcal} kcal, protein ${g(day.totals.proteinMg)}, in ${day.entryCount} entries.`);
+    if (scans.length) lines.push(`Meal photos scanned today (newest first; refs "scan:<id>:<item number>" work in propose_log):\n${scans.map((row) => MealScansService.line(row)).join('\n')}`);
     lines.push(memories.length ? `Remembered facts (id: fact):\n${memories.map((row) => `${String(row._id)}: ${row.text}`).join('\n')}` : 'Nothing remembered yet.');
     return lines.join('\n');
   }
@@ -391,6 +445,25 @@ export class AiChatService {
           ];
           return lines.length ? lines.join('\n') : `Nothing found for "${query}". Try other words, or suggest the person adds the food.`;
         }
+        case 'find_scans': {
+          const day = typeof args['day'] === 'string' && DAY_PATTERN.test(args['day']) ? args['day'] : undefined;
+          const id = typeof args['id'] === 'string' && /^[0-9a-f]{24}$/.test(args['id']) ? args['id'] : undefined;
+          const words = typeof args['words'] === 'string' ? meaningfulWords(args['words']).slice(0, 5) : [];
+          const rows = await this.scans.find(userId, id ? { id, limit: 1 } : { day, words, limit: 10 });
+          return rows.length ? rows.map((row) => MealScansService.line(row)).join('\n') : 'No scans found.';
+        }
+        case 'look_at_scan': {
+          const id = typeof args['scanId'] === 'string' ? args['scanId'] : '';
+          const question = typeof args['question'] === 'string' && args['question'].trim() ? args['question'] : 'What is on the plate, and how much?';
+          const photo = await this.scans.photoBase64(userId, id).catch(() => null);
+          if (!photo) return 'That scan has no photo any more (photos are kept 90 days), or there is no such scan.';
+          try {
+            return await this.guess.lookAgain(userId, today, photo, question);
+          } catch (error) {
+            const message = (error as { response?: { message?: string } }).response?.message;
+            return message ? `The photo could not be looked at: ${message}` : 'The photo could not be looked at just now.';
+          }
+        }
         case 'propose_log':
           return await this.propose(userId, today, args, cards);
         case 'remember': {
@@ -430,20 +503,42 @@ export class AiChatService {
         problems.push(`${ref}: the amount must be 1 to 3000`);
         continue;
       }
-      if (ref.startsWith('own:')) {
-        const food = own.find((each) => each.id === ref.slice(4));
+      // LP-81: an item of a scan stands for the food it was matched to, or the AI's estimate.
+      let scan: { id: string; index: number } | undefined;
+      let resolved = ref;
+      if (ref.startsWith('scan:')) {
+        const [, scanId, index] = ref.split(':');
+        const item = await this.scans.item(userId, scanId ?? '', Number(index));
+        if (!item) {
+          problems.push(`${ref}: no such scan item`);
+          continue;
+        }
+        scan = { id: scanId!, index: Number(index) };
+        if (item.ref) resolved = item.ref;
+        else if (item.per100) {
+          const per100 = item.per100;
+          items.push({ ref: { kind: 'estimate', per100 }, scan, name: item.name, amount, unit: item.unit, energyKcal: Math.round((per100.energyKcal * amount) / 100), proteinMg: Math.round((per100.proteinMg * amount) / 100) });
+          continue;
+        } else {
+          problems.push(`${ref}: this scan item cannot be logged`);
+          continue;
+        }
+      }
+      const fromScan = scan ? { scan } : {};
+      if (resolved.startsWith('own:')) {
+        const food = own.find((each) => each.id === resolved.slice(4));
         if (!food) {
           problems.push(`${ref}: not one of the person's foods`);
           continue;
         }
-        items.push({ ref: { kind: 'own', foodId: food.id }, name: food.name, amount, unit: food.unit, energyKcal: Math.round((food.energyKcalPer100 * amount) / 100), proteinMg: Math.round((food.proteinMgPer100 * amount) / 100) });
-      } else if (ref.startsWith('world:')) {
-        const row = await this.world.get(ref.slice(6)).catch(() => undefined);
+        items.push({ ref: { kind: 'own', foodId: food.id }, ...fromScan, name: food.name, amount, unit: food.unit, energyKcal: Math.round((food.energyKcalPer100 * amount) / 100), proteinMg: Math.round((food.proteinMgPer100 * amount) / 100) });
+      } else if (resolved.startsWith('world:')) {
+        const row = await this.world.get(resolved.slice(6)).catch(() => undefined);
         if (!row) {
           problems.push(`${ref}: not in the catalogue`);
           continue;
         }
-        items.push({ ref: { kind: 'world', worldId: ref.slice(6) }, name: row.name, amount, unit: row.unit, energyKcal: Math.round((row.energyKcalPer100 * amount) / 100), proteinMg: Math.round(((row.proteinMgPer100 ?? 0) * amount) / 100) });
+        items.push({ ref: { kind: 'world', worldId: resolved.slice(6) }, ...fromScan, name: row.name, amount, unit: row.unit, energyKcal: Math.round((row.energyKcalPer100 * amount) / 100), proteinMg: Math.round(((row.proteinMgPer100 ?? 0) * amount) / 100) });
       } else problems.push(`${ref || '(empty)'}: use a ref from search_foods`);
     }
     if (!items.length) return `No card was made. ${problems.join('; ')}.`;
@@ -457,7 +552,7 @@ export class AiChatService {
       id: String(row._id),
       role: row.role,
       text: row.text,
-      ...(row.cards?.length ? { cards: row.cards.map((card) => ({ id: card.id, kind: 'log' as const, day: card.day, slot: card.slot, status: card.status, items: card.items.map((item) => ({ ref: item.ref, name: item.name, amount: item.amount, unit: item.unit, energyKcal: item.energyKcal, proteinMg: item.proteinMg })) })) } : {}),
+      ...(row.cards?.length ? { cards: row.cards.map((card) => ({ id: card.id, kind: 'log' as const, day: card.day, slot: card.slot, status: card.status, items: card.items.map((item) => ({ ref: item.ref, ...(item.scan ? { scan: item.scan } : {}), name: item.name, amount: item.amount, unit: item.unit, energyKcal: item.energyKcal, proteinMg: item.proteinMg })) })) } : {}),
       ...(row.onStandard ? { onStandard: true as const } : {}),
       createdAt: new Date(row.createdAt).toISOString(),
     };
