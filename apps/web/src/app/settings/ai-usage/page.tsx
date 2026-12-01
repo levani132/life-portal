@@ -80,8 +80,8 @@ function Usage() {
           </p>
         )}
       </section>
+      {data.plan.trialAvailable && !returned && <TrialCard plan={data.plan} onStarted={() => void revalidate('/ai/')} />}
       <PlusPurchase plan={data.plan} returned={returned} />
-      {data.plan.trialAvailable && <TrialCard plan={data.plan} onStarted={() => void revalidate('/ai/')} />}
     </div>
   );
 }

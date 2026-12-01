@@ -19,6 +19,7 @@ export interface PaddleSubscription {
   current_billing_period?: { starts_at: string; ends_at: string } | null;
   scheduled_change?: { action: 'cancel' | 'pause' | 'resume' | string; effective_at: string } | null;
   canceled_at?: string | null;
+  started_at?: string | null;
 }
 
 export interface PaddleEvent {
@@ -91,13 +92,37 @@ export class PaddleGateway {
    * A transaction for one month of Plus, with the account id in `custom_data` (set here, never by
    * the browser); Paddle copies it to the subscription. The browser opens it in Paddle's checkout.
    */
-  async createTransaction(priceId: string, userId: string, customerId?: string): Promise<string> {
+  async createTransaction(priceId: string, userId: string, customerId?: string, trialDays?: number): Promise<string> {
     const data = await this.call<{ id: string }>('POST', '/transactions', {
-      items: [{ price_id: priceId, quantity: 1 }],
+      items: [trialDays ? { price: await this.trialPrice(priceId, trialDays), quantity: 1 } : { price_id: priceId, quantity: 1 }],
       custom_data: { userId },
       ...(customerId ? { customer_id: customerId } : {}),
     });
     return data.id;
+  }
+
+  /**
+   * The same price with a free trial in front (owner, 2026-12-01): Paddle takes the card at the
+   * start, charges nothing, and bills the first month when the trial ends unless it was cancelled.
+   * A trial belongs to a price in Paddle, so this is the catalogue price copied with the trial
+   * added (a "custom" price), which keeps one price per currency and the trial's length in AI
+   * settings.
+   */
+  private async trialPrice(priceId: string, trialDays: number): Promise<Record<string, unknown>> {
+    const price = await this.call<{ product_id: string; name?: string | null; unit_price: unknown; billing_cycle: unknown; tax_mode?: string; quantity?: unknown }>(
+      'GET',
+      `/prices/${encodeURIComponent(priceId)}`,
+    );
+    return {
+      product_id: price.product_id,
+      description: `Plus with ${trialDays} free days`,
+      ...(price.name ? { name: price.name } : {}),
+      unit_price: price.unit_price,
+      billing_cycle: price.billing_cycle,
+      ...(price.tax_mode ? { tax_mode: price.tax_mode } : {}),
+      ...(price.quantity ? { quantity: price.quantity } : {}),
+      trial_period: { interval: 'day', frequency: trialDays, requires_payment_method: true },
+    };
   }
 
   subscription(id: string): Promise<PaddleSubscription> {
@@ -129,4 +154,5 @@ export function paddlePrice(config: AppConfig, currency: BillingCurrency): strin
 }
 
 export const alreadySubscribed = () => new ConflictException({ code: 'ALREADY_SUBSCRIBED', message: 'You already have Plus. Manage it from the same place.' });
+export const trialUsed = () => new BadRequestException({ code: 'TRIAL_USED', message: 'The free week has already been used on this account.' });
 export const noSubscription = () => new NotFoundException('There is no subscription to manage.');

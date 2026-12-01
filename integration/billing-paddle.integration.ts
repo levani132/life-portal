@@ -12,7 +12,7 @@ import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
 const secret = 'pdl_ntfset_secret';
-const calls: { transactions: { price: string; userId: string; customer?: string }[]; cancelled: string[] } = { transactions: [], cancelled: [] };
+const calls: { transactions: { price: string; userId: string; customer?: string; trialDays?: number }[]; cancelled: string[] } = { transactions: [], cancelled: [] };
 let subscription: PaddleSubscription;
 
 beforeAll(async () => {
@@ -21,8 +21,8 @@ beforeAll(async () => {
     paddle: { apiKey: 'pdl_sdbx_apikey', webhookSecret: secret, clientToken: 'test_client_token', prices: { usd: 'pri_usd', eur: 'pri_eur' }, sandbox: true },
   });
   const gateway = api.app.get(PaddleGateway);
-  gateway.createTransaction = async (price, userId, customer) => {
-    calls.transactions.push({ price, userId, ...(customer ? { customer } : {}) });
+  gateway.createTransaction = async (price, userId, customer, trialDays) => {
+    calls.transactions.push({ price, userId, ...(customer ? { customer } : {}), ...(trialDays ? { trialDays } : {}) });
     return 'txn_01';
   };
   gateway.subscription = async () => subscription;
@@ -75,6 +75,37 @@ describe('Plus through Paddle', () => {
     // Buying again uses the same Paddle customer.
     await api.call(ana, 'POST', '/billing/checkout', { currency: 'usd' });
     expect(calls.transactions.at(-1)).toEqual({ price: 'pri_usd', userId: ana.id, customer: 'ctm_01' });
+  });
+
+  it('starts the free week only through the checkout with a card, once, and lets a person pay at once instead', async () => {
+    const cy = await api.account('cy');
+    // With payments set up the free week is no longer given without a card.
+    expect((await api.call<{ code: string }>(cy, 'POST', '/ai/plan/trial?today=2026-12-01')).body.code).toBe('TRIAL_NEEDS_CARD');
+    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-01')).body).toMatchObject({ tier: 'free', trialAvailable: true });
+
+    // Paying at once stays possible while the free week is unused.
+    await api.call(cy, 'POST', '/billing/checkout', { currency: 'usd' });
+    expect(calls.transactions.at(-1)).toEqual({ price: 'pri_usd', userId: cy.id });
+    // The free week: the same price with the trial's length from AI settings.
+    expect((await api.call<{ transactionId: string }>(cy, 'POST', '/billing/checkout', { currency: 'usd', trial: true })).body).toEqual({ transactionId: 'txn_01' });
+    expect(calls.transactions.at(-1)).toEqual({ price: 'pri_usd', userId: cy.id, trialDays: 7 });
+
+    // Paddle says the trial began: Plus is on until the week ends, and the one free week is used.
+    subscription = {
+      id: 'sub_cy', status: 'trialing', customer_id: 'ctm_cy', currency_code: 'USD', custom_data: { userId: cy.id }, started_at: '2026-12-01T09:00:00Z',
+      current_billing_period: { starts_at: '2026-12-01T09:00:00Z', ends_at: '2026-12-08T09:00:00Z' }, scheduled_change: null,
+    };
+    await hook({ event_type: 'subscription.created', data: { id: 'sub_cy' } });
+    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-03')).body).toMatchObject({ tier: 'plus', source: 'paddle', until: '2026-12-08', trialAvailable: false });
+    expect((await api.call<BillingStatus>(cy, 'GET', '/billing')).body.subscription).toEqual({ status: 'trialing', until: '2026-12-08', endsAtPeriodEnd: false, currency: 'usd' });
+
+    // Cancelled during the week: back on Free, and no second free week; paying is still open.
+    subscription = { ...subscription, status: 'canceled', current_billing_period: null, canceled_at: '2026-12-03T10:00:00Z' };
+    await hook({ event_type: 'subscription.canceled', data: { id: 'sub_cy' } });
+    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-04')).body).toMatchObject({ tier: 'free', trialAvailable: false });
+    expect((await api.call<{ code: string }>(cy, 'POST', '/billing/checkout', { currency: 'usd', trial: true })).body.code).toBe('TRIAL_USED');
+    await api.call(cy, 'POST', '/billing/checkout', { currency: 'usd' });
+    expect(calls.transactions.at(-1)).toEqual({ price: 'pri_usd', userId: cy.id, customer: 'ctm_cy' });
   });
 
   it('ignores a subscription for no known account, and cancels a live one before the account is deleted', async () => {

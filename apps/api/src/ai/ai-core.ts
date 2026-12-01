@@ -328,14 +328,37 @@ export class AiCoreService implements OnModuleInit {
     };
   }
 
-  /** The person opts in to the free week. Once per account; Plus needs none. */
+  /** Payments are set up, so the free week is the start of a subscription and needs a card. */
+  private get trialNeedsCard(): boolean {
+    return !!(this.config.paddle || this.config.stripe);
+  }
+
+  /**
+   * The person opts in to the free week. Once per account; Plus needs none. While payments are
+   * not set up it needs no card and renews nothing; once they are (owner, 2026-12-01) it starts
+   * only through the checkout (`POST /billing/checkout { trial: true }`), never from here.
+   */
   async startTrial(userId: string, today: string): Promise<MyPlan> {
+    if (this.trialNeedsCard) throw new BadRequestException({ code: 'TRIAL_NEEDS_CARD', message: 'The free week now starts from the checkout.' });
     const settings = await this.settings();
     const facts = await this.facts(userId);
     if (facts?.trialStartedOn) throw new BadRequestException({ code: 'TRIAL_USED', message: 'The free week has already been used on this account.' });
     if (effectiveTier(facts, today) === 'plus') throw new BadRequestException({ code: 'ALREADY_PLUS', message: 'You already have Plus.' });
     await this.entitlements.updateOne({ userId }, { $set: { trialStartedOn: today, trialUntil: trialEnd(today, settings.trialDays) } }, { upsert: true });
     return this.plan(userId, today);
+  }
+
+  /** Whether this account's one free week is still unused. */
+  async trialUnused(userId: string): Promise<boolean> {
+    return !(await this.facts(userId))?.trialStartedOn;
+  }
+
+  /**
+   * A subscription's free week began (the provider's webhook says `trialing`): the account's one
+   * trial is used. The first day wins; `setPaidPlus` has made the row by now.
+   */
+  async markTrialUsed(userId: string, day: string): Promise<void> {
+    await this.entitlements.updateOne({ userId, trialStartedOn: { $exists: false } }, { $set: { trialStartedOn: day } });
   }
 
   /** The reminder card was shown (or dismissed): counted, so it stays rare. */

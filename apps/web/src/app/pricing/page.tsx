@@ -19,7 +19,7 @@ export default function PricingPage() {
           <li>Posts, friends, pages and messages.</li>
           <li>Reading meals from a photo with AI: 3 photos a month.</li>
           <li>The AI coach: 5 messages a day.</li>
-          <li>One free week of Plus, once, with no card.</li>
+          <li>One free week of Plus, once: a card is needed, and it becomes Plus when the week ends unless you cancel first.</li>
         </ul>
       </LegalSection>
       <LegalSection title="Plus · $5 or €5 a month">
@@ -31,8 +31,10 @@ export default function PricingPage() {
           <li>Everything in Free.</li>
         </ul>
         <p>
-          Billed monthly until you cancel; cancel any time and keep Plus to the end of the month you paid for. A full
-          refund within 14 days of your first payment. Prices include the taxes of your country where they apply.
+          Start with a free week (your card is charged for the first month only when the week ends, and not at all if you
+          cancel before then) or pay straight away. Billed monthly until you cancel; cancel any time and keep Plus to the
+          end of the month you paid for. A full
+          refund within 14 days of your first payment. Prices are before tax: VAT or sales tax for your country, where it applies, is added at checkout and shown before you pay.
         </p>
         <p>
           Our order process is conducted by our online reseller Paddle.com, the Merchant of Record for all our orders.

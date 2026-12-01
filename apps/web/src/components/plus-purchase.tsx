@@ -1,62 +1,24 @@
 'use client';
 
-import { useState } from 'react';
-import type { BillingCheckout, BillingCurrency, BillingStatus, MyPlan } from '@life-portal/shared-types';
-import { api } from '../lib/api';
-import { openPaddleCheckout } from '../lib/paddle';
-import { useApi } from '../lib/hooks';
-
-const money = (cents: number, currency: BillingCurrency) =>
-  new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase(), minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
-
-/** A guess at the person's currency from their time zone: euro in Europe, dollars elsewhere. */
-function likelyCurrency(prices: BillingStatus['prices']): BillingCurrency | undefined {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
-  const preferred: BillingCurrency = zone.startsWith('Europe/') ? 'eur' : 'usd';
-  return prices[preferred] != null ? preferred : (Object.keys(prices)[0] as BillingCurrency | undefined);
-}
+import type { MyPlan } from '@life-portal/shared-types';
+import { money, usePlusCheckout } from '../lib/plus-checkout';
 
 /**
- * LP-69: buying Plus on the web, or managing it. Stripe's own pages do the card, invoices and
- * cancelling; Plus turns on when Stripe tells the server, so the return page only says so.
- * Hidden until payments are set up (no Stripe keys: nothing to show).
+ * LP-69: buying Plus on the web, or managing it. The provider's own pages do the card, invoices
+ * and cancelling; Plus turns on when the provider tells the server, so the return page only says
+ * so. Hidden until payments are set up (no keys: nothing to show). While the free week is still
+ * unused the trial card above offers it; this card is then the way to pay at once instead.
  */
 export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boolean }) {
-  const billing = useApi<BillingStatus>('/billing', { refreshInterval: returned ? 3000 : 0 }).data;
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [currency, setCurrency] = useState<BillingCurrency | undefined>(undefined);
+  const { billing, chosen, others, setCurrency, pending, error, start, manage } = usePlusCheckout({ poll: returned });
   if (!billing?.available) return null;
-  const chosen = currency ?? likelyCurrency(billing.prices);
-  const go = (path: string, body?: unknown) => {
-    setPending(true);
-    setError(null);
-    api
-      .post<BillingCheckout>(path, body)
-      .then(async (answer) => {
-        if ('url' in answer) return window.location.assign(answer.url);
-        // Paddle: its checkout opens over this page; it returns here when paid.
-        if (!billing.paddle) throw new Error('Payments are not set up.');
-        await openPaddleCheckout({
-          clientToken: billing.paddle.clientToken,
-          sandbox: billing.paddle.sandbox,
-          transactionId: answer.transactionId,
-          successUrl: `${window.location.origin}/settings/ai-usage?checkout=done`,
-          onEvent: (name) => name === 'checkout.closed' && setPending(false),
-        });
-        setPending(false);
-      })
-      .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : 'That did not work. Try again.');
-        setPending(false);
-      });
-  };
   const subscription = billing.subscription;
   const paying = subscription && ['active', 'trialing', 'past_due'].includes(subscription.status);
   const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
   // An ended subscription falls through to buying again.
   if (paying && subscription) {
+    const price = subscription.currency && billing.prices[subscription.currency] != null ? money(billing.prices[subscription.currency]!, subscription.currency) : undefined;
     return (
       <section className="card space-y-2 p-5">
         <h2 className="font-semibold">Your subscription</h2>
@@ -65,14 +27,17 @@ export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boole
             ? 'The last payment did not go through. Update your card to keep Plus.'
             : subscription.endsAtPeriodEnd && subscription.until
               ? `Plus ends on ${longDate(subscription.until)} and will not renew.`
-              : subscription.until
-                ? `Plus renews on ${longDate(subscription.until)}.`
-                : 'Plus is active.'}
+              : subscription.status === 'trialing' && subscription.until
+                ? `Your free week runs until ${longDate(subscription.until)}. Then Plus is ${price ? `${price} a month plus tax` : 'billed monthly'}, unless you cancel before that day.`
+                : subscription.until
+                  ? `Plus renews on ${longDate(subscription.until)}.`
+                  : 'Plus is active.'}
         </p>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <button type="button" className="btn" disabled={pending} onClick={() => go('/billing/portal')}>
+        <button type="button" className="btn" disabled={pending} onClick={manage}>
           {pending ? 'Opening…' : 'Manage subscription'}
         </button>
+        <p className="text-[11px] text-ink-faint">Change your card, see receipts or cancel there.</p>
       </section>
     );
   }
@@ -81,7 +46,7 @@ export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boole
     return <p className="card p-5 text-sm text-ink-muted">Thank you. Plus turns on as soon as the payment is confirmed, usually within a few seconds.</p>;
   }
   if (!chosen) return null;
-  const others = (Object.keys(billing.prices) as BillingCurrency[]).filter((each) => each !== chosen);
+  const price = money(billing.prices[chosen]!, chosen);
   return (
     <section className="card space-y-3 p-5">
       <h2 className="font-semibold">Plus</h2>
@@ -91,8 +56,8 @@ export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boole
         <li>Cancel any time from here; it runs to the end of the month you paid for.</li>
       </ul>
       {error && <p className="text-sm text-danger">{error}</p>}
-      <button type="button" className="btn-primary" disabled={pending} onClick={() => go('/billing/checkout', { currency: chosen })}>
-        {pending ? 'Opening…' : `Get Plus · ${money(billing.prices[chosen]!, chosen)} a month`}
+      <button type="button" className={plan.trialAvailable ? 'btn' : 'btn-primary'} disabled={pending} onClick={() => start(false)}>
+        {pending ? 'Opening…' : plan.trialAvailable ? `Skip the free week · pay ${price} a month now` : `Get Plus · ${price} a month`}
       </button>
       {others.map((other) => (
         <button key={other} type="button" className="ml-3 text-xs text-ink-faint underline" onClick={() => setCurrency(other)}>
@@ -101,7 +66,7 @@ export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boole
       ))}
       <p className="text-[11px] text-ink-faint">
         {billing.provider === 'paddle'
-          ? 'Sold by Paddle, our reseller, who handles payment, tax and receipts; your card never reaches LifePortal.'
+          ? 'Tax for your country is added at checkout. Sold by Paddle, our reseller, who handles payment, tax and receipts; your card never reaches LifePortal.'
           : 'Payments are handled by Stripe; your card never reaches LifePortal.'}
       </p>
     </section>

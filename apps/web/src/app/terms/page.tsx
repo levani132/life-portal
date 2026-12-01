@@ -105,8 +105,11 @@ export default function TermsPage() {
             where you live says otherwise.
           </li>
           <li>
-            <strong>The free week.</strong> Each account can try Plus free for a week, once. It needs no card and does not
-            turn into a paid subscription.
+            <strong>The free week.</strong> Each account can try Plus free for a week, once. It starts a subscription: you
+            give a card at the start, nothing is charged during the week, and the first month is charged when the week
+            ends unless you cancel before then, in the same place (Menu → AI this month → Manage subscription). The
+            length of the free period, the price and the day of the first charge are shown before you start. You can also
+            skip the free week and pay for Plus straight away.
           </li>
           <li>
             <strong>Price changes.</strong> We tell you at least 30 days before a new price applies to your subscription;

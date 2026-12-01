@@ -66,7 +66,10 @@ everyday screens.
 
 `GET /ai/plan` → `MyPlan` (`tier`, `source`, `until`, `trialAvailable`, `trialDays`,
 `offerTrialNow`). `POST /ai/plan/trial` starts the free week (400 once used); no card, nothing
-renews. Offered once in setup (step `plus-trial-v1`, only with Food on; "Not now" skips) and as a
+renews. That is the free week only while payments are not set up: once they are, it is the start
+of a subscription, taken with a card through the checkout, and this route answers 400
+`TRIAL_NEEDS_CARD` (`docs/modules/billing.md`, "The free week"). A person on that week is `plus`
+from the provider, not `trial`. Offered once in setup (step `plus-trial-v1`, only with Food on; "Not now" skips) and as a
 dismissable card at the top of Menu (`POST /ai/plan/trial-offer-seen`). The developer gives or
 takes back Plus in Menu → People (`GET/PUT /ai/admin/plus/:userId`); only a gift can be taken back
 there.

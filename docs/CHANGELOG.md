@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: The free week starts with a card, or skip it and pay
+
+- When payments open, the free week of Plus asks for a card first: nothing is charged during the
+  week, and it becomes Plus when the week ends unless you cancel before then in Menu → AI this
+  month. The price and those terms are shown before you start.
+- You can skip the free week and pay for Plus straight away.
+- Plus's price is before tax; VAT or sales tax for your country is added at checkout.
+
 ## 2026-12-01: Plus will be sold through Paddle; a pricing page
 
 - When payments open, "Get Plus" opens Paddle's checkout over the page; Paddle is our reseller

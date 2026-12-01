@@ -21,15 +21,18 @@ declare global {
 
 const SCRIPT = 'https://cdn.paddle.com/paddle/v2/paddle.js';
 let ready: Promise<PaddleJs> | null = null;
+/** Paddle.js is initialised once per page, so its events go to whoever opened a checkout last. */
+let listener: ((name: string) => void) | undefined;
 
 /** Loads and initialises Paddle.js once per page. */
 export function loadPaddle(clientToken: string, sandbox: boolean, onEvent?: (name: string) => void): Promise<PaddleJs> {
+  listener = onEvent;
   ready ??= new Promise<PaddleJs>((resolve, reject) => {
     const start = () => {
       const paddle = window.Paddle;
       if (!paddle) return reject(new Error('Paddle could not be loaded.'));
       if (sandbox) paddle.Environment.set('sandbox');
-      paddle.Initialize({ token: clientToken, eventCallback: (event) => event.name && onEvent?.(event.name) });
+      paddle.Initialize({ token: clientToken, eventCallback: (event) => event.name && listener?.(event.name) });
       resolve(paddle);
     };
     if (window.Paddle) return start();
@@ -47,8 +50,8 @@ export function loadPaddle(clientToken: string, sandbox: boolean, onEvent?: (nam
 }
 
 /** Opens Paddle's checkout over the page for a transaction our server made. */
-export async function openPaddleCheckout(input: { clientToken: string; sandbox: boolean; transactionId: string; successUrl: string; onEvent?: (name: string) => void }) {
+export async function openPaddleCheckout(input: { clientToken: string; sandbox: boolean; transactionId: string; successUrl?: string; onEvent?: (name: string) => void }) {
   const paddle = await loadPaddle(input.clientToken, input.sandbox, input.onEvent);
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  paddle.Checkout.open({ transactionId: input.transactionId, settings: { displayMode: 'overlay', successUrl: input.successUrl, theme: dark ? 'dark' : 'light', allowLogout: false } });
+  paddle.Checkout.open({ transactionId: input.transactionId, settings: { displayMode: 'overlay', ...(input.successUrl ? { successUrl: input.successUrl } : {}), theme: dark ? 'dark' : 'light', allowLogout: false } });
 }

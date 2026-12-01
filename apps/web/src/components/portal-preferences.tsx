@@ -21,6 +21,8 @@ import { NutritionOnboarding } from './nutrition-onboarding';
 import { AppleHealthPanel } from './apple-health';
 import { useIsIOS } from '../lib/ios-device';
 import { todayLocal } from '../lib/local-day';
+import { money, usePlusCheckout } from '../lib/plus-checkout';
+import { trialTerms } from './trial-card';
 import { InterestPicker, hasForYou, interestsCopy } from './for-you-preferences';
 
 export function PortalPreferencesPanel({
@@ -447,41 +449,47 @@ function PreferencesEditor({
 }
 
 /**
- * Spec 053: the free week, offered once during setup (owner, 2026-11-30): opt-in, no card,
- * nothing renews. "Not now" (the Continue button) skips it; Menu reminds gently later.
+ * Spec 053: the free week, offered once during setup (owner, 2026-11-30): opt-in. "Not now" (the
+ * Continue button) skips it; Menu reminds gently later. Once payments are set up it starts in the
+ * checkout, with a card (owner, 2026-12-01), and setup carries on when the checkout is closed.
  */
 function SetupTrial({ onStarted }: { onStarted: () => void }) {
   const plan = useApi<MyPlan>(`/ai/plan?today=${todayLocal()}`);
+  const checkout = usePlusCheckout();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!plan.data) return <Spinner />;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!plan.data || !checkout.settled) return <Spinner />;
   if (!plan.data.trialAvailable) {
     return <p className="card p-5 text-sm text-ink-muted">{plan.data.tier === 'free' ? 'The free week has been used on this account.' : 'You already have Plus.'}</p>;
   }
+  const withCard = !!checkout.billing?.available;
+  const price = withCard && checkout.chosen ? money(checkout.billing!.prices[checkout.chosen]!, checkout.chosen) : undefined;
+  const error = failed ?? checkout.error;
+  const started = () => revalidate('/ai/').then(onStarted);
   return (
     <div className="card space-y-3 p-5">
       <ul className="space-y-1.5 text-sm text-ink-muted">
         <li>Photograph a meal and the AI lists what is on the plate, with amounts you can correct.</li>
         <li>Chat with an AI that knows your day and your targets.</li>
-        <li>{plan.data.trialDays} days, no card. Afterwards you are back on Free, which keeps all your tracking.</li>
+        <li>{trialTerms(plan.data.trialDays, price)} Free keeps all your tracking.</li>
       </ul>
       {error && <ErrorNote message={error} />}
       <button
         type="button"
         className="btn btn-primary"
-        disabled={pending}
+        disabled={pending || checkout.pending || (withCard && !price)}
         onClick={() => {
+          if (withCard) return void checkout.start(true, () => void started());
           setPending(true);
-          setError(null);
+          setFailed(null);
           void api
             .post(`/ai/plan/trial?today=${todayLocal()}`)
-            .then(() => revalidate('/ai/'))
-            .then(onStarted)
-            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The free week could not start.'))
+            .then(started)
+            .catch((caught: unknown) => setFailed(caught instanceof Error ? caught.message : 'The free week could not start.'))
             .finally(() => setPending(false));
         }}
       >
-        {pending ? 'Starting…' : 'Start my free week'}
+        {pending || checkout.pending ? 'Starting…' : 'Start my free week'}
       </button>
     </div>
   );

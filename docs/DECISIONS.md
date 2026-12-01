@@ -3254,3 +3254,21 @@ cheaper but young. The Stripe code stays, off; billing rows carry `provider` so 
 later can run both side by side, new subscriptions on Stripe and Paddle's renewing until
 cancelled. Plus is still turned on only by the provider's signed webhook, re-reading the
 subscription from the provider.
+
+## 2026-12-01 · The free week takes a card once payments are open (LP-87)
+
+Owner's decision: a week of Plus costs real AI money, so once Plus can be paid for, the free week
+is the start of a subscription. The card is taken at the start, nothing is charged for
+`trialDays`, and the first month is charged when the week ends unless the person cancelled.
+Paying at once, without the week, stays possible for everyone. While no payment provider is set
+up the week is as before: no card, nothing renews (there is nothing to take a card with).
+
+- The trial is not a second catalogue price. Paddle keeps a trial on a price, so the checkout
+  sends a copy of the catalogue price with the trial added; its length stays in AI settings.
+- The week is used when the provider reports `trialing`, not when the checkout opens.
+- Cancelling stays where it was (Menu → AI this month → Manage subscription → the provider's
+  page), and the terms shown before the week starts name that place, the price and that the card
+  is charged when the week ends. It is not made harder to find than that: a trial that turns into
+  a charge with a hidden way out is what card schemes, consumer law in the EU and the US, and
+  Paddle as merchant of record all act on, and it produces chargebacks rather than revenue.
+

@@ -1,11 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { IsIn } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
 import { BILLING_CURRENCIES, type BillingCheckout, type BillingCurrency, type BillingStatus } from '@life-portal/shared-types';
-import { alreadySubscribed, noSubscription, PaddleGateway, paddlePrice, type PaddleEvent, type PaddleSubscription } from './paddle';
+import { alreadySubscribed, noSubscription, PaddleGateway, paddlePrice, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
@@ -117,20 +117,24 @@ export class BillingService {
 
   /**
    * "Get Plus": with Paddle, a transaction the browser opens in Paddle's checkout (the account id
-   * set here, never by the browser); with Stripe, a Checkout page.
+   * set here, never by the browser); with Stripe, a Checkout page. With `trial`, the free week
+   * comes first (owner, 2026-12-01): the card is taken now and charged when the week ends unless
+   * the person cancels. Once per account; without `trial` the first month is charged at once.
    */
-  async checkout(userId: string, currency: BillingCurrency): Promise<BillingCheckout> {
+  async checkout(userId: string, currency: BillingCurrency, trial = false): Promise<BillingCheckout> {
     const row = await this.customers.findOne({ userId }).lean();
     if (row?.status && PAID_STATUSES.has(row.status)) throw alreadySubscribed();
+    if (trial && !(await this.ai.trialUnused(userId))) throw trialUsed();
+    const trialDays = trial ? (await this.ai.settings()).trialDays : undefined;
     if (this.usePaddle) {
       const price = paddlePrice(this.config, currency);
-      return { transactionId: await this.paddle.createTransaction(price, userId, row?.provider === 'paddle' ? row.customerId : undefined) };
+      return { transactionId: await this.paddle.createTransaction(price, userId, row?.provider === 'paddle' ? row.customerId : undefined, trialDays) };
     }
-    return this.stripeCheckout(userId, currency);
+    return this.stripeCheckout(userId, currency, trialDays);
   }
 
   /** A Stripe Checkout page for Plus, monthly, in the chosen currency. */
-  private async stripeCheckout(userId: string, currency: BillingCurrency): Promise<{ url: string }> {
+  private async stripeCheckout(userId: string, currency: BillingCurrency, trialDays?: number): Promise<{ url: string }> {
     const stripe = this.config.stripe;
     const price = stripe?.prices[currency];
     if (!stripe || !price) throw new BadRequestException({ code: 'BILLING_OFF', message: 'Plus cannot be bought in that currency yet.' });
@@ -145,7 +149,7 @@ export class BillingService {
       customer: customerId,
       client_reference_id: userId,
       line_items: [{ price, quantity: 1 }],
-      subscription_data: { metadata: { userId } },
+      subscription_data: { metadata: { userId }, ...(trialDays ? { trial_period_days: trialDays } : {}) },
       success_url: `${web}/settings/ai-usage?checkout=done`,
       cancel_url: `${web}/settings/ai-usage`,
       allow_promotion_codes: true,
@@ -256,6 +260,7 @@ export class BillingService {
       { upsert: true },
     );
     await this.ai.setPaidPlus(userId, 'paddle', paid, until);
+    if (subscription.status === 'trialing') await this.ai.markTrialUsed(userId, subscription.started_at?.slice(0, 10) ?? new Date().toISOString().slice(0, 10));
   }
 
   private async sync(subscription: Stripe.Subscription): Promise<void> {
@@ -285,6 +290,7 @@ export class BillingService {
       { upsert: true },
     );
     await this.ai.setPaidPlus(userId, 'stripe', paid, until);
+    if (subscription.status === 'trialing') await this.ai.markTrialUsed(userId, dayOf(subscription.start_date) ?? new Date().toISOString().slice(0, 10));
   }
 }
 
@@ -338,6 +344,8 @@ export class StoreBillingService {
 
 class CheckoutDto {
   @IsIn(BILLING_CURRENCIES) currency!: BillingCurrency;
+  /** Start with the free week (card taken now, charged when it ends) instead of paying today. */
+  @IsOptional() @IsBoolean() trial?: boolean;
 }
 
 /** Closed to pages: a page has no plan of its own. */
@@ -358,7 +366,7 @@ export class BillingController {
   @Post('checkout')
   @HttpCode(200)
   checkout(@CurrentUser('userId') userId: string, @Body() dto: CheckoutDto) {
-    return this.billing.checkout(userId, dto.currency);
+    return this.billing.checkout(userId, dto.currency, dto.trial === true);
   }
 
   @AsPerson()

@@ -14,12 +14,24 @@ Rows record their `provider`, so both can run side by side during a move.
    had one; it returns `{ transactionId }`. The web loads Paddle.js (`lib/paddle.ts`, only on the
    tap) with the public client token and opens the overlay checkout; Paddle returns to
    `/settings/ai-usage?checkout=done`, which only polls.
+   **The free week** (owner, 2026-12-01; LP-87): `{ currency, trial: true }` puts a trial of
+   `trialDays` (AI settings) in front of the same price, with `requires_payment_method`: Paddle
+   takes the card, charges nothing, and bills the first month when the week ends unless the person
+   cancelled. Paddle keeps a trial on a price, so the gateway reads the catalogue price and sends
+   a copy with `trial_period` added (a custom price): one catalogue price per currency, no extra
+   env values. 400 `TRIAL_USED` once the account's free week is used; without `trial` the first
+   month is charged at once, which stays open to everyone. The week counts as used when the
+   webhook first reports `trialing` (`AiCoreService.markTrialUsed`), not when the checkout opens,
+   so an abandoned checkout costs nobody their trial. While payments are set up,
+   `POST /ai/plan/trial` (the week without a card) answers 400 `TRIAL_NEEDS_CARD`.
 2. **Webhook** `POST /billing/paddle-webhook` (`@TokenAuth()`): `Paddle-Signature: ts=…;h1=…`, HMAC
    SHA-256 of `ts:raw body` with the destination's secret, at most 5 minutes old. `subscription.*`
    and `transaction.*` events re-read the subscription from Paddle; Plus is on while `active`,
    `trialing` or `past_due`, until `current_billing_period.ends_at`; a scheduled cancel shows as
    "ends on". The account comes from the stored customer, else `custom_data.userId`, and must exist.
-3. **Manage subscription** opens Paddle's customer portal (a portal session for the customer).
+3. **Manage subscription** (Menu → AI this month) opens Paddle's customer portal (a portal
+   session for the customer): card, receipts, cancelling. That is the one place to cancel, and the
+   trial's terms name it before the person starts; do not move it deeper or hide it.
 4. **Deleting the account** cancels the subscription immediately first.
 5. Net revenue for the economics page: 5% + 50¢ (`netRevenueCents('paddle')`).
 
@@ -33,7 +45,9 @@ reseller, as Paddle's review requires.
 1. Sign up at paddle.com as an Individual (the IE's registered name); the sandbox account
    (sandbox-vendors.paddle.com) works at once, live needs Paddle's review of lifeportal.one.
 2. In the sandbox first: **Catalog → Products**: "LifePortal Plus", with two prices, monthly
-   recurring, USD 5.00 and EUR 5.00 (or as decided; keep `/pricing` and AI settings equal).
+   recurring, USD 5.00 and EUR 5.00 (or as decided; keep `/pricing` and AI settings equal), with
+   tax mode **exclusive** (`tax_mode: external`; owner, 2026-12-01): the price is before tax and
+   Paddle adds the buyer's VAT or sales tax on top ($5.90 in Georgia). `/pricing` says so.
 3. **Checkout → Checkout settings**: default payment link `https://lifeportal.one/settings/ai-usage`;
    add `lifeportal.one` to the approved domains.
 4. **Developer tools → Authentication**: an API key (server) and a client-side token.

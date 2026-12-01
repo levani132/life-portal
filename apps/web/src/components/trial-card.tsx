@@ -5,33 +5,48 @@ import type { MyPlan } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { useAction } from '../lib/hooks';
 import { todayLocal } from '../lib/local-day';
+import { money, usePlusCheckout } from '../lib/plus-checkout';
 import { ErrorNote } from './ui';
 
-/** The opt-in free week: never pushed, never asks for a card (owner, 2026-11-30). */
+/**
+ * What the free week costs and how it ends, said before the button (owner, 2026-12-01): once
+ * payments are set up it takes a card and becomes Plus unless cancelled; until then it takes
+ * nothing and renews nothing.
+ */
+export function trialTerms(days: number, price: string | undefined): string {
+  return price
+    ? `${days} days free. It needs a card: after the ${days} days it becomes Plus at ${price} a month plus tax, unless you cancel before then in Menu → AI this month. Cancel in time and you pay nothing.`
+    : `${days} days, no card, nothing renews: afterwards you are simply back on Free.`;
+}
+
+/** The opt-in free week: never pushed. With payments set up it starts in the checkout, with a card. */
 export function TrialCard({ plan, onStarted, onDismiss }: { plan: MyPlan; onStarted: () => void; onDismiss?: () => void }) {
   const action = useAction();
+  const checkout = usePlusCheckout();
+  const withCard = !!checkout.billing?.available;
+  const price = withCard && checkout.chosen ? money(checkout.billing!.prices[checkout.chosen]!, checkout.chosen) : undefined;
+  const error = action.error ?? checkout.error;
   return (
     <section className="card space-y-2 p-5" aria-label="Free week of Plus">
       <p className="flex items-center gap-2 font-semibold">
         <Sparkles size={18} className="text-accent" aria-hidden /> A free week of Plus is waiting
       </p>
-      <p className="text-sm text-ink-muted">
-        {plan.trialDays} days of meal photos with every meal and the AI chat. No card, nothing renews: afterwards you are simply back on Free.
-      </p>
-      {action.error && <ErrorNote message={action.error} />}
+      <p className="text-sm text-ink-muted">Meal photos with every meal and the AI chat. {checkout.settled ? trialTerms(plan.trialDays, price) : ''}</p>
+      {error && <ErrorNote message={error} />}
       <div className="flex gap-2">
         <button
           type="button"
           className="btn-primary"
-          disabled={action.pending}
-          onClick={() =>
+          disabled={action.pending || checkout.pending || !checkout.settled || (withCard && !price)}
+          onClick={() => {
+            if (withCard) return void checkout.start(true);
             void action.run(async () => {
               await api.post(`/ai/plan/trial?today=${todayLocal()}`);
               onStarted();
-            })
-          }
+            });
+          }}
         >
-          Start my free week
+          {checkout.pending ? 'Opening…' : 'Start my free week'}
         </button>
         {onDismiss && (
           <button type="button" className="btn-ghost" onClick={onDismiss}>
