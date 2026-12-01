@@ -40,6 +40,11 @@ function probeTop(): number {
   return probe.getBoundingClientRect().top;
 }
 
+/** About how long iOS's keyboard takes to slide, and a curve like its own. */
+const KEYBOARD_MS = 300;
+const KEYBOARD_CURVE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 const editing = () => {
   const el = document.activeElement as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -89,23 +94,41 @@ export function useKeyboardFrame(): CSSProperties | null {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const state = keyboardFrameState;
+    // LP-109: iOS reports the keyboard's final size as soon as it starts to slide, so the frame
+    // would snap to it while the keyboard is still moving. Instead it opens at the full height
+    // and shrinks with the keyboard (a CSS transition), and on closing grows back to the full
+    // height before it lets go of the chat.
+    let wasOpen = false;
+    let closing = 0;
     const measure = () => {
       // iOS shrinks innerHeight while the keyboard is up (956 to 729 on the owner's phone), so the
       // keyboard is judged against the tallest the window has been, not its current height.
       state.tallest = Math.max(state.tallest, window.innerHeight, document.documentElement.clientHeight);
       const open = editing() && state.tallest - viewport.height > 120;
       state.open = open;
-      if (!open) {
-        setFrame(null);
-        return;
-      }
       state.reported = viewport.offsetTop;
       const probed = -probeTop();
       // Which way this browser measures is learnt once, from a moment the two agree (iOS: a probe
       // at the page's top reads minus the offset). Elsewhere the reported offset is used as is.
       if (!state.visualRects && viewport.offsetTop > 20 && Math.abs(probed - viewport.offsetTop) < 2) state.visualRects = true;
       state.real = state.visualRects ? probed : viewport.offsetTop;
-      const next = { top: Math.round(state.real), height: Math.round(viewport.height) };
+      const top = Math.round(state.real);
+      if (!open) {
+        if (wasOpen) {
+          wasOpen = false;
+          window.clearTimeout(closing);
+          closing = window.setTimeout(() => setFrame(null), KEYBOARD_MS);
+        }
+        // While closing, the frame follows the screen at its full height.
+        setFrame((now) => (now && closing ? { top, height: Math.round(viewport.height) } : null));
+        return;
+      }
+      window.clearTimeout(closing);
+      closing = 0;
+      // Opening: one frame at the full height first, so the next one has something to shrink from.
+      const height = wasOpen ? Math.round(viewport.height) : state.tallest;
+      wasOpen = true;
+      const next = { top, height };
       setFrame((now) => (now?.top === next.top && now?.height === next.height ? now : next));
     };
     // LP-105: iOS animates the page into place as the keyboard opens, and its events can fire
@@ -129,6 +152,7 @@ export function useKeyboardFrame(): CSSProperties | null {
     window.addEventListener('focusin', update);
     window.addEventListener('focusout', update);
     return () => {
+      window.clearTimeout(closing);
       cancelAnimationFrame(frameId);
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
@@ -137,5 +161,5 @@ export function useKeyboardFrame(): CSSProperties | null {
       window.removeEventListener('focusout', update);
     };
   }, []);
-  return frame ? { position: 'fixed', left: 0, right: 0, top: frame.top, height: frame.height, zIndex: 45 } : null;
+  return frame ? { position: 'fixed', left: 0, right: 0, top: frame.top, height: frame.height, zIndex: 45, transition: reducedMotion() ? undefined : `height ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}` } : null;
 }

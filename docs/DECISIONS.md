@@ -3399,3 +3399,13 @@ is used once the browser has been seen to measure this way; elsewhere `offsetTop
 before. "Keyboard up" compares against the tallest the window has been, and page scroll events
 re-measure too. The diagnostic now sits above the composer, so it shows when the chat is placed
 wrong.
+
+## 2026-12-02: The keyboard frame moves with the keyboard (LP-109)
+
+With the frame placed right (LP-106), what remained was a jump: iOS reports the keyboard's
+final size as soon as it starts to slide, so the pinned chat took its final shape at once while
+the keyboard was still moving. The frame now opens at the full height and shrinks to the visible
+height over 300 ms, about the keyboard's own duration, with a CSS transition. On closing it grows
+back to the full height before letting go of the chat. `useChatScroll` re-applies the distance
+from the newest message every frame during the switch, so the messages slide with it. Reduced
+motion turns the transition off.
