@@ -344,7 +344,12 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
   and `match()` skips every lookup, so a plain food of the same name cannot take its place. The
   review shows `why` under an estimate, and each matched item has "Not this food? Use the AI
   estimate" (and back); an estimate logged becomes a new food whose note carries `why`.
-- Matching: `estimateOnly` first (no lookup at all), then the candidate the model chose, else an own food whose name's words all appear in the
+- Labels (LP-101): when an item's nutrition table is readable in the photo, the model copies its
+  per-100 values, sets `fromLabel` and `brand`. `cleanMealGuessItems()` keeps them unless the
+  model also named one of the person's foods (that wins); `match()` treats `fromLabel` like
+  `estimateOnly`, the review says "From the label · brand", and the food logged from it carries
+  the brand and the note "Read by AI from the label". Scans keep `fromLabel`/`brand` on the item.
+- Matching: `estimateOnly` or `fromLabel` first (no lookup at all), then the candidate the model chose, else an own food whose name's words all appear in the
   item's name, search term or `otherTerm` (another name, often the local one: khinkali for
   dumplings; same unit; most words wins), else `WorldFoodsService.search()` by the search term and
   then `otherTerm`, else estimate. The instructions say the app looks foods up after the answer,

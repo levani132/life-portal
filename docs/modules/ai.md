@@ -160,3 +160,24 @@ call). It goes to the model with that message only; later turns carry
 photo). Files at `scans/<user>/chat-<messageId>.jpg` and `-t.jpg`, `photoUntil` = day + 90,
 `expire-chat-photos` deletes them daily (`photoSent` stays for the placeholder);
 `ai_chat_messages` is in `FILE_COLLECTIONS`; clearing the conversation deletes them first.
+
+### New foods from the coach (LP-100)
+
+`propose_food { name, brand, unit, energyKcal, proteinG, carbG, fatG, sugarG, satFatG, fibreG,
+saltG, servingSize, source: label|estimate, logAmount, day, slot }` (-1 for an unknown optional
+value, 0 for no serving or no log). Checked: a name, kcal ≤ 900 and protein + carbohydrate + fat ≤
+100 g per 100, and no own food with the same name and brand (the model is told to log that one).
+It makes an `AiFoodCard` (`kind: 'food'`, stored in the same `cards` array with `food`, `log`,
+`foodId`); salt becomes sodium (÷ 2.5). Nothing is saved until the person taps Add: the same
+`…/cards/:cardId/log` route claims the card, `NutritionService.createFood()` makes the food (its
+brand resolved by `BrandsService` as always; notes say "from a label" or "the AI's estimate"),
+then logs `log.amount` when there is one. A failure puts the card back. Later turns read the
+card as `[new food card: …; added as own:<id>]`.
+
+### A meal photo brought into the chat (LP-102)
+
+`POST /ai/chat/scans/:scanId` ("Ask in chat instead" in the meal review, "Ask about this" on a
+scan): two messages with `scanId`, the person's "My meal photo" and a summary of the scan's items
+written by the server. No AI call and nothing counted; a second call returns the same two. The
+photo bubble is the scan's own signed photo (the scan keeps the file, so clearing the chat never
+touches it); later turns read `[the photo of scan <id>; refs "scan:<id>:<item number>" …]`.

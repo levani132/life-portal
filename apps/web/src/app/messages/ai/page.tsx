@@ -6,8 +6,11 @@ import { AiConversation } from '../../../components/ai-chat';
 
 function WithDraft() {
   // LP-61: "Ask in chat" from the meal guess opens here with what the AI saw as a draft.
-  const draft = useSearchParams().get('draft') ?? undefined;
-  return <AiConversation draft={draft?.slice(0, 1500)} />;
+  const params = useSearchParams();
+  const draft = params.get('draft') ?? undefined;
+  // LP-102: …or, when the photo was kept as a scan, with the photo and what the AI saw in the chat.
+  const scan = params.get('scan') ?? undefined;
+  return <AiConversation draft={draft?.slice(0, 1500)} scan={scan && /^[0-9a-f]{24}$/.test(scan) ? scan : undefined} />;
 }
 
 export default function AiChatPage() {

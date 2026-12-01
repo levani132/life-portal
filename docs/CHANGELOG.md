@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: The coach can add foods, and labels in meal photos are read
+
+- Ask the AI coach to add a food (from a label photo or its own estimate, with a brand) and it
+  shows a card: tap "Add to my foods", or "Add and log" to log it at the same time.
+- A meal photo that shows the pack's nutrition table now uses the label's numbers and brand,
+  marked "From the label", instead of guessing.
+- "Ask in chat instead" brings your photo and what the AI saw into the coach chat, so you can just
+  keep talking. It costs nothing extra.
+
 ## 2026-12-01: Refunds end the subscription; a failed payment keeps Plus three days
 
 - When a payment is refunded in full, the subscription is cancelled at once, so nobody is

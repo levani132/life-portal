@@ -17,7 +17,7 @@ export interface AiLogItem {
   ref:
     | { kind: 'own'; foodId: Id }
     | { kind: 'world'; worldId: string }
-    | { kind: 'estimate'; per100: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number } };
+    | { kind: 'estimate'; per100: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number }; fromLabel?: true; brand?: string };
   /** LP-81: the scan item it came from, marked logged when the card is. */
   scan?: { id: Id; index: number };
   name: string;
@@ -36,15 +36,43 @@ export interface AiLogCard {
   status: 'proposed' | 'logged' | 'dismissed';
 }
 
+/**
+ * LP-100: a new food the coach proposes (from a label in a photo, or its own estimate), and
+ * optionally an amount to log of it. Nothing is saved until the person taps Add.
+ */
+export interface AiFoodCard {
+  id: string;
+  kind: 'food';
+  food: {
+    name: string;
+    brand?: string;
+    unit: 'g' | 'ml';
+    /** Whole kcal and whole milligrams per 100 of the unit. */
+    per100: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number; sugarMg?: number; satFatMg?: number; fibreMg?: number; sodiumMg?: number };
+    servingSize: number;
+    /** Where the numbers come from: copied from a label, or the AI's own estimate. */
+    source: 'label' | 'estimate';
+  };
+  log?: { day: IsoDate; slot: MealSlot; amount: number; energyKcal: number; proteinMg: number };
+  /** `logged` here means added (and logged, when the card had an amount). */
+  status: 'proposed' | 'logged' | 'dismissed';
+  /** The food made when the person tapped Add. */
+  foodId?: Id;
+}
+
+export type AiCard = AiLogCard | AiFoodCard;
+
 export interface AiChatMessage {
   id: Id;
   role: 'user' | 'assistant';
   text: string;
-  cards?: AiLogCard[];
+  cards?: AiCard[];
   /** The answer came from the fallback model (the month's budget was spent). */
   onStandard?: true;
   /** LP-83: a photo the person sent; links are signed and absent once its 90 days are over. */
   photo?: { thumbUrl?: string; photoUrl?: string };
+  /** LP-102: the meal scan this message brought into the chat. */
+  scanId?: Id;
   createdAt: string;
 }
 

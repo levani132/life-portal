@@ -80,8 +80,7 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
   await snap(page, '09-ai-photo');
 
-  // LP-81: the scans are a tap away; a scan opens to what the AI saw, and "Ask about this" drafts a
-  // message naming it. (The list is stubbed: the test server keeps no photos.)
+  // LP-81: the scans are a tap away; a scan opens to what the AI saw. (The list is stubbed: the test server keeps no photos.)
   await page.route('**/api/nutrition/meal-scans*', async (route) => {
     await route.fulfill({
       json: {
@@ -97,8 +96,40 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   await page.getByRole('button', { name: /Scan from .*: Khinkali, Adjika/ }).click();
   await expect(page.getByText('· not logged')).toBeVisible();
   await snap(page, '09-ai-scan');
+  // LP-102: "Ask about this" brings the photo and what the AI saw into the conversation.
+  await page.route('**/api/ai/chat/scans/6b0000000000000000000009', async (route) => {
+    await route.fulfill({ json: { messages: [
+      { id: '6b0000000000000000000010', role: 'user', text: 'My meal photo', scanId: '6b0000000000000000000009', photo: { thumbUrl: '/meal-tests/banana-oatmeal.jpg', photoUrl: '/meal-tests/banana-oatmeal.jpg' }, createdAt: new Date().toISOString() },
+      { id: '6b0000000000000000000011', role: 'assistant', text: 'Here is what I saw in your photo, about 1284 kcal:\n- Khinkali 720 g, 1260 kcal (your Khinkali)\n- Adjika 30 g, 24 kcal (my estimate)\nTell me what to change, or ask me anything about it.', scanId: '6b0000000000000000000009', createdAt: new Date().toISOString() },
+    ] } });
+  });
   await page.getByRole('button', { name: 'Ask about this' }).click();
-  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue(/\[scan 6b0000000000000000000009\]: $/);
+  await expect(page.getByText('Here is what I saw in your photo, about 1284 kcal:')).toBeVisible();
+  await snap(page, '09-ai-scan-in-chat');
+
+  // LP-100: a new food from a label, added (and logged) only on a tap.
+  const foodCard = {
+    id: 'card-2', kind: 'food' as const, status: 'proposed' as const,
+    food: { name: 'Tsimbiruli pelmeni', brand: 'Nikora', unit: 'g' as const, servingSize: 400, source: 'label' as const, per100: { energyKcal: 214, proteinMg: 9200, carbMg: 24000, fatMg: 9000 } },
+    log: { day, slot: 'dinner' as const, amount: 400, energyKcal: 856, proteinMg: 36800 },
+  };
+  const foodReply: AiChatMessage = { id: '6b0000000000000000000013', role: 'assistant', text: 'A card is ready: it adds the pelmeni from the label and logs the pack.', cards: [foodCard], createdAt: new Date().toISOString() };
+  await page.unroute('**/api/ai/chat/messages?*');
+  await page.route('**/api/ai/chat/messages?*', async (route) => {
+    await route.fulfill({ json: { messages: [{ id: '6b0000000000000000000012', role: 'user', text: 'Add it as a new food, brand Nikora', createdAt: new Date().toISOString() }, foodReply] } });
+  });
+  await page.route('**/api/ai/chat/messages/*/cards/card-2/log', async (route) => {
+    await route.fulfill({ json: { ...foodReply, cards: [{ ...foodCard, status: 'logged', foodId: '6b0000000000000000000014' }] } });
+  });
+  await box.fill('Add it as a new food, brand Nikora');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Copied from the label: check it against the pack.')).toBeVisible();
+  await snap(page, '09-ai-food-card');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-food-card-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByRole('button', { name: 'Add and log' }).click();
+  await expect(page.getByText('Added and logged')).toBeVisible();
 
   // What it remembers is one tap away, and empty until it saves something.
   await page.getByRole('button', { name: 'What the AI remembers' }).click();

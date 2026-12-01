@@ -65,6 +65,13 @@ export interface MealGuessItemRaw {
   estimateOnly?: true;
   /** LP-77: one line on how the model reached its own numbers, shown with the estimate. */
   why?: string;
+  /**
+   * LP-101: `per100` was copied from a nutrition table readable in the photo, not estimated.
+   * Like `estimateOnly`, nothing is matched to it; it is shown as "From the label".
+   */
+  fromLabel?: true;
+  /** LP-101: the brand printed on the pack, when visible. */
+  brand?: string;
 }
 
 /**
@@ -226,6 +233,9 @@ export interface MealScanItem {
   ref?: string;
   /** LP-81: the AI's own numbers per 100, for an estimate (whole kcal and mg). */
   per100?: { energyKcal: number; proteinMg: number; carbMg: number; fatMg: number };
+  /** LP-101: those numbers were read from a label in the photo, with the brand if printed. */
+  fromLabel?: true;
+  brand?: string;
 }
 
 export interface MealScan {

@@ -9,6 +9,7 @@ import {
   type AiChatMessage,
   type AiChatSendResult,
   type AiChatView,
+  type AiFoodCard,
   type AiLogCard,
   type MealScan,
   type MealScansPage,
@@ -121,6 +122,69 @@ function LogCard({ message, card, onChange }: { message: AiChatMessage; card: Ai
   );
 }
 
+/** LP-100: a new food the coach proposes, with the amount to log when there is one. */
+function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: AiFoodCard; onChange: (next: AiChatMessage) => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { food, log } = card;
+  const act = (what: 'log' | 'dismiss') => {
+    setPending(true);
+    setError(null);
+    api
+      .post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/${what}`)
+      .then((next) => {
+        onChange(next);
+        if (what === 'log') void revalidate('/nutrition');
+      })
+      .catch((caught: unknown) => setError(errorText(caught, 'That food could not be added.')))
+      .finally(() => setPending(false));
+  };
+  return (
+    <div className={clsx('mt-2 w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-sm text-ink', card.status === 'dismissed' && 'opacity-60')}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">New food</p>
+      <p className="mt-1 font-medium">
+        {food.name}
+        {food.brand && <span className="font-normal text-ink-muted"> · {food.brand}</span>}
+      </p>
+      <p className="tabular mt-0.5 text-xs text-ink-muted">
+        Per 100 {food.unit}: {food.per100.energyKcal} kcal · P {mgToG(food.per100.proteinMg, 1)} g · C {mgToG(food.per100.carbMg, 1)} g · F {mgToG(food.per100.fatMg, 1)} g
+      </p>
+      <p className={clsx('mt-0.5 text-[11px]', food.source === 'label' ? 'text-ink-faint' : 'text-warning')}>
+        {food.source === 'label' ? 'Copied from the label: check it against the pack.' : 'The AI’s estimate, not from a label.'}
+      </p>
+      {log && (
+        <p className="mt-1.5 flex justify-between gap-3 border-t border-border pt-1.5">
+          <span className="min-w-0 truncate">
+            Log {log.amount} {food.unit} <span className="text-ink-faint">· {SLOT_LABEL[log.slot] ?? log.slot}{log.day !== todayLocal() ? `, ${shortDay(log.day)}` : ''}</span>
+          </span>
+          <span className="tabular shrink-0 text-ink-muted">{log.energyKcal} kcal</span>
+        </p>
+      )}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+      {card.status === 'proposed' ? (
+        <div className="mt-2 flex gap-2">
+          <button type="button" className="btn-primary" disabled={pending} onClick={() => act('log')}>
+            {pending ? 'Adding…' : log ? 'Add and log' : 'Add to my foods'}
+          </button>
+          <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('dismiss')}>
+            Not now
+          </button>
+        </div>
+      ) : (
+        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
+          {card.status === 'logged' ? (
+            <>
+              <Check size={14} className="text-success" aria-hidden /> {log ? 'Added and logged' : 'Added to your foods'}
+            </>
+          ) : (
+            'Not added'
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
   const mine = message.role === 'user';
   const [viewing, setViewing] = useState(false);
@@ -153,7 +217,9 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
       >
         {message.text}
       </span>
-      {message.cards?.map((card) => <LogCard key={card.id} message={message} card={card} onChange={onChange} />)}
+      {message.cards?.map((card) =>
+        card.kind === 'food' ? <FoodCard key={card.id} message={message} card={card} onChange={onChange} /> : <LogCard key={card.id} message={message} card={card} onChange={onChange} />,
+      )}
       {message.onStandard && <span className="mt-0.5 text-[11px] text-ink-faint">Answered by the standard model: this month’s AI is used up.</span>}
     </div>
   );
@@ -163,7 +229,7 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
  * The conversation: consent first (the diary goes to a provider with every message), then the
  * messages, cards the person taps to log, and what the AI remembers, which they can delete.
  */
-export function AiConversation({ draft }: { draft?: string }) {
+export function AiConversation({ draft, scan }: { draft?: string; scan?: string }) {
   // iOS: while the keyboard is up, the chat is pinned to what is visible (lib/keyboard-frame.ts).
   const frame = useKeyboardFrame();
   const frameList = useRef<HTMLDivElement>(null);
@@ -182,8 +248,8 @@ export function AiConversation({ draft }: { draft?: string }) {
   // LP-83: a photo waiting to go with the next message (re-drawn on the phone: no location).
   const [attachment, setAttachment] = useState<{ previewUrl: string; photo: string; thumb: string } | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
-  // LP-81: "Ask about this" on a scan puts a draft in the composer (remounted with it).
-  const [composerDraft, setComposerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
+  // LP-61: a draft from a meal photo that was not kept as a scan.
+  const [composerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
   const [clearOpen, setClearOpen] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -198,6 +264,23 @@ export function AiConversation({ draft }: { draft?: string }) {
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
   }, [messages?.length, pending]);
+  // LP-102: a meal photo brought in ("Ask in chat instead", or Ask on a scan) arrives as your
+  // photo and what the AI saw, once per scan; then you just carry on.
+  const [bringing, setBringing] = useState<string | undefined>(scan);
+  const bringScan = (scanId: string) => {
+    setBringing(undefined);
+    api
+      .post<AiChatSendResult>(`/ai/chat/scans/${scanId}`)
+      .then((result) => setMessages((list) => [...(list ?? []).filter((each) => !result.messages.some((next) => next.id === each.id)), ...result.messages]))
+      .catch((caught: unknown) => setFailed({ text: '', error: errorText(caught, 'That meal photo could not be brought in.') }));
+  };
+  useEffect(() => {
+    if (bringing && messages !== null) {
+      bringScan(bringing);
+      // Not again on a refresh or a way back to this page.
+      window.history.replaceState(null, '', AI_CHAT_PATH);
+    }
+  }, [bringing, messages === null]);
 
   if (view.error) return <ErrorNote message={errorText(view.error, 'The AI chat could not be loaded.')} />;
   if (!view.data || messages === null) return <Spinner />;
@@ -341,7 +424,7 @@ export function AiConversation({ draft }: { draft?: string }) {
         onClose={() => setScansOpen(false)}
         onAsk={(scan) => {
           setScansOpen(false);
-          setComposerDraft((now) => ({ key: now.key + 1, text: `About my scan from ${shortDay(scan.day)} [scan ${scan.id}]: ` }));
+          bringScan(scan.id);
         }}
       />
       <Modal open={memoriesOpen} onClose={() => setMemoriesOpen(false)} title="What the AI remembers">
@@ -419,8 +502,8 @@ const shortDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString
 
 /**
  * LP-81: every meal photo the person scanned, newest first, in the coach's header. A scan opens
- * to its photo (kept 90 days), what the AI saw and what was logged, with "Ask about this" (a draft
- * naming the scan, so the coach can find it) and Delete.
+ * to its photo (kept 90 days), what the AI saw and what was logged, with "Ask about this" (LP-102:
+ * the photo and what was seen come into the conversation) and Delete.
  */
 function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => void; onAsk: (scan: MealScan) => void }) {
   const [pages, setPages] = useState<MealScansPage[]>([]);
@@ -466,7 +549,7 @@ function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => vo
                 <span className="min-w-0">
                   <span className="block truncate">{item.name}</span>
                   <span className="block text-xs text-ink-faint">
-                    {item.amount} {item.unit} · {item.kind === 'own' ? 'your food' : item.kind === 'world' ? item.matchName : 'AI estimate'}
+                    {item.amount} {item.unit} · {item.kind === 'own' ? 'your food' : item.kind === 'world' ? item.matchName : item.fromLabel ? 'from the label' : 'AI estimate'}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-xs text-ink-muted">

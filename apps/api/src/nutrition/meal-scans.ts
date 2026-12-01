@@ -74,7 +74,7 @@ export function scanItems(guess: Pick<MealGuess, 'items'>): MealScanItem[] {
         ? { matchName: item.match.food.name, ref: `own:${item.match.food.id}` }
         : item.match.kind === 'world'
           ? { matchName: item.match.result.name, ...(item.match.result.worldId ? { ref: `world:${item.match.result.worldId}` } : {}) }
-          : { per100: item.per100 }),
+          : { per100: item.per100, ...(item.fromLabel ? { fromLabel: true as const } : {}), ...(item.brand ? { brand: item.brand } : {}) }),
       energyKcal: Math.round((facts.energyKcal * item.amount) / 100),
       proteinMg: Math.round((facts.proteinMg * item.amount) / 100),
     };
@@ -180,7 +180,7 @@ export class MealScansService {
 
   /** A scan as the coach reads it: one line, items numbered, nothing private beyond the person's own. */
   static line(row: { _id: unknown; day: string; items: MealScanItem[]; status: string; photo?: unknown }): string {
-    const items = row.items.map((item, index) => `${index} ${item.name} ${item.amount} ${item.unit} (${item.kind === 'own' ? 'their food' : item.kind === 'world' ? 'database' : 'AI estimate'}, ${item.energyKcal} kcal, ${item.logged ? 'logged' : 'not logged'})`);
+    const items = row.items.map((item, index) => `${index} ${item.name} ${item.amount} ${item.unit} (${item.kind === 'own' ? 'their food' : item.kind === 'world' ? 'database' : item.fromLabel ? `read from the label${item.brand ? `, brand ${item.brand}` : ''}` : 'AI estimate'}, ${item.energyKcal} kcal, ${item.logged ? 'logged' : 'not logged'})`);
     return `[scan ${String(row._id)} · ${row.day}${row.photo ? '' : ' · no photo'}: ${items.join('; ') || 'no food found'}]`;
   }
 

@@ -13,6 +13,8 @@ import {
   type AiChatMessage,
   type AiChatSendResult,
   type AiChatView,
+  type AiCard,
+  type AiFoodCard,
   type AiLogCard,
   type AiLogItem,
   type AiMemory,
@@ -47,12 +49,17 @@ class AiLogItemRow {
   @Prop({ type: Object }) scan?: { id: string; index: number };
 }
 
+/** A card in a coach's message: a proposed log (`kind` absent or `log`) or, LP-100, a new food. */
 @Schema({ _id: false, versionKey: false })
 class AiLogCardRow {
   @Prop({ required: true }) id!: string;
-  @Prop({ required: true }) day!: string;
-  @Prop({ type: String, required: true }) slot!: MealSlot;
+  @Prop({ type: String }) kind?: 'log' | 'food';
+  @Prop() day?: string;
+  @Prop({ type: String }) slot?: MealSlot;
   @Prop({ type: [SchemaFactory.createForClass(AiLogItemRow)], default: [] }) items!: AiLogItemRow[];
+  @Prop({ type: Object }) food?: AiFoodCard['food'];
+  @Prop({ type: Object }) log?: AiFoodCard['log'];
+  @Prop() foodId?: string;
   @Prop({ type: String, required: true, default: 'proposed' }) status!: AiLogCard['status'];
 }
 
@@ -69,6 +76,8 @@ export class AiChatMessageRow {
   @Prop({ type: Object }) thumb?: { key: string };
   @Prop() photoUntil?: string;
   @Prop() photoSent?: boolean;
+  /** LP-102: a meal scan brought into the chat; its photo stays the scan's own. */
+  @Prop() scanId?: string;
   createdAt!: Date;
 }
 export const AiChatMessageSchema = SchemaFactory.createForClass(AiChatMessageRow);
@@ -109,6 +118,7 @@ const SYSTEM = [
   'Be warm, brief and practical: usually two to five short sentences, plain text, no headings or tables. Use "-" for a short list when it helps. Use the units the diary uses (kcal, grams).',
   'Use the tools to look things up instead of guessing: get_day for one day, get_recent_days for a trend, get_weight for weigh-ins, search_foods before proposing anything to log.',
   'You never log anything yourself. When the person wants something logged, find the foods with search_foods and call propose_log; the app shows a card and the person taps Log. Say that a card is ready, not that it is logged. Prefer the person\'s own foods (refs starting with "own:") over the world database.',
+  'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food: the app shows a card and the person taps Add, so say a card is ready. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
   'Meal photos the person scanned are "scans": items numbered from 0, each matched to their food, the database, or the AI\'s estimate, and logged or not. To log items from a scan, call propose_log with refs "scan:<scan id>:<item number>" (amounts may be changed). Use look_at_scan only when the scan\'s text cannot answer the question: it costs the person a photo.',
   'You see only the recent messages and a summary of older ones. When the person refers to something said before that you cannot see, call search_past first instead of guessing. When they ask you to remember something from before, find it with search_past, then save it with remember.',
   'Remember a fact with remember only when it will help later and the person would expect it (a diet, an allergy, a dislike, a routine, a goal in their words). Never remember health conditions unless the person asks you to. If the person asks you to forget something, call forget.',
@@ -158,6 +168,33 @@ const TOOLS: ChatTool[] = [
         },
       },
       required: ['day', 'slot', 'items'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'propose_food',
+    description: 'Show the person a card proposing a new food for their foods, and optionally an amount of it to log. Nothing is saved until they tap Add.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The product or dish, without the brand.' },
+        brand: { type: 'string', description: 'The brand, or empty.' },
+        unit: { type: 'string', enum: ['g', 'ml'] },
+        energyKcal: { type: 'number', description: 'Per 100 g or ml.' },
+        proteinG: { type: 'number', description: 'Per 100.' },
+        carbG: { type: 'number', description: 'Per 100.' },
+        fatG: { type: 'number', description: 'Per 100.' },
+        sugarG: { type: 'number', description: 'Per 100, or -1 when unknown.' },
+        satFatG: { type: 'number', description: 'Per 100, or -1 when unknown.' },
+        fibreG: { type: 'number', description: 'Per 100, or -1 when unknown.' },
+        saltG: { type: 'number', description: 'Per 100, or -1 when unknown.' },
+        servingSize: { type: 'number', description: 'One serving or pack in g or ml, or 0 when unknown.' },
+        source: { type: 'string', enum: ['label', 'estimate'] },
+        logAmount: { type: 'number', description: 'Grams or ml eaten to log as well, or 0 to only add the food.' },
+        day: { type: 'string', description: 'YYYY-MM-DD for the log, or empty.' },
+        slot: { type: 'string', enum: [...MEAL_SLOTS] },
+      },
+      required: ['name', 'brand', 'unit', 'energyKcal', 'proteinG', 'carbG', 'fatG', 'sugarG', 'satFatG', 'fibreG', 'saltG', 'servingSize', 'source', 'logAmount', 'day', 'slot'],
       additionalProperties: false,
     },
   },
@@ -299,7 +336,7 @@ export class AiChatService {
       WINDOW_CHARS,
       WINDOW_MESSAGES,
     );
-    const cards: AiLogCard[] = [];
+    const cards: AiCard[] = [];
     let result;
     try {
       result = await this.providers[model.provider].turn(
@@ -345,8 +382,13 @@ export class AiChatService {
   }
 
   /** A message with its photo's signed links, when it has one. */
-  private async withPhoto(row: Parameters<AiChatService['serialize']>[0] & { photo?: { key: string }; thumb?: { key: string }; photoSent?: boolean }): Promise<AiChatMessage> {
+  private async withPhoto(row: Parameters<AiChatService['serialize']>[0] & { userId?: string; photo?: { key: string }; thumb?: { key: string }; photoSent?: boolean }): Promise<AiChatMessage> {
     const base = this.serialize(row);
+    // LP-102: a scan brought into the chat shows the scan's own photo, while the scan keeps it.
+    if (row.scanId && row.role === 'user') {
+      const scan = await this.scans.get(row.userId ?? '', row.scanId).catch(() => undefined);
+      return scan?.thumbUrl || scan?.photoUrl ? { ...base, photo: { ...(scan.thumbUrl ? { thumbUrl: scan.thumbUrl } : {}), ...(scan.photoUrl ? { photoUrl: scan.photoUrl } : {}) } } : base;
+    }
     if (!row.photoSent) return base;
     const sign = async (file?: { key: string }) => (file && this.storage.configured ? await this.storage.presignGet(file.key).catch(() => undefined) : undefined);
     const [thumbUrl, photoUrl] = await Promise.all([sign(row.thumb), sign(row.photo)]);
@@ -423,6 +465,7 @@ export class AiChatService {
       return this.serialize(row);
     }
     const card = claimed.cards!.find((each) => each.id === cardId)!;
+    if (card.kind === 'food') return this.addFood(userId, messageId, claimed, card);
     try {
       const fromScans = new Map<string, { indexes: number[]; entryIds: string[] }>();
       for (const item of card.items) {
@@ -435,6 +478,7 @@ export class AiChatService {
                 (
                   await this.nutrition.createFood(userId, {
                     name: item.name.slice(0, 160),
+                    ...(item.ref.fromLabel && item.ref.brand ? { brand: item.ref.brand } : {}),
                     unit: item.unit,
                     servingSize: Math.max(1, Math.min(5000, Math.round(item.amount))),
                     entryMode: 'per_100',
@@ -442,10 +486,10 @@ export class AiChatService {
                     proteinMg: item.ref.per100.proteinMg,
                     fatMg: item.ref.per100.fatMg,
                     carbMg: item.ref.per100.carbMg,
-                    notes: 'Estimated by AI from a photo: these numbers are the AI\'s estimate, not from a label.',
+                    notes: item.ref.fromLabel ? 'Read by AI from the label in a meal photo. Check it against the pack.' : 'Estimated by AI from a photo: these numbers are the AI\'s estimate, not from a label.',
                   } as never)
                 ).id;
-        const entry = await this.nutrition.createEntry(userId, { day: card.day, slot: card.slot, foodId, amount: Math.round(item.amount), note: ENTRY_NOTE });
+        const entry = await this.nutrition.createEntry(userId, { day: card.day!, slot: card.slot!, foodId, amount: Math.round(item.amount), note: ENTRY_NOTE });
         if (item.scan) {
           const group = fromScans.get(item.scan.id) ?? { indexes: [], entryIds: [] };
           group.indexes.push(item.scan.index);
@@ -460,6 +504,65 @@ export class AiChatService {
       throw error;
     }
     return this.serialize(claimed);
+  }
+
+  /**
+   * LP-100: the person tapped Add on a new food: it is saved like a food they typed in (its brand
+   * resolved by the diary's own write), noting where the numbers came from, then logged if the
+   * card had an amount. A failure puts the card back.
+   */
+  private async addFood(userId: string, messageId: string, claimed: AiChatMessageRow & { _id: unknown }, card: AiLogCardRow): Promise<AiChatMessage> {
+    const food = card.food!;
+    try {
+      const made = await this.nutrition.createFood(userId, {
+        name: food.name,
+        ...(food.brand ? { brand: food.brand } : {}),
+        unit: food.unit,
+        servingSize: food.servingSize,
+        entryMode: 'per_100',
+        energyKcal: food.per100.energyKcal,
+        proteinMg: food.per100.proteinMg,
+        carbMg: food.per100.carbMg,
+        fatMg: food.per100.fatMg,
+        ...(food.per100.sugarMg != null ? { sugarMg: food.per100.sugarMg } : {}),
+        ...(food.per100.satFatMg != null ? { satFatMg: food.per100.satFatMg } : {}),
+        ...(food.per100.fibreMg != null ? { fibreMg: food.per100.fibreMg } : {}),
+        ...(food.per100.sodiumMg != null ? { sodiumMg: food.per100.sodiumMg } : {}),
+        notes: food.source === 'label' ? 'Added by the AI coach from a label in a photo. Check it against the pack.' : 'Added by the AI coach: these numbers are the AI\'s estimate, not from a label.',
+      } as never);
+      if (card.log) await this.nutrition.createEntry(userId, { day: card.log.day, slot: card.log.slot, foodId: made.id, amount: card.log.amount, note: ENTRY_NOTE });
+      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.foodId': made.id } });
+      card.foodId = made.id;
+    } catch (error) {
+      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.status': 'proposed' } });
+      throw error;
+    }
+    return this.serialize(claimed);
+  }
+
+  /**
+   * LP-102: "Ask in chat instead" on a meal photo. The scan comes into the conversation as the
+   * person's photo and a summary of what was seen, written here from the scan (no AI call,
+   * nothing counted), so the person just carries on. Once per scan.
+   */
+  async fromScan(userId: string, scanId: string): Promise<AiChatSendResult> {
+    const existing = await this.messages.find({ userId, scanId }).sort({ _id: 1 }).limit(2).lean();
+    if (existing.length) return { messages: await Promise.all(existing.map((row) => this.withPhoto(row))) };
+    const [scan] = await this.scans.find(userId, { id: scanId, limit: 1 });
+    if (!scan) throw new NotFoundException('That meal photo is gone.');
+    const total = scan.items.reduce((sum, item) => sum + item.energyKcal, 0);
+    const lines = scan.items.map(
+      (item) =>
+        `- ${item.name} ${item.amount} ${item.unit}, ${item.energyKcal} kcal (${item.kind === 'own' ? `your ${item.matchName ?? 'food'}` : item.kind === 'world' ? `database: ${item.matchName ?? item.name}` : item.fromLabel ? `from the label${item.brand ? `, ${item.brand}` : ''}` : 'my estimate'})`,
+    );
+    const summary = scan.items.length
+      ? [`Here is what I saw in your photo, about ${total} kcal:`, ...lines, ...(scan.note ? [scan.note] : []), 'Tell me what to change, or ask me anything about it.'].join('\n')
+      : `I could not name any food in this photo.${scan.note ? ` ${scan.note}` : ''} Tell me what it is and I can help.`;
+    const [mine, theirs] = await this.messages.create([
+      { userId, role: 'user', text: 'My meal photo', scanId },
+      { userId, role: 'assistant', text: summary.slice(0, 8000), scanId },
+    ]);
+    return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
   }
 
   async dismissCard(userId: string, messageId: string, cardId: string): Promise<AiChatMessage> {
@@ -503,8 +606,14 @@ export class AiChatService {
   }
 
   /** Earlier messages as the model reads them: a card becomes a line saying what happened to it. */
-  private historyText(row: { _id?: unknown; text: string; cards?: AiLogCardRow[]; photoSent?: boolean }): string {
-    const cards = (row.cards ?? []).map((card) => `[card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status}]`);
+  private historyText(row: { _id?: unknown; role?: string; text: string; cards?: AiLogCardRow[]; photoSent?: boolean; scanId?: string }): string {
+    const cards = (row.cards ?? []).map((card) =>
+      card.kind === 'food'
+        ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal per 100 ${card.food?.unit}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `added${card.foodId ? ` as own:${card.foodId}` : ''}` : card.status}]`
+        : `[card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status}]`,
+    );
+    // LP-102: a scan brought in; the next message lists what was seen (items numbered from 0 in that order).
+    if (row.scanId && row.role === 'user') cards.push(`[the photo of scan ${row.scanId}; refs "scan:${row.scanId}:<item number>" work in propose_log; look_at_scan can look at it]`);
     // LP-83: an earlier photo is a placeholder; the reply after it says what was in it.
     const photo = row.photoSent ? [`[photo ${String(row._id)} sent with this message; your reply after it describes it; look_at_photo can look again]`] : [];
     return [row.text, ...photo, ...cards].join('\n');
@@ -533,7 +642,7 @@ export class AiChatService {
   }
 
   /** One tool call. Never throws: a problem is the answer, so the model can say so. */
-  private async runTool(userId: string, today: string, name: string, input: unknown, cards: AiLogCard[]): Promise<string> {
+  private async runTool(userId: string, today: string, name: string, input: unknown, cards: AiCard[]): Promise<string> {
     const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
     try {
       switch (name) {
@@ -632,6 +741,8 @@ export class AiChatService {
         }
         case 'propose_log':
           return await this.propose(userId, today, args, cards);
+        case 'propose_food':
+          return await this.proposeFood(userId, today, args, cards);
         case 'remember': {
           const fact = cleanMemory(args['fact'], AI_MEMORY_MAX_LENGTH);
           if (!fact) return 'Nothing to remember.';
@@ -654,7 +765,7 @@ export class AiChatService {
   }
 
   /** A proposed log, checked: real foods of this person or the catalogue, sane amounts, a real day. */
-  private async propose(userId: string, today: string, args: Record<string, unknown>, cards: AiLogCard[]): Promise<string> {
+  private async propose(userId: string, today: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
     const day = typeof args['day'] === 'string' && DAY_PATTERN.test(args['day']) && args['day'] <= today && args['day'] >= daysBefore(today, 14) ? args['day'] : today;
     const slot = (MEAL_SLOTS as readonly string[]).includes(String(args['slot'])) ? (args['slot'] as MealSlot) : 'uncategorized';
     const raw = Array.isArray(args['items']) ? args['items'].slice(0, 12) : [];
@@ -683,7 +794,7 @@ export class AiChatService {
         if (item.ref) resolved = item.ref;
         else if (item.per100) {
           const per100 = item.per100;
-          items.push({ ref: { kind: 'estimate', per100 }, scan, name: item.name, amount, unit: item.unit, energyKcal: Math.round((per100.energyKcal * amount) / 100), proteinMg: Math.round((per100.proteinMg * amount) / 100) });
+          items.push({ ref: { kind: 'estimate', per100, ...(item.fromLabel ? { fromLabel: true as const } : {}), ...(item.brand ? { brand: item.brand } : {}) }, scan, name: item.name, amount, unit: item.unit, energyKcal: Math.round((per100.energyKcal * amount) / 100), proteinMg: Math.round((per100.proteinMg * amount) / 100) });
           continue;
         } else {
           problems.push(`${ref}: this scan item cannot be logged`);
@@ -713,12 +824,66 @@ export class AiChatService {
     return `A card is shown for ${slot} on ${day}: ${items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')} (${total} kcal). Nothing is logged until the person taps Log.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
-  private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; createdAt: Date }): AiChatMessage {
+  /** LP-100: a new food, checked: a name, sane numbers per 100, no food the person already has. */
+  private async proposeFood(userId: string, today: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
+    if (cards.length >= 3) return 'That is enough cards for one answer.';
+    const text = (key: string, max: number) => (typeof args[key] === 'string' ? (args[key] as string).replace(/\s+/g, ' ').trim().slice(0, max) : '');
+    const name = text('name', 100);
+    const brand = text('brand', 80);
+    if (name.length < 2) return 'No card was made: give the food a name.';
+    const unit = args['unit'] === 'ml' ? 'ml' : 'g';
+    const number = (key: string, max: number) => {
+      const value = Number(args[key]);
+      return Number.isFinite(value) && value >= 0 ? Math.min(max, value) : undefined;
+    };
+    const energyKcal = number('energyKcal', 900);
+    const [protein, carb, fat] = [number('proteinG', 100), number('carbG', 100), number('fatG', 100)];
+    if (energyKcal == null || protein == null || carb == null || fat == null) return 'No card was made: energy, protein, carbohydrate and fat per 100 are all needed.';
+    if (protein + carb + fat > 100.5) return 'No card was made: protein, carbohydrate and fat add up to more than 100 g per 100. Check the numbers.';
+    const mg = (grams: number) => Math.round(grams * 1000);
+    const optional = (key: string) => {
+      const value = number(key, 100);
+      return value == null ? undefined : mg(value);
+    };
+    const salt = number('saltG', 100);
+    const own = await this.nutrition.listFoods(userId, { q: name });
+    const same = own.find((food) => food.name.toLowerCase() === name.toLowerCase() && (food.brand ?? '').toLowerCase() === brand.toLowerCase());
+    if (same) return `No card was made: the person already has this food (own:${same.id}). Use propose_log with it.`;
+    const amount = Math.round(Number(args['logAmount']) || 0);
+    const servingSize = Math.round(number('servingSize', 5000) || 0) || (amount >= 1 ? Math.min(5000, amount) : 100);
+    const source = args['source'] === 'label' ? 'label' : 'estimate';
+    const per100 = {
+      energyKcal: Math.round(energyKcal),
+      proteinMg: mg(protein),
+      carbMg: mg(carb),
+      fatMg: mg(fat),
+      ...(optional('sugarG') != null ? { sugarMg: optional('sugarG')! } : {}),
+      ...(optional('satFatG') != null ? { satFatMg: optional('satFatG')! } : {}),
+      ...(optional('fibreG') != null ? { fibreMg: optional('fibreG')! } : {}),
+      // Salt is 2.5 times the sodium in it.
+      ...(salt != null ? { sodiumMg: Math.round((salt * 1000) / 2.5) } : {}),
+    };
+    let log: AiFoodCard['log'];
+    if (amount >= 1 && amount <= 3000) {
+      const day = typeof args['day'] === 'string' && DAY_PATTERN.test(args['day']) && args['day'] <= today && args['day'] >= daysBefore(today, 14) ? args['day'] : today;
+      const slot = (MEAL_SLOTS as readonly string[]).includes(String(args['slot'])) ? (args['slot'] as MealSlot) : 'uncategorized';
+      log = { day, slot, amount, energyKcal: Math.round((per100.energyKcal * amount) / 100), proteinMg: Math.round((per100.proteinMg * amount) / 100) };
+    }
+    cards.push({ id: randomUUID(), kind: 'food', food: { name, ...(brand ? { brand } : {}), unit, per100, servingSize, source }, ...(log ? { log } : {}), status: 'proposed' });
+    return `A card is shown to add ${name}${brand ? ` (${brand})` : ''}, ${per100.energyKcal} kcal per 100 ${unit} (${source === 'label' ? 'from the label' : 'your estimate'})${log ? `, and to log ${log.amount} ${unit} (${log.energyKcal} kcal) for ${log.slot} on ${log.day}` : ''}. Nothing is saved until the person taps Add.`;
+  }
+
+  private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; scanId?: string; createdAt: Date }): AiChatMessage {
+    const card = (card: AiLogCardRow): AiCard =>
+      card.kind === 'food'
+        ? { id: card.id, kind: 'food', food: card.food!, ...(card.log ? { log: card.log } : {}), status: card.status, ...(card.foodId ? { foodId: card.foodId } : {}) }
+        : { id: card.id, kind: 'log', day: card.day!, slot: card.slot!, status: card.status, items: card.items.map((item) => ({ ref: item.ref, ...(item.scan ? { scan: item.scan } : {}), name: item.name, amount: item.amount, unit: item.unit, energyKcal: item.energyKcal, proteinMg: item.proteinMg })) };
     return {
       id: String(row._id),
       role: row.role,
       text: row.text,
-      ...(row.cards?.length ? { cards: row.cards.map((card) => ({ id: card.id, kind: 'log' as const, day: card.day, slot: card.slot, status: card.status, items: card.items.map((item) => ({ ref: item.ref, ...(item.scan ? { scan: item.scan } : {}), name: item.name, amount: item.amount, unit: item.unit, energyKcal: item.energyKcal, proteinMg: item.proteinMg })) })) } : {}),
+      ...(row.cards?.length ? { cards: row.cards.map(card) } : {}),
+      ...(row.scanId ? { scanId: row.scanId } : {}),
       ...(row.onStandard ? { onStandard: true as const } : {}),
       createdAt: new Date(row.createdAt).toISOString(),
     };
@@ -771,6 +936,13 @@ export class AiChatController {
   @HttpCode(200)
   send(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatSendDto) {
     return this.chat.send(userId, today, dto.text, dto.photo, dto.thumb);
+  }
+
+  /** LP-102: bring a meal scan into the conversation (no AI call). */
+  @Post('scans/:scanId')
+  @HttpCode(200)
+  fromScan(@CurrentUser('userId') userId: string, @Param('scanId') scanId: string) {
+    return this.chat.fromScan(userId, scanId);
   }
 
   @Post('messages/:id/cards/:cardId/log')

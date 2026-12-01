@@ -81,8 +81,10 @@ export function MealGuessReview({
     if (item.match.kind === 'world' && item.match.result.worldId) {
       return (await api.post<FoodWithUsage>(`/nutrition/foods/world/${item.match.result.worldId}`)).id;
     }
+    // LP-101: numbers read from the pack's label make a food that says so, with its brand.
     const made = await api.post<Food>('/nutrition/foods', {
       name: item.name.slice(0, 100),
+      ...(item.fromLabel && item.brand ? { brand: item.brand } : {}),
       unit: item.unit,
       servingSize: Math.max(1, Math.round(item.amount)),
       entryMode: 'per_100',
@@ -90,7 +92,10 @@ export function MealGuessReview({
       proteinMg: item.per100.proteinMg,
       carbMg: item.per100.carbMg,
       fatMg: item.per100.fatMg,
-      notes: `${ENTRY_NOTE}: these numbers are the AI's estimate, not from a label.${item.why ? ` ${item.why}` : ''}`.slice(0, 500),
+      notes: (item.fromLabel
+        ? 'Read by AI from the label in a meal photo. Check it against the pack.'
+        : `${ENTRY_NOTE}: these numbers are the AI's estimate, not from a label.${item.why ? ` ${item.why}` : ''}`
+      ).slice(0, 500),
     });
     return made.id;
   }
@@ -146,7 +151,7 @@ export function MealGuessReview({
       {guess.note && <p className="text-sm text-warning">{guess.note}</p>}
       {/* LP-61: for what a list cannot say ("my grandmother's recipe"), the chat, with what the AI saw. The photo stays here. */}
       <Link
-        href={`${AI_CHAT_PATH}?draft=${encodeURIComponent(`About my meal photo (the AI saw ${rows.filter((row) => row.keep).map((row) => `${row.item.name} ${row.amount} ${row.item.unit}`).join(', ') || 'nothing it could name'}): `)}`}
+        href={guess.scanId ? `${AI_CHAT_PATH}?scan=${guess.scanId}` : `${AI_CHAT_PATH}?draft=${encodeURIComponent(`About my meal photo (the AI saw ${rows.filter((row) => row.keep).map((row) => `${row.item.name} ${row.amount} ${row.item.unit}`).join(', ') || 'nothing it could name'}): `)}`}
         className="inline-flex items-center gap-1 text-sm font-medium text-accent"
       >
         <MessageCircle size={14} aria-hidden /> Ask in chat instead
@@ -182,7 +187,9 @@ export function MealGuessReview({
                 ? 'Your food'
                 : item.match.kind === 'world'
                   ? item.match.result.name
-                  : 'AI estimate';
+                  : row.item.fromLabel
+                    ? `From the label${row.item.brand ? ` · ${row.item.brand}` : ''}`
+                    : 'AI estimate';
             const matched = row.item.match.kind !== 'estimate';
             return (
               <li key={index} className={clsx('space-y-2 rounded-xl border border-border p-2', !row.keep && 'opacity-50')}>
@@ -197,7 +204,7 @@ export function MealGuessReview({
                   <FoodThumb name={row.item.name} macros={{ proteinMg: facts.proteinMg, carbMg: facts.carbMg, fatMg: facts.fatMg }} size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-ink">{row.item.name}</span>
-                    <span className={clsx('block truncate text-xs', item.match.kind === 'estimate' ? 'text-warning' : 'text-ink-faint')}>
+                    <span className={clsx('block truncate text-xs', item.match.kind === 'estimate' && !row.item.fromLabel ? 'text-warning' : 'text-ink-faint')}>
                       {label}
                       {row.item.confidence < (guess.unsureBelow ?? 0.5) ? ' · not sure' : ''}
                     </span>

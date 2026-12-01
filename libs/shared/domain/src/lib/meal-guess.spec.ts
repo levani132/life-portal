@@ -115,3 +115,22 @@ describe('a variant no known food stands for (LP-77)', () => {
     expect(item).not.toHaveProperty('servings');
   });
 });
+
+describe('numbers read from a label in the photo (LP-101)', () => {
+  const pack = {
+    name: 'Pelmeni with brisket', searchTerm: 'pelmeni', amount: 400, unit: 'g', confidence: 0.9,
+    per100: { energyKcal: 214, proteinG: 9.2, carbG: 24, fatG: 9 }, servings: 0, otherTerm: '', estimateOnly: false, why: 'From the label',
+    fromLabel: true, brand: '  Nikora ',
+  };
+
+  it('keeps the label’s numbers and the brand', () => {
+    const [item] = cleanMealGuessItems([{ ...pack, myFood: '' }]);
+    expect(item).toMatchObject({ fromLabel: true, brand: 'Nikora', per100: { energyKcal: 214, proteinMg: 9200, carbMg: 24000, fatMg: 9000 } });
+  });
+
+  it('lets one of the person’s own foods win over a label', () => {
+    const [item] = cleanMealGuessItems([{ ...pack, myFood: 'own:6b0000000000000000000001' }]);
+    expect(item).toMatchObject({ myFood: 'own:6b0000000000000000000001' });
+    expect(item).not.toHaveProperty('fromLabel');
+  });
+});

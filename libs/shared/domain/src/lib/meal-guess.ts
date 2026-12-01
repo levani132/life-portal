@@ -35,6 +35,9 @@ export function cleanMealGuessItems(raw: unknown): MealGuessItemRaw[] {
     const otherTerm = typeof row['otherTerm'] === 'string' ? row['otherTerm'].trim().slice(0, 60) : '';
     const estimateOnly = row['estimateOnly'] === true;
     const why = typeof row['why'] === 'string' ? row['why'].replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+    // LP-101: numbers copied from a label are the food's own; one of the person's foods still wins.
+    const fromLabel = row['fromLabel'] === true && !(myFood && !estimateOnly);
+    const brand = typeof row['brand'] === 'string' ? row['brand'].replace(/\s+/g, ' ').trim().slice(0, 80) : '';
     items.push({
       name,
       searchTerm: (typeof row['searchTerm'] === 'string' && row['searchTerm'].trim() ? row['searchTerm'] : name).trim().slice(0, 60),
@@ -53,6 +56,8 @@ export function cleanMealGuessItems(raw: unknown): MealGuessItemRaw[] {
       ...(otherTerm ? { otherTerm } : {}),
       ...(estimateOnly ? { estimateOnly: true as const } : {}),
       ...(why ? { why } : {}),
+      ...(fromLabel ? { fromLabel: true as const } : {}),
+      ...(brand ? { brand } : {}),
     });
   }
   return items;

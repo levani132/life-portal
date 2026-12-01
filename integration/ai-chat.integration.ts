@@ -3,7 +3,7 @@
  * for real: it searches the person's foods, proposes a card, remembers a fact, and reads the day.
  * Nothing is logged until the person taps Log, and a card logs once.
  */
-import type { AiChatMessage, AiChatSendResult, AiChatView, MealGuess, MealGuessStatus, MealScan } from '@life-portal/shared-types';
+import type { AiChatMessage, AiChatSendResult, AiChatView, AiLogCard, MealGuess, MealGuessStatus, MealScan } from '@life-portal/shared-types';
 import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/meal-guess';
 import { MealScansService } from '../apps/api/src/nutrition/meal-scans';
 import { StorageService } from '../apps/api/src/storage/storage.module';
@@ -154,7 +154,7 @@ describe('the AI chat', () => {
     expect(seen[1]).toBe('About nine khinkali and a small bowl of red sauce.');
     expect(looked).toContain('How many khinkali?');
     expect(seen[2]).toContain('no such scan item');
-    const card = sent.messages[1].cards![0];
+    const card = sent.messages[1].cards![0] as AiLogCard;
     expect(card.items).toEqual([expect.objectContaining({ name: 'Adjika', amount: 30, energyKcal: 24, ref: { kind: 'estimate', per100: { energyKcal: 80, proteinMg: 1000, carbMg: 12000, fatMg: 3000 } }, scan: { id: scanId, index: 1 } })]);
 
     // Logging makes the estimate a food, logs it, and the scan says that item was logged.
@@ -167,6 +167,71 @@ describe('the AI chat', () => {
     // Looking again cost one photo: two of Free's three are used.
     await settle();
     expect((await api.call<MealGuessStatus>(dia, 'GET', `/nutrition/meal-guess?today=${TODAY}`)).body.remainingMonth).toBe(1);
+  });
+
+  it('brings a scan read from a label into the chat, and adds a new branded food on a tap (LP-100, LP-101, LP-102)', async () => {
+    const eka = await api.account('eka');
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    guesser.guess = async () => ({
+      items: [
+        { name: 'Pelmeni with brisket', searchTerm: 'pelmeni', amount: 400, unit: 'g', confidence: 0.9, per100: { energyKcal: 214, proteinMg: 9200, carbMg: 24000, fatMg: 9000 }, fromLabel: true, brand: 'Nikora' },
+      ],
+      usage: { inputTokens: 1500, outputTokens: 300, costMicros: 300, ms: 700 },
+    });
+    const guess = (await api.call<MealGuess>(eka, 'POST', `/nutrition/meal-guess?today=${TODAY}`, { photo: jpeg(), consent: true })).body;
+    // A label's numbers are the pack's own: nothing is matched to them.
+    expect(guess.items[0]).toMatchObject({ fromLabel: true, brand: 'Nikora', match: { kind: 'estimate' } });
+    const scanId = guess.scanId!;
+
+    // "Ask in chat instead": the photo and what was seen are in the chat, once, with no AI call.
+    const before = turns.length;
+    const brought = (await api.call<AiChatSendResult>(eka, 'POST', `/ai/chat/scans/${scanId}`)).body;
+    expect(brought.messages.map((message) => [message.role, message.scanId])).toEqual([['user', scanId], ['assistant', scanId]]);
+    expect(brought.messages[1].text).toContain('Pelmeni with brisket 400 g, 856 kcal (from the label, Nikora)');
+    expect((await api.call<AiChatSendResult>(eka, 'POST', `/ai/chat/scans/${scanId}`)).body.messages.map((message) => message.id)).toEqual(brought.messages.map((message) => message.id));
+    expect(turns.length).toBe(before);
+    expect((await api.call(eka, 'POST', '/ai/chat/scans/000000000000000000000000')).status).toBe(404);
+
+    const view = (await api.call<AiChatView>(eka, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    expect(view.messages).toHaveLength(2);
+    await api.call(eka, 'POST', '/ai/chat/consent', { provider: view.provider });
+    const seen: string[] = [];
+    script = async (execute) => {
+      const food = { name: 'Tsimbiruli pelmeni', brand: 'Nikora', unit: 'g', energyKcal: 214, proteinG: 9.2, carbG: 24, fatG: 9, sugarG: 0.6, satFatG: 4.6, fibreG: -1, saltG: 1, servingSize: 400, source: 'label', logAmount: 400, day: TODAY, slot: 'dinner' };
+      seen.push(await execute('propose_food', { ...food, proteinG: 90 }));
+      seen.push(await execute('propose_food', food));
+      return 'A card is ready.';
+    };
+    const sent = (await api.call<AiChatSendResult>(eka, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Please log as new food, brand Nikora, name Tsimbiruli Pelmeni' })).body;
+    // The scan brought in is in the history the model reads.
+    expect(turns.at(-1)!.history.map((message) => message.text).join('\n')).toContain(`[the photo of scan ${scanId};`);
+    expect(seen[0]).toContain('more than 100 g');
+    expect(seen[1]).toContain('Nothing is saved until the person taps Add');
+    const card = sent.messages[1].cards![0];
+    expect(card).toMatchObject({ kind: 'food', status: 'proposed', food: { name: 'Tsimbiruli pelmeni', brand: 'Nikora', source: 'label', per100: { energyKcal: 214, proteinMg: 9200, sugarMg: 600, satFatMg: 4600, sodiumMg: 400 } }, log: { day: TODAY, slot: 'dinner', amount: 400, energyKcal: 856 } });
+    expect(card.kind === 'food' && card.food.per100.fibreMg).toBeUndefined();
+    // Nothing exists until the tap.
+    expect((await api.call<{ name: string }[]>(eka, 'GET', '/nutrition/foods?q=tsimbiruli')).body).toEqual([]);
+
+    const added = (await api.call<AiChatMessage>(eka, 'POST', `/ai/chat/messages/${sent.messages[1].id}/cards/${card.id}/log`)).body;
+    expect(added.cards![0]).toMatchObject({ status: 'logged', foodId: expect.any(String) });
+    const foods = (await api.call<{ id: string; name: string; brand?: string; notes?: string; servingSize: number }[]>(eka, 'GET', '/nutrition/foods?q=tsimbiruli')).body;
+    expect(foods).toEqual([expect.objectContaining({ name: 'Tsimbiruli pelmeni', brand: 'Nikora', servingSize: 400, notes: expect.stringContaining('from a label') })]);
+    const entries = (await api.call<{ amount: number; slot: string; facts: { name: string } }[]>(eka, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
+    expect(entries).toEqual([expect.objectContaining({ amount: 400, slot: 'dinner', facts: expect.objectContaining({ name: 'Tsimbiruli pelmeni' }) })]);
+    // A second tap adds nothing more.
+    await api.call(eka, 'POST', `/ai/chat/messages/${sent.messages[1].id}/cards/${card.id}/log`);
+    expect((await api.call<unknown[]>(eka, 'GET', '/nutrition/foods?q=tsimbiruli')).body).toHaveLength(1);
+
+    // The same food again is refused: the coach is told to log the one they have.
+    script = async (execute) => {
+      seen.push(await execute('propose_food', { name: 'Tsimbiruli pelmeni', brand: 'nikora', unit: 'g', energyKcal: 214, proteinG: 9.2, carbG: 24, fatG: 9, sugarG: -1, satFatG: -1, fibreG: -1, saltG: -1, servingSize: 0, source: 'label', logAmount: 0, day: '', slot: 'dinner' }));
+      return 'You have it already.';
+    };
+    await api.call(eka, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Add it again' });
+    expect(seen[2]).toContain(`the person already has this food (own:${foods[0].id})`);
+    expect(turns.at(-1)!.history.map((message) => message.text).join('\n')).toContain(`added as own:${foods[0].id}`);
   });
 
   it('recalls what was said before: search_past finds it, and older messages become a summary (LP-82)', async () => {
