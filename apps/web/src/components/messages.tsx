@@ -32,6 +32,7 @@ import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { useApi } from '../lib/hooks';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
+import { KeyboardDebug, useKeyboardDebugToggle } from '../lib/keyboard-debug';
 import { postTimeLabel } from '../lib/post-time';
 import { useSocialApi } from '../lib/social-hooks';
 import { actingPageId } from '../lib/identity';
@@ -282,6 +283,8 @@ function mergeMessages(
 export function Conversation({ id }: { id: string }) {
   // iOS: while the keyboard is up, the chat is pinned to what is visible (lib/keyboard-frame.ts).
   const frame = useKeyboardFrame();
+  // LP-106: a triple tap on the picture shows what iOS reports (lib/keyboard-debug.tsx).
+  const kbDebug = useKeyboardDebugToggle();
   const frameList = useRef<HTMLDivElement>(null);
   const framed = frame !== null;
   // When the keyboard comes up, the newest messages stay in view.
@@ -497,7 +500,7 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div className={clsx('mx-auto flex max-w-2xl flex-col', frame ? 'bg-surface px-4' : 'min-h-dvh')} style={frame ?? undefined}>
+    <div data-kb-frame className={clsx('mx-auto flex max-w-2xl flex-col', frame ? 'bg-surface px-4' : 'min-h-dvh')} style={frame ?? undefined}>
       <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
         <Link
           href="/messages"
@@ -506,7 +509,9 @@ export function Conversation({ id }: { id: string }) {
         >
           <ArrowLeft size={20} />
         </Link>
-        <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
+        <span onClick={kbDebug.tap} className="shrink-0">
+          <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
+        </span>
         <Link
           href={other.userId ? `/people/${other.userId}` : '/messages'}
           className="min-w-0 flex-1 truncate font-semibold"
@@ -527,6 +532,7 @@ export function Conversation({ id }: { id: string }) {
         </button>
       </div>
 
+      {kbDebug.on && <KeyboardDebug frame={frame} />}
       <div ref={frameList} className={clsx('flex-1 space-y-1 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
         {nextBefore && (
           <div className="flex justify-center py-2">
@@ -593,7 +599,7 @@ export function Conversation({ id }: { id: string }) {
       </div>
 
       {error && <ErrorNote message={error} />}
-      <div className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+      <div data-kb-composer className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {canSend ? (
           <AttachingComposer
             onSend={(text, media) =>

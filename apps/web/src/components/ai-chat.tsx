@@ -24,6 +24,7 @@ import { PROVIDER_NAME } from '../lib/meal-guess';
 import { mealPhotoBase64 } from '../lib/media';
 import { ChooseChat, Composer } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
+import { KeyboardDebug, useKeyboardDebugToggle } from '../lib/keyboard-debug';
 import { ErrorNote, Modal, Spinner } from './ui';
 
 export const AI_CHAT_PATH = '/messages/ai';
@@ -232,6 +233,8 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
 export function AiConversation({ draft, scan }: { draft?: string; scan?: string }) {
   // iOS: while the keyboard is up, the chat is pinned to what is visible (lib/keyboard-frame.ts).
   const frame = useKeyboardFrame();
+  // LP-106: a triple tap on the picture shows what iOS reports (lib/keyboard-debug.tsx).
+  const kbDebug = useKeyboardDebugToggle();
   const frameList = useRef<HTMLDivElement>(null);
   const framed = frame !== null;
   // When the keyboard comes up, the newest messages stay in view.
@@ -319,12 +322,14 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   };
 
   return (
-    <div className={clsx('mx-auto flex max-w-2xl flex-col', frame ? 'bg-surface px-4' : 'min-h-dvh')} style={frame ?? undefined}>
+    <div data-kb-frame className={clsx('mx-auto flex max-w-2xl flex-col', frame ? 'bg-surface px-4' : 'min-h-dvh')} style={frame ?? undefined}>
       <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
         <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
           <ArrowLeft size={20} />
         </Link>
-        <AiMark />
+        <span onClick={kbDebug.tap} className="shrink-0">
+          <AiMark />
+        </span>
         <span className="min-w-0 flex-1 truncate font-semibold">AI coach</span>
         <button type="button" className="btn-ghost px-2" onClick={() => setScansOpen(true)} aria-label="Your scans">
           <Images size={18} />
@@ -334,6 +339,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         </button>
       </div>
 
+      {kbDebug.on && <KeyboardDebug frame={frame} />}
       <div ref={frameList} className={clsx('flex-1 space-y-2 pb-3', frame && 'min-h-0 overflow-y-auto overscroll-contain')}>
         {hasMore && (
           <div className="flex justify-center py-2">
@@ -376,7 +382,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         <div ref={bottom} />
       </div>
 
-      <div className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+      <div data-kb-composer className={clsx('sticky bottom-0 -mx-4 border-t border-border bg-surface/95 px-4 pt-3 backdrop-blur', frame ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {!data.enabled ? (
           <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>
         ) : !data.consented && data.provider ? (
