@@ -1,4 +1,51 @@
-# Billing: Plus on the web through Stripe (LP-69)
+# Billing: Plus on the web through Paddle (or Stripe) (LP-69)
+
+**Paddle is the provider** (owner, 2026-12-01): Stripe would need a US company (Stripe Atlas,
+$500), while Paddle sells as the merchant of record to an Individual Entrepreneur in Georgia.
+When Paddle's keys are set it wins; the Stripe code below stays, off, for a US company later.
+Rows record their `provider`, so both can run side by side during a move.
+
+## Paddle
+
+`apps/api/src/billing/paddle.ts` (`PaddleGateway`, plain HTTP; `verifyPaddleSignature`, tested).
+
+1. **Get Plus** (`POST /billing/checkout { currency }`) makes a Paddle transaction on the server
+   with `custom_data.userId` (never from the browser) and the person's Paddle customer when they
+   had one; it returns `{ transactionId }`. The web loads Paddle.js (`lib/paddle.ts`, only on the
+   tap) with the public client token and opens the overlay checkout; Paddle returns to
+   `/settings/ai-usage?checkout=done`, which only polls.
+2. **Webhook** `POST /billing/paddle-webhook` (`@TokenAuth()`): `Paddle-Signature: ts=…;h1=…`, HMAC
+   SHA-256 of `ts:raw body` with the destination's secret, at most 5 minutes old. `subscription.*`
+   and `transaction.*` events re-read the subscription from Paddle; Plus is on while `active`,
+   `trialing` or `past_due`, until `current_billing_period.ends_at`; a scheduled cancel shows as
+   "ends on". The account comes from the stored customer, else `custom_data.userId`, and must exist.
+3. **Manage subscription** opens Paddle's customer portal (a portal session for the customer).
+4. **Deleting the account** cancels the subscription immediately first.
+5. Net revenue for the economics page: 5% + 50¢ (`netRevenueCents('paddle')`).
+
+The CSP allows `https://*.paddle.com` for network and images and Paddle's checkout frames
+(`buy.paddle.com`, `sandbox-buy.paddle.com`); the script itself is loaded by ours under
+`'strict-dynamic'`. `/pricing` is the public price list and `/terms` section 7 names Paddle as
+reseller, as Paddle's review requires.
+
+### Setting up Paddle (owner)
+
+1. Sign up at paddle.com as an Individual (the IE's registered name); the sandbox account
+   (sandbox-vendors.paddle.com) works at once, live needs Paddle's review of lifeportal.one.
+2. In the sandbox first: **Catalog → Products**: "LifePortal Plus", with two prices, monthly
+   recurring, USD 5.00 and EUR 5.00 (or as decided; keep `/pricing` and AI settings equal).
+3. **Checkout → Checkout settings**: default payment link `https://lifeportal.one/settings/ai-usage`;
+   add `lifeportal.one` to the approved domains.
+4. **Developer tools → Authentication**: an API key (server) and a client-side token.
+5. **Developer tools → Notifications**: a destination `https://life-portal.onrender.com/api/billing/paddle-webhook`
+   with `subscription.created`, `subscription.updated`, `subscription.activated`,
+   `subscription.canceled`, `subscription.past_due`, `transaction.completed`; copy its secret key.
+6. On Render: `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_CLIENT_TOKEN`,
+   `PADDLE_PRICE_PLUS_USD`, `PADDLE_PRICE_PLUS_EUR`, and `PADDLE_SANDBOX=true` while testing.
+7. Test: Menu → AI this month → Get Plus, card `4242 4242 4242 4242`, any future date, CVC 100.
+8. Live: the same in the live account, without `PADDLE_SANDBOX`.
+
+## Stripe (off; for a US company later)
 
 `apps/api/src/billing/billing.ts` (`BillingModule`), web `components/plus-purchase.tsx` on Menu →
 AI this month. Off until Stripe's keys are set (`stripeConfig()`: all or nothing, refuses to boot

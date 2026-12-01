@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-01: Plus will be sold through Paddle; a pricing page
+
+- When payments open, "Get Plus" opens Paddle's checkout over the page; Paddle is our reseller
+  and handles payment, tax and receipts.
+- A public pricing page (lifeportal.one/pricing) and a paid-plans section in the Terms:
+  monthly renewal, cancel any time, a full refund within 14 days of the first payment.
+
 ## 2026-12-01: Forward messages and send your scans
 
 - Any message (text, a post, photos) can be forwarded to another chat from its options.

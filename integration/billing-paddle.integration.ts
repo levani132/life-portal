@@ -1,0 +1,92 @@
+/**
+ * Plus through Paddle (owner, 2026-12-01): Paddle is the merchant of record. The checkout is a
+ * transaction made by the server with the account id in it; Plus is turned on and off only by
+ * Paddle's signed webhook, which re-reads the subscription. Paddle's API is stubbed; signatures
+ * are real.
+ */
+import { createHmac } from 'node:crypto';
+import type { BillingStatus, MyPlan } from '@life-portal/shared-types';
+import { CONFIG } from '../apps/api/src/config/configuration';
+import { PaddleGateway, type PaddleSubscription } from '../apps/api/src/billing/paddle';
+import { startApi, type TestApi } from './harness';
+
+let api: TestApi;
+const secret = 'pdl_ntfset_secret';
+const calls: { transactions: { price: string; userId: string; customer?: string }[]; cancelled: string[] } = { transactions: [], cancelled: [] };
+let subscription: PaddleSubscription;
+
+beforeAll(async () => {
+  api = await startApi();
+  Object.assign(api.app.get(CONFIG), {
+    paddle: { apiKey: 'pdl_sdbx_apikey', webhookSecret: secret, clientToken: 'test_client_token', prices: { usd: 'pri_usd', eur: 'pri_eur' }, sandbox: true },
+  });
+  const gateway = api.app.get(PaddleGateway);
+  gateway.createTransaction = async (price, userId, customer) => {
+    calls.transactions.push({ price, userId, ...(customer ? { customer } : {}) });
+    return 'txn_01';
+  };
+  gateway.subscription = async () => subscription;
+  gateway.portal = async (customer) => `https://sandbox-customer-portal.paddle.com/${customer}`;
+  gateway.cancelNow = async (id) => void calls.cancelled.push(id);
+});
+afterAll(() => api?.close());
+
+const hook = (event: unknown, signWith = secret) => {
+  const raw = JSON.stringify(event);
+  const ts = Math.floor(Date.now() / 1000);
+  const h1 = createHmac('sha256', signWith).update(`${ts}:${raw}`).digest('hex');
+  return fetch(`${api.url}/billing/paddle-webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'paddle-signature': `ts=${ts};h1=${h1}` }, body: raw });
+};
+
+describe('Plus through Paddle', () => {
+  it('makes a transaction for the account, turns Plus on from the webhook only, and keeps it to the end of a cancelled period', async () => {
+    const ana = await api.account('ana');
+    expect((await api.call<BillingStatus>(ana, 'GET', '/billing')).body).toEqual({
+      available: true,
+      provider: 'paddle',
+      paddle: { clientToken: 'test_client_token', sandbox: true },
+      prices: { usd: 500, eur: 500 },
+    });
+    expect((await api.call<{ transactionId: string }>(ana, 'POST', '/billing/checkout', { currency: 'eur' })).body).toEqual({ transactionId: 'txn_01' });
+    expect(calls.transactions).toEqual([{ price: 'pri_eur', userId: ana.id }]);
+    expect((await api.call<MyPlan>(ana, 'GET', '/ai/plan')).body.tier).toBe('free');
+
+    subscription = {
+      id: 'sub_01', status: 'active', customer_id: 'ctm_01', currency_code: 'EUR', custom_data: { userId: ana.id },
+      current_billing_period: { starts_at: '2026-12-01T10:00:00Z', ends_at: '2027-01-01T10:00:00Z' }, scheduled_change: null,
+    };
+    // A forged signature changes nothing.
+    expect((await hook({ event_type: 'subscription.created', data: { id: 'sub_01' } }, 'wrong')).status).toBe(400);
+    expect((await api.call<MyPlan>(ana, 'GET', '/ai/plan')).body.tier).toBe('free');
+    expect((await hook({ event_type: 'transaction.completed', data: { id: 'txn_01', subscription_id: 'sub_01' } })).status).toBe(200);
+    expect((await api.call<MyPlan>(ana, 'GET', '/ai/plan?today=2026-12-15')).body).toMatchObject({ tier: 'plus', source: 'paddle', until: '2027-01-01' });
+    expect((await api.call<BillingStatus>(ana, 'GET', '/billing')).body.subscription).toEqual({ status: 'active', until: '2027-01-01', endsAtPeriodEnd: false, currency: 'eur' });
+    expect((await api.call<{ code: string }>(ana, 'POST', '/billing/checkout', { currency: 'eur' })).body.code).toBe('ALREADY_SUBSCRIBED');
+    expect((await api.call<{ url: string }>(ana, 'POST', '/billing/portal')).body.url).toBe('https://sandbox-customer-portal.paddle.com/ctm_01');
+
+    // Cancelled in Paddle's portal: Plus to the end of the period; then canceled: Free.
+    subscription = { ...subscription, scheduled_change: { action: 'cancel', effective_at: '2027-01-01T10:00:00Z' } };
+    await hook({ event_type: 'subscription.updated', data: { id: 'sub_01' } });
+    expect((await api.call<BillingStatus>(ana, 'GET', '/billing')).body.subscription?.endsAtPeriodEnd).toBe(true);
+    subscription = { ...subscription, status: 'canceled', current_billing_period: null, canceled_at: '2027-01-01T10:00:00Z', scheduled_change: null };
+    await hook({ event_type: 'subscription.canceled', data: { id: 'sub_01' } });
+    expect((await api.call<MyPlan>(ana, 'GET', '/ai/plan?today=2026-12-15')).body.tier).toBe('free');
+
+    // Buying again uses the same Paddle customer.
+    await api.call(ana, 'POST', '/billing/checkout', { currency: 'usd' });
+    expect(calls.transactions.at(-1)).toEqual({ price: 'pri_usd', userId: ana.id, customer: 'ctm_01' });
+  });
+
+  it('ignores a subscription for no known account, and cancels a live one before the account is deleted', async () => {
+    subscription = { id: 'sub_x', status: 'active', customer_id: 'ctm_x', custom_data: { userId: '6b0000000000000000000000' }, current_billing_period: { starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' } };
+    expect((await hook({ event_type: 'subscription.created', data: { id: 'sub_x' } })).status).toBe(200);
+    expect(await api.db.collection('billing_customers').countDocuments({ customerId: 'ctm_x' })).toBe(0);
+
+    const bo = await api.account('bo');
+    subscription = { id: 'sub_bo', status: 'active', customer_id: 'ctm_bo', custom_data: { userId: bo.id }, current_billing_period: { starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' } };
+    await hook({ event_type: 'subscription.activated', data: { id: 'sub_bo' } });
+    await api.db.collection('users').updateOne({ email: bo.email }, { $unset: { passwordHash: 1 } });
+    expect((await api.call(bo, 'POST', '/account/delete', { confirmEmail: bo.email })).status).toBe(200);
+    expect(calls.cancelled).toEqual(['sub_bo']);
+  });
+});

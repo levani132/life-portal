@@ -55,6 +55,13 @@ function apiOrigin(apiUrl: string | undefined): string | undefined {
   }
 }
 
+/**
+ * Paddle (the merchant of record for Plus): its script is loaded by ours, which
+ * `'strict-dynamic'` already trusts; its checkout frames, images and calls need these.
+ */
+const PADDLE = 'https://*.paddle.com';
+const PADDLE_CHECKOUT = 'https://buy.paddle.com https://sandbox-buy.paddle.com';
+
 export function buildCsp({ nonce, dev, apiUrl, storageOrigin }: CspInput): string {
   const extra = (...values: (string | undefined)[]) => values.filter(Boolean).join(' ');
   const api = apiOrigin(apiUrl);
@@ -64,11 +71,13 @@ export function buildCsp({ nonce, dev, apiUrl, storageOrigin }: CspInput): strin
     // WebAssembly only; JavaScript `eval` stays refused in production.
     ['script-src', extra("'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'", dev ? "'unsafe-eval'" : undefined)],
     ['style-src', "'self' 'unsafe-inline'"],
-    ['img-src', extra("'self'", 'data:', 'blob:', storageOrigin)],
+    ['img-src', extra("'self'", 'data:', 'blob:', storageOrigin, PADDLE)],
     ['media-src', extra("'self'", 'blob:', storageOrigin)],
     ['font-src', "'self' data:"],
     // Development: the dev server's hot reload socket.
-    ['connect-src', extra("'self'", api, storageOrigin, dev ? 'ws:' : undefined)],
+    ['connect-src', extra("'self'", api, storageOrigin, PADDLE, dev ? 'ws:' : undefined)],
+    // Paddle's checkout opens in its own frame (owner, 2026-12-01: Paddle sells Plus).
+    ['frame-src', extra("'self'", PADDLE_CHECKOUT)],
     ['worker-src', "'self'"],
     ['manifest-src', "'self'"],
     ['object-src', "'none'"],

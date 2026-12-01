@@ -10,7 +10,7 @@ export type AiTier = (typeof AI_TIERS)[number];
 export const AI_TIER_LABELS: Record<AiTier, string> = { trial: 'Plus trial', free: 'Free', plus: 'Plus' };
 
 /** Where a person's Plus comes from. Payment providers write it; features only read the tier. */
-export const ENTITLEMENT_SOURCES = ['trial', 'comp', 'stripe', 'apple', 'google'] as const;
+export const ENTITLEMENT_SOURCES = ['trial', 'comp', 'stripe', 'paddle', 'apple', 'google'] as const;
 export type EntitlementSource = (typeof ENTITLEMENT_SOURCES)[number];
 
 /** What the person sees about their plan. */
@@ -123,8 +123,12 @@ export const BILLING_CURRENCIES = ['usd', 'eur'] as const;
 export type BillingCurrency = (typeof BILLING_CURRENCIES)[number];
 
 export interface BillingStatus {
-  /** Stripe is configured: the "Get Plus" button can be shown. */
+  /** Payments are configured: the "Get Plus" button can be shown. */
   available: boolean;
+  /** Who takes the payment: Paddle (merchant of record) when set up, else Stripe. */
+  provider?: 'paddle' | 'stripe';
+  /** For Paddle.js in the browser: its public client token and whether it is the sandbox. */
+  paddle?: { clientToken: string; sandbox: boolean };
   /** Currencies with a price, and the price in cents (from AI settings) for display. */
   prices: Partial<Record<BillingCurrency, number>>;
   subscription?: {
@@ -136,3 +140,6 @@ export interface BillingStatus {
     currency?: BillingCurrency;
   };
 }
+
+/** What "Get Plus" returns: Stripe's checkout page, or a Paddle transaction to open in its overlay. */
+export type BillingCheckout = { url: string } | { transactionId: string };

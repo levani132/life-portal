@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import type { BillingCurrency, BillingStatus, MyPlan } from '@life-portal/shared-types';
+import type { BillingCheckout, BillingCurrency, BillingStatus, MyPlan } from '@life-portal/shared-types';
 import { api } from '../lib/api';
+import { openPaddleCheckout } from '../lib/paddle';
 import { useApi } from '../lib/hooks';
 
 const money = (cents: number, currency: BillingCurrency) =>
@@ -31,8 +32,20 @@ export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boole
     setPending(true);
     setError(null);
     api
-      .post<{ url: string }>(path, body)
-      .then(({ url }) => window.location.assign(url))
+      .post<BillingCheckout>(path, body)
+      .then(async (answer) => {
+        if ('url' in answer) return window.location.assign(answer.url);
+        // Paddle: its checkout opens over this page; it returns here when paid.
+        if (!billing.paddle) throw new Error('Payments are not set up.');
+        await openPaddleCheckout({
+          clientToken: billing.paddle.clientToken,
+          sandbox: billing.paddle.sandbox,
+          transactionId: answer.transactionId,
+          successUrl: `${window.location.origin}/settings/ai-usage?checkout=done`,
+          onEvent: (name) => name === 'checkout.closed' && setPending(false),
+        });
+        setPending(false);
+      })
       .catch((caught: unknown) => {
         setError(caught instanceof Error ? caught.message : 'That did not work. Try again.');
         setPending(false);
@@ -86,7 +99,11 @@ export function PlusPurchase({ plan, returned }: { plan: MyPlan; returned: boole
           Pay in {other.toUpperCase()}
         </button>
       ))}
-      <p className="text-[11px] text-ink-faint">Payments are handled by Stripe; your card never reaches LifePortal.</p>
+      <p className="text-[11px] text-ink-faint">
+        {billing.provider === 'paddle'
+          ? 'Sold by Paddle, our reseller, who handles payment, tax and receipts; your card never reaches LifePortal.'
+          : 'Payments are handled by Stripe; your card never reaches LifePortal.'}
+      </p>
     </section>
   );
 }

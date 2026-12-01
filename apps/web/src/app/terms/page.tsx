@@ -83,11 +83,44 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="7. Price">
+      <LegalSection title="7. Free, Plus and paying">
         <p>
-          The app is free today. If paid features arrive, they will be clearly marked, the price will be shown before
-          you pay, and what is free now will not be taken away from accounts without notice.
+          Tracking, social features and messages are free. <strong>Plus</strong> is an optional monthly subscription
+          that adds more of the AI features (more meal photos read by AI, more of the AI coach). What each includes,
+          and the price, are on the <Link href="/pricing">pricing page</Link> and are always shown before you pay.
         </p>
+        <ul>
+          <li>
+            <strong>Our reseller.</strong> Our order process is conducted by our online reseller Paddle.com. Paddle.com is
+            the Merchant of Record for all our orders. Paddle provides all customer service inquiries and handles
+            returns. Paddle&rsquo;s own buyer terms apply to the purchase.
+          </li>
+          <li>
+            <strong>Renewal and cancelling.</strong> Plus renews every month until you cancel. Cancel any time from Menu →
+            AI this month → Manage subscription; it then runs to the end of the month you paid for and does not renew.
+          </li>
+          <li>
+            <strong>Refunds.</strong> If Plus is not for you, ask for a refund within 14 days of your first payment and you
+            get all of it back. Later payments are not refunded for the part of a month already started, unless the law
+            where you live says otherwise.
+          </li>
+          <li>
+            <strong>The free week.</strong> Each account can try Plus free for a week, once. It needs no card and does not
+            turn into a paid subscription.
+          </li>
+          <li>
+            <strong>Price changes.</strong> We tell you at least 30 days before a new price applies to your subscription;
+            you can cancel before it does.
+          </li>
+          <li>
+            <strong>Allowances.</strong> Plus includes generous but limited AI use each month, shown in Menu → AI this
+            month. What is free now will not be taken away from accounts without notice.
+          </li>
+          <li>
+            Plus bought inside an iPhone or Android app is sold by Apple or Google under their terms, and is cancelled
+            and refunded through them.
+          </li>
+        </ul>
       </LegalSection>
 
       <LegalSection title="8. Who is responsible for what">

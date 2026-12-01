@@ -7,6 +7,7 @@ const PAGES = [
   { href: '/terms', label: 'Terms' },
   { href: '/privacy', label: 'Privacy' },
   { href: '/rules', label: 'Community rules' },
+  { href: '/pricing', label: 'Pricing' },
 ];
 
 /** The frame of the three public documents: readable signed in or not, and by a search engine. */

@@ -44,6 +44,7 @@ describe('AI tiers and allowances (spec 053)', () => {
 
   it('estimates what a payment leaves after fees', () => {
     expect(netRevenueCents(500, 'stripe')).toBe(456);
+    expect(netRevenueCents(500, 'paddle')).toBe(425);
     expect(netRevenueCents(500, 'apple')).toBe(425);
     expect(netRevenueCents(500, 'comp')).toBe(0);
   });

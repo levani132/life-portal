@@ -18,7 +18,12 @@ describe('buildCsp', () => {
     const policy = buildCsp({ ...base, dev: true });
     expect(directive(policy, 'script-src')).toContain("'unsafe-eval'");
     expect(directive(policy, 'connect-src')).toContain('ws:');
-    expect(directive(buildCsp(base), 'connect-src')).toBe("'self'");
+    expect(directive(buildCsp(base), 'connect-src')).toBe("'self' https://*.paddle.com");
+  });
+
+  it('lets Paddle’s checkout open, and nothing else in a frame', () => {
+    expect(directive(buildCsp(base), 'frame-src')).toBe("'self' https://buy.paddle.com https://sandbox-buy.paddle.com");
+    expect(directive(buildCsp(base), 'script-src')).not.toContain('paddle');
   });
 
   it('keeps the fixed restrictive directives', () => {
@@ -32,9 +37,9 @@ describe('buildCsp', () => {
 
   it('adds the API origin only when the API is another site', () => {
     expect(directive(buildCsp({ ...base, apiUrl: 'https://api.example.com/api' }), 'connect-src')).toBe(
-      "'self' https://api.example.com",
+      "'self' https://api.example.com https://*.paddle.com",
     );
-    expect(directive(buildCsp({ ...base, apiUrl: undefined }), 'connect-src')).toBe("'self'");
+    expect(directive(buildCsp({ ...base, apiUrl: undefined }), 'connect-src')).toBe("'self' https://*.paddle.com");
   });
 
   it('adds the storage origin to uploads, images and media', () => {

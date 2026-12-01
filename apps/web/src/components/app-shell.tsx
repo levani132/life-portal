@@ -49,7 +49,7 @@ import { WorkoutBar } from './training/workout-bar';
 import { LoadProblem } from './load-problem';
 
 /** Routes that render without the portal: signing in and creating an account. */
-const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules'];
+const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules', '/pricing'];
 
 /**
  * Pages still wrap themselves in `AppShell`, but the shell itself is mounted once, by the root

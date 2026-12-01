@@ -4,7 +4,8 @@ import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestj
 import { IsIn } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
-import { BILLING_CURRENCIES, type BillingCurrency, type BillingStatus } from '@life-portal/shared-types';
+import { BILLING_CURRENCIES, type BillingCheckout, type BillingCurrency, type BillingStatus } from '@life-portal/shared-types';
+import { alreadySubscribed, noSubscription, PaddleGateway, paddlePrice, type PaddleEvent, type PaddleSubscription } from './paddle';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
@@ -27,6 +28,8 @@ export class BillingCustomerRow {
   @Prop() until?: string;
   @Prop() endsAtPeriodEnd?: boolean;
   @Prop({ type: String }) currency?: BillingCurrency;
+  /** Whose customer and subscription these are; absent on rows from before Paddle (Stripe). */
+  @Prop({ type: String }) provider?: 'stripe' | 'paddle';
 }
 export const BillingCustomerSchema = SchemaFactory.createForClass(BillingCustomerRow);
 
@@ -88,15 +91,23 @@ export class BillingService {
     @InjectModel(User.name) private readonly users: Model<User>,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly gateway: StripeGateway,
+    private readonly paddle: PaddleGateway,
     private readonly ai: AiCoreService,
   ) {}
 
+  /** Paddle when it is set up (owner, 2026-12-01), else Stripe; both can be off. */
+  private get usePaddle(): boolean {
+    return this.paddle.configured;
+  }
+
   async status(userId: string): Promise<BillingStatus> {
-    const prices = this.config.stripe?.prices ?? {};
+    const paddle = this.config.paddle;
+    const prices = (this.usePaddle ? paddle?.prices : this.config.stripe?.prices) ?? {};
     const settings = await this.ai.settings();
     const row = await this.customers.findOne({ userId }).lean();
     return {
-      available: this.gateway.configured,
+      available: this.usePaddle || this.gateway.configured,
+      ...(this.usePaddle && paddle ? { provider: 'paddle' as const, paddle: { clientToken: paddle.clientToken, sandbox: paddle.sandbox } } : this.gateway.configured ? { provider: 'stripe' as const } : {}),
       prices: Object.fromEntries(BILLING_CURRENCIES.filter((currency) => prices[currency]).map((currency) => [currency, settings.plusPriceCents[currency]])),
       ...(row?.subscriptionId && row.status
         ? { subscription: { status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd, ...(row.currency ? { currency: row.currency } : {}) } }
@@ -104,8 +115,22 @@ export class BillingService {
     };
   }
 
+  /**
+   * "Get Plus": with Paddle, a transaction the browser opens in Paddle's checkout (the account id
+   * set here, never by the browser); with Stripe, a Checkout page.
+   */
+  async checkout(userId: string, currency: BillingCurrency): Promise<BillingCheckout> {
+    const row = await this.customers.findOne({ userId }).lean();
+    if (row?.status && PAID_STATUSES.has(row.status)) throw alreadySubscribed();
+    if (this.usePaddle) {
+      const price = paddlePrice(this.config, currency);
+      return { transactionId: await this.paddle.createTransaction(price, userId, row?.provider === 'paddle' ? row.customerId : undefined) };
+    }
+    return this.stripeCheckout(userId, currency);
+  }
+
   /** A Stripe Checkout page for Plus, monthly, in the chosen currency. */
-  async checkout(userId: string, currency: BillingCurrency): Promise<{ url: string }> {
+  private async stripeCheckout(userId: string, currency: BillingCurrency): Promise<{ url: string }> {
     const stripe = this.config.stripe;
     const price = stripe?.prices[currency];
     if (!stripe || !price) throw new BadRequestException({ code: 'BILLING_OFF', message: 'Plus cannot be bought in that currency yet.' });
@@ -132,7 +157,8 @@ export class BillingService {
   /** Stripe's own page to change the card, see invoices or cancel. */
   async portal(userId: string): Promise<{ url: string }> {
     const row = await this.customers.findOne({ userId }).lean();
-    if (!row) throw new NotFoundException('There is no subscription to manage.');
+    if (!row) throw noSubscription();
+    if (row.provider === 'paddle') return { url: await this.paddle.portal(row.customerId, row.subscriptionId) };
     return { url: await this.gateway.portal(row.customerId, `${this.config.webBaseUrl}/settings/ai-usage`) };
   }
 
@@ -159,12 +185,34 @@ export class BillingService {
     return { received: true };
   }
 
+  /**
+   * Paddle's signed webhook. Like Stripe's: a bad or stale signature is a 400 and changes nothing,
+   * and the subscription is re-read from Paddle rather than trusted from the event.
+   */
+  async paddleWebhook(raw: Buffer | undefined, signature: string | undefined): Promise<{ received: true }> {
+    if (!this.usePaddle) throw new NotFoundException();
+    if (!raw || !signature || !this.paddle.verify(raw, signature)) throw new BadRequestException('Bad signature.');
+    let event: PaddleEvent;
+    try {
+      event = JSON.parse(raw.toString('utf8')) as PaddleEvent;
+    } catch {
+      throw new BadRequestException('Not JSON.');
+    }
+    const type = event.event_type ?? '';
+    const subscriptionId = type.startsWith('subscription.') ? event.data?.id : type.startsWith('transaction.') ? (event.data?.subscription_id ?? undefined) : undefined;
+    if (subscriptionId) await this.syncPaddle(await this.paddle.subscription(subscriptionId));
+    return { received: true };
+  }
+
   /** Before an account is erased: its subscription is cancelled at once, so nobody is charged for a deleted account. */
   async cancelForDeletion(userId: string): Promise<void> {
     const row = await this.customers.findOne({ userId }).lean();
-    if (!row?.subscriptionId || row.status === 'canceled' || !this.gateway.configured) return;
+    if (!row?.subscriptionId || row.status === 'canceled') return;
+    const paddle = row.provider === 'paddle';
+    if (paddle ? !this.paddle.configured : !this.gateway.configured) return;
     try {
-      await this.gateway.cancel(row.subscriptionId);
+      if (paddle) await this.paddle.cancelNow(row.subscriptionId);
+      else await this.gateway.cancel(row.subscriptionId);
     } catch (error) {
       this.logger.error(`Could not cancel a subscription before deleting its account: ${error instanceof Error ? error.message : String(error)}`);
       throw new ServiceUnavailableException({ code: 'SUBSCRIPTION_NOT_CANCELLED', message: 'Your subscription could not be cancelled just now, so nothing was deleted. Try again in a minute.' });
@@ -177,6 +225,37 @@ export class BillingService {
     const customerId = await this.gateway.createCustomer(userId, user.email, user.name);
     await this.customers.updateOne({ userId }, { $setOnInsert: { customerId } }, { upsert: true });
     return (await this.customers.findOne({ userId }).lean())!.customerId;
+  }
+
+  /** Paddle's word on a subscription: who it is for, until when, and whether Plus is on. */
+  private async syncPaddle(subscription: PaddleSubscription): Promise<void> {
+    const row = await this.customers.findOne({ customerId: subscription.customer_id }).lean();
+    const fromData = subscription.custom_data?.['userId'];
+    const userId = row?.userId ?? (typeof fromData === 'string' && isValidObjectId(fromData) ? fromData : undefined);
+    if (!userId || !(await this.users.exists({ _id: userId }))) {
+      this.logger.warn('A Paddle subscription names no account we know; ignored.');
+      return;
+    }
+    const until = subscription.current_billing_period?.ends_at?.slice(0, 10) ?? subscription.canceled_at?.slice(0, 10);
+    const code = subscription.currency_code?.toLowerCase();
+    const currency = code && (BILLING_CURRENCIES as readonly string[]).includes(code) ? (code as BillingCurrency) : undefined;
+    const paid = PAID_STATUSES.has(subscription.status);
+    await this.customers.updateOne(
+      { userId },
+      {
+        $set: {
+          provider: 'paddle',
+          customerId: subscription.customer_id,
+          subscriptionId: subscription.id,
+          status: subscription.status,
+          endsAtPeriodEnd: subscription.scheduled_change?.action === 'cancel',
+          ...(until ? { until } : {}),
+          ...(currency ? { currency } : {}),
+        },
+      },
+      { upsert: true },
+    );
+    await this.ai.setPaidPlus(userId, 'paddle', paid, until);
   }
 
   private async sync(subscription: Stripe.Subscription): Promise<void> {
@@ -298,6 +377,14 @@ export class BillingController {
     return this.store.revenueCat(authorization, body);
   }
 
+  /** Paddle's webhook: authenticated by `Paddle-Signature` over the raw body. `@TokenAuth()`, never `@Public()`. */
+  @TokenAuth()
+  @Post('paddle-webhook')
+  @HttpCode(200)
+  paddleWebhook(@Req() req: { rawBody?: Buffer }, @Headers('paddle-signature') signature: string | undefined) {
+    return this.billing.paddleWebhook(req.rawBody, signature);
+  }
+
   @TokenAuth()
   @Post('stripe-webhook')
   @HttpCode(200)
@@ -309,7 +396,7 @@ export class BillingController {
 @Module({
   imports: [MongooseModule.forFeature([{ name: BillingCustomerRow.name, schema: BillingCustomerSchema }, { name: User.name, schema: UserSchema }]), AiCoreModule],
   controllers: [BillingController],
-  providers: [BillingService, StripeGateway, StoreBillingService],
+  providers: [BillingService, StripeGateway, PaddleGateway, StoreBillingService],
   exports: [BillingService],
 })
 export class BillingModule {}

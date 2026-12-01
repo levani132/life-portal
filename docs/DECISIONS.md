@@ -3240,3 +3240,17 @@ asking the coach about them, so the photo is no longer thrown away.
   LEGAL_VERSION 2026-12-05.
 - **Keeping a scan never fails a guess**: without storage, or if a write fails, the scan keeps
   the result without its photo.
+
+---
+
+## 2026-12-01 · Paddle instead of Stripe, for now
+
+Owner's decision: Stripe needs a US company (Stripe Atlas, $500 plus yearly upkeep), because it
+does not serve businesses based in Georgia. Paddle, a merchant of record, sells to and pays out
+an Individual Entrepreneur in Georgia, and collects and pays VAT and sales tax in every country
+itself, at 5% + 50¢ a sale against Stripe's ~2.9% + 30¢ (about 30¢ more on a $5 sale).
+Lemon Squeezy (closing) and Polar (no payouts to Georgia) were ruled out; Creem and Dodo are
+cheaper but young. The Stripe code stays, off; billing rows carry `provider` so a US company
+later can run both side by side, new subscriptions on Stripe and Paddle's renewing until
+cancelled. Plus is still turned on only by the provider's signed webhook, re-reading the
+subscription from the provider.

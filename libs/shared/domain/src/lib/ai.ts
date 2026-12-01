@@ -76,6 +76,8 @@ export function usageWarning(usedShare: number, today: string, warned: Partial<R
 /** Estimated revenue in cents from paying people, less fees: web card about 2.9% + 30¢, stores 15%. */
 export function netRevenueCents(priceCents: number, source: EntitlementSource): number {
   if (source === 'stripe') return Math.max(0, Math.round(priceCents * 0.971 - 30));
+  // Paddle (merchant of record): 5% + 50¢, taxes already taken out of the price by Paddle.
+  if (source === 'paddle') return Math.max(0, Math.round(priceCents * 0.95 - 50));
   if (source === 'apple' || source === 'google') return Math.round(priceCents * 0.85);
   return 0;
 }
