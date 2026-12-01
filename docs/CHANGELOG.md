@@ -7,6 +7,10 @@ User-visible changes. Newest first.
 - The photo button next to the AI coach's message box adds a photo to your message (it counts as
   one of your photos). It is kept 90 days in your private storage, like your scans.
 
+## 2026-12-01: Up to 16 photos and videos in a post
+
+- A post, yours or a page's, can now carry 16 photos and videos instead of 10.
+
 ## 2026-12-01: The AI coach remembers further back
 
 - Ask about something you said days ago and it searches the conversation instead of guessing;
