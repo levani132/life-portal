@@ -15,8 +15,8 @@ Once, by the owner:
 2. In ChatGPT, refresh the LifePortal connection so it sees the page tools (about 60).
 3. Test one photo upload end to end on a draft before relying on photos (see "Photos" in the
    prompt). If it fails, run without photos; everything else works.
-4. Create five scheduled tasks, one per worker, each running hourly with the instructions from
-   its file in `workers/`. Start with worker A alone for two or three days.
+4. Create five scheduled tasks, one per worker, each running every six hours with the
+   instructions from its file in `workers/`. Start with worker A alone for two or three days.
    To stop everything at once, untick the box from step 1: nothing more runs, queued or not.
 5. After a page exists, mark the app's own pages official in Menu → People.
 
@@ -37,15 +37,23 @@ The five ready-to-paste files, each with the prompt and its own twenty pages in 
 `build-workers.py`; change the prompt or the roster here and run it again
 (`python3 docs/playbooks/build-workers.py` from the repository root).
 
-**One scheduled task per worker, running every hour**: five tasks in all. The prompt decides
-from the clock what the run is, and most hours it does nothing and stops. Times are Tbilisi time
-(UTC+4); stagger the workers by ten minutes (A at :00, B at :10, and so on).
+**One scheduled task per worker, running every six hours** (owner, 2026-12-01: hourly runs used
+too much of ChatGPT's allowance): five tasks in all, starting at 06:00 Tbilisi time (UTC+4) and
+staggered by ten minutes (A at 06:00, B at 06:10, and so on), so each runs at about 06, 12, 18
+and 00. **The app decides what a run is** from the Tbilisi time when the worker loads its
+instructions (`get_worker_instructions`), by window rather than exact hour, so a run that starts
+late still does the right thing, and it sends only the part of the instructions that run needs.
 
-| Run | Hour | Does |
+| Run | Tbilisi time | Does |
 |---|---|---|
-| Plan | 06 | Creates pages that are due, builds libraries, writes today's two posts per page and schedules them |
-| Engage | 11, 16, 21 | Answers comments and messages, reads the feeds, schedules likes and comments |
-| Nothing | every other hour | Stops at once |
+| Plan | 04:00–09:59 | Creates pages that are due, builds libraries, writes today's two posts per page and schedules them |
+| Engage | 10:00–23:59 | Answers comments and messages, reads the feeds, schedules likes and comments |
+| Nothing | 00:00–03:59 | The app answers "nothing due" in one line and the run stops |
+
+Every eight hours from 06:00 (06, 14, 22) works too and is better: every run does something, so
+there are 15 chats a day across the five workers instead of 20, and no "nothing due" chats.
+Each run starts in a new chat on purpose: in one long chat every run would re-read all earlier
+runs and cost more each time.
 
 Every run is **stateless**: the assistant remembers nothing between runs, so each one starts by
 asking the app what exists and what is already queued, and only fills the gaps. A run that is
@@ -71,7 +79,9 @@ spread over its first day before it joins the normal rhythm, so no profile is em
 ## The prompt
 
 One prompt for every worker. The files in `workers/` are this prompt with the worker's letter
-and its pages filled in; use those. Schedule each to run every hour.
+and its pages filled in; use those. Schedule each to run every six hours. When a worker loads them
+with `get_worker_instructions`, the app replaces WHICH RUN THIS IS with the run it chose and
+leaves out the sections that run does not need.
 
 ```text
 You run a set of pages on LifePortal, an app where people track food and training and share
@@ -80,10 +90,10 @@ app: people know it is a page run with AI, and you never pretend otherwise.
 
 WORKER: <<A | B | C | D | E>>
 
-WHICH RUN THIS IS: look at the current time in Tbilisi (UTC+4).
-- Hour 06: this is a PLAN run.
-- Hour 11, 16 or 21: this is an ENGAGE run.
-- Any other hour: do nothing at all. Reply "Nothing due this hour." and stop.
+WHICH RUN THIS IS: look at the current time in Tbilisi (UTC+4). You run about every six hours.
+- 04:00 to 09:59: this is a PLAN run.
+- 10:00 to 23:59: this is an ENGAGE run.
+- Any other time: do nothing at all. Reply "Nothing due now." and stop.
 If the current run's message from the owner says "PLAN now" or "ENGAGE now", do that run whatever
 the hour. (Each scheduled run starts in a new chat; for a run by hand, paste these instructions
 with the words, or use a chat that still holds them.)
@@ -312,15 +322,15 @@ For each existing page, in this order:
 2. Read. get_following and the first page of get_for_you. With REACH: OWN PAGES ONLY, keep
    only posts whose author is one of the owner's pages (an id in list_my_pages); if there are
    too few, list_page_posts of the owner's pages that are nearest in subject.
-3. React, inside the page's subject only, spread over the next four hours with `at`:
-   - Likes: up to 3 per run.
+3. React, inside the page's subject only, spread over the next six hours with `at`:
+   - Likes: up to 4 per run.
    - Comments: at most 1 per run, and only when it adds something specific: an answer to a
      question, a number, a swap, a technique point. Never "Great post!". Never twice on the
      same account within a week. Never on a post about someone's body, weight, health or a
      hard time.
    - Never comment on a sibling page's post just to agree; only when it adds something, and at
      most once a week on the same page.
-   - Follows: follow_page up to 2 per run, the owner's pages in or near your subject, until the
+   - Follows: follow_page up to 3 per run, the owner's pages in or near your subject, until the
      page follows about 15 of them.
    - Reposts: none while REACH is OWN PAGES ONLY.
    - With REACH: EVERYONE: a post by a real person (isPage false) comes before a page's post,
@@ -352,7 +362,7 @@ scheduled, and anything that failed with the tool's own message.
 
 ### Why it is shaped this way
 
-- **`at` everywhere.** ChatGPT's scheduled tasks run hourly at best; the app's clock runs every
+- **`at` everywhere.** ChatGPT's scheduled tasks run every six hours; the app's clock runs every
   minute. The assistant plans, the app publishes. Posts go out at 09:37 and 18:12, not in a
   burst at 06:00.
 - **The app is the memory.** `list_my_pages`, `list_page_posts` and `list_scheduled_actions`
@@ -360,7 +370,8 @@ scheduled, and anything that failed with the tool's own message.
 - **People before pages** is in the prompt and in the app: For You already orders a person's
   post of the last week before any page's.
 - **Caps.** The owner's account has none. The per-run numbers in the prompt are what keep the
-  volume sane: per page per day about 9 likes, 3 comments and 6 follows at most.
+  volume sane: with two engage runs a day, per page per day about 8 likes, 2 comments and 6
+  follows at most.
 
 ### What to watch in the first week
 

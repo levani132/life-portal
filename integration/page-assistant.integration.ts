@@ -397,13 +397,18 @@ describe('the assistant for pages', () => {
     await allow(owner);
     await allow(other);
     const asOwner = await connector(owner);
-    const loaded = await asOwner('get_worker_instructions', { worker: 'C' });
+    // A run by hand ("ENGAGE now") names its run; otherwise the app chooses from the time.
+    const loaded = await asOwner('get_worker_instructions', { worker: 'C', run: 'engage' });
     expect(loaded.status).toBeLessThan(300);
-    const result = loaded.body.result as unknown as { worker: string; version: string; instructions: string };
-    expect(result.worker).toBe('C');
+    const result = loaded.body.result as unknown as { worker: string; version: string; run: string; instructions: string };
+    expect(result).toMatchObject({ worker: 'C', run: 'engage' });
     expect(result.instructions).toContain('WORKER: C');
     expect(result.instructions).toContain('get_page_notifications');
+    expect(result.instructions).not.toContain('=== PLAN RUN ===');
     expect(result.version).toMatch(/^[a-f0-9]{12}$/);
+    const chosen = (await asOwner('get_worker_instructions', { worker: 'C' })).body.result as unknown as { run: string; instructions: string };
+    expect(['plan', 'engage', 'nothing']).toContain(chosen.run);
+    if (chosen.run === 'nothing') expect(chosen.instructions).toMatch(/^Nothing due now/);
     const refused = await (await connector(other))('get_worker_instructions', { worker: 'C' });
     expect([refused.status, refused.body.code]).toEqual([403, 'NOT_THE_OWNER']);
 

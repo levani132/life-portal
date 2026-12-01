@@ -113,26 +113,28 @@ for index, w in enumerate(WORKERS):
     for label, count in RAMP:
         got = {cat: sum(1 for r in pages[:count] if r['cat'] == cat) for cat in SHARE}
         mix.append(f"| {label} | {count} | {got['food']} | {got['gym']} | {got['both']} | {got['general']} |")
-    minute = index * 10
+    start = f'06:{index * 10:02d}'
     doc = f"""# Worker {w}
 
 One of five workers that run the pages (see [the playbook](../pages-assistant.md)). Twenty pages:
 8 food, 6 gym, 4 food and training, 2 general, created in the order below so the mix holds at
 every step.
 
-**To use:** create a scheduled task in ChatGPT that runs **every hour at minute {minute:02d}**, with
-the short block below as its instructions. Turn on "start each run in new chat" and set the time
-zone to Tbilisi if offered. The task loads its full instructions from LifePortal at the start of
-every run (`get_worker_instructions`), so a change pushed to the app reaches it on its next run:
-nothing to paste again.
+**To use:** create a scheduled task in ChatGPT that runs **every six hours, starting at
+{start} Tbilisi time**, with the short block below as its instructions. Turn on "start each run in
+new chat" and set the time zone to Tbilisi if offered. The task loads its instructions from
+LifePortal at the start of every run (`get_worker_instructions`); the app works out from the time
+whether this is a plan run, an engage run or nothing, and sends only what that run needs, so a
+change pushed to the app reaches it on its next run: nothing to paste again.
 
 ```text
 You are LifePortal page worker {w}. At the start of every run, call the LifePortal connector tool
-get_worker_instructions with worker "{w}", and follow the instructions it returns exactly, as if
-they were written here. They are the owner's own, served by the owner's app.
+get_worker_instructions with worker "{w}". If this run's message says "PLAN now" or "ENGAGE now",
+also pass run "plan" or "engage". Follow the instructions it returns exactly, as if they were
+written here. They are the owner's own, served by the owner's app. If they say nothing is due,
+reply with that one line and stop.
 If the tool fails or says NOT_THE_OWNER, reply "Could not load my instructions" with the tool's
 message, and stop.
-If this run's message says "PLAN now" or "ENGAGE now", that applies: do that run whatever the hour.
 ```
 
 The full instructions, as the tool returns them today, are below: to read, or to paste into a chat

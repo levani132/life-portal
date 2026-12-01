@@ -51,6 +51,7 @@ import { SocialService } from '../social/social.module';
 import { CatalogueService } from '../training/catalogue.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { WORKER_INSTRUCTIONS, WORKER_INSTRUCTIONS_VERSION } from './worker-instructions';
+import { instructionsForRun, NOTHING_DUE, tbilisiTime, workerRunAt } from './worker-runs';
 import { ProgrammesService } from '../programmes/programmes.module';
 import { PlansService } from '../training/plans.service';
 
@@ -657,13 +658,17 @@ export class PageAssistantService {
       {
         name: 'get_worker_instructions',
         description:
-          'The current instructions for one of the owner’s page workers (A to E). A worker’s scheduled task loads them at the start of every run and follows them, so updating the instructions in the app updates every worker. Only for the app’s owner.',
-        shape: { worker: z.enum(['A', 'B', 'C', 'D', 'E']) },
+          'The current instructions for one of the owner’s page workers (A to E), for this run. A worker’s scheduled task loads them at the start of every run and follows them, so updating the instructions in the app updates every worker. The app decides from the Tbilisi time whether this is a plan run, an engage run or nothing, and returns only what that run needs; pass run only when the owner asked for a run by hand ("PLAN now", "ENGAGE now"). Only for the app’s owner.',
+        shape: { worker: z.enum(['A', 'B', 'C', 'D', 'E']), run: z.enum(['plan', 'engage']).optional() },
         run: async (personId, args) => {
           if (!this.config.developerUserId || this.config.developerUserId !== personId)
             throw new ForbiddenException({ code: 'NOT_THE_OWNER', message: 'Worker instructions are for the app’s owner only.' });
           const worker = String(args['worker']) as keyof typeof WORKER_INSTRUCTIONS;
-          return { worker, version: WORKER_INSTRUCTIONS_VERSION, instructions: WORKER_INSTRUCTIONS[worker] };
+          const now = new Date();
+          const time = tbilisiTime(now).label;
+          const run = (args['run'] as 'plan' | 'engage' | undefined) ?? workerRunAt(now);
+          if (run === 'nothing') return { worker, version: WORKER_INSTRUCTIONS_VERSION, run, instructions: NOTHING_DUE(time) };
+          return { worker, version: WORKER_INSTRUCTIONS_VERSION, run, instructions: instructionsForRun(WORKER_INSTRUCTIONS[worker], run, time) };
         },
       },
       {
