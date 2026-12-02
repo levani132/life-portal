@@ -6,6 +6,7 @@ import { api } from './api';
 import { revalidate, useApi } from './hooks';
 import { openPaddleCheckout } from './paddle';
 import { isNativeApp } from './native';
+import { publicOrigin } from './native-build';
 
 export const money = (cents: number, currency: BillingCurrency) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase(), minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
@@ -70,7 +71,7 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
           sandbox: billing.paddle.sandbox,
           ...(billing.paddle.customerId ? { customerId: billing.paddle.customerId } : {}),
           transactionId: answer.transactionId,
-          ...(onCompleted ? {} : { successUrl: `${window.location.origin}/settings/ai-usage?checkout=done` }),
+          ...(onCompleted ? {} : { successUrl: `${publicOrigin()}/settings/ai-usage?checkout=done` }),
           onEvent: (name) => {
             if (name === 'checkout.completed') completed = true;
             if (name !== 'checkout.closed') return;

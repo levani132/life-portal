@@ -1,5 +1,6 @@
 'use client';
-import { useParams, useRouter } from 'next/navigation';
+import { usePathParam } from '../../../lib/path-param';
+import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { AppShell } from '../../../components/app-shell';
 import { ProfileView } from '../../../components/social';
@@ -12,7 +13,7 @@ import { actingPageId } from '../../../lib/identity';
  * page however you reach it: your name on a post, a shared link, a comment.
  */
 export default function PersonPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = usePathParam('id', 1);
   const { user } = useAuth();
   const router = useRouter();
   // Spec 040: "your own" is the identity in use. Acting as a page, your person's profile is

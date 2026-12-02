@@ -1,7 +1,7 @@
 'use client';
+import { usePathParam } from '../../../lib/path-param';
 
 import clsx from 'clsx';
-import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import type {
   BoardNote,
@@ -59,10 +59,10 @@ const ATTENTION_META: Record<string, { label: string; tone: 'good' | 'warn' | 'b
 };
 
 export default function BoardPage() {
-  const params = useParams<{ key: string }>();
+  const key = usePathParam('key', 1);
   return (
     <AppShell>
-      <Board boardKey={params.key} />
+      <Board boardKey={key} />
     </AppShell>
   );
 }

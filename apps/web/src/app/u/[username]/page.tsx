@@ -1,6 +1,6 @@
 'use client';
+import { usePathParam } from '../../../lib/path-param';
 
-import { useParams } from 'next/navigation';
 import { AppShell } from '../../../components/app-shell';
 import { PublicPortalView } from '../../../components/public-portal';
 import { ProfileView } from '../../../components/social';
@@ -13,7 +13,7 @@ import { useApi } from '../../../lib/hooks';
  * profile; someone without an account sees its public side, then an invitation to join.
  */
 export default function PortalAddressPage() {
-  const { username } = useParams<{ username: string }>();
+  const username = usePathParam('username', 1);
   const { user, loading } = useAuth();
   const name = decodeURIComponent(username).replace(/^@/, '');
   if (loading) return <Spinner />;

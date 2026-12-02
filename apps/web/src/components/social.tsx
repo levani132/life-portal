@@ -63,6 +63,7 @@ import { requestNotificationOffer } from './notifications';
 import { messagingAvailable, openConversation } from './messages';
 import { PortalGrid } from './portal-grid';
 import { PortalWallpaperLayer, WallpaperPicker } from './portal-wallpaper';
+import { publicOrigin } from '../lib/native-build';
 
 export function SharedWidgets({
   widgets,
@@ -673,7 +674,7 @@ function OwnHeaderActions({
   }, [copied]);
   async function share() {
     // Spec 046: a portal's address is its username.
-    const url = person.username ? `${window.location.origin}/@${person.username}` : `${window.location.origin}/people/${person.userId}`;
+    const url = person.username ? `${publicOrigin()}/@${person.username}` : `${publicOrigin()}/people/${person.userId}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: person.displayName, url });

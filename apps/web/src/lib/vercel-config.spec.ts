@@ -25,11 +25,20 @@ describe('vercel.json', () => {
     ]);
   });
 
-  it('installs from the root lockfile and leaves the build to the Vercel project settings', () => {
+  it('installs from the root lockfile and builds the native apps\' bundle before the website', () => {
     // Without this, Vercel installs nothing in apps/web (it has no package.json) and every
     // dependency comes from the build cache; a build without the cache fails with NEXT_NO_VERSION.
-    expect(Object.keys(web).sort()).toEqual(['$schema', 'git', 'installCommand', 'routes']);
+    expect(Object.keys(web).sort()).toEqual(['$schema', 'buildCommand', 'git', 'installCommand', 'routes']);
+    // LP-130: the bundle lands in public/, so the website's own build publishes it.
+    expect(web.buildCommand).toBe('node scripts/build-native-bundle.mjs && npx next build');
     expect(web.installCommand).toMatch(/^cd \.\.\/\.\. && npm ci\b/);
+  });
+
+  it('LP-130: serves the bundle manifest fresh and to the apps\' origin, and bundles as immutable', () => {
+    const latest = web.routes.find((route: { src: string }) => route.src === '^/app-bundles/latest\\.json$');
+    expect(latest).toMatchObject({ continue: true, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
+    const zip = web.routes.find((route: { src: string }) => route.src === '^/app-bundles/[^/]+\\.zip$');
+    expect(zip.headers['Cache-Control']).toContain('immutable');
   });
 
   it("does not deploy Claude's session branches, in both copies", () => {

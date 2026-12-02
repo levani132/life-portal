@@ -1,0 +1,56 @@
+import Capacitor
+import Foundation
+
+/// LP-130: which file of the bundled web app answers an address. A copy of
+/// `apps/web/src/lib/native-routes.ts` (the reference, with its test): change both together.
+/// `basePath` is set by Capacitor, and by the live updater when it switches bundles.
+struct BundleRouter: Router {
+    var basePath: String = ""
+
+    func route(for path: String) -> String {
+        let base = basePath
+        return base + BundleRouter.resolve(path) { file in
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: base + file, isDirectory: &isDirectory) && !isDirectory.boolValue
+        }
+    }
+
+    static func resolve(_ path: String, exists: (String) -> Bool) -> String {
+        var clean = path
+        if let cut = clean.firstIndex(where: { $0 == "?" || $0 == "#" }) { clean = String(clean[..<cut]) }
+        if clean.count > 1 && clean.hasSuffix("/") { clean.removeLast() }
+        if clean.isEmpty || clean == "/" { return "/index.html" }
+        if let direct = firstExisting(clean, exists) { return direct }
+
+        var segments = clean.components(separatedBy: "/")
+        if segments.count > 1 && segments[1].hasPrefix("@") && segments[1].count > 1 {
+            segments = ["", "u", String(segments[1].dropFirst())] + segments.dropFirst(2)
+        }
+        let aliased = segments.joined(separator: "/")
+        if aliased != clean, let found = firstExisting(aliased, exists) { return found }
+        for index in 1..<segments.count {
+            let segment = segments[index]
+            var kept = ""
+            if index == segments.count - 1 {
+                if segment.hasSuffix(".txt") { kept = ".txt" } else if segment.hasSuffix(".html") { kept = ".html" }
+            }
+            var candidate = segments
+            candidate[index] = "_" + kept
+            if let found = firstExisting(candidate.joined(separator: "/"), exists) { return found }
+        }
+        return "/index.html"
+    }
+
+    private static func firstExisting(_ path: String, _ exists: (String) -> Bool) -> String? {
+        let name = path.components(separatedBy: "/").last ?? ""
+        let candidates = name.contains(".") ? [path] : [path + ".html", path + "/index.html"]
+        return candidates.first(where: exists)
+    }
+}
+
+/// The app's web view controller (Main.storyboard): Capacitor's, with the bundle's routing.
+class MainViewController: CAPBridgeViewController {
+    override open func router() -> Router {
+        return BundleRouter()
+    }
+}

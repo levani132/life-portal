@@ -25,6 +25,21 @@
           ]
         }
       ]
+    },
+    {
+      "src": "^/app-bundles/latest\\.json$",
+      "headers": {
+        "Access-Control-Allow-Origin": "*",
+        "Cache-Control": "no-store"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/app-bundles/[^/]+\\.zip$",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
     }
   ]
 }

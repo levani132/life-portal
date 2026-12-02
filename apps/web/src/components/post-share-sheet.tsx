@@ -26,6 +26,7 @@ import { useSocialApi } from '../lib/social-hooks';
 import { Avatar, errorText, FRIENDS_KEY, openConversation } from './messages';
 import { actingPageId } from '../lib/identity';
 import { ErrorNote } from './ui';
+import { publicOrigin } from '../lib/native-build';
 
 interface Head {
   userId: string;
@@ -105,7 +106,7 @@ export function PostShareSheet({
   const linkInput = useRef<HTMLInputElement>(null);
   // A link-only post's link carries its key: without it the link opens for nobody new.
   const url = () => {
-    const link = new URL(`/posts/${postId}`, window.location.origin);
+    const link = new URL(`/posts/${postId}`, publicOrigin());
     if (post.shareKey) link.searchParams.set('k', post.shareKey);
     return link.href;
   };

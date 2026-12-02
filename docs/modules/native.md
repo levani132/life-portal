@@ -15,18 +15,64 @@ glass chrome, wallpaper, links), health and training, offline, then widgets and 
   pinned to 22 for Atlas, see `package.json`) and plugins (RevenueCat, health) have not caught up.
   Upgrade once they have. iOS uses Swift Package Manager (`ios/App/CapApp-SPM`), no CocoaPods.
 - **App id `one.lifeportal.app`**, name LifePortal, iOS 15+, Android 7+ (minSdk 24), targetSdk 36.
-- **It opens the live web app** (`server.url`, `https://lifeportal.one`; `LP_APP_URL` at
-  `cap sync` points a build elsewhere). Every web deploy reaches the app at once, and it talks to
-  the same API with the same `HttpOnly` session cookie, kept in the app's own web storage. Other
-  hosts (Paddle, Google, links in posts) open in the system browser (`allowNavigation`). When the
-  site cannot be reached the shell shows `www/offline.html` (`server.errorPath`). LP-130 replaces
-  this with a bundled copy plus live updates, for a fast and offline start.
-- **Plugins now:** App, Keyboard (`resize: 'none'`: the web app already handles the keyboard the
+- **It carries its own copy of the web app** (LP-130, below), so it opens without the network.
+  `LP_APP_URL` at `cap sync` instead opens a running website, for trying a change from a laptop;
+  never in a build for the stores. Other hosts (Paddle, Google, links in posts) open in the system
+  browser.
+- **Plugins now:** App, LiveUpdate (Capawesome, MIT, used without its cloud), Keyboard (`resize: 'none'`: the web app already handles the keyboard the
   way the browsers show it, LP-110), SplashScreen (hidden by the web app once drawn, else after
   4 s), StatusBar. Haptics and the rest come with LP-140.
 - **Icons and launch screen** come from `assets/` (the web icon's mark on `#0C0E14`):
   `npm i --no-save sharp && node apps/mobile/assets/make-icons.cjs` rewrites every size in both
   projects.
+
+## The bundled app and live updates (LP-130)
+
+The app's pages are on the phone; only data comes over the network.
+
+- **The native build.** `LP_NATIVE_BUILD=1 next build` (`next.config.js`) makes the web app as
+  plain files (`output: 'export'`) into `apps/web/.next-native`. `apps/web/scripts/build-native-bundle.mjs`
+  runs it with the API's full address (`LP_NATIVE_API_URL`, default `https://lifeportal.one/api`)
+  and either copies it into `apps/mobile/www` (`--mobile`, before `cap sync`: the copy each store
+  build ships with) or zips it into `public/app-bundles/<id>.zip` with `latest.json`
+  (`{id, url, sha256, minNativeBuild}`), which is how the website's own Vercel deploy
+  (`buildCommand` in `apps/web/vercel.json`) publishes every bundle. The bundle is the app's code,
+  as public as the website's scripts; `latest.json` is served `no-store` with CORS open, zips as
+  immutable.
+- **Server-only files** end in `.web.ts(x)` and native-only ones in `.native.tsx`
+  (`pageExtensions`): the CSP proxy (`proxy.web.ts`), `/app-version`, a post's metadata and preview
+  image (`posts/[id]/layout.web.tsx`, `preview-image/route.web.tsx`) are the website's alone. Root
+  layout reads the CSP nonce only on the website.
+- **Pages with an id in their address** (posts, portals `/u` and `/@`, people, chats, boards, page
+  settings) are built once with the id `_` by a `layout.native.tsx` (`templateParams`), and the
+  page reads its id with `usePathParam()` (`lib/path-param.ts`), which takes it from the address
+  in the native build. On the website that file does not exist: a static-params function would make
+  the page static, and the per-request nonce forbids that (it failed with `DYNAMIC_SERVER_USAGE`).
+- **Which file answers an address** is `resolveBundlePath()` (`lib/native-routes.ts`, tested): a
+  page is `<path>.html`, `/@name` is `/u/name`, and an unknown segment is tried as `_` (keeping
+  `.txt` for Next's data files, so client navigation to `/posts/66a1…` loads `/posts/_.txt`). The
+  native copies are `BundleRouter.swift` (Capacitor's `Router`, via `MainViewController` in
+  `Main.storyboard`) and `BundleWebViewClient.java` + `BundleRoutes.java` (Capacitor's Android
+  server only ever passes `/index.html` to its own route hook, so the request is rewritten before
+  it). Change all three together.
+- **Signing in** uses the API's body mode: the bundle calls an absolute API address, so there is no
+  first-party cookie; access and refresh tokens are kept by the page (localStorage in the app's
+  own sandbox for now; the Keychain / Keystore is LP-142). The API allows the apps' origins
+  (`NATIVE_APP_ORIGINS`: `capacitor://localhost`, `https://localhost`).
+- **Updates** (`lib/live-update.ts`): at start the page calls `LiveUpdate.ready()` (a bundle that
+  does not within 10 s is rolled back and blocked), then reads `latest.json`; a bundle that is not
+  the one running and that this native build can run (`minNativeBuild`, from
+  `apps/mobile/min-native-build.json`, against the store build number) is downloaded, checked
+  against its SHA-256 and set for the next start. It is applied at the next start, or on returning
+  after 30 minutes away when nothing is being typed. Raise `minNativeBuild` in the change that makes
+  the web need something new from the native layer.
+- **Links people share** use `publicOrigin()` (the website's address) because the page's own origin
+  is the phone.
+
+Checked on 2026-12-02 by serving `.next-native` with `resolveBundlePath()` against a local API:
+the home screen drew in about 270 ms; a post, a portal by `/@name` and a profile opened from their
+addresses; a reload on a post kept it; moving from a profile to a post stayed in the same document.
+Not yet run on a device.
 
 ## What the web app does inside it
 
@@ -35,7 +81,7 @@ the page's scripts; the shell also appends `LifePortalApp` to the user agent for
 tests. `NativeShell` (mounted by the root layout) sets `<html data-native="ios|android">` and
 hides the launch screen. Inside the app:
 
-- **No service worker** and **no web push**: `pushSupport()` answers `'native'`, the "get
+- **No service worker**, no `VersionGuard` (bundles are replaced whole) and **no web push**: `pushSupport()` answers `'native'`, the "get
   notified" offer never opens and Settings says notifications come with an app update (LP-134).
 - **No Google button**: Google refuses OAuth in an app's web view (`disallowed_useragent`);
   native Google and Apple sign-in are LP-139.
@@ -47,7 +93,8 @@ hides the launch screen. Inside the app:
 
 ## Builds (LP-145)
 
-`.github/workflows/native.yml` runs when `apps/mobile/**` changes, or by hand (Actions → native →
+`.github/workflows/native.yml` builds the bundle into `www` first, and runs when `apps/mobile/**`,
+the bundle script or `next.config.js` changes, or by hand (Actions → native →
 Run workflow): Android `assembleDebug` on Linux, uploading `LifePortal-android-debug` (an APK that
 installs on any Android phone with "install unknown apps" allowed), and an unsigned iOS simulator
 build on macOS (to catch a broken project; macOS minutes cost ten times Linux ones). The Android

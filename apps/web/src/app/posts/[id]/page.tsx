@@ -1,6 +1,7 @@
 'use client';
+import { usePathParam } from '../../../lib/path-param';
 import { Suspense } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { type FoodPost } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { PostCard } from '../../../components/posts';
@@ -18,7 +19,7 @@ export default function PostPage() {
   );
 }
 function PostDetail() {
-  const { id } = useParams<{ id: string }>();
+  const id = usePathParam('id', 1);
   // `?share=1`: arrived from sharing something in Food or Training, so the share sheet opens.
   const params = useSearchParams();
   const share = params.get('share') === '1';

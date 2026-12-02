@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { NATIVE_BUILD } from '../lib/native-build';
 
 /** This build's id, baked in at build time (`next.config.js`). */
 const BUILD = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev';
@@ -30,7 +31,8 @@ const typing = () => {
  */
 export function VersionGuard() {
   useEffect(() => {
-    if (BUILD === 'dev') return;
+    // LP-130: the native app carries its copy and replaces it whole (`lib/live-update.ts`).
+    if (BUILD === 'dev' || NATIVE_BUILD) return;
     let stale = false;
     const check = async () => {
       if (stale || document.visibilityState !== 'visible') return;
@@ -116,7 +118,9 @@ export function NavigationWatch() {
     let linkTimer = 0;
     let backTimer = 0;
     const onClick = (event: MouseEvent) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      // A link whose click the app cancelled (a portal widget opening its folder, a card in edit
+      // mode) is not a navigation: loading it in full would leave the folder for the link's page.
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
       const url = new URL(link.href, window.location.href);

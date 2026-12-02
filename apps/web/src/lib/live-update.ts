@@ -1,0 +1,90 @@
+'use client';
+
+import { SITE_URL } from './native-build';
+
+/**
+ * LP-130: the native app's copy of the web app is replaced whole, in the background. The website's
+ * deploy also publishes the copy for the apps (`scripts/build-native-bundle.mjs`):
+ * `/app-bundles/latest.json` names the newest bundle, its zip, its SHA-256 and the oldest native
+ * build it runs on. The app:
+ *
+ * 1. tells the updater it started fine (`ready()`); a bundle that never gets that far within ten
+ *    seconds is rolled back to the previous one and never fetched again (capacitor.config.ts);
+ * 2. asks for `latest.json` at start and when it comes back after a while; a newer bundle this
+ *    native build can run is downloaded, checked against its hash, and set for the next start;
+ * 3. applies it at the next start, or when the person returns after half an hour away and is not
+ *    typing (a short absence can be the camera, mid-way through a screen).
+ */
+export interface BundleManifest {
+  id: string;
+  url: string;
+  sha256: string;
+  /** The oldest native build (the store build number) this bundle runs on. */
+  minNativeBuild: number;
+}
+
+const BUILD = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev';
+const CHECK_AFTER_MS = 15 * 60 * 1000;
+const APPLY_AFTER_AWAY_MS = 30 * 60 * 1000;
+
+/** Whether a manifest offers something this app should fetch. Pure, for the test. */
+export function wantsBundle(latest: BundleManifest | null, state: { running: string; current: string | null; next: string | null; nativeBuild: number }): boolean {
+  if (!latest || !latest.id || !latest.url || !/^[0-9a-f]{64}$/.test(latest.sha256)) return false;
+  if (latest.id === state.running || latest.id === state.current || latest.id === state.next) return false;
+  return Number.isFinite(state.nativeBuild) && state.nativeBuild >= latest.minNativeBuild;
+}
+
+let started = false;
+
+export async function startLiveUpdates(): Promise<void> {
+  if (started) return;
+  started = true;
+  const [{ LiveUpdate }, { App }] = await Promise.all([import('@capawesome/capacitor-live-update'), import('@capacitor/app')]);
+  await LiveUpdate.ready();
+
+  let lastCheck = 0;
+  let hiddenAt: number | null = null;
+  const check = async () => {
+    lastCheck = Date.now();
+    try {
+      const response = await fetch(`${SITE_URL}/app-bundles/latest.json`, { cache: 'no-store' });
+      if (!response.ok) return;
+      const latest = (await response.json()) as BundleManifest;
+      const [current, next, info] = await Promise.all([LiveUpdate.getCurrentBundle(), LiveUpdate.getNextBundle(), App.getInfo()]);
+      const state = { running: BUILD, current: current.bundleId, next: next.bundleId, nativeBuild: Number(info.build) };
+      if (!wantsBundle(latest, state)) return;
+      const { bundleIds } = await LiveUpdate.getBundles();
+      if (!bundleIds.includes(latest.id)) {
+        await LiveUpdate.downloadBundle({ url: new URL(latest.url, SITE_URL).href, bundleId: latest.id, checksum: latest.sha256 });
+      }
+      await LiveUpdate.setNextBundle({ bundleId: latest.id });
+    } catch {
+      // No connection, or a bad download: the app keeps the copy it has and tries again later.
+    }
+  };
+  void check();
+
+  void App.addListener('appStateChange', ({ isActive }) => {
+    if (!isActive) {
+      hiddenAt = Date.now();
+      return;
+    }
+    const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+    hiddenAt = null;
+    void (async () => {
+      if (away >= APPLY_AFTER_AWAY_MS && !typing()) {
+        const next = await LiveUpdate.getNextBundle().catch(() => ({ bundleId: null }));
+        if (next.bundleId) {
+          await LiveUpdate.reload();
+          return;
+        }
+      }
+      if (Date.now() - lastCheck >= CHECK_AFTER_MS) await check();
+    })();
+  });
+}
+
+function typing(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+}

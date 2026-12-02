@@ -1,13 +1,11 @@
-import { APP_NAME, APP_WORDMARK } from '../../../lib/brand';
+import { APP_NAME, APP_WORDMARK } from '../../../../lib/brand';
 import { ImageResponse } from 'next/og';
-import { MACRO_HEX } from '../../../lib/macro-colors';
+import { MACRO_HEX } from '../../../../lib/macro-colors';
 import { macroShares, ringArcs } from '@life-portal/shared-domain';
 import type { PublicPostPreview } from '@life-portal/shared-types';
-import { fetchPublicPreview } from '../../../lib/public-preview';
+import { fetchPublicPreview } from '../../../../lib/public-preview';
 
-export const size = { width: 1200, height: 630 };
-export const contentType = 'image/png';
-export const alt = `A post on ${APP_NAME}`;
+const size = { width: 1200, height: 630 };
 
 const BG = '#0C0E14';
 const INK = '#F4F5F8';
@@ -122,7 +120,12 @@ function Brand() {
   );
 }
 
-export default async function Image({ params }: { params: Promise<{ id: string }> }) {
+/**
+ * The link-preview image of a post (spec 017), at `/posts/<id>/preview-image` and named by the
+ * post's metadata (`layout.tsx`). A route rather than `opengraph-image.tsx` since LP-130: the
+ * native build has no server, and this file is left out of it by its `.web.tsx` name.
+ */
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const preview = await fetchPublicPreview(id);
   const title = preview?.title || (preview ? 'A post' : `A post on ${APP_NAME}`);

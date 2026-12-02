@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: A portal's widgets open their folder and stay there
+
+- Tapping a widget on a portal opened its folder, then about six seconds later jumped to that
+  module's screen. It now stays open. (A side effect of the LP-128 link check.)
+
 ## 2026-12-02: The coach offers Plus when Free's chat runs out
 
 - On Free, when today's or this month's AI coach chat is used up, the coach now says Plus would

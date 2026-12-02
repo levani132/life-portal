@@ -1,0 +1,4 @@
+{
+  "// minNativeBuild": "LP-130: the oldest store build (build number) that can run bundles built from this commit. Raise it in the same change that makes the web app need something new from the native layer (a plugin, a permission), so older apps keep their bundle until the store update. See docs/modules/native.md.",
+  "minNativeBuild": 1
+}

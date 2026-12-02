@@ -58,7 +58,7 @@ describe('colour roles', () => {
   const LITERAL_ALLOWED = new Set([
     'app/layout.tsx',
     'app/manifest.ts',
-    'app/posts/[id]/opengraph-image.tsx',
+    'app/posts/[id]/preview-image/route.web.tsx',
     'components/google-button.tsx',
     'components/log-food-modal.tsx',
     // The cameras: a live picture is dark whatever the theme, and so are their controls.

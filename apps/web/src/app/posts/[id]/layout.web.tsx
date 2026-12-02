@@ -10,7 +10,7 @@ const GENERIC = {
 };
 
 /**
- * Link previews (spec 017). Only a public post gets its title, author and macros; anything else
+ * Link previews (spec 017), on the website only (`.web.tsx`, LP-130). Only a public post gets its title, author and macros; anything else
  * gets the same generic text, so a preview never reveals that a private post exists.
  */
 export async function generateMetadata({
@@ -30,8 +30,9 @@ export async function generateMetadata({
   return {
     title,
     description,
-    openGraph: { title, description, type: 'article', siteName: APP_NAME },
-    twitter: { card: 'summary_large_image', title, description },
+    // The image is a route of the website only (`preview-image/route.web.tsx`, LP-130).
+    openGraph: { title, description, type: 'article', siteName: APP_NAME, images: [{ url: `/posts/${id}/preview-image`, width: 1200, height: 630, alt: `A post on ${APP_NAME}` }] },
+    twitter: { card: 'summary_large_image', title, description, images: [`/posts/${id}/preview-image`] },
   };
 }
 

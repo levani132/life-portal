@@ -5,7 +5,8 @@ export default [
   ...nx.configs['flat/typescript'],
   ...nx.configs['flat/javascript'],
   {
-    ignores: ['**/dist', '**/out-tsc'],
+    // LP-130: the native bundle and the copies Capacitor makes of it are build output.
+    ignores: ['**/dist', '**/out-tsc', '**/.next-native', 'apps/mobile/www', 'apps/mobile/ios/App/App/public', 'apps/mobile/android/app/src/main/assets/public', 'apps/mobile/android/**/build', 'apps/web/public/app-bundles'],
   },
   {
     files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'],

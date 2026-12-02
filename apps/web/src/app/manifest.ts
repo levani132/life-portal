@@ -7,6 +7,9 @@ import type { MetadataRoute } from 'next';
  * `display: 'standalone'` is the point of the exercise: this is a dashboard the owner opens several
  * times a day from a phone home screen, and the browser chrome is wasted vertical space.
  */
+/** Static content; the native build (LP-130) needs it said. */
+export const dynamic = 'force-static';
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',

@@ -3537,3 +3537,23 @@ browser sign-in (refused in web views; LP-139), web push and the service worker 
 The owner publishes as an individual entrepreneur, so the stores name the owner; Play's 12-tester
 closed test applies to that account type. Subscriptions in the apps are the stores' own.
 
+## 2026-12-02: The native apps carry their own copy of the web app (LP-130)
+
+The first shell opened lifeportal.one, which is as slow as the PWA: every page is rendered per
+request (the CSP nonce makes it dynamic) and nothing shows without the network. The apps now ship
+a static export of the same Next app and replace it whole in the background, so they open
+instantly and offline, and a web deploy still reaches them without a store release. Choices:
+
+- **One codebase, two builds**, separated by file name (`.web.tsx` / `.native.tsx`) rather than by
+  runtime checks, because Next refuses some exports in a static build and others (a static-params
+  function) change how the website renders.
+- **Pages with ids are one template each**, served for every id by the native file server, because
+  a static export can only contain the ids known at build time. The rule lives in one tested TS
+  function and two native copies.
+- **Bundles are published by the website's own deploy** (`public/app-bundles`), not a bucket or a
+  live-update service: they are public code, the deploy is atomic, and it needs no new account or
+  secret. Capawesome's live-update plugin (MIT) downloads and rolls back; its cloud is not used.
+- **Sessions travel as bearer tokens** in the app: a page on `capacitor://localhost` cannot have a
+  first-party cookie for any server, so the API's body mode (kept since #29 for other clients) is
+  what the app uses; moving the tokens into the Keychain / Keystore is LP-142.
+

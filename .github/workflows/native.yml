@@ -1,6 +1,7 @@
 # LP-70 / LP-145: builds the native apps (apps/mobile, Capacitor) so a broken native project is
-# caught without a Mac at hand. Android gives a debug APK as an artifact, installable on a phone
-# straight away; iOS builds for the simulator, unsigned. Signed TestFlight and Play builds come
+# caught without a Mac at hand. Each carries the web app's bundle as of that commit (LP-130; later
+# changes reach installed apps as live updates). Android gives a debug APK as an artifact,
+# installable on a phone straight away; iOS builds for the simulator, unsigned. Signed TestFlight and Play builds come
 # with the store accounts (LP-145). macOS minutes cost ten times Linux ones, so this runs only
 # when the native project changes, or by hand.
 name: native
@@ -10,6 +11,8 @@ on:
     branches: [main]
     paths:
       - 'apps/mobile/**'
+      - 'apps/web/scripts/build-native-bundle.mjs'
+      - 'apps/web/next.config.js'
       - '.github/workflows/native.yml'
   workflow_dispatch:
 
@@ -36,6 +39,8 @@ jobs:
           java-version: '21'
           cache: gradle
       - run: npm ci --no-audit --no-fund
+      # LP-130: the app carries its own copy of the web app.
+      - run: node apps/web/scripts/build-native-bundle.mjs --mobile
       - run: npx cap sync android
         working-directory: apps/mobile
       - run: ./gradlew assembleDebug --no-daemon
@@ -61,6 +66,7 @@ jobs:
         with:
           xcode-version: latest-stable
       - run: npm ci --no-audit --no-fund
+      - run: node apps/web/scripts/build-native-bundle.mjs --mobile
       - run: npx cap sync ios
         working-directory: apps/mobile
       - name: Build for the simulator (unsigned)

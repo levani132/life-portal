@@ -26,6 +26,9 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
+// LP-130: as `proxy.web.ts` (left out of the native build) Next looks for a default export.
+export default proxy;
+
 export const config = {
   matcher: [
     {

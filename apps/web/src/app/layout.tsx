@@ -11,6 +11,7 @@ import { AuthProvider } from '../lib/auth-context';
 import { PortalShell } from '../components/app-shell';
 import { ServiceWorkerRegistration } from '../components/service-worker';
 import { NativeShell } from '../components/native-shell';
+import { NATIVE_BUILD } from '../lib/native-build';
 import { NavigationWatch, VersionGuard } from '../components/version-guard';
 
 export const metadata: Metadata = {
@@ -63,7 +64,8 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Issue #33: the per-request nonce from `proxy.ts`. Reading it renders every page on request.
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
+  // LP-130: the native apps' copy has no server and no per-request nonce (its policy is fixed).
+  const nonce = NATIVE_BUILD ? undefined : ((await headers()).get('x-nonce') ?? undefined);
   return (
     <html lang="en" suppressHydrationWarning>
       <head>

@@ -55,6 +55,12 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
     }),
   );
 
-  app.enableCors({ origin: config.corsOrigins, credentials: true });
+  // LP-130: the iPhone and Android apps' pages come from the phone (`capacitor://localhost` on iOS,
+  // `https://localhost` on Android) and call the API with a bearer token, never a cookie.
+  app.enableCors({ origin: [...config.corsOrigins, ...NATIVE_APP_ORIGINS], credentials: true });
   app.enableShutdownHooks();
 }
+
+/** LP-130: the origins of the native apps' bundled pages. */
+export const NATIVE_APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
+

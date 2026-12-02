@@ -1,6 +1,7 @@
 'use client';
+import { usePathParam } from '../../../../lib/path-param';
 
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import Link from 'next/link';
 import { Bookmark, Eye, Heart, MessageCircle, Repeat2 } from 'lucide-react';
@@ -24,7 +25,7 @@ export default function ManagePageScreen() {
  * its insights, pinned post and managers).
  */
 function ManagePage() {
-  const { id } = useParams<{ id: string }>();
+  const id = usePathParam('id', 2);
   const mine = useApi<MyPages>('/pages');
   if (mine.error) return <ErrorNote message={(mine.error as Error).message} />;
   if (!mine.data) return <Spinner />;
