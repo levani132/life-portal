@@ -824,6 +824,16 @@ export function Composer({
         maxLength={maxLength}
         value={text}
         onChange={(event) => setText(event.target.value)}
+        // LP-112: a tap on the box focuses it without letting iOS scroll the page to reveal it.
+        // The box sits where the keyboard will be, so iOS would scroll the page behind the chat
+        // up (animated), and the header jumped with it. The post composer never jumped because
+        // its text sits above the keyboard. Once focused, taps behave natively (moving the caret).
+        onTouchEnd={(event) => {
+          const el = area.current;
+          if (!el || document.activeElement === el) return;
+          event.preventDefault();
+          el.focus({ preventScroll: true });
+        }}
         onKeyDown={(event) => {
           // Enter sends on a keyboard; Shift+Enter (and phones' return key) adds a line.
           if (

@@ -3441,3 +3441,12 @@ Claude Code sessions push their work to a `claude/<name>` branch as well as to `
 Vercel built a preview for each of those pushes: a second deployment of every change, which the
 owner did not want. `git.deploymentEnabled` in both `vercel.json` files now turns off
 deployments for `claude/**`; `main` deploys as before.
+
+## 2026-12-02: A tap on the chat's message box focuses it without a scroll (LP-112)
+
+The owner's video, with the diagnostic on, showed `scrollY 415` while the keyboard was up. iOS
+scrolled the page behind the fixed chat to bring the message box, which sits where the keyboard
+appears, into view. It animates that scroll, and the header moved with it. The post composer
+never did this because its text box sits above the keyboard, so there was nothing to reveal. The
+chat's box now takes a first tap itself: it cancels the touch and calls
+`focus({ preventScroll: true })`. Once the box is focused, taps behave natively.

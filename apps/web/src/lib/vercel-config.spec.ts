@@ -28,7 +28,12 @@ describe('vercel.json', () => {
   it('installs from the root lockfile and leaves the build to the Vercel project settings', () => {
     // Without this, Vercel installs nothing in apps/web (it has no package.json) and every
     // dependency comes from the build cache; a build without the cache fails with NEXT_NO_VERSION.
-    expect(Object.keys(web).sort()).toEqual(['$schema', 'installCommand', 'routes']);
+    expect(Object.keys(web).sort()).toEqual(['$schema', 'git', 'installCommand', 'routes']);
     expect(web.installCommand).toMatch(/^cd \.\.\/\.\. && npm ci\b/);
+  });
+
+  it("does not deploy Claude's session branches, in both copies", () => {
+    expect(web.git).toEqual({ deploymentEnabled: { 'claude/**': false } });
+    expect(root.git).toEqual(web.git);
   });
 });

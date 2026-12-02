@@ -26,6 +26,12 @@ test('a long chat opens at the newest message and loads older ones while scrolli
   // Nothing scrolls the page itself: the header can never move.
   expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
 
+  // A tap on the message box focuses it without scrolling anything (LP-112).
+  await page.getByRole('textbox', { name: 'Message' }).tap();
+  await expect(page.getByRole('textbox', { name: 'Message' })).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.getByRole('textbox', { name: 'Message' }).blur();
+
   // The keyboard makes the visible area shorter: the header stays at the top and the newest
   // message stays just above the composer (the browser here resizes; iOS shrinks the viewport).
   const size = page.viewportSize()!;
