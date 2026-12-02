@@ -6,6 +6,7 @@ import { PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhotosView } from
 import { api } from '../../lib/api';
 import { workoutPhotoDraft, type WorkoutPhotoDraft } from '../../lib/after-finish';
 import { Modal } from '../ui';
+import { ProgressCamera } from './progress-camera';
 
 /** One slot: the free single one (`angle` absent), or one of the angles in use (Plus). */
 export interface ProgressSlot {
@@ -74,6 +75,7 @@ export function ProgressSlots({
   onClear,
   consented,
   askConsent,
+  guided = false,
 }: {
   slots: ProgressSlot[];
   drafts: Record<string, { previewUrl: string } | undefined>;
@@ -82,10 +84,13 @@ export function ProgressSlots({
   onClear: (slot: ProgressSlot) => void;
   consented: boolean;
   askConsent: () => void;
+  /** Plus: an angle's slot opens the camera with the last photo (or an outline) as a guide. */
+  guided?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<ProgressSlot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [camera, setCamera] = useState<ProgressSlot | null>(null);
   return (
     <div>
       <input
@@ -133,7 +138,8 @@ export function ProgressSlots({
                   onClick={() => {
                     if (!consented) return askConsent();
                     target.current = slot;
-                    input.current?.click();
+                    if (guided && slot.angle) setCamera(slot);
+                    else input.current?.click();
                   }}
                 >
                   <Camera size={20} aria-hidden />
@@ -145,6 +151,24 @@ export function ProgressSlots({
         })}
       </ul>
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+      {camera?.angle && (
+        <ProgressCamera
+          angle={camera.angle}
+          onClose={() => setCamera(null)}
+          onLibrary={() => {
+            target.current = camera;
+            input.current?.click();
+            setCamera(null);
+          }}
+          onCapture={(blob) => {
+            const slot = camera;
+            setCamera(null);
+            void workoutPhotoDraft(blob)
+              .then((draft) => onPick(slot, draft))
+              .catch(() => setError('That photo could not be used.'));
+          }}
+        />
+      )}
     </div>
   );
 }

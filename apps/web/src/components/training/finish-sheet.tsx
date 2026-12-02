@@ -218,6 +218,7 @@ export function FinishSheet({
               slots={slots}
               drafts={progress}
               consented={progressView.data.consented}
+              guided={progressView.data.plus}
               askConsent={consent.ask}
               onPick={(slot, draft) => setProgress((now) => ({ ...now, [slot.key]: draft }))}
               onClear={(slot) => setProgress((now) => ({ ...now, [slot.key]: undefined }))}

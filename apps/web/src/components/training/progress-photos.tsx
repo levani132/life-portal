@@ -2,7 +2,8 @@
 
 import clsx from 'clsx';
 import { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Lightbulb, Lock, Settings2, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Lightbulb, Lock, Settings2, Sparkles, Trash2 } from 'lucide-react';
+import { ProgressCompare } from './progress-compare';
 import { PROGRESS_ANGLES, PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhoto, type ProgressPhotosView } from '@life-portal/shared-types';
 import { formatDay } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
@@ -84,6 +85,7 @@ export function ProgressPhotos() {
           drafts={todays}
           busyKey={saving}
           consented={data.consented}
+          guided={data.plus}
           askConsent={consent.ask}
           onPick={put}
           onClear={(slot) => {
@@ -320,6 +322,10 @@ function Viewer({
   const full = useApi<ProgressPhoto>(`/training/progress/photos/${photo.id}`);
   const start = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
+  // Plus: compare with another day of the same angle (the earliest, to start with).
+  const sameAngle = photos.filter((each) => each.id !== photo.id && each.angle === photo.angle);
+  const [comparing, setComparing] = useState(false);
+  if (comparing && sameAngle.length) return <ProgressCompare photo={photo} others={sameAngle} onClose={() => setComparing(false)} />;
   // Newest first on the page, so "older" is the next index.
   const older = index < photos.length - 1 ? () => onIndex(index + 1) : undefined;
   const newer = index > 0 ? () => onIndex(index - 1) : undefined;
@@ -378,6 +384,11 @@ function Viewer({
               </option>
             ))}
           </Select>
+        )}
+        {plus && sameAngle.length > 0 && (
+          <button type="button" className="btn-ghost shrink-0" onClick={() => setComparing(true)}>
+            <Columns2 size={15} aria-hidden /> Compare
+          </button>
         )}
         <button
           type="button"

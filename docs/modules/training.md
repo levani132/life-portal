@@ -1063,7 +1063,14 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
   (Plus), the assign question, a grid by day, and a full-size viewer that swipes through what is
   shown (one angle at a time in Plus). The first tap on a slot asks for consent; the picker opens
   on the next tap (iOS blocks a picker opened after a dialog).
-- Later (Plus): overlay camera, comparison, AI analysis in words.
+- **Camera with a guide (Plus, LP-118)**: an angle's slot opens `ProgressCamera` (the shared
+  `camera-stream`, front camera first, 3 or 10 s timer, flip, "choose from your photos"). The guide
+  is the last photo of that angle at adjustable opacity, mirrored with the preview, or a drawn
+  outline of the pose (`OUTLINES`, nothing shipped). The frame is captured unmirrored and re-drawn
+  like any photo.
+- **Comparing (Plus, LP-118)**: from a photo, Compare with another day of the same angle (the
+  earliest first): side by side, or a slider that wipes between them, with the days apart.
+- Later (Plus only, no free try): AI analysis in words.
 
 ## Deletion
 

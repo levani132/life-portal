@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Progress photos: a camera that lines you up, and comparing
+
+- Plus: taking a progress photo opens a camera with your last photo of that angle faded over it,
+  so you stand the same way every time (or an outline of the pose for your first one), with a
+  timer to step back.
+- Plus: compare two days of the same angle side by side, or with a slider.
+
 ## 2026-12-02: Progress photos
 
 - Keep private photos of your body to see your progress: when you finish a workout, or from

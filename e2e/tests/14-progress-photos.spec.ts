@@ -31,6 +31,14 @@ test('progress photos ask first, offer one slot, and one per chosen angle in Plu
     await expect(page.getByRole('button', { name: `Add ${label}` })).toBeVisible();
   }
   await snap(page, '14-progress-plus');
+  // Plus: an angle's slot opens the camera with a guide (an outline, before the first photo).
+  await page.getByRole('button', { name: 'Add Front double biceps' }).click();
+  const camera = page.getByRole('dialog', { name: 'Camera: Front double biceps' });
+  await expect(camera).toBeVisible();
+  await expect(camera.getByRole('button', { name: 'Choose from your photos' })).toBeVisible();
+  await snap(page, '14-progress-camera');
+  await camera.getByRole('button', { name: 'Close the camera' }).click();
+  await expect(camera).toHaveCount(0);
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '14-progress-plus-dark');
 });
