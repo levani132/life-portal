@@ -6,6 +6,18 @@ LP-130 speed, LP-140 native feel, LP-142 secure session), what review requires (
 with Apple, LP-71 in-app subscriptions, LP-74 store listings), native replacements (camera, push,
 glass chrome, wallpaper, links), health and training, offline, then widgets and the watch.
 
+## Opening the projects
+
+On a fresh checkout (Node 22, `npm ci` first), the native projects lack what Capacitor generates
+and git ignores (the bundled web app, `android/capacitor-cordova-android-plugins`, the copied
+config), and Android Studio fails with "Could not read script … cordova.variables.gradle". Run:
+
+- `npm run mobile:sync`: builds the bundle into `apps/mobile/www` and runs `cap sync`;
+- `npm run mobile:android` / `npm run mobile:ios`: the same, then opens Android Studio / Xcode.
+
+Open `apps/mobile/android` (not `apps/mobile`) in Android Studio. Run `mobile:sync` again after
+pulling changes to the web app or the native plugins.
+
 ## The shell (LP-70)
 
 - **`apps/mobile`** is an Nx project (`project.json`, so the Capacitor CLI accepts the monorepo)
