@@ -19,7 +19,9 @@ test('finishing posts the workout, and History has list, tiles and calendar', as
   await page.getByRole('button', { name: 'Finish', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Finish workout' });
   await expect(sheet.getByRole('button', { name: /Add a photo/ })).toBeVisible();
-  await sheet.locator('input[type="file"]').setInputFiles(join(__dirname, '../../apps/web/public/meal-tests/banana-oatmeal.jpg'));
+  // Spec 055: the progress photo slot sits beside the workout photo.
+  await expect(sheet.getByRole('button', { name: 'Add Progress photo' })).toBeVisible();
+  await sheet.getByRole('region', { name: 'Workout photo' }).locator('input[type="file"]').setInputFiles(join(__dirname, '../../apps/web/public/meal-tests/banana-oatmeal.jpg'));
   await expect(sheet.getByRole('img', { name: 'Workout photo' })).toBeVisible();
   await sheet.getByLabel('Workout notes').fill('Push day, felt strong');
   await sheet.getByRole('checkbox').last().check();

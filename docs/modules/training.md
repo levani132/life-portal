@@ -1039,6 +1039,32 @@ without it and says so.
 it), remembered on the device. A workout's page shows its photo (tap for full size, Change,
 Remove) or "Add a photo".
 
+## Progress photos (spec 055)
+
+Private photos of the body over time; `specs/055-progress-photos/spec.md` has the owner's
+decisions. `progress_photos` (`{userId, day, angle?, sessionId?, photo, thumb}`, files at
+`progress/<user>/<id>.jpg` and `-t.jpg`) and `progress_settings` (`{userId, consentAt?,
+angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
+
+- **Consent first**: `POST /training/progress/consent`; `PUT …/photos` answers 403
+  `CONSENT_REQUIRED` without it. Body photos are health information.
+- **Slots**: a day has one photo per slot. Free has one slot (no `angle`); Plus (or the free week,
+  `AiCoreService.tierOf`) chooses angles (`PUT …/angles`, from `PROGRESS_ANGLES`, ten) and has a
+  slot per angle. A new photo in a taken slot replaces it and deletes its files. A day after
+  today is refused. Angles in Free are 403 `PLUS_REQUIRED`.
+- **Moving to Plus**: photos with no angle are counted (`unassigned`) and the screen asks which
+  angle they were: `POST …/assign {angle}` gives them all that angle; `PATCH …/photos/:id
+  {angle}` moves one (the slot it moves into keeps one photo).
+- **Reads**: `GET /training/progress?angle=&before=` (60 a page, newest day first, small links
+  only; `summary=1` for the finish sheet: no photos), `GET …/photos/:id` (both links). Signed per
+  read; `no-store`. Closed to pages. Never on a portal, in a post or sent anywhere.
+- **Web**: the finish sheet's "Progress photos" slots (uploaded by the recap with the workout's
+  day and id, `lib/after-finish.ts`); `/training/progress` (from History): today's slots, angles
+  (Plus), the assign question, a grid by day, and a full-size viewer that swipes through what is
+  shown (one angle at a time in Plus). The first tap on a slot asks for consent; the picker opens
+  on the next tap (iOS blocks a picker opened after a dialog).
+- Later (Plus): overlay camera, comparison, AI analysis in words.
+
 ## Deletion
 
 There is no account deletion feature yet (as for messages and notifications). When one is added,

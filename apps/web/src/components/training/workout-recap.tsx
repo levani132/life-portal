@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Check, CloudOff, Dumbbell, ImageIcon, Layers, Medal, Repeat, Send, Sparkles, Timer, Trophy, Weight } from 'lucide-react';
+import { Camera, Check, CloudOff, Dumbbell, ImageIcon, Layers, Medal, Repeat, Send, Sparkles, Timer, Trophy, Weight } from 'lucide-react';
 import type { SessionDetail, WorkoutRecap, WorkoutTotals } from '@life-portal/shared-types';
 import { formatDay, rankLabel, workoutTotals } from '@life-portal/shared-domain';
 import { Modal } from '../ui';
@@ -61,7 +61,7 @@ export function WorkoutRecapView({
   const started = useRef(false);
   const runAfter = (only?: AfterFinishStep[]) => {
     if (!after) return;
-    void runAfterFinish(session.id, after, (step, state, detail) => setSteps((now) => ({ ...now, [step]: { state, detail } })), only);
+    void runAfterFinish(session.id, session.day, after, (step, state, detail) => setSteps((now) => ({ ...now, [step]: { state, detail } })), only);
   };
   useEffect(() => {
     if (!after || started.current || pending || !recap) return;
@@ -179,6 +179,18 @@ export function WorkoutRecapView({
                 />
               </div>
             )}
+            {after.progress?.length ? (
+              <AfterStatus
+                icon={Camera}
+                step={steps.progress}
+                waiting={pending ? 'Progress photos are kept once the workout is saved. Keep this open.' : 'Keeping your progress photos…'}
+                working="Keeping your progress photos…"
+                done={after.progress.length === 1 ? 'Progress photo kept' : `${after.progress.length} progress photos kept`}
+                failed="The progress photos could not be kept."
+                onRetry={() => runAfter(['progress'])}
+                link={steps.progress?.state === 'done' ? '/training/progress' : undefined}
+              />
+            ) : null}
             {after.post && (
               <AfterStatus
                 icon={Send}

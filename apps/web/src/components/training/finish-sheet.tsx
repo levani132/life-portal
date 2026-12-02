@@ -2,11 +2,13 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { Dumbbell, ImagePlus, Layers, Repeat, Scale, Send, Timer, Weight, X } from 'lucide-react';
-import type { Audience, NutritionProfile, RecentWeighIns, SessionDetail } from '@life-portal/shared-types';
+import type { Audience, NutritionProfile, ProgressPhotosView, RecentWeighIns, SessionDetail } from '@life-portal/shared-types';
 import { displayToGrams, formatDay, gramsToDisplay, workoutTotals } from '@life-portal/shared-domain';
 import { ErrorNote, Input, Modal, Select, Textarea } from '../ui';
 import { workoutPhotoDraft, type AfterFinish, type WorkoutPhotoDraft } from '../../lib/after-finish';
 import { useCanShareTraining } from './share-training';
+import { ProgressSlots, progressSlots, useProgressConsent } from './progress-slots';
+import { todayLocal } from '../../lib/local-day';
 import { useApi } from '../../lib/hooks';
 import { formatDuration, formatWeight, useTrainingProfile, useWorkoutDay } from '../../lib/training';
 import { trainingWrites } from '../../lib/training-offline';
@@ -56,6 +58,11 @@ export function FinishSheet({
   const [includeSets, setIncludeSets] = useState(false);
   const shownAudience: Audience = audience ?? nutritionProfile.data?.profile.defaultFoodVisibility ?? 'friends';
   const [requestId] = useState(() => crypto.randomUUID());
+  // Spec 055: progress photos, each in its slot. None are required.
+  const progressView = useApi<ProgressPhotosView>(`/training/progress?summary=1&today=${todayLocal()}`);
+  const slots = progressSlots(progressView.data);
+  const [progress, setProgress] = useState<Record<string, WorkoutPhotoDraft | undefined>>({});
+  const consent = useProgressConsent(() => void progressView.mutate());
 
   const weightText = weight ?? prefillText;
   // The prefilled text, untouched, is exactly the stored grams (no unit round trip).
@@ -77,11 +84,16 @@ export function FinishSheet({
       if (notes !== (session.notes ?? '')) await trainingWrites.patchSession(session, { notes });
       if (planned) await trainingWrites.weighIn(session.id, { day, weightGrams: planned.weightGrams }, field.today);
       await trainingWrites.finish(session, 'now');
+      const progressItems = slots.flatMap((slot) => {
+        const draft = progress[slot.key];
+        return draft ? [{ ...(slot.angle ? { angle: slot.angle } : {}), label: slot.label, draft }] : [];
+      });
       const after: AfterFinish = {
         ...(photo ? { photo } : {}),
+        ...(progressItems.length ? { progress: progressItems } : {}),
         ...(post && canPost ? { post: { audience: shownAudience, includeSets, caption: notes, requestId } } : {}),
       };
-      onFinished(session, after.photo || after.post ? after : undefined);
+      onFinished(session, after.photo || after.post || after.progress ? after : undefined);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not finish the workout.');
     } finally {
@@ -193,6 +205,26 @@ export function FinishSheet({
           )}
           {photoError && <p className="mt-1 text-xs text-danger">{photoError}</p>}
         </section>
+
+        {/* Spec 055: private progress photos, separate from the workout's photo. */}
+        {progressView.data && (
+          <section className="space-y-2" aria-label="Progress photos">
+            <div className="flex items-baseline justify-between gap-2">
+              <h4 className="text-sm font-semibold">
+                Progress photos <span className="font-normal text-ink-faint">· optional, only for you</span>
+              </h4>
+            </div>
+            <ProgressSlots
+              slots={slots}
+              drafts={progress}
+              consented={progressView.data.consented}
+              askConsent={consent.ask}
+              onPick={(slot, draft) => setProgress((now) => ({ ...now, [slot.key]: draft }))}
+              onClear={(slot) => setProgress((now) => ({ ...now, [slot.key]: undefined }))}
+            />
+            {consent.dialog}
+          </section>
+        )}
 
         <Textarea
           value={notes}

@@ -3475,3 +3475,13 @@ happen offline, while a photo upload and a post need the server to have the fini
 the sheet only records what was asked, and the recap does it once the workout's recap loads from
 the server. Unlike scan photos, these are kept until removed (they are memories), not 90 days.
 The privacy page says so; LEGAL_VERSION 2026-12-12.
+
+## 2026-12-02: Progress photos are their own private collection, with consent (spec 055)
+
+Progress photos are not workout photos (LP-116). A workout photo is a memory that can be posted;
+a body photo never leaves its owner. So they have their own collection, their own storage prefix,
+no path to a post or a portal, and a separate consent stored on the account (body photos are
+health information). The owner set the product rules: nothing required, one free slot, angles
+and every comparison and AI tool in Plus, and no free AI try. Plus is read from the AI tiers
+(`tierOf`), with the free week counting as Plus. A slot keeps one photo a day, so replacing is
+the only overwrite, and its files are deleted at once.

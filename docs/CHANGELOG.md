@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Progress photos
+
+- Keep private photos of your body to see your progress: when you finish a workout, or from
+  Training → History → Progress photos. Nothing is required; skip any day.
+- Only you can see them: never shared, never on your portal, never in a post.
+- Plus: choose up to ten angles (front, side, back, flexed poses and more), take one of each, and
+  swipe through one angle over time. Photos from before Plus can be given their angle.
+
 ## 2026-12-02: A photo for every workout, and post it as you finish
 
 - Finishing a workout lets you add a photo to remember it by. It is kept with the workout, only

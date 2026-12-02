@@ -1,0 +1,63 @@
+/**
+ * Spec 055: progress photos. Private photos of the body over time; never shared. Free has one
+ * slot a day (no angle); Plus chooses angles from this list and has one slot per angle a day.
+ */
+export const PROGRESS_ANGLES = [
+  'front',
+  'side',
+  'back',
+  'front_double_biceps',
+  'back_double_biceps',
+  'side_chest',
+  'abs_thighs',
+  'legs_front',
+  'glutes_hamstrings',
+  'upper_close',
+] as const;
+export type ProgressAngle = (typeof PROGRESS_ANGLES)[number];
+
+export const PROGRESS_ANGLE_INFO: Record<ProgressAngle, { label: string; hint: string }> = {
+  front: { label: 'Front, relaxed', hint: 'Facing the camera, arms by your sides. Overall shape, waist, shoulders.' },
+  side: { label: 'Side, relaxed', hint: 'Side on, arms relaxed. Belly, posture, chest and glute depth.' },
+  back: { label: 'Back, relaxed', hint: 'Back to the camera, arms by your sides. Back width, love handles.' },
+  front_double_biceps: { label: 'Front double biceps', hint: 'Arms up and flexed. Arms, shoulders, upper-body definition.' },
+  back_double_biceps: { label: 'Back double biceps', hint: 'From behind, arms up and flexed. Lats and upper back.' },
+  side_chest: { label: 'Side chest', hint: 'Side on, chest and arm flexed. Chest, arm and shoulder.' },
+  abs_thighs: { label: 'Abs and thighs', hint: 'Facing the camera, hands behind your head. Abs and quads.' },
+  legs_front: { label: 'Legs, front', hint: 'Legs only, facing the camera. Quads, inner thighs, calves.' },
+  glutes_hamstrings: { label: 'Glutes and hamstrings', hint: 'Lower body from behind.' },
+  upper_close: { label: 'Upper body close-up', hint: 'Head to chest. Face, neck and shoulders.' },
+};
+
+/** At most this many angles in use at once (all of them). */
+export const PROGRESS_ANGLES_MAX = PROGRESS_ANGLES.length;
+
+export interface ProgressPhoto {
+  id: string;
+  /** The day it belongs to (the person's day). */
+  day: string;
+  /** Absent: the free slot, or taken before Plus. */
+  angle?: ProgressAngle;
+  /** The workout it was taken after, if any. */
+  sessionId?: string;
+  width: number;
+  height: number;
+  /** Signed, expiring. */
+  thumbUrl?: string;
+  /** Only when one photo is read. */
+  photoUrl?: string;
+  createdAt: string;
+}
+
+export interface ProgressPhotosView {
+  /** Agreed to body photos being kept (spec 055); nothing is taken before this. */
+  consented: boolean;
+  /** Plus (or the free week): angles can be chosen and used. */
+  plus: boolean;
+  /** The angles in use, in order. Empty: the single slot. */
+  angles: ProgressAngle[];
+  /** How many photos have no angle (asked about once angles are chosen). */
+  unassigned: number;
+  photos: ProgressPhoto[];
+  nextCursor?: string;
+}

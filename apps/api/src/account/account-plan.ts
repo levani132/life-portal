@@ -82,6 +82,9 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   training_profiles: owned,
   training_plans: owned,
   workout_sessions: owned,
+  // Spec 055: private body photos (files) and their settings.
+  progress_photos: owned,
+  progress_settings: owned,
   workout_exercises: owned,
   workout_sets: owned,
   tournament_entries: owned,
@@ -152,4 +155,4 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
 };
 
 /** Collections whose rows may point at stored files that go with the account. */
-export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions'] as const;
+export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions', 'progress_photos'] as const;

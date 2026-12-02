@@ -1,6 +1,6 @@
 'use client';
 
-import type { Audience, TrainingPostPreview, TrainingPostSelection, WorkoutPhoto } from '@life-portal/shared-types';
+import type { Audience, ProgressAngle, TrainingPostPreview, TrainingPostSelection, WorkoutPhoto } from '@life-portal/shared-types';
 import { api } from './api';
 import { revalidate } from './hooks';
 import { mealPhotoBase64, prepareImage, uploadMedia } from './media';
@@ -35,13 +35,17 @@ export async function putWorkoutPhoto(sessionId: string, draft: WorkoutPhotoDraf
  */
 export interface AfterFinish {
   photo?: WorkoutPhotoDraft;
+  /** Spec 055: progress photos for the workout's day, each in its slot (an angle in Plus). */
+  progress?: { angle?: ProgressAngle; label: string; draft: WorkoutPhotoDraft }[];
   post?: { audience: Audience; includeSets: boolean; caption: string; requestId: string };
 }
 
-export type AfterFinishStep = 'photo' | 'post';
+export type AfterFinishStep = 'photo' | 'progress' | 'post';
 
 export async function runAfterFinish(
   sessionId: string,
+  /** The workout's day: progress photos belong to it. */
+  day: string,
   after: AfterFinish,
   report: (step: AfterFinishStep, state: 'working' | 'done' | 'failed', detail?: string) => void,
   /** Only these steps (a retry); all that were asked for when absent. */
@@ -55,6 +59,24 @@ export async function runAfterFinish(
       void revalidate('/training/sessions');
     } catch (caught) {
       report('photo', 'failed', caught instanceof Error ? caught.message : undefined);
+    }
+  }
+  if (after.progress?.length && (!only || only.includes('progress'))) {
+    report('progress', 'working');
+    try {
+      for (const item of after.progress) {
+        await api.put(`/training/progress/photos?today=${day}`, {
+          day,
+          ...(item.angle ? { angle: item.angle } : {}),
+          sessionId,
+          photo: item.draft.photo,
+          thumb: item.draft.thumb,
+        });
+      }
+      report('progress', 'done');
+      void revalidate('/training/progress');
+    } catch (caught) {
+      report('progress', 'failed', caught instanceof Error ? caught.message : undefined);
     }
   }
   if (after.post && (!only || only.includes('post'))) {

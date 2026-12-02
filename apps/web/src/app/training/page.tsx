@@ -2,7 +2,8 @@
 
 import clsx from 'clsx';
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, ClipboardList, Dumbbell, History as HistoryIcon, Library, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
+import { Camera, ChevronLeft, ChevronRight, ClipboardList, Dumbbell, History as HistoryIcon, Library, type LucideIcon } from 'lucide-react';
 import type { SessionListItem, SessionPage, TrainingSummary } from '@life-portal/shared-types';
 import { addDays, diffDays, formatDay, weekdayOf } from '@life-portal/shared-domain';
 import { AppShell } from '../../components/app-shell';
@@ -152,11 +153,13 @@ function History() {
         </span>
         <p className="text-sm font-semibold">No workouts yet</p>
         <p className="text-xs text-ink-faint">Start one on the Workout tab and it shows up here.</p>
+        <ProgressPhotosLink />
       </div>
     );
   }
   return (
     <div className="space-y-4">
+      <ProgressPhotosLink />
       <HistoryLayoutSwitch
         value={layout}
         onChange={(next) => {
@@ -191,6 +194,22 @@ function History() {
         </button>
       )}
     </div>
+  );
+}
+
+/** Spec 055: progress photos live beside History. */
+function ProgressPhotosLink() {
+  return (
+    <Link href="/training/progress" className="card flex items-center gap-3 p-3 hover:border-accent/40">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-solid/10 text-accent">
+        <Camera className="h-5 w-5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block text-sm font-semibold">Progress photos</span>
+        <span className="block text-xs text-ink-faint">Private photos of your body over time</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden />
+    </Link>
   );
 }
 

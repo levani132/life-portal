@@ -23,6 +23,8 @@ import type { Response } from 'express';
 import { PROGRESS_RANGES, type ProgressRange, type SetInput, type SetPatch } from '@life-portal/shared-types';
 import { RequireModule } from '../access/access.module';
 import { WorkoutPhotosController, WorkoutPhotosService } from './workout-photos';
+import { PROGRESS_MODELS, ProgressPhotosController, ProgressPhotosService } from './progress-photos';
+import { AiCoreModule } from '../ai/ai-core.module';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CatalogueSeeder } from './catalogue.seeder';
 import { CatalogueService } from './catalogue.service';
@@ -468,7 +470,9 @@ export class TrainingController {
 @Module({
   imports: [
     NutritionModule,
+    AiCoreModule,
     MongooseModule.forFeature([
+      ...PROGRESS_MODELS,
       { name: Exercise.name, schema: ExerciseSchema },
       { name: TrainingMachine.name, schema: TrainingMachineSchema },
       { name: TrainingPlan.name, schema: TrainingPlanSchema },
@@ -478,8 +482,8 @@ export class TrainingController {
       { name: WorkoutSet.name, schema: WorkoutSetSchema },
     ]),
   ],
-  controllers: [TrainingController, WorkoutPhotosController],
-  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService],
+  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController],
+  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService],
   exports: [TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService],
 })
 export class TrainingModule {}
