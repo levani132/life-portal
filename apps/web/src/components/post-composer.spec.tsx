@@ -138,6 +138,9 @@ it('drops the food attachment when removed, leaving a text post', async () => {
 });
 
 function typeNewFood() {
+  // LP-115: a new food is made from the Food picker's Foods tab.
+  fireEvent.click(screen.getByLabelText('Add from Food'));
+  fireEvent.click(screen.getByRole('button', { name: 'Foods' }));
   fireEvent.click(screen.getByLabelText('New food'));
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Khachapuri' } });
   fireEvent.change(screen.getByLabelText('Portion'), { target: { value: '250' } });

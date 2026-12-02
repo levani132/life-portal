@@ -707,7 +707,8 @@ zero items, the one food publication allowed to be empty. Saving a post's foods 
 the words into the reader's recipe. A recipe with no foods offers nothing to save.
 
 Web: `RecipeEditor` (`components/page-library.tsx`) is used in Food (Saved meals and recipes),
-in a page's Library and in the composer's Create. A food can be created from inside it.
+in a page's Library and in the composer's Food picker (Recipes → New). A food can be created
+from inside it. In Food, recipes sit behind a Foods / Recipes switch (LP-115).
 
 
 **Logging a recipe (spec 044).** `saved_meals.servings?` (1–50; absent is one) is how many

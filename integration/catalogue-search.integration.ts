@@ -41,3 +41,18 @@ it('is one row, and offline search finds it by any of those words once it is on 
   expect(copy?.searchName).toContain('machine bench press');
   for (const q of TERMS) expect(matchesExerciseSearch(copy?.searchName ?? '', q)).toBe(true);
 });
+
+it('lists only the caller’s own exercises with own=1 (LP-115: the post composer’s Training picker)', async () => {
+  const me = await api.account();
+  const other = await api.account();
+  const mine = await api.call<{ id: string }>(me, 'POST', '/training/exercises', { name: 'My cable fly', primaryMuscles: ['chest'], equipmentType: 'cable', measure: 'weight_reps' });
+  expect(mine.status).toBe(201);
+  await api.call(other, 'POST', '/training/exercises', { name: 'Their cable fly', primaryMuscles: ['chest'], equipmentType: 'cable', measure: 'weight_reps' });
+
+  const own = await api.call<ExerciseListItem[]>(me, 'GET', '/training/exercises?own=1');
+  expect(own.body.map((item) => [item.name, item.isOwn])).toEqual([['My cable fly', true]]);
+  // Without it, the catalogue and the caller's own, as before.
+  const all = await api.call<ExerciseListItem[]>(me, 'GET', '/training/exercises?q=cable%20fly&limit=100');
+  expect(all.body.some((item) => !item.isOwn)).toBe(true);
+  expect(all.body.map((item) => item.name)).not.toContain('Their cable fly');
+});

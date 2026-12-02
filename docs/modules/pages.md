@@ -137,10 +137,10 @@ in their hooks when acting, so a page sees defaults instead of errors.
 Posting from the library: "Post" on a food, recipe, plan or exercise opens the composer with it
 attached; the composer's **Add from the library** opens the food picker on the page's foods and
 recipes (no Diary tab). The snapshot, hash, saving and copying are the same services people use.
-**Create in the composer** (`components/post-create.tsx`, for people and pages): the composer's
-"Create" button makes a recipe, a training plan or an exercise (and, for a page, a food) with
-the same forms as elsewhere; it is saved to the library and comes back attached to the post.
-People keep the composer's own "New food" card, which can also log the food.
+**Making things in the composer** (LP-115, for people and pages): the Food picker's "New" makes
+a food (a page: the full food form; a person: the composer's own food card, which can also log
+it) or a recipe, and the Training picker's "New" makes a plan or an exercise. What is made is
+saved to the library and comes back attached to the post. See `docs/modules/posts.md`.
 
 A page's library is its own: its manager's foods and plans are separate rows under another id.
 Tested in `integration/page-library.integration.ts`.

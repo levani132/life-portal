@@ -149,8 +149,9 @@ export class TrainingController {
     @Query('equipment') equipment?: string,
     @Query('limit') limit?: string,
     @Query('skip') skip?: string,
+    @Query('own') own?: string,
   ) {
-    return this.catalogue.list(userId, { q, muscle, equipment, limit: toInt(limit), skip: toInt(skip) });
+    return this.catalogue.list(userId, { q, muscle, equipment, limit: toInt(limit), skip: toInt(skip), own: own === '1' || own === 'true' });
   }
 
   /**

@@ -3450,3 +3450,15 @@ appears, into view. It animates that scroll, and the header moved with it. The p
 never did this because its text box sits above the keyboard, so there was nothing to reveal. The
 chat's box now takes a first tap itself: it cancels the touch and calls
 `focus({ preventScroll: true })`. Once the box is focused, taps behave natively.
+
+## 2026-12-02: The composer attaches from two pickers, and each makes new things (LP-115)
+
+The composer had four ways in: "Add from Food", "Create and attach" (food for a page, recipe,
+existing plan, new plan, exercise), the "New food" card and photos. A finished workout, the one
+thing a person most wants to show after training, was only shareable from the workout's recap.
+The owner's design replaces them with one Food picker (Diary, Foods, Recipes, Database) and one
+Training picker (Workouts, Plans, Exercises). Making something new lives in the tab it belongs
+to, so nothing is a separate button. The Training picker lists only the person's own exercises
+(`?own=1`): a catalogue exercise cannot be posted (spec 036). Recipes were already a person's
+(saved meals with a method, spec 042). Food now puts them behind a Foods / Recipes switch,
+because below the foods they went unnoticed.

@@ -27,6 +27,8 @@ export interface CatalogueQuery {
   equipment?: string;
   limit?: number;
   skip?: number;
+  /** LP-115: only the caller's own exercises (the post composer's Training picker). */
+  own?: boolean;
 }
 
 /** "Recently used" for search ranking (contract: the last 90 days). */
@@ -111,6 +113,7 @@ export class CatalogueService {
 
   async list(userId: string, query: CatalogueQuery = {}, nowMs = Date.now()): Promise<ExerciseListItem[]> {
     const extra: Record<string, unknown> = { archived: false };
+    if (query.own) extra['userId'] = userId;
     const q = normaliseSearch(query.q ?? '');
     if (q) extra['searchName'] = { $regex: escapeRegex(q) };
     if (query.muscle && (MUSCLES as readonly string[]).includes(query.muscle)) {

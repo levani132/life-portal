@@ -10,6 +10,7 @@ import {
   CookingPot,
   Layers,
   Library,
+  Plus,
   Search,
   Utensils,
   X,
@@ -23,6 +24,8 @@ import { addDays } from '@life-portal/shared-domain';
 import { useApi } from '../lib/hooks';
 import { mealContextNow } from '../lib/local-day';
 import { ErrorNote, Input, Spinner } from './ui';
+import { FoodForm } from './food-form';
+import { RecipeEditor } from './page-library';
 
 const SLOT_LABELS: Record<MealSlot, string> = {
   breakfast: 'Breakfast',
@@ -35,7 +38,7 @@ type Tab = 'diary' | 'foods' | 'meals' | 'database';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'diary', label: 'Diary' },
   { id: 'foods', label: 'Foods' },
-  { id: 'meals', label: 'Saved meals' },
+  { id: 'meals', label: 'Recipes' },
   { id: 'database', label: 'Database' },
 ];
 
@@ -53,10 +56,17 @@ export interface PickedFood {
 export function PostFoodPicker({
   onPick,
   onClose,
+  onNewFood,
 }: {
   onPick: (picked: PickedFood) => void;
   onClose: () => void;
+  /**
+   * LP-115: "New food" on the Foods tab. The composer passes its own food card (a food made for
+   * the post, saved to Food only if asked); without it, the full food form saves one to Food.
+   */
+  onNewFood?: () => void;
 }) {
+  const [making, setMaking] = useState<'food' | 'recipe' | null>(null);
   // Spec 041: a page has a library and no diary.
   const asPage = !!actingPageId();
   const [tab, setTab] = useState<Tab>(asPage ? 'foods' : 'diary');
@@ -125,8 +135,46 @@ export function PostFoodPicker({
           <X size={22} />
         </button>
         <h2 className="flex-1 text-center text-base font-semibold">Add from Food</h2>
-        <span className="h-10 w-10" />
+        {/* LP-115: what can be made here is made from its own tab: a food, or a recipe. */}
+        {tab === 'foods' || tab === 'meals' ? (
+          <button
+            type="button"
+            aria-label={tab === 'foods' ? 'New food' : 'New recipe'}
+            className="flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-medium text-accent hover:bg-ink/5"
+            onClick={() => {
+              if (tab === 'foods' && onNewFood) {
+                onNewFood();
+                onClose();
+              } else setMaking(tab === 'foods' ? 'food' : 'recipe');
+            }}
+          >
+            <Plus size={18} aria-hidden /> New
+          </button>
+        ) : (
+          <span className="h-10 w-10" />
+        )}
       </header>
+      {making === 'food' && (
+        <FoodForm
+          open
+          onClose={() => setMaking(null)}
+          lookupAvailable
+          onSaved={(food) => {
+            setMaking(null);
+            if (food) pick({ kind: 'food', foodId: food.id }, food.name);
+          }}
+        />
+      )}
+      {making === 'recipe' && data && (
+        <RecipeEditor
+          foods={data.foods.filter((food) => !food.archived)}
+          onClose={() => setMaking(null)}
+          onSaved={(meal) => {
+            setMaking(null);
+            pick({ kind: 'combination', savedMealId: meal.id }, meal.name);
+          }}
+        />
+      )}
       <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-border px-3 py-2">
         {TABS.filter((item) => !asPage || item.id !== 'diary').map((item) => (
           <button
@@ -249,7 +297,7 @@ export function PostFoodPicker({
           </div>
         ) : tab === 'meals' ? (
           data.savedMeals.filter((meal) => !meal.archived).length === 0 ? (
-            <p className="py-10 text-center text-sm text-ink-muted">No saved meals yet.</p>
+            <p className="py-10 text-center text-sm text-ink-muted">No recipes or saved meals yet. Tap New to write one.</p>
           ) : (
             <ul className="space-y-1">
               {data.savedMeals
@@ -259,7 +307,7 @@ export function PostFoodPicker({
                     key={meal.id}
                     icon={Layers}
                     title={meal.name}
-                    detail={`${meal.components.length} foods · ${meal.totals.energyKcal} kcal`}
+                    detail={meal.components.length ? `${meal.components.length} foods · ${meal.totals.energyKcal} kcal` : 'Recipe'}
                     onClick={() => pick({ kind: 'combination', savedMealId: meal.id }, meal.name)}
                   />
                 ))}
@@ -283,7 +331,7 @@ export function PostFoodPicker({
   );
 }
 
-function Option({
+export function Option({
   icon: Icon,
   title,
   detail,

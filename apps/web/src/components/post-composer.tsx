@@ -5,14 +5,13 @@ import clsx from 'clsx';
 import {
   Camera,
   ChevronDown,
-  CookingPot,
+  Dumbbell,
   Globe,
   ImagePlus,
   Lock,
   Play,
-  Plus,
-  PackagePlus,
   RotateCcw,
+  Utensils,
   Users,
   X,
   Link2,
@@ -43,7 +42,7 @@ import { keepPostDraft } from '../lib/post-drafts';
 import { useOffline } from '../lib/social-offline';
 import { CameraView } from './post-camera';
 import { PostFoodPicker, type PickedFood } from './post-food-picker';
-import { PostCreate } from './post-create';
+import { PostTrainingPicker } from './post-training-picker';
 import { useCanShareTraining } from './training/share-training';
 import {
   EMPTY_FOOD,
@@ -134,7 +133,8 @@ export function PostComposer({
   const audienceTouched = useRef(!!defaultAudience);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [picking, setPicking] = useState(false);
-  const [creating, setCreating] = useState(false);
+  // LP-115: one picker for Food and one for Training, each able to make something new.
+  const [pickingTraining, setPickingTraining] = useState(false);
   const canCreateTraining = useCanShareTraining();
   const [camera, setCamera] = useState<CameraState>(initialSource || initialTraining ? 'hidden' : 'half');
   const [pending, setPending] = useState(false);
@@ -747,26 +747,13 @@ export function PostComposer({
         </div>
 
         <div className="flex shrink-0 items-center gap-1 border-t border-border px-2 py-1.5">
-          <ToolButton label={food ? 'Replace the food' : isPage ? 'Add from the library' : 'Add from Food'} onClick={() => setPicking(true)}>
-            <Plus size={22} />
+          <ToolButton label={food ? 'Replace the food' : isPage ? 'Add from the library' : 'Add from Food'} pressed={!!food || !!newFood} onClick={() => setPicking(true)}>
+            <Utensils size={21} />
           </ToolButton>
-          <ToolButton label="Create a food, recipe, plan or exercise" onClick={() => setCreating(true)}>
-            <PackagePlus size={21} />
-          </ToolButton>
-          {!isPage && (
-            <>
-              <ToolButton
-                label="New food"
-                pressed={!!newFood}
-                onClick={() => {
-                  setFood(null);
-                  setTraining(null);
-                  setNewFood((current) => current ?? EMPTY_FOOD);
-                }}
-              >
-                <CookingPot size={20} />
-              </ToolButton>
-            </>
+          {canCreateTraining && (
+            <ToolButton label={training ? 'Replace the training' : 'Add from Training'} pressed={!!training} onClick={() => setPickingTraining(true)}>
+              <Dumbbell size={21} />
+            </ToolButton>
           )}
           {mediaAvailable && (
             <>
@@ -889,21 +876,16 @@ export function PostComposer({
         }}
       />
 
-      {creating && <PostCreate
-        open
-        kinds={[...(isPage ? (['food'] as const) : []), 'recipe', ...(canCreateTraining ? (['existing-plan', 'plan', 'exercise'] as const) : [])]}
-        onClose={() => setCreating(false)}
-        // Spec 042: food and training sit side by side on one post; adding one keeps the other.
-        onFood={(picked) => {
-          setNewFood(null);
-          setFood(picked);
-          setRetry(0);
-        }}
-        onTraining={(selection) => {
-          setNewFood(null);
-          setTraining(selection);
-        }}
-      />}
+      {pickingTraining && (
+        <PostTrainingPicker
+          // Spec 042: food and training sit side by side on one post; adding one keeps the other.
+          onPick={(selection) => {
+            setNewFood(null);
+            setTraining(selection);
+          }}
+          onClose={() => setPickingTraining(false)}
+        />
+      )}
       {picking && (
         <PostFoodPicker
           onPick={(picked) => {
@@ -912,6 +894,17 @@ export function PostComposer({
             setRetry(0);
           }}
           onClose={() => setPicking(false)}
+          // A person's new food is the composer's own card (saved to Food only if asked); a page
+          // makes a library food through the full form.
+          onNewFood={
+            isPage
+              ? undefined
+              : () => {
+                  setFood(null);
+                  setTraining(null);
+                  setNewFood((current) => current ?? EMPTY_FOOD);
+                }
+          }
         />
       )}
     </div>

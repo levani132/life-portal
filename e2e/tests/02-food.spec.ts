@@ -56,8 +56,9 @@ test('makes a recipe with a new food from inside the recipe editor', async ({ pa
   const ana = await account('Ana');
   await signIn(page, ana);
   await page.goto('/nutrition');
-  // The Foods view holds the recipes.
-  await page.getByRole('button', { name: 'Foods', exact: true }).click();
+  // The Foods view holds the recipes, behind its Foods / Recipes switch (LP-115).
+  await page.getByRole('button', { name: 'Foods', exact: true }).first().click();
+  await page.getByRole('group', { name: 'Foods or recipes' }).getByRole('button', { name: 'Recipes' }).click();
   const newRecipe = page.getByRole('button', { name: /new recipe/i }).first();
   await newRecipe.scrollIntoViewIfNeeded();
   await newRecipe.click();

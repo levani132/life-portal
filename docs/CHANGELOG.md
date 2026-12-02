@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Share a workout from a new post, and find your recipes
+
+- New post has two buttons to attach things: Food and Training. Training lists your finished
+  workouts (today's included), your plans and your own exercises; pick one to attach it.
+- Each picker makes new things where they belong: a new food or recipe in Food, a new plan or
+  exercise in Training. The separate "Create and attach" button is gone.
+- Food has a Foods / Recipes switch, so your recipes and saved meals are one tap away.
+
 ## 2026-12-02: Typing in a chat feels native
 
 - Opening the keyboard in a chat no longer moves the header: the message box and newest messages

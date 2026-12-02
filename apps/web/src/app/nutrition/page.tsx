@@ -1232,6 +1232,7 @@ function FoodsTab({
   /** Opens the log sheet with this food chosen. */
   onLog: (food: FoodWithUsage) => void;
 }) {
+  const [view, setView] = useState<'foods' | 'recipes'>('foods');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'favourites' | 'archived'>('all');
   // One of the person's most used brands, or every brand.
@@ -1278,6 +1279,21 @@ function FoodsTab({
 
   return (
     <div className="space-y-5">
+      {/* LP-115: your foods and your recipes, one switch apart (recipes were easy to miss below). */}
+      <div className="flex gap-1 rounded-full border border-border p-1" role="group" aria-label="Foods or recipes">
+        {(['foods', 'recipes'] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={view === option}
+            onClick={() => setView(option)}
+            className={clsx('flex-1 rounded-full px-3 py-1.5 text-sm font-medium', view === option ? 'bg-ink text-surface' : 'text-ink-muted hover:bg-ink/5')}
+          >
+            {option === 'foods' ? 'Foods' : 'Recipes'}
+          </button>
+        ))}
+      </div>
+      {view === 'foods' && (
       <Panel
         title="Your foods"
         description={`${counts.all} foods · most eaten first`}
@@ -1406,14 +1422,17 @@ function FoodsTab({
           </ul>
         )}
       </Panel>
+      )}
 
       <BrandsManager open={managingBrands} onClose={() => setManagingBrands(false)} />
 
-      <SavedMealsPanel
-        overview={overview}
-        onChanged={onChanged}
-        onShare={onShare}
-      />
+      {view === 'recipes' && (
+        <SavedMealsPanel
+          overview={overview}
+          onChanged={onChanged}
+          onShare={onShare}
+        />
+      )}
 
       {/* Spec 042: days of meals, built from the recipes and foods above. */}
       <Panel title="Meal plans" description="Plan days of eating, log a day in one tap, and share a plan.">
@@ -1425,10 +1444,12 @@ function FoodsTab({
         <Programmes canUse />
       </Panel>
 
-      <PublicFoodsPanel
-        hasPublicFoods={overview.hasPublicFoodsToImport}
-        onImported={onChanged}
-      />
+      {view === 'foods' && (
+        <PublicFoodsPanel
+          hasPublicFoods={overview.hasPublicFoodsToImport}
+          onImported={onChanged}
+        />
+      )}
 
       <FoodForm
         open={adding}
@@ -1471,8 +1492,8 @@ function SavedMealsPanel({
 
   return (
     <Panel
-      title="Saved meals and recipes"
-      description="Groups of foods you log together, and recipes with their method. Save a logged meal from its bookmark icon, or write a recipe."
+      title="Recipes and saved meals"
+      description="Recipes with their method, and groups of foods you log together. Write a recipe, or save a logged meal from its bookmark icon."
     >
       <button type="button" className="btn-ghost mb-2" onClick={() => setEditing('new')}>
         New recipe

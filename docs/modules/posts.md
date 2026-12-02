@@ -337,8 +337,18 @@ Related: [social](social.md), [nutrition](nutrition.md), [portal](portal.md), [0
 else changed: each half is previewed, hashed and frozen by its own service and stored beside the
 other (`publication` / `training`); the card shows both, `POST /:id/import` saves the foods and
 `POST /:id/training-copy` copies the training, each without the other. In the composer adding one
-keeps the other, and "Create and attach" offers "One of my training plans". Meal plans and
-programmes are the next slices (`specs/042-programmes`).
+keeps the other. Meal plans and programmes are the next slices (`specs/042-programmes`).
+
+## The composer's two pickers (LP-115)
+
+The toolbar is Food, Training, Photos and Camera. **Food** (`PostFoodPicker`) has Diary, Foods,
+Recipes (saved meals and recipes) and Database; on Foods "New" starts the composer's own food
+card (a page gets the full food form), on Recipes it opens the recipe editor and attaches what is
+saved. **Training** (`PostTrainingPicker`, only with `trainingPosts`) has Workouts (finished
+sessions, newest first, older by cursor; not for a page), Plans (own, "New" opens the plan
+editor) and Exercises (own only, `GET /training/exercises?own=1`, since a catalogue exercise
+cannot be posted; "New" opens the exercise form). What is picked or made comes back attached; the
+"Create and attach" sheet and the toolbar's "New food" button are gone.
 
 ## People before pages in For You (spec 041)
 

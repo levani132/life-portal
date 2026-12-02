@@ -418,7 +418,7 @@ All under `/api/training`. Full contract: `specs/020-training-logging/contracts/
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET`/`PUT` | `/profile` | Upserted on first read. |
-| `GET` | `/exercises?q=&muscle=&equipment=&limit=&skip=` | Shared + own, not archived, by name. |
+| `GET` | `/exercises?q=&muscle=&equipment=&limit=&skip=&own=` | Shared + own, not archived, by name. `own=1` (LP-115): only the caller's own, for the post composer's Training picker. |
 | `GET` | `/exercises/offline` | Spec 028: up to 1000 exercises for the device copy — own, used in the last 90 days, and in visible non-archived plans; recent first. Declared before `/exercises/:id`. |
 | `GET` | `/exercises/:id` | Includes attribution on shared rows, signed `image.url` on own ones. |
 | `GET` | `/exercises/:id/history?before=` | Sessions newest first, 20 a page, each with sets (with record marks), best set, volume, 1RM; `records` over every set. |
