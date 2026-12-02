@@ -774,6 +774,9 @@ function Bubble({
   );
 }
 
+/** How far a finger may move and still count as a tap on the composer (CSS px). */
+const TAP_SLOP = 10;
+
 export function Composer({
   onSend,
   initial = '',
@@ -793,6 +796,7 @@ export function Composer({
 }) {
   const [text, setText] = useState(initial);
   const area = useRef<HTMLTextAreaElement>(null);
+  const tapStart = useRef<{ x: number; y: number } | null>(null);
   const trimmed = text.trim();
   const submit = () => {
     if ((!trimmed && !canSendEmpty) || trimmed.length > maxLength || disabled) return;
@@ -828,9 +832,19 @@ export function Composer({
         // The box sits where the keyboard will be, so iOS would scroll the page behind the chat
         // up (animated), and the header jumped with it. The post composer never jumped because
         // its text sits above the keyboard. Once focused, taps behave natively (moving the caret).
+        // Only a tap: a swipe that starts here (closing the keyboard, LP-104) must not focus it
+        // again when the finger lifts.
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          tapStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+        }}
         onTouchEnd={(event) => {
           const el = area.current;
-          if (!el || document.activeElement === el) return;
+          const start = tapStart.current;
+          const touch = event.changedTouches[0];
+          tapStart.current = null;
+          if (!el || document.activeElement === el || !start || !touch) return;
+          if (Math.abs(touch.clientX - start.x) > TAP_SLOP || Math.abs(touch.clientY - start.y) > TAP_SLOP) return;
           event.preventDefault();
           el.focus({ preventScroll: true });
         }}
