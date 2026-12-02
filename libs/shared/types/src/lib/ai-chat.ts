@@ -86,6 +86,8 @@ export interface AiChatView {
   /** Whether this person may chat now, and why not. */
   enabled: boolean;
   limitMessage?: string;
+  /** LP-124: the person is on Free and ran out: the coach shows the Plus offer under the message. */
+  offerPlus?: boolean;
   provider?: MealGuessProvider;
   /** Agreed to the diary going to this provider with each message. */
   consented: boolean;

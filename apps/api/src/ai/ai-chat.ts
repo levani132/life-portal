@@ -624,15 +624,17 @@ export class AiChatService {
 
   // ---- internals
 
-  private async access(userId: string, today: string): Promise<Pick<AiChatView, 'enabled' | 'limitMessage' | 'provider'>> {
+  private async access(userId: string, today: string): Promise<Pick<AiChatView, 'enabled' | 'limitMessage' | 'provider' | 'offerPlus'>> {
     try {
       const grant = await this.ai.grant(userId, today, 'chat');
       return { enabled: true, provider: grant.model.provider };
     } catch (error) {
-      const response = (error as { response?: { code?: string; message?: string } }).response;
+      const response = (error as { response?: { code?: string; message?: string; tier?: string } }).response;
       // AI_OFF's own words are about photos; the chat says it in its own.
       const message = response?.code === 'AI_OFF' || !response?.message ? 'The AI coach is resting for a moment. Try again a little later.' : response.message;
-      return { enabled: false, limitMessage: message };
+      // LP-124: a Free person who ran out (or whose tier has no chat) is offered Plus under it.
+      const offerPlus = response?.tier === 'free' && ['AI_DAY_LIMIT', 'AI_MONTH_LIMIT', 'AI_NOT_IN_TIER'].includes(response.code ?? '');
+      return { enabled: false, limitMessage: message, ...(offerPlus ? { offerPlus: true } : {}) };
     }
   }
 

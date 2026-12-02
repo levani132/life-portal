@@ -110,6 +110,11 @@ memories, `enabled`/`limitMessage`, `provider`, `consented`), `POST consent { pr
 `POST messages { text }` → the person's message and the answer, `POST messages/:id/cards/:cardId/log`
 and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
 
+- **Running out on Free (LP-124).** `grant()`'s refusals carry the person's `tier`. On Free the
+  chat's day and month limits say "or try Plus to keep talking", and the view adds `offerPlus`
+  (also when Free has no chat at all); the coach then shows Menu's `PlusInvite` under the message:
+  the free week while unused, else Plus. A Plus or trial person at a limit gets the plain message.
+
 - **Collections**, all owned: `ai_chat_messages` (role, text, `cards`, `onStandard`),
   `ai_memories` (at most `AI_MEMORY_MAX` = 40, 200 characters each), `ai_chat_settings`
   (`consent.<provider>`: when the person agreed).

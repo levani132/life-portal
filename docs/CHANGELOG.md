@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: The coach offers Plus when Free's chat runs out
+
+- On Free, when today's or this month's AI coach chat is used up, the coach now says Plus would
+  keep it going and shows the free week (if you haven't used it) or Plus right there. (LP-124)
+
 ## 2026-12-02: Sign-up finishes with a code from your email
 
 - Creating an account now sends a 6-digit code to your email; typing it creates the account,

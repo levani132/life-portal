@@ -114,7 +114,17 @@ describe('the AI chat', () => {
     const over = await api.call<{ code: string }>(cy, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'One more' });
     expect(over.status).toBe(403);
     expect(over.body.code).toBe('AI_DAY_LIMIT');
-    expect((await api.call<AiChatView>(cy, 'GET', `/ai/chat?today=${TODAY}`)).body).toMatchObject({ enabled: false });
+    // LP-124: on Free, the message mentions Plus and the coach offers it.
+    const stopped = (await api.call<AiChatView>(cy, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    expect(stopped).toMatchObject({ enabled: false, offerPlus: true });
+    expect(stopped.limitMessage).toMatch(/Plus/);
+    // On Plus at its own limit: the plain message, no offer.
+    await api.db.collection('entitlements').updateOne({ userId: cy.id }, { $set: { userId: cy.id, plus: { source: 'comp', active: true } } }, { upsert: true });
+    await api.db.collection('ai_day_counts').updateMany({ userId: cy.id }, { $set: { chatMessages: 100_000 } });
+    const plus = (await api.call<AiChatView>(cy, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    expect(plus.enabled).toBe(false);
+    expect(plus.offerPlus).toBeUndefined();
+    expect(plus.limitMessage).not.toMatch(/Plus/);
   });
 
   it('uses scans: today’s are in its context, it finds them, looks again, and logs from one (LP-81)', async () => {

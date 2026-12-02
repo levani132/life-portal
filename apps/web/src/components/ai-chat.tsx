@@ -13,6 +13,7 @@ import {
   type AiLogCard,
   type MealScan,
   type MealScansPage,
+  type MyPlan,
   type PortalState,
 } from '@life-portal/shared-types';
 import { mgToG } from '@life-portal/shared-domain';
@@ -26,6 +27,7 @@ import { ChooseChat, Composer } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { ErrorNote, Modal, Spinner } from './ui';
+import { PlusInvite } from './plus-invite';
 
 export const AI_CHAT_PATH = '/messages/ai';
 
@@ -367,7 +369,10 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
 
       <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {!data.enabled ? (
-          <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>
+          <>
+            <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>
+            {data.offerPlus && <ChatPlusOffer />}
+          </>
         ) : !data.consented && data.provider ? (
           <Consent provider={data.provider} onAgreed={() => void view.mutate()} />
         ) : (
@@ -610,5 +615,19 @@ function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => vo
         onPick={(conversationId) => api.post(`/messages/conversations/${conversationId}/scans`, { requestId: crypto.randomUUID(), scanId: sharing })}
       />
     </Modal>
+  );
+}
+
+/**
+ * LP-124: a Free person who used up the coach is offered Plus where they ran out: the free week
+ * while it is unused, else Plus (the same card as Menu's). Starting the week reloads the chat.
+ */
+function ChatPlusOffer() {
+  const plan = useApi<MyPlan>(`/ai/plan?today=${todayLocal()}`);
+  if (!plan.data) return null;
+  return (
+    <div className="mb-1 mt-1">
+      <PlusInvite plan={plan.data} />
+    </div>
   );
 }

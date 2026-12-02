@@ -485,11 +485,17 @@ export class AiCoreService implements OnModuleInit {
       this.providerSpend(today),
     ]);
     const tierSettings = settings.tiers[tier];
-    const limit = (code: string, message: string) => new ForbiddenException({ code, message });
+    // `tier` lets the chat offer Plus to a Free person who ran out (LP-124).
+    const limit = (code: string, message: string) => new ForbiddenException({ code, message, tier });
+    const free = tier === 'free';
     if (feature === 'chat') {
       if (!tierSettings.features.chat) throw limit('AI_NOT_IN_TIER', 'The AI chat is part of Plus.');
-      if ((day?.chatMessages ?? 0) >= tierSettings.chatMessagesPerDay) throw limit('AI_DAY_LIMIT', 'That is today’s chat. It resets tomorrow.');
-      if ((row?.chatTokens ?? 0) >= tierSettings.chatTokensPerMonth) throw limit('AI_MONTH_LIMIT', `This month’s chat is used up. It resets on ${nextMonthStart(today)}.`);
+      if ((day?.chatMessages ?? 0) >= tierSettings.chatMessagesPerDay) {
+        throw limit('AI_DAY_LIMIT', free ? 'That is today’s free chat. It resets tomorrow, or try Plus to keep talking.' : 'That is today’s chat. It resets tomorrow.');
+      }
+      if ((row?.chatTokens ?? 0) >= tierSettings.chatTokensPerMonth) {
+        throw limit('AI_MONTH_LIMIT', free ? `That is this month’s free chat. It resets on ${nextMonthStart(today)}, or try Plus to keep talking.` : `This month’s chat is used up. It resets on ${nextMonthStart(today)}.`);
+      }
     } else if (feature === 'progress') {
       // The owner's rule: paid Plus only, not the free week, and no free try.
       if (tier !== 'plus') throw limit('AI_NOT_IN_TIER', 'Progress analysis is part of Plus.');
@@ -500,7 +506,7 @@ export class AiCoreService implements OnModuleInit {
     } else {
       if (!tierSettings.features[feature === 'label' ? 'labels' : 'mealGuess']) throw limit('AI_NOT_IN_TIER', 'Reading photos is part of Plus.');
       if ((row?.photos ?? 0) >= tierSettings.photosPerMonth) {
-        throw limit('AI_MONTH_LIMIT', tier === 'free' ? `That is this month’s free photos. They come back on ${nextMonthStart(today)}, or try Plus for more.` : `This month’s photos are used up. They come back on ${nextMonthStart(today)}.`);
+        throw limit('AI_MONTH_LIMIT', free ? `That is this month’s free photos. They come back on ${nextMonthStart(today)}, or try Plus for more.` : `This month’s photos are used up. They come back on ${nextMonthStart(today)}.`);
       }
       if ((day?.photos ?? 0) >= tierSettings.photosPerDay) throw limit('AI_DAY_LIMIT', 'That is today’s photos. Search for the rest; it resets tomorrow.');
     }
