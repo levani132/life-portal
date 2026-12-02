@@ -128,7 +128,8 @@ export const AiQualitySchema = SchemaFactory.createForClass(AiQualityRow);
 AiQualitySchema.index({ day: 1, model: 1 }, { unique: true });
 
 /** `summary` (LP-82): the coach summarising older messages: the person's chat tokens and cost, never a message. */
-export type AiFeature = 'photo' | 'followUp' | 'label' | 'chat' | 'summary';
+/** `progress` (spec 055): a paid-Plus analysis of two progress photos; it counts as one photo. */
+export type AiFeature = 'photo' | 'followUp' | 'label' | 'chat' | 'summary' | 'progress';
 
 // ------------------------------------------------------------------ defaults
 
@@ -489,6 +490,11 @@ export class AiCoreService implements OnModuleInit {
       if (!tierSettings.features.chat) throw limit('AI_NOT_IN_TIER', 'The AI chat is part of Plus.');
       if ((day?.chatMessages ?? 0) >= tierSettings.chatMessagesPerDay) throw limit('AI_DAY_LIMIT', 'That is today’s chat. It resets tomorrow.');
       if ((row?.chatTokens ?? 0) >= tierSettings.chatTokensPerMonth) throw limit('AI_MONTH_LIMIT', `This month’s chat is used up. It resets on ${nextMonthStart(today)}.`);
+    } else if (feature === 'progress') {
+      // The owner's rule: paid Plus only, not the free week, and no free try.
+      if (tier !== 'plus') throw limit('AI_NOT_IN_TIER', 'Progress analysis is part of Plus.');
+      if ((row?.photos ?? 0) >= tierSettings.photosPerMonth) throw limit('AI_MONTH_LIMIT', `This month’s photos are used up. They come back on ${nextMonthStart(today)}.`);
+      if ((day?.photos ?? 0) >= tierSettings.photosPerDay) throw limit('AI_DAY_LIMIT', 'That is today’s photos. It resets tomorrow.');
     } else if (feature === 'followUp') {
       if ((day?.followUps ?? 0) >= tierSettings.followUpsPerDay) throw limit('AI_DAY_LIMIT', 'That is a lot of corrections today. Adjust the amounts by hand; it resets tomorrow.');
     } else {

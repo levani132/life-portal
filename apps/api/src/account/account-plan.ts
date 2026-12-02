@@ -85,6 +85,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   // Spec 055: private body photos (files) and their settings.
   progress_photos: owned,
   progress_settings: owned,
+  progress_analyses: owned,
   workout_exercises: owned,
   workout_sets: owned,
   tournament_entries: owned,

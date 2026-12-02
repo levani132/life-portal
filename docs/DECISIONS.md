@@ -3485,3 +3485,12 @@ health information). The owner set the product rules: nothing required, one free
 and every comparison and AI tool in Plus, and no free AI try. Plus is read from the AI tiers
 (`tierOf`), with the free week counting as Plus. A slot keeps one photo a day, so replacing is
 the only overwrite, and its files are deleted at once.
+
+## 2026-12-02: Progress analysis is paid Plus only, in words, with consent each time (spec 055)
+
+The owner asked for no free try, so the grant refuses the free week as well as Free. Body photos
+are the most sensitive thing the app holds. The person agrees for each analysis, with the company
+named; only the two photos are sent; and the result is deleted with either photo. Answers are
+estimates in words ("looks leaner"), never numbers: a body-fat percentage read from a phone photo
+is not something to present as fact. The model is told so, and `cleanAnalysis` strips any number
+with a unit that slips through. The brief carries the coach's care for disordered eating.

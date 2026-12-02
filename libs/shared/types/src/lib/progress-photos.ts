@@ -61,3 +61,37 @@ export interface ProgressPhotosView {
   photos: ProgressPhoto[];
   nextCursor?: string;
 }
+
+/**
+ * Spec 055, paid Plus only: what the AI saw between two photos of the same angle. Estimates in
+ * words, never numbers (no body-fat percentage, no weight), and never a rating of a body.
+ */
+export const PROGRESS_PHOTO_TRENDS = ['lower', 'similar', 'higher', 'unclear'] as const;
+export type ProgressPhotoTrend = (typeof PROGRESS_PHOTO_TRENDS)[number];
+export interface ProgressAnalysis {
+  id: string;
+  angle?: ProgressAngle;
+  beforeId: string;
+  afterId: string;
+  beforeDay: string;
+  afterDay: string;
+  /** Two or three sentences on what changed. */
+  summary: string;
+  /** How body fat looks in the later photo compared with the earlier one. */
+  bodyFat: ProgressPhotoTrend;
+  /** How muscle looks (more is `higher`). */
+  muscle: ProgressPhotoTrend;
+  /** Up to five areas and what changed there, in words. */
+  areas: { area: string; change: string }[];
+  /** Differences in light, pose or distance that make the comparison less sure. */
+  photoNotes?: string;
+  createdAt: string;
+}
+
+/** Whether this person may ask for an analysis now, and which company would see the photos. */
+export interface ProgressAnalysisAccess {
+  available: boolean;
+  provider?: 'anthropic' | 'openai';
+  /** Why not, in words, when unavailable. */
+  message?: string;
+}

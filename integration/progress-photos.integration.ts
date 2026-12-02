@@ -3,7 +3,9 @@
  * has one slot a day with no angle; Plus chooses angles, puts one photo per angle a day, and gives
  * the earlier single-slot photos an angle. Private to the owner; gone with the photo.
  */
-import type { ProgressPhoto, ProgressPhotosView } from '@life-portal/shared-types';
+import type { ProgressAnalysis, ProgressAnalysisAccess, ProgressPhoto, ProgressPhotosView } from '@life-portal/shared-types';
+import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/meal-guess';
+import { CONFIG } from '../apps/api/src/config/configuration';
 import { AiCoreService } from '../apps/api/src/ai/ai-core';
 import { StorageService } from '../apps/api/src/storage/storage.module';
 import { startApi, type TestApi } from './harness';
@@ -21,7 +23,22 @@ beforeAll(async () => {
   };
   storage.delete = async (key) => files.delete(key) || true;
   storage.presignGet = async (key) => `https://files.test/${key}?signed`;
+  storage.read = async (key) => files.get(key) ?? null;
+  Object.assign(api.app.get(CONFIG), { anthropicApiKey: 'test-key', openaiApiKey: 'test-key' });
+  for (const provider of ['anthropic', 'openai'] as const) {
+    const guesser = api.app.get(MealGuessService).guesser(provider) as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    guesser.ask = async (_model, photos, task) => {
+      asked.push({ photos: photos.length, name: task.name });
+      return {
+        json: { summary: 'Your shoulders look broader and your waist looks about 3% leaner.', bodyFat: 'lower', muscle: 'higher', areas: [{ area: 'Shoulders', change: 'look fuller' }, { area: 'Waist', change: 'down 2 kg' }], photoNotes: '' },
+        refused: false,
+        usage: { inputTokens: 3000, outputTokens: 200, costMicros: 900, ms: 900 },
+      };
+    };
+  }
 });
+const asked: { photos: number; name: string }[] = [];
 afterAll(() => api?.close());
 
 function jpeg(width = 600, height = 800): string {
@@ -77,4 +94,34 @@ it('needs consent, keeps one free photo a day, and keeps angles for Plus', async
   const before = keysOf(me.id).length;
   expect((await api.call(me, 'DELETE', `/training/progress/photos/${side.id}`)).status).toBe(204);
   expect(keysOf(me.id)).toHaveLength(before - 1);
+});
+
+it('analyses two photos of one angle for paid Plus only, in words, and forgets it with a photo', async () => {
+  const me = await api.account();
+  await api.call(me, 'POST', '/training/progress/consent');
+  const a = (await api.call<ProgressPhoto>(me, 'PUT', `/training/progress/photos?today=${TODAY}`, { day: '2026-10-01', photo: jpeg() })).body;
+  const b = (await api.call<ProgressPhoto>(me, 'PUT', `/training/progress/photos?today=${TODAY}`, { day: TODAY, photo: jpeg() })).body;
+  const ask = (consent: unknown) => api.call<ProgressAnalysis & { code?: string }>(me, 'POST', `/training/progress/analyses?today=${TODAY}`, { beforeId: b.id, afterId: a.id, consent });
+
+  // Free, and then the free week: no analysis, not even once.
+  expect((await api.call<ProgressAnalysisAccess>(me, 'GET', `/training/progress/analysis?today=${TODAY}`)).body).toMatchObject({ available: false });
+  expect((await ask(true)).body.code).toBe('AI_NOT_IN_TIER');
+  await api.db.collection('entitlements').updateOne({ userId: me.id }, { $set: { userId: me.id, trialStartedOn: TODAY } }, { upsert: true });
+  expect((await ask(true)).body.code).toBe('AI_NOT_IN_TIER');
+
+  await api.app.get(AiCoreService).setPaidPlus(me.id, 'paddle', true);
+  expect((await api.call<ProgressAnalysisAccess>(me, 'GET', `/training/progress/analysis?today=${TODAY}`)).body).toMatchObject({ available: true, provider: expect.any(String) });
+  expect((await ask(false)).status).toBe(400);
+  const done = await ask(true);
+  expect(done.status).toBe(200);
+  // Earlier first whatever the order asked; two photos sent once; numbers taken out.
+  expect(done.body).toMatchObject({ beforeId: a.id, afterId: b.id, beforeDay: '2026-10-01', afterDay: TODAY, bodyFat: 'lower', muscle: 'higher' });
+  expect(done.body.summary).not.toMatch(/\d/);
+  expect(done.body.areas).toEqual([{ area: 'Shoulders', change: 'look fuller' }, { area: 'Waist', change: 'down' }]);
+  expect(asked.at(-1)).toEqual({ photos: 2, name: 'progress_analysis' });
+  expect((await api.call<ProgressAnalysis[]>(me, 'GET', '/training/progress/analyses')).body).toHaveLength(1);
+
+  // Deleting either photo deletes the analysis.
+  await api.call(me, 'DELETE', `/training/progress/photos/${a.id}`);
+  expect((await api.call<ProgressAnalysis[]>(me, 'GET', '/training/progress/analyses')).body).toHaveLength(0);
 });

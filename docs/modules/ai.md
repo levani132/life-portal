@@ -46,6 +46,10 @@ replies up to 400, 5¢ a month; same models. Each provider capped at $50 a month
    the fallback model, `onStandard: true` ("the standard reader").
 4. No usable model at all → 403 `AI_OFF`.
 
+Feature `progress` (spec 055, progress photo analysis): tier `plus` only, never `trial` or
+`free` (the owner's rule: no free try), then the photo allowances; recorded as one photo. See
+`docs/modules/training.md` ("Progress photos").
+
 `record(userId, today, feature, model, usage, failed?)` is called after every call, never throws
 and is not awaited by the caller's answer: it adds to `ai_usage` (photos, followUps,
 chatMessages, chatTokens, cost in micros, failures, `capDays`), `ai_day_counts`, and the

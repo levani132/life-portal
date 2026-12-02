@@ -1070,7 +1070,16 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
   like any photo.
 - **Comparing (Plus, LP-118)**: from a photo, Compare with another day of the same angle (the
   earliest first): side by side, or a slider that wipes between them, with the days apart.
-- Later (Plus only, no free try): AI analysis in words.
+- **AI analysis (paid Plus only, no free try, LP-119)**: `POST /training/progress/analyses
+  {beforeId, afterId, consent: true}` for two photos of one angle (or both without one). Grant
+  feature `progress` (`AiCoreService.grant`): tier `plus` only (not the free week), within the
+  month's and day's photos, and recorded as one photo. Both photos are read from storage and sent
+  once to the tier's photo model; the brief asks for words only (`bodyFat`, `muscle`: lower,
+  similar, higher or unclear; a summary; up to five areas; photo notes) and never a number,
+  rating or comparison with others, with the coach's care for disordered eating. `cleanAnalysis`
+  bounds the text and strips any number with a unit. Kept in `progress_analyses` (owned), deleted
+  with either photo. `GET …/analysis` says whether it is available and which company would see the
+  photos; the web asks each time, naming it. `GET/DELETE …/analyses`.
 
 ## Deletion
 

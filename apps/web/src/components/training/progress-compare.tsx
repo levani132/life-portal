@@ -6,6 +6,7 @@ import { PROGRESS_ANGLE_INFO, type ProgressPhoto } from '@life-portal/shared-typ
 import { diffDays, formatDay } from '@life-portal/shared-domain';
 import { useApi } from '../../lib/hooks';
 import { Modal, Select } from '../ui';
+import { AnalyseButton } from './progress-analysis';
 
 /**
  * Spec 055, Plus: two photos of the same angle, side by side or one over the other with a slider
@@ -83,6 +84,7 @@ export function ProgressCompare({ photo, others, onClose }: { photo: ProgressPho
       <p className="mt-2 text-center text-xs text-ink-faint">
         {gap === 0 ? 'Same day' : `${gap} ${gap === 1 ? 'day' : 'days'} apart`}
       </p>
+      <AnalyseButton key={`${before.id}:${after.id}`} before={before} after={after} />
       {sorted.length > 1 && (
         <Select className="mt-2" value={otherId} onChange={(event) => setOtherId(event.target.value)} aria-label="Compare with">
           {sorted.map((each) => (

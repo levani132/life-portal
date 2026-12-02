@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Columns2, Lightbulb, Lock, Settings2, Sparkles, Trash2 } from 'lucide-react';
 import { ProgressCompare } from './progress-compare';
+import { AnalysesList } from './progress-analysis';
 import { PROGRESS_ANGLES, PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhoto, type ProgressPhotosView } from '@life-portal/shared-types';
 import { formatDay } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
@@ -129,6 +130,8 @@ export function ProgressPhotos() {
           ))}
         </div>
       )}
+
+      {data.plus && <AnalysesList />}
 
       {photos.length === 0 ? (
         <p className="py-8 text-center text-sm text-ink-muted">No progress photos yet. Add one above, or when you finish a workout.</p>

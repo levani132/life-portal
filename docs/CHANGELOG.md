@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Progress photos compared by AI (Plus)
+
+- On Plus, compare two progress photos of the same angle and tap "Analyse with AI": you get how
+  your body fat and muscle look compared with before, and what changed where, in words, never
+  numbers. You are asked each time, with the company that sees the two photos named.
+
 ## 2026-12-02: Progress photos: a camera that lines you up, and comparing
 
 - Plus: taking a progress photo opens a camera with your last photo of that angle faded over it,

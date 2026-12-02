@@ -18,6 +18,8 @@ const ROWS: { group: string; rows: { label: string; free: string | boolean; plus
       { label: 'Food, training and weight, with your history', free: true, plus: true },
       { label: 'Barcode scanner and food database', free: true, plus: true },
       { label: 'Workout plans, records and rest timer', free: true, plus: true },
+      { label: 'Private progress photos', free: 'One a day', plus: 'Up to 10 angles a day' },
+      { label: 'A camera that lines you up with your last photo, and side-by-side comparison', free: false, plus: true },
     ],
   },
   {
@@ -27,6 +29,7 @@ const ROWS: { group: string; rows: { label: string; free: string | boolean; plus
       { label: 'Nutrition labels read from a photo', free: false, plus: true },
       { label: 'AI coach', free: '5 messages a day', plus: '60 messages a day' },
       { label: 'The coach remembers what matters to you', free: false, plus: true },
+      { label: 'Progress photos compared by AI, in words', free: false, plus: 'Counts as a photo' },
     ],
   },
   {
