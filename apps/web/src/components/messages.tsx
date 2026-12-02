@@ -33,7 +33,6 @@ import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../
 import { useApi } from '../lib/hooks';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
-import { KeyboardDebug, useKeyboardDebugToggle } from '../lib/keyboard-debug';
 import { postTimeLabel } from '../lib/post-time';
 import { useSocialApi } from '../lib/social-hooks';
 import { actingPageId } from '../lib/identity';
@@ -276,8 +275,6 @@ export function Conversation({ id }: { id: string }) {
   // LP-110: always a fixed box the size of what is visible, like the post composer; the
   // keyboard only makes it shorter (lib/keyboard-frame.ts).
   const frame = useKeyboardFrame();
-  // LP-106: a triple tap on the picture shows what iOS reports (lib/keyboard-debug.tsx).
-  const kbDebug = useKeyboardDebugToggle();
   const frameList = useRef<HTMLDivElement>(null);
   // LP-107: kept as the distance from the newest message, across the keyboard and older pages.
   const { atBottom, toBottom, hold } = useChatScroll(frameList);
@@ -494,9 +491,7 @@ export function Conversation({ id }: { id: string }) {
         >
           <ArrowLeft size={20} />
         </Link>
-        <span onClick={kbDebug.tap} className="shrink-0">
-          <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
-        </span>
+        <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
         <Link
           href={other.userId ? `/people/${other.userId}` : '/messages'}
           className="min-w-0 flex-1 truncate font-semibold"
@@ -573,9 +568,7 @@ export function Conversation({ id }: { id: string }) {
       </div>
 
       {error && <ErrorNote message={error} />}
-      <div data-kb-composer className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
-        {/* LP-106: just above the composer, so it shows even when the chat is placed wrong. */}
-        {kbDebug.on && <KeyboardDebug frame={frame.keyboard ? { top: frame.top, height: frame.height } : null} />}
+      <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {canSend ? (
           <AttachingComposer
             onSend={(text, media) =>

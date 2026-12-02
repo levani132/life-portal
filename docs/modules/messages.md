@@ -158,3 +158,20 @@ notification "sent you a photo".
   can be forwarded and unsent like any other; the scan stays the person's own.
 - Web: "Forward" in a message's options and "Send to a friend" on a scan (AI coach → Scans) open
   `ChooseChat`, the inbox as a list; tapping a conversation sends at once.
+
+## The chat screen and the keyboard (LP-110 to LP-113)
+
+A chat (and the AI coach) is laid out like the post composer, and every rule below fixed a
+visible jump on an iPhone. Read `docs/DECISIONS.md` (2026-12-02) before changing any of them.
+
+- **Always a fixed box** the size of the visible area (`useKeyboardFrame()`): header at the top,
+  the message list scrolling inside, the composer at the bottom. It follows `visualViewport`
+  resize/scroll events only and is placed by a transform. Never re-measure during the keyboard's
+  animation, and never switch the chat between page scroll and a pinned frame.
+- **The page never scrolls** under a chat (a screen test checks). `useChatScroll()` keeps the
+  list's distance from the newest message across resizes and older pages.
+- **The first tap on the message box focuses it with `preventScroll`**, so iOS does not scroll
+  the page to reveal a box that sits where the keyboard appears. Only a tap (under 10 px of
+  movement) does this; a swipe down on the composer closes the keyboard (`SWIPE_TO_CLOSE`).
+- **Send keeps the focus** (`touchend` sends and is cancelled), so the keyboard stays up.
+- The composer's bottom padding follows the box's height (keyboard up or not), never focus.

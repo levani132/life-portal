@@ -25,7 +25,6 @@ import { mealPhotoBase64 } from '../lib/media';
 import { ChooseChat, Composer } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
-import { KeyboardDebug, useKeyboardDebugToggle } from '../lib/keyboard-debug';
 import { ErrorNote, Modal, Spinner } from './ui';
 
 export const AI_CHAT_PATH = '/messages/ai';
@@ -235,8 +234,6 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   // LP-110: always a fixed box the size of what is visible, like the post composer; the
   // keyboard only makes it shorter (lib/keyboard-frame.ts).
   const frame = useKeyboardFrame();
-  // LP-106: a triple tap on the picture shows what iOS reports (lib/keyboard-debug.tsx).
-  const kbDebug = useKeyboardDebugToggle();
   const frameList = useRef<HTMLDivElement>(null);
   // LP-107: kept as the distance from the newest message, across the keyboard and older pages.
   const scroll = useChatScroll(frameList);
@@ -323,9 +320,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
           <ArrowLeft size={20} />
         </Link>
-        <span onClick={kbDebug.tap} className="shrink-0">
-          <AiMark />
-        </span>
+        <AiMark />
         <span className="min-w-0 flex-1 truncate font-semibold">AI coach</span>
         <button type="button" className="btn-ghost px-2" onClick={() => setScansOpen(true)} aria-label="Your scans">
           <Images size={18} />
@@ -370,9 +365,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         )}
       </div>
 
-      <div data-kb-composer className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
-        {/* LP-106: just above the composer, so it shows even when the chat is placed wrong. */}
-        {kbDebug.on && <KeyboardDebug frame={frame.keyboard ? { top: frame.top, height: frame.height } : null} />}
+      <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {!data.enabled ? (
           <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>
         ) : !data.consented && data.provider ? (

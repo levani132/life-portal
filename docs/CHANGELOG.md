@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Typing in a chat feels native
+
+- Opening the keyboard in a chat no longer moves the header: the message box and newest messages
+  rise with the keyboard, as on the new-post screen.
+- Swipe down on the message box to close the keyboard; tap it to open it again.
+
 ## 2026-12-02: Chats stay still when the keyboard opens
 
 - A chat now works like the new-post screen: the header stays where it is, and the message box

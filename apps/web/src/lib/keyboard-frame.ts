@@ -14,8 +14,8 @@ function scrollsInside(target: EventTarget | null): boolean {
 /** How far a finger moves down on the composer before the keyboard goes away, in CSS px. */
 const SWIPE_TO_CLOSE = 40;
 
-/** LP-106: what the last measurement used, for the diagnostic (`lib/keyboard-debug.tsx`). */
-export const keyboardFrameState = { tallest: 0, reported: 0, real: 0, open: false };
+/** The tallest the window has been: iOS shrinks innerHeight while the keyboard is up. */
+let tallest = 0;
 
 /**
  * LP-110: a chat is laid out like the post composer: always a fixed box exactly the size of what
@@ -63,17 +63,13 @@ export function useKeyboardFrame(): { style: CSSProperties; keyboard: boolean; t
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    const state = keyboardFrameState;
     // LP-111: exactly what the post composer does (it never jumped): follow iOS's own viewport
     // events, no re-measuring during the keyboard's animation, placed by a transform. Whether the
     // keyboard is up is read from the height alone, so the composer's bottom padding changes in
     // the same frame as the box (tied to focus, it changed first and jumped 34 pt on closing).
     const update = () => {
-      state.tallest = Math.max(state.tallest, window.innerHeight, document.documentElement.clientHeight);
-      const keyboard = state.tallest - viewport.height > 120;
-      state.open = keyboard;
-      state.reported = viewport.offsetTop;
-      state.real = viewport.offsetTop;
+      tallest = Math.max(tallest, window.innerHeight, document.documentElement.clientHeight);
+      const keyboard = tallest - viewport.height > 120;
       const next = { top: viewport.offsetTop, height: viewport.height, keyboard };
       setFrame((now) => (now.top === next.top && now.height === next.height && now.keyboard === next.keyboard ? now : next));
     };
