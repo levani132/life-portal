@@ -52,7 +52,7 @@ export function HistoryRow({ session, onOpen }: { session: Omit<SessionListItem,
         <span className="block truncate text-xs text-ink-faint">{session.exerciseNames.join(', ') || 'No exercises'}</span>
       </span>
       <span className="shrink-0 text-right text-xs tabular-nums text-ink-muted">
-        <span className="block font-semibold text-ink">{session.setCount} sets</span>
+        <span className="block font-semibold text-ink">{session.setCount} {session.setCount === 1 ? 'set' : 'sets'}</span>
         {formatDuration(session.durationSeconds)}
       </span>
     </>

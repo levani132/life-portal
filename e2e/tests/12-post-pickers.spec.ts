@@ -33,6 +33,8 @@ test('a finished workout is attached from the Training picker, and Food makes a 
   // Plans and Exercises each make something new from their own tab.
   await picker.getByRole('button', { name: 'Exercises', exact: true }).click();
   await expect(picker.getByRole('button', { name: 'New exercise' })).toBeVisible();
+  await expect(picker.getByRole('button', { name: new RegExp(bench.name) })).toBeVisible();
+  await snap(page, '12-training-picker-exercises');
   await picker.getByRole('button', { name: 'Workouts', exact: true }).click();
   await picker.getByRole('button', { name: new RegExp(bench.name) }).click();
   await expect(page.getByRole('dialog', { name: 'Add from Training' })).toHaveCount(0);

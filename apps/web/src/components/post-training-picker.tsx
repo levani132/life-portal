@@ -1,13 +1,15 @@
 'use client';
 
 import clsx from 'clsx';
-import { useState } from 'react';
-import { ClipboardList, Dumbbell, Flame, Plus, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ChevronRight, ClipboardList, Plus, X } from 'lucide-react';
 import type { ExerciseListItem, PlanList, SessionListItem, SessionPage, TrainingPostSelection } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
-import { Option } from './post-food-picker';
+import { GROUP_STYLES, exerciseGroup, planGroup } from '../lib/training-colors';
+import { HistoryRow } from './training/history-row';
+import { MuscleFigure, hasMuscleFigure } from './training/muscle-figure';
 import { ExerciseForm } from './training/exercise-form';
 import { PlanEditor } from './training/plan-editor';
 import { ErrorNote, Spinner } from './ui';
@@ -19,7 +21,23 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'exercises', label: 'Exercises' },
 ];
 
-const minutes = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`;
+/** A plan or an exercise to pick, laid out like History's rows. */
+function PickRow({ mark, title, lines, onClick }: { mark: ReactNode; title: string; lines: string[]; onClick: () => void }) {
+  return (
+    <button type="button" className="card flex w-full items-center gap-3 p-3 text-left transition-colors hover:border-accent/40" onClick={onClick}>
+      {mark}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{title}</span>
+        {lines.map((line) => (
+          <span key={line} className="block truncate text-xs text-ink-faint">
+            {line}
+          </span>
+        ))}
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden />
+    </button>
+  );
+}
 
 /**
  * LP-115: chooses something from Training to attach to a post, laid out like the Food picker: a
@@ -52,7 +70,6 @@ export function PostTrainingPicker({ onPick, onClose }: { onPick: (selection: Tr
       .then((page) => setOlder((now) => ({ sessions: [...(now?.sessions ?? []), ...page.sessions], nextCursor: page.nextCursor })))
       .finally(() => setLoadingOlder(false));
   };
-  const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
   if (making === 'plan') {
     return (
@@ -114,15 +131,12 @@ export function PostTrainingPicker({ onPick, onClose }: { onPick: (selection: Tr
             <p className="py-10 text-center text-sm text-ink-muted">No finished workouts yet. Finish one in Training and it shows here.</p>
           ) : (
             <>
-              <ul className="space-y-1">
+              {/* As History shows them: the workout's photo where it has one, else its day. */}
+              <ul className="space-y-2">
                 {finished.map((session) => (
-                  <Option
-                    key={session.id}
-                    icon={Flame}
-                    title={session.plan?.workoutName ?? (session.exerciseNames.slice(0, 2).join(', ') || 'Workout')}
-                    detail={`${dayLabel(session.day)} · ${minutes(session.durationSeconds)} · ${session.setCount} ${session.setCount === 1 ? 'set' : 'sets'}`}
-                    onClick={() => pick({ kind: 'workout', sessionId: session.id })}
-                  />
+                  <li key={session.id}>
+                    <HistoryRow session={session} onOpen={() => pick({ kind: 'workout', sessionId: session.id })} />
+                  </li>
                 ))}
               </ul>
               {nextCursor && (
@@ -143,16 +157,28 @@ export function PostTrainingPicker({ onPick, onClose }: { onPick: (selection: Tr
           ) : plans.data.own.length === 0 ? (
             <p className="py-10 text-center text-sm text-ink-muted">No plans of your own yet. Tap New to make one.</p>
           ) : (
-            <ul className="space-y-1">
-              {plans.data.own.map((plan) => (
-                <Option
-                  key={plan.id}
-                  icon={ClipboardList}
-                  title={plan.name}
-                  detail={`${plan.workoutCount} ${plan.workoutCount === 1 ? 'workout' : 'workouts'} · ${plan.exerciseCount} exercises`}
-                  onClick={() => pick({ kind: 'plan', planId: plan.id })}
-                />
-              ))}
+            <ul className="space-y-2">
+              {plans.data.own.map((plan) => {
+                // The plan's own colour, as on its card in Training.
+                const style = GROUP_STYLES[planGroup(plan.id)];
+                return (
+                  <li key={plan.id}>
+                    <PickRow
+                      mark={
+                        <span className={clsx('flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white', style.gradient)} aria-hidden>
+                          <ClipboardList className="h-6 w-6" />
+                        </span>
+                      }
+                      title={plan.name}
+                      lines={[
+                        `${plan.workoutCount} ${plan.workoutCount === 1 ? 'workout' : 'workouts'} · ${plan.exerciseCount} ${plan.exerciseCount === 1 ? 'exercise' : 'exercises'}`,
+                        ...(plan.description ? [plan.description] : []),
+                      ]}
+                      onClick={() => pick({ kind: 'plan', planId: plan.id })}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           )
         ) : exercises.error ? (
@@ -162,10 +188,36 @@ export function PostTrainingPicker({ onPick, onClose }: { onPick: (selection: Tr
         ) : exercises.data.length === 0 ? (
           <p className="py-10 text-center text-sm text-ink-muted">No exercises of your own yet. Tap New to make one. (Exercises from the shared list cannot be posted on their own.)</p>
         ) : (
-          <ul className="space-y-1">
-            {exercises.data.map((exercise) => (
-              <Option key={exercise.id} icon={Dumbbell} title={exercise.name} detail={exercise.primaryMuscles.join(', ')} onClick={() => pick({ kind: 'exercise', exerciseId: exercise.id })} />
-            ))}
+          <ul className="space-y-2">
+            {exercises.data.map((exercise) => {
+              // The exercise's muscles lit, in its group's colour, as in the exercise list.
+              const style = GROUP_STYLES[exerciseGroup(exercise.primaryMuscles, exercise.measure)];
+              const Icon = style.icon;
+              return (
+                <li key={exercise.id}>
+                  <PickRow
+                    mark={
+                      <span className={clsx('flex h-12 w-12 shrink-0 items-center justify-center rounded-xl', style.tint, style.text)} aria-hidden>
+                        {exercise.measure !== 'distance_duration' && hasMuscleFigure(exercise.primaryMuscles) ? (
+                          <MuscleFigure
+                            muscles={exercise.primaryMuscles}
+                            lit="currentColor"
+                            dim="color-mix(in srgb, currentColor 30%, rgb(var(--surface-raised)))"
+                            gap="rgb(var(--surface-raised))"
+                            className="h-[40px] w-[40px]"
+                          />
+                        ) : (
+                          <Icon className="h-6 w-6" />
+                        )}
+                      </span>
+                    }
+                    title={exercise.name}
+                    lines={[(exercise.primaryMuscles.map((muscle) => muscle.replace(/_/g, ' ')).join(', ') || style.label).replace(/^./, (first) => first.toUpperCase())]}
+                    onClick={() => pick({ kind: 'exercise', exerciseId: exercise.id })}
+                  />
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
