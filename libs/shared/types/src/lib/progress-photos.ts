@@ -29,6 +29,9 @@ export const PROGRESS_ANGLE_INFO: Record<ProgressAngle, { label: string; hint: s
   upper_close: { label: 'Upper body close-up', hint: 'Head to chest. Face, neck and shoulders.' },
 };
 
+/** Plus before choosing: the three that show most change. */
+export const DEFAULT_PROGRESS_ANGLES: readonly ProgressAngle[] = ['front', 'side', 'back'];
+
 /** At most this many angles in use at once (all of them). */
 export const PROGRESS_ANGLES_MAX = PROGRESS_ANGLES.length;
 

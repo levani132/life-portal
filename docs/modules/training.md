@@ -1054,7 +1054,8 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
   `CONSENT_REQUIRED` without it. Body photos are health information.
 - **Slots**: a day has one photo per slot. Free has one slot (no `angle`); Plus (or the free week,
   `AiCoreService.tierOf`) chooses angles (`PUT …/angles`, from `PROGRESS_ANGLES`, ten) and has a
-  slot per angle. A new photo in a taken slot replaces it and deletes its files. A day after
+  slot per angle. Plus starts with `DEFAULT_PROGRESS_ANGLES` (front, side, back) until the person
+  chooses (`anglesSetAt`); choosing none is kept as none (the single slot). A new photo in a taken slot replaces it and deletes its files. A day after
   today is refused. Angles in Free are 403 `PLUS_REQUIRED`.
 - **Moving to Plus**: photos with no angle are counted (`unassigned`) and the screen asks which
   angle they were: `POST …/assign {angle}` gives them all that angle; `PATCH …/photos/:id

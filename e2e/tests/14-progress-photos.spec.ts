@@ -23,8 +23,11 @@ test('progress photos ask first, offer one slot, and one per chosen angle in Plu
   // Plus: choose angles; a slot for each.
   await (await db()).collection('entitlements').updateOne({ userId: ana.id }, { $set: { userId: ana.id, plus: { source: 'comp', active: true } } }, { upsert: true });
   await page.reload();
-  await page.getByRole('button', { name: 'Choose your angles' }).click();
+  // Front, side and back are there from the start; Angles adds more.
+  for (const label of ['Front, relaxed', 'Side, relaxed', 'Back, relaxed']) await expect(page.getByRole('button', { name: `Add ${label}` })).toBeVisible();
+  await page.getByRole('button', { name: 'Angles', exact: true }).click();
   const chooser = page.getByRole('dialog', { name: 'Your angles' });
+  await expect(chooser.getByLabel(/Front, relaxed/)).toBeChecked();
   await chooser.getByLabel(/Front double biceps/).check();
   await chooser.getByRole('button', { name: 'Save' }).click();
   for (const label of ['Front, relaxed', 'Side, relaxed', 'Back, relaxed', 'Front double biceps']) {

@@ -73,6 +73,8 @@ it('needs consent, keeps one free photo a day, and keeps angles for Plus', async
 
   // Plus: angles, one photo per angle a day, and the earlier photos given an angle.
   await api.app.get(AiCoreService).setPaidPlus(me.id, 'paddle', true);
+  // Plus starts with front, side and back, before choosing anything.
+  expect((await api.call<ProgressPhotosView>(me, 'GET', `/training/progress?summary=1&today=${TODAY}`)).body.angles).toEqual(['front', 'side', 'back']);
   expect((await api.call<{ angles: string[] }>(me, 'PUT', `/training/progress/angles?today=${TODAY}`, { angles: ['front', 'side', 'front'] })).body.angles).toEqual(['front', 'side']);
   await api.call(me, 'PUT', `/training/progress/photos?today=${TODAY}`, { day: TODAY, angle: 'side', photo: jpeg() });
   expect((await api.call<{ assigned: number }>(me, 'POST', `/training/progress/assign?today=${TODAY}`, { angle: 'front' })).body.assigned).toBe(2);
@@ -86,6 +88,11 @@ it('needs consent, keeps one free photo a day, and keeps angles for Plus', async
   const side = listed.photos.find((photo) => photo.angle === 'side')!;
   await api.call(me, 'PATCH', `/training/progress/photos/${side.id}?today=${TODAY}`, { angle: 'front' });
   expect((await api.call<ProgressPhotosView>(me, 'GET', `/training/progress?today=${TODAY}&angle=front`)).body.photos).toHaveLength(2);
+
+  // Choosing none is a choice: the single slot again, not the defaults.
+  await api.call(me, 'PUT', `/training/progress/angles?today=${TODAY}`, { angles: [] });
+  expect((await api.call<ProgressPhotosView>(me, 'GET', `/training/progress?summary=1&today=${TODAY}`)).body.angles).toEqual([]);
+  await api.call(me, 'PUT', `/training/progress/angles?today=${TODAY}`, { angles: ['front', 'side'] });
 
   // Nobody else can read or delete one; deleting removes its files.
   const other = await api.account();

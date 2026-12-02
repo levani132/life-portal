@@ -249,7 +249,8 @@ function AssignOld({ count, angles, onDone }: { count: number; angles: ProgressA
 
 /** Plus: which of the ten angles to use, in the list's order. */
 export function AnglesChooser({ current, onClose, onSaved }: { current: ProgressAngle[]; onClose: () => void; onSaved: () => void }) {
-  const [chosen, setChosen] = useState<Set<ProgressAngle>>(new Set(current.length ? current : ['front', 'side', 'back']));
+  // Exactly what is in use: Plus starts with front, side and back already (spec 055).
+  const [chosen, setChosen] = useState<Set<ProgressAngle>>(new Set(current));
   const [busy, setBusy] = useState(false);
   return (
     <Modal open onClose={onClose} title="Your angles">

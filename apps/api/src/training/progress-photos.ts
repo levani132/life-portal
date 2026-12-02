@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { ArrayMaxSize, Equals, IsArray, IsIn, IsMongoId, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
-import { PROGRESS_ANGLES, PROGRESS_ANGLES_MAX, PROGRESS_PHOTO_TRENDS, type ProgressAnalysis, type ProgressAnalysisAccess, type ProgressAngle, type ProgressPhoto, type ProgressPhotosView, type ProgressPhotoTrend } from '@life-portal/shared-types';
+import { DEFAULT_PROGRESS_ANGLES, PROGRESS_ANGLES, PROGRESS_ANGLES_MAX, PROGRESS_PHOTO_TRENDS, type ProgressAnalysis, type ProgressAnalysisAccess, type ProgressAngle, type ProgressPhoto, type ProgressPhotosView, type ProgressPhotoTrend } from '@life-portal/shared-types';
 import { cleanJpeg } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -37,6 +37,8 @@ export class ProgressSettingsRow {
   @Prop({ required: true, unique: true }) userId!: string;
   @Prop() consentAt?: string;
   @Prop({ type: [String], default: [] }) angles!: ProgressAngle[];
+  /** When the person last chose angles; until then Plus uses `DEFAULT_PROGRESS_ANGLES`. */
+  @Prop() anglesSetAt?: string;
 }
 export const ProgressSettingsSchema = SchemaFactory.createForClass(ProgressSettingsRow);
 
@@ -191,7 +193,8 @@ export class ProgressPhotosService {
     return {
       consented: !!settings?.consentAt,
       plus,
-      angles: settings?.angles ?? [],
+      // Plus starts with front, side and back; once chosen (even none), the choice stands.
+      angles: settings?.anglesSetAt ? settings.angles : plus ? [...DEFAULT_PROGRESS_ANGLES] : [],
       unassigned,
       photos: await Promise.all(page.map((row) => this.serialize(row, false))),
       ...(rows.length > PAGE ? { nextCursor: String(page[page.length - 1]._id) } : {}),
@@ -210,7 +213,7 @@ export class ProgressPhotosService {
   async setAngles(userId: string, today: string, angles: ProgressAngle[]): Promise<ProgressAngle[]> {
     if (!(await this.isPlus(userId, today))) throw new ForbiddenException({ code: 'PLUS_REQUIRED', message: 'Choosing angles is part of Plus.' });
     const clean = [...new Set(angles.filter((angle) => (PROGRESS_ANGLES as readonly string[]).includes(angle)))].slice(0, PROGRESS_ANGLES_MAX);
-    await this.settings.updateOne({ userId }, { $set: { angles: clean } }, { upsert: true });
+    await this.settings.updateOne({ userId }, { $set: { angles: clean, anglesSetAt: new Date().toISOString() } }, { upsert: true });
     return clean;
   }
 
