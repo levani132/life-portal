@@ -7,7 +7,7 @@ import { weekdayOf } from '@life-portal/shared-domain';
 import { formatDuration } from '../../lib/training';
 
 /** Decoration only: each weekday keeps one colour, so a week reads as a row of colours. */
-const DAY_BLOCKS = [
+export const DAY_BLOCKS = [
   'bg-train-cardio/10 text-train-cardio',
   'bg-train-pull/10 text-train-pull',
   'bg-train-push/10 text-train-push',
@@ -16,7 +16,7 @@ const DAY_BLOCKS = [
   'bg-train-core/10 text-train-core',
   'bg-train-pull/10 text-train-pull',
 ] as const;
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 /**
  * One workout as History lists it. Training passes `onOpen`; a portal (spec 046) shows the same
@@ -26,10 +26,21 @@ export function HistoryRow({ session, onOpen }: { session: Omit<SessionListItem,
   const weekday = weekdayOf(session.day);
   const body = (
     <>
-      <span className={clsx('flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl', DAY_BLOCKS[weekday])}>
-        <span className="text-[10px] font-semibold uppercase leading-none">{WEEKDAYS[weekday]}</span>
-        <span className="text-lg font-bold leading-tight tabular-nums">{Number(session.day.slice(8, 10))}</span>
-      </span>
+      {session.photo?.thumbUrl ? (
+        // LP-116: the workout's photo stands in for its day, which stays readable on top.
+        <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+          <img src={session.photo.thumbUrl} alt="" className="h-full w-full object-cover" />
+          <span className="absolute inset-x-0 bottom-0 bg-surface/75 text-center text-[10px] font-bold tabular-nums text-ink">
+            {WEEKDAYS[weekday]} {Number(session.day.slice(8, 10))}
+          </span>
+        </span>
+      ) : (
+        <span className={clsx('flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl', DAY_BLOCKS[weekday])}>
+          <span className="text-[10px] font-semibold uppercase leading-none">{WEEKDAYS[weekday]}</span>
+          <span className="text-lg font-bold leading-tight tabular-nums">{Number(session.day.slice(8, 10))}</span>
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="truncate text-sm font-semibold">{session.plan ? session.plan.workoutName : 'Workout'}</span>

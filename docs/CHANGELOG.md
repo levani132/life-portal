@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: A photo for every workout, and post it as you finish
+
+- Finishing a workout lets you add a photo to remember it by. It is kept with the workout, only
+  for you, and you can change or remove it later from the workout.
+- "Post this workout" in the same screen posts it to your portal, with your photo and your note,
+  to the audience you choose there (your usual one to start with).
+- History can be a list, tiles of your photos, or a calendar with a photo on each workout day.
+
 ## 2026-12-02: Share a workout from a new post, and find your recipes
 
 - New post has two buttons to attach things: Food and Training. Training lists your finished

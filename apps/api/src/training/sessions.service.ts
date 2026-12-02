@@ -33,6 +33,7 @@ import {
   validateSetValues,
 } from '@life-portal/shared-domain';
 import { CatalogueService } from './catalogue.service';
+import { WorkoutPhotosService } from './workout-photos';
 import { PlansService, toTarget } from './plans.service';
 import { ProgressService } from './progress.service';
 import { toSet, type SetRow } from './set-row';
@@ -101,6 +102,8 @@ export class SessionsService {
     private readonly catalogue: CatalogueService,
     private readonly progress: ProgressService,
     @Optional() private readonly plans?: PlansService,
+    /** LP-116: the workouts' photos (absent in unit tests that build this by hand). */
+    @Optional() private readonly photos?: WorkoutPhotosService,
   ) {}
 
   // ---------------------------------------------------------------- sessions
@@ -242,7 +245,9 @@ export class SessionsService {
         .select('sessionId loggedAt')
         .lean<SetRow[]>(),
     ]);
-    const sessions: SessionListItem[] = page.map((row) => {
+    const photos = await Promise.all(page.map((row) => this.photos?.signed(row, false)));
+    const sessions: SessionListItem[] = page.map((row, index) => {
+      const photo = photos[index];
       const id = String(row._id);
       const own = sets.filter((set) => set.sessionId === id);
       const lastSetAt = latest(own.map((set) => set.loggedAt));
@@ -262,6 +267,7 @@ export class SessionsService {
           .map((exercise) => exercise.snapshot.name),
         setCount: own.length,
         ...(row.plan ? { plan: { planName: row.plan.planName, workoutName: row.plan.workoutName } } : {}),
+        ...(photo ? { photo } : {}),
       };
     });
     const last = page[page.length - 1];
@@ -352,6 +358,7 @@ export class SessionsService {
     await this.sets.deleteMany({ userId, sessionId: id });
     await this.exercises.deleteMany({ userId, sessionId: id });
     await this.sessions.deleteOne({ _id: session._id, userId });
+    if (this.photos) await this.photos.deleteFiles(session);
     return { id, deleted: true };
   }
 
@@ -801,6 +808,7 @@ export class SessionsService {
     const lastSetAt = latest(sets.map((set) => set.loggedAt));
     const startedAt = session.startedAt.toISOString();
     const status = session.status as SessionDetail['status'];
+    const photo = await this.photos?.signed(session, true);
     return {
       id,
       day: session.day,
@@ -813,6 +821,7 @@ export class SessionsService {
       isStale: isStaleSession({ status, startedAt, lastSetAt }, nowMs),
       lastSetAt,
       ...(session.plan ? { plan: toSessionPlan(session.plan) } : {}),
+      ...(photo ? { photo } : {}),
       exercises: exercises.map((exercise) => {
         const own = progress.get(`${exercise.exerciseId}:${exercise.snapshot.measure}`);
         const item = this.toSessionExercise(

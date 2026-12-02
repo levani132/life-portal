@@ -11,6 +11,7 @@ import { Plans } from '../../components/training/plans';
 import { GlassPill } from '../../components/glass-pill';
 import { TrainingHero } from '../../components/training/training-hero';
 import { HistoryRow } from '../../components/training/history-row';
+import { HistoryCalendar, HistoryLayoutSwitch, HistoryTiles, keepHistoryLayout, readHistoryLayout, type HistoryLayout } from '../../components/training/history-views';
 import { TrainingSettingsButton, TrainingSettingsModal } from '../../components/training/training-settings';
 import { CurrentWorkout, WorkoutSession } from '../../components/training/workout-session';
 import { ErrorNote, Spinner } from '../../components/ui';
@@ -114,6 +115,9 @@ function History() {
   const [cursor, setCursor] = useState<string | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
+  // LP-116: a list, a grid of photos, or a calendar.
+  const [layout, setLayout] = useState<HistoryLayout>('list');
+  useEffect(() => setLayout(readHistoryLayout()), []);
   // Spec 028: with workouts kept on this device (started or changed offline) applied.
   const { data, error, isLoading } = useHistoryPage();
   const today = useWorkoutDay()();
@@ -153,7 +157,16 @@ function History() {
   }
   return (
     <div className="space-y-4">
-      {groupByWeek(sessions, today).map((week) => (
+      <HistoryLayoutSwitch
+        value={layout}
+        onChange={(next) => {
+          setLayout(next);
+          keepHistoryLayout(next);
+        }}
+      />
+      {layout === 'tiles' && <HistoryTiles sessions={sessions} onOpen={setOpenId} />}
+      {layout === 'calendar' && <HistoryCalendar sessions={sessions} today={today} onOpen={setOpenId} />}
+      {layout === 'list' && groupByWeek(sessions, today).map((week) => (
         <section key={week.start}>
           <header className="mb-2 flex items-baseline justify-between gap-3 px-1">
             <h2 className="text-sm font-bold">{week.label}</h2>

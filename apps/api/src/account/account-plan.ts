@@ -152,4 +152,4 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
 };
 
 /** Collections whose rows may point at stored files that go with the account. */
-export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages'] as const;
+export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions'] as const;

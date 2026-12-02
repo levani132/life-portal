@@ -3462,3 +3462,16 @@ to, so nothing is a separate button. The Training picker lists only the person's
 (`?own=1`): a catalogue exercise cannot be posted (spec 036). Recipes were already a person's
 (saved meals with a method, spec 042). Food now puts them behind a Foods / Recipes switch,
 because below the foods they went unnoticed.
+
+## 2026-12-02: A workout photo is private, and posting it makes a separate copy (LP-116)
+
+The owner asked for a photo at finish, shown in History, and for the finish sheet to post the
+workout. The photo is the person's own memory, like a meal scan: kept in private storage, signed
+per read, and never on the portal. The portal list strips it by name, because it is built from the
+same history list. Posting goes through the existing paths: the training snapshot (spec 036) and
+post media. The post therefore carries its own copy of the photo and is moderated like any other.
+Removing the workout's photo never touches a post. The finish sheet's writes are queued and can
+happen offline, while a photo upload and a post need the server to have the finished workout. So
+the sheet only records what was asked, and the recap does it once the workout's recap loads from
+the server. Unlike scan photos, these are kept until removed (they are memories), not 90 days.
+The privacy page says so; LEGAL_VERSION 2026-12-12.

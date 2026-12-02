@@ -340,6 +340,17 @@ export interface SessionListItem {
   exerciseNames: string[];
   setCount: number;
   plan?: { planName: string; workoutName: string };
+  /** LP-116: the workout's photo, small, as a signed link that expires. */
+  photo?: WorkoutPhoto;
+}
+
+/** LP-116: a workout's photo. Links are signed per read and expire; never stored on a device for long. */
+export interface WorkoutPhoto {
+  thumbUrl?: string;
+  /** Only in a workout's detail. */
+  photoUrl?: string;
+  width: number;
+  height: number;
 }
 
 export interface SessionDetail {
@@ -362,6 +373,8 @@ export interface SessionDetail {
   plan?: SessionPlan;
   /** Set when `POST /sessions` found a session already open. */
   resumed?: boolean;
+  /** LP-116: the workout's photo. */
+  photo?: WorkoutPhoto;
 }
 
 export interface SessionPage {

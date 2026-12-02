@@ -61,11 +61,12 @@ export class TrainingPortalService {
         minutesThisWeek: Math.round(week.secondsThisWeek / 60),
         streakWeeks: trainingWeekStreak(timed.map((row) => row.day), today),
         days: portalTrainingWeek(today, timed),
-        // As History lists them: finished only, and no ids (nothing on a portal opens a workout yet).
+        // As History lists them: finished only, no ids (nothing on a portal opens a workout yet),
+        // and never the workout's photo (LP-116): that is the person's own, shared only by posting.
         recent: history.sessions
           .filter((row) => row.status === 'finished')
           .slice(0, RECENT_WORKOUTS)
-          .map(({ id: _id, startedAt: _start, endedAt: _end, ...row }) => row),
+          .map(({ id: _id, startedAt: _start, endedAt: _end, photo: _photo, ...row }) => row),
         summary: {
           workoutsThisWeek: week.workoutsThisWeek,
           secondsThisWeek: week.secondsThisWeek,

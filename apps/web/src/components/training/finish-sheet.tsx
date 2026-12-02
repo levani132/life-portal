@@ -1,10 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Dumbbell, Layers, Repeat, Scale, Timer, Weight } from 'lucide-react';
-import type { RecentWeighIns, SessionDetail } from '@life-portal/shared-types';
+import { useMemo, useRef, useState } from 'react';
+import { Dumbbell, ImagePlus, Layers, Repeat, Scale, Send, Timer, Weight, X } from 'lucide-react';
+import type { Audience, NutritionProfile, RecentWeighIns, SessionDetail } from '@life-portal/shared-types';
 import { displayToGrams, formatDay, gramsToDisplay, workoutTotals } from '@life-portal/shared-domain';
-import { ErrorNote, Input, Modal, Textarea } from '../ui';
+import { ErrorNote, Input, Modal, Select, Textarea } from '../ui';
+import { workoutPhotoDraft, type AfterFinish, type WorkoutPhotoDraft } from '../../lib/after-finish';
+import { useCanShareTraining } from './share-training';
 import { useApi } from '../../lib/hooks';
 import { formatDuration, formatWeight, useTrainingProfile, useWorkoutDay } from '../../lib/training';
 import { trainingWrites } from '../../lib/training-offline';
@@ -27,7 +29,8 @@ export function FinishSheet({
   session: SessionDetail;
   elapsedSeconds: number;
   onClose: () => void;
-  onFinished: (session: SessionDetail) => void;
+  /** LP-116: `after` is the photo and the post asked for, done once the workout is on the server. */
+  onFinished: (session: SessionDetail, after?: AfterFinish) => void;
 }) {
   const profile = useTrainingProfile();
   const workoutDay = useWorkoutDay();
@@ -42,6 +45,17 @@ export function FinishSheet({
   const [notes, setNotes] = useState(session.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // LP-116: a photo to remember it by, and posting it, both optional.
+  const [photo, setPhoto] = useState<WorkoutPhotoDraft | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const canPost = useCanShareTraining();
+  const nutritionProfile = useApi<{ profile: NutritionProfile }>(canPost ? '/nutrition/profile' : null);
+  const [post, setPost] = useState(false);
+  const [audience, setAudience] = useState<Audience | null>(null);
+  const [includeSets, setIncludeSets] = useState(false);
+  const shownAudience: Audience = audience ?? nutritionProfile.data?.profile.defaultFoodVisibility ?? 'friends';
+  const [requestId] = useState(() => crypto.randomUUID());
 
   const weightText = weight ?? prefillText;
   // The prefilled text, untouched, is exactly the stored grams (no unit round trip).
@@ -63,7 +77,11 @@ export function FinishSheet({
       if (notes !== (session.notes ?? '')) await trainingWrites.patchSession(session, { notes });
       if (planned) await trainingWrites.weighIn(session.id, { day, weightGrams: planned.weightGrams }, field.today);
       await trainingWrites.finish(session, 'now');
-      onFinished(session);
+      const after: AfterFinish = {
+        ...(photo ? { photo } : {}),
+        ...(post && canPost ? { post: { audience: shownAudience, includeSets, caption: notes, requestId } } : {}),
+      };
+      onFinished(session, after.photo || after.post ? after : undefined);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not finish the workout.');
     } finally {
@@ -132,6 +150,50 @@ export function FinishSheet({
           )}
         </section>
 
+        {/* LP-116: a photo kept with the workout, to look back on in History. */}
+        <section aria-label="Workout photo">
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              setPhotoError(null);
+              void workoutPhotoDraft(file)
+                .then(setPhoto)
+                .catch(() => setPhotoError('That photo could not be opened.'));
+            }}
+          />
+          {photo ? (
+            <div className="relative overflow-hidden rounded-xl">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL. */}
+              <img src={photo.previewUrl} alt="Workout photo" className="max-h-56 w-full object-cover" />
+              <button
+                type="button"
+                aria-label="Remove the photo"
+                className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-surface/80 text-ink backdrop-blur"
+                onClick={() => setPhoto(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="flex h-28 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border text-ink-muted hover:border-accent/50 hover:text-accent"
+              onClick={() => photoInput.current?.click()}
+            >
+              <ImagePlus size={22} aria-hidden />
+              <span className="text-sm font-medium">Add a photo</span>
+              <span className="text-[11px] text-ink-faint">Kept with this workout, only for you</span>
+            </button>
+          )}
+          {photoError && <p className="mt-1 text-xs text-danger">{photoError}</p>}
+        </section>
+
         <Textarea
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
@@ -140,6 +202,32 @@ export function FinishSheet({
           maxLength={2000}
           aria-label="Workout notes"
         />
+
+        {canPost && (
+          <section className="space-y-2 rounded-xl border border-border p-3" aria-label="Post this workout">
+            <label className="flex items-center gap-3">
+              <Send className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden />
+              <span className="min-w-0 flex-1 text-sm font-semibold">Post this workout</span>
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent-solid" checked={post} onChange={(event) => setPost(event.target.checked)} />
+            </label>
+            {post && (
+              <div className="space-y-2 pl-7">
+                <Select value={shownAudience} onChange={(event) => setAudience(event.target.value as Audience)} aria-label="Who sees the post">
+                  <option value="private">Only me</option>
+                  <option value="friends">Friends</option>
+                  <option value="public">Everyone</option>
+                </Select>
+                <label className="flex items-center gap-3 text-sm">
+                  <span className="min-w-0 flex-1">Show weights and reps</span>
+                  <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent-solid" checked={includeSets} onChange={(event) => setIncludeSets(event.target.checked)} />
+                </label>
+                <p className="text-xs text-ink-faint">
+                  {photo ? 'With your photo, and' : 'With'} your note as the caption. Never your body weight.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
 
         {error && <ErrorNote message={error} />}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

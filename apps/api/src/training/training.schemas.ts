@@ -271,6 +271,12 @@ export class WorkoutSession {
    */
   @Prop({ type: [String], default: undefined }) removedPlanExerciseIds?: string[];
   @Prop({ type: PlanUpdateDoc }) planUpdate?: PlanUpdateDoc;
+  /**
+   * LP-116: one photo of the workout and its small copy, in the person's private storage, read
+   * through signed links only. Kept until replaced, the workout is deleted or the account is.
+   */
+  @Prop({ type: Object }) photo?: { key: string; width: number; height: number };
+  @Prop({ type: Object }) thumb?: { key: string; width: number; height: number };
 }
 
 export const WorkoutSessionSchema = SchemaFactory.createForClass(WorkoutSession);

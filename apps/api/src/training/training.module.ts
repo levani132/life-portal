@@ -22,6 +22,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import type { Response } from 'express';
 import { PROGRESS_RANGES, type ProgressRange, type SetInput, type SetPatch } from '@life-portal/shared-types';
 import { RequireModule } from '../access/access.module';
+import { WorkoutPhotosController, WorkoutPhotosService } from './workout-photos';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CatalogueSeeder } from './catalogue.seeder';
 import { CatalogueService } from './catalogue.service';
@@ -477,8 +478,8 @@ export class TrainingController {
       { name: WorkoutSet.name, schema: WorkoutSetSchema },
     ]),
   ],
-  controllers: [TrainingController],
-  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService],
+  controllers: [TrainingController, WorkoutPhotosController],
+  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService],
   exports: [TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService],
 })
 export class TrainingModule {}

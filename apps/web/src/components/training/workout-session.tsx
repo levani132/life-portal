@@ -72,6 +72,8 @@ import { PlanDayUpdate } from './plan-day-update';
 import { SaveWorkoutToPlan } from './save-to-plan';
 import { FinishSheet } from './finish-sheet';
 import { WorkoutRecapView } from './workout-recap';
+import { WorkoutPhotoPanel } from './workout-photo';
+import type { AfterFinish } from '../../lib/after-finish';
 
 const message = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Could not reach the server. Try again.';
@@ -97,8 +99,8 @@ export function CurrentWorkout({ onBrowsePlans }: { onBrowsePlans?: () => void }
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   // Issue #25: the recap outlives the workout's screen, which goes back to "Ready" once finished.
-  const [recap, setRecap] = useState<SessionDetail | null>(null);
-  const recapView = recap && <WorkoutRecapView session={recap} celebrate onClose={() => setRecap(null)} />;
+  const [recap, setRecap] = useState<{ session: SessionDetail; after?: AfterFinish } | null>(null);
+  const recapView = recap && <WorkoutRecapView session={recap.session} after={recap.after} celebrate onClose={() => setRecap(null)} />;
 
   const start = async () => {
     setStarting(true);
@@ -154,7 +156,7 @@ export function CurrentWorkout({ onBrowsePlans }: { onBrowsePlans?: () => void }
   }
   return (
     <>
-      <WorkoutSession session={data} onFinished={setRecap} />
+      <WorkoutSession session={data} onFinished={(session, after) => setRecap({ session, after })} />
       {recapView}
     </>
   );
@@ -171,8 +173,8 @@ export function WorkoutSession({
 }: {
   session: SessionDetail;
   onGone?: () => void;
-  /** Issue #25: the workout as it was finished, for its recap. */
-  onFinished?: (session: SessionDetail) => void;
+  /** Issue #25: the workout as it was finished, for its recap; LP-116: with the photo and post asked for. */
+  onFinished?: (session: SessionDetail, after?: AfterFinish) => void;
 }) {
   const open = session.status === 'open';
   const now = useNow(open);
@@ -349,6 +351,7 @@ export function WorkoutSession({
           )}
         </div>
         <div className="space-y-3 p-4">
+          {!open && <WorkoutPhotoPanel session={session} />}
           {session.isStale && (
             <div className="space-y-2 rounded-lg border border-warning-solid/40 bg-warning-solid/10 p-3 text-sm text-warning">
               <p>This workout has been open for over 12 hours.</p>
@@ -407,9 +410,9 @@ export function WorkoutSession({
           session={session}
           elapsedSeconds={elapsed}
           onClose={() => setFinishing(false)}
-          onFinished={(finished) => {
+          onFinished={(finished, after) => {
             setFinishing(false);
-            onFinished?.(finishedCopy(finished, new Date().toISOString(), elapsed));
+            onFinished?.(finishedCopy(finished, new Date().toISOString(), elapsed), after);
           }}
         />
       )}

@@ -1,8 +1,9 @@
 'use client';
 
 import clsx from 'clsx';
-import { useRef, type CSSProperties, type ReactNode } from 'react';
-import { Check, CloudOff, Dumbbell, Layers, Medal, Repeat, Sparkles, Timer, Trophy, Weight } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Check, CloudOff, Dumbbell, ImageIcon, Layers, Medal, Repeat, Send, Sparkles, Timer, Trophy, Weight } from 'lucide-react';
 import type { SessionDetail, WorkoutRecap, WorkoutTotals } from '@life-portal/shared-types';
 import { formatDay, rankLabel, workoutTotals } from '@life-portal/shared-domain';
 import { Modal } from '../ui';
@@ -10,6 +11,7 @@ import { useApi } from '../../lib/hooks';
 import { RECORD_LABELS, formatDuration, formatRecordValue, formatWeight, useTrainingProfile } from '../../lib/training';
 import { hasUnsyncedWrites, useTrainingSync, useTrainingWrites } from '../../lib/training-offline';
 import { PlanDayUpdate } from './plan-day-update';
+import { runAfterFinish, type AfterFinish, type AfterFinishStep } from '../../lib/after-finish';
 import { SaveWorkoutToPlan } from './save-to-plan';
 import { ShareTrainingLink } from './share-training';
 import { RankEmblem } from './rank-emblem';
@@ -29,11 +31,14 @@ const CELEBRATE_WITHIN_MS = 8000;
 export function WorkoutRecapView({
   session,
   celebrate = false,
+  after,
   onClose,
 }: {
   /** The workout as this device has it, for the numbers while the server's recap is not there. */
   session: SessionDetail;
   celebrate?: boolean;
+  /** LP-116: the photo and post the finish sheet asked for, done once the workout is on the server. */
+  after?: AfterFinish;
   onClose: () => void;
 }) {
   const profile = useTrainingProfile();
@@ -51,6 +56,18 @@ export function WorkoutRecapView({
     decided.current = celebrate && !offlineAtOpen.current && Date.now() - opened.current < CELEBRATE_WITHIN_MS;
   }
   const totals: WorkoutTotals = recap?.totals ?? workoutTotals(session);
+  // LP-116: once the server has the workout (its recap answered), keep the photo and post it.
+  const [steps, setSteps] = useState<Partial<Record<AfterFinishStep, { state: 'working' | 'done' | 'failed'; detail?: string }>>>({});
+  const started = useRef(false);
+  const runAfter = (only?: AfterFinishStep[]) => {
+    if (!after) return;
+    void runAfterFinish(session.id, after, (step, state, detail) => setSteps((now) => ({ ...now, [step]: { state, detail } })), only);
+  };
+  useEffect(() => {
+    if (!after || started.current || pending || !recap) return;
+    started.current = true;
+    runAfter();
+  }, [after, pending, recap]);
   const unit = profile.weightUnit;
   let step = 0;
   /** Merges the entrance into an element's own classes, staggered. */
@@ -144,8 +161,41 @@ export function WorkoutRecapView({
         {/* Not started from a plan: it can become a plan workout instead. */}
         {celebrate && !session.plan && !pending && <SaveWorkoutToPlan sessionId={session.id} />}
 
+        {/* LP-116: the photo and the post asked for in the finish sheet. */}
+        {after && (
+          <section className="space-y-2 rounded-xl border border-border p-3" aria-label="Photo and post">
+            {after.photo && (
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL. */}
+                <img src={after.photo.previewUrl} alt="Workout photo" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                <AfterStatus
+                  icon={ImageIcon}
+                  step={steps.photo}
+                  waiting={pending ? 'Kept once the workout is saved to your account. Keep this open.' : 'Keeping your photo…'}
+                  working="Keeping your photo…"
+                  done="Photo kept with this workout"
+                  failed="The photo could not be kept."
+                  onRetry={() => runAfter(['photo'])}
+                />
+              </div>
+            )}
+            {after.post && (
+              <AfterStatus
+                icon={Send}
+                step={steps.post}
+                waiting={pending ? 'Posted once the workout is saved to your account. Keep this open.' : 'Posting…'}
+                working="Posting…"
+                done={steps.post?.detail?.endsWith(':nophoto') ? 'Posted, without the photo' : 'Posted'}
+                failed="The workout could not be posted."
+                onRetry={() => runAfter(['post'])}
+                link={steps.post?.state === 'done' && steps.post.detail ? `/posts/${steps.post.detail.replace(':nophoto', '')}` : undefined}
+              />
+            )}
+          </section>
+        )}
+
         {/* Spec 036: a finished workout that has reached the server can be posted. */}
-        {session.status === 'finished' && !pending && (
+        {session.status === 'finished' && !pending && !after?.post && (
           <ShareTrainingLink selection={{ kind: 'workout', sessionId: session.id }} label="Share this workout" className="btn-ghost w-full justify-center" />
         )}
         <button type="button" className="btn-primary w-full justify-center" onClick={onClose}>
@@ -153,6 +203,46 @@ export function WorkoutRecapView({
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** LP-116: one thing the finish sheet asked for, and how it is going. */
+function AfterStatus({
+  icon: Icon,
+  step,
+  waiting,
+  working,
+  done,
+  failed,
+  onRetry,
+  link,
+}: {
+  icon: typeof Send;
+  step?: { state: 'working' | 'done' | 'failed'; detail?: string };
+  waiting: string;
+  working: string;
+  done: string;
+  failed: string;
+  onRetry: () => void;
+  link?: string;
+}) {
+  return (
+    <p className="flex min-w-0 flex-1 items-center gap-2 text-sm" role="status">
+      <Icon className={clsx('h-4 w-4 shrink-0', step?.state === 'done' ? 'text-success' : step?.state === 'failed' ? 'text-danger' : 'text-ink-faint')} aria-hidden />
+      <span className="min-w-0 flex-1">
+        {!step ? waiting : step.state === 'working' ? working : step.state === 'done' ? done : `${failed}${step.detail ? ` ${step.detail}` : ''}`}
+      </span>
+      {step?.state === 'failed' && (
+        <button type="button" className="btn-ghost shrink-0 px-2 text-xs" onClick={onRetry}>
+          Try again
+        </button>
+      )}
+      {link && (
+        <Link href={link} className="shrink-0 text-xs font-medium text-accent">
+          Open
+        </Link>
+      )}
+    </p>
   );
 }
 

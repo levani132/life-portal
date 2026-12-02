@@ -1012,6 +1012,33 @@ Pure parts are in `libs/shared/domain/src/lib/training-posts.ts`: `validTraining
 `canonicalTrainingPublication` (the hashed form), `copiedTargets`, `publishedPlanWorkouts`,
 `copyNeedsPlanChoice`, `canCopyTrainingPost`.
 
+## Workout photos (LP-116)
+
+One photo per workout, the person's own: `workout_sessions.photo` and `thumb` (`{key, width,
+height}`) in private storage at `training/<user>/<session>-<stamp>.jpg` (`-t` for the 400 px copy).
+`PUT /training/sessions/:id/photo {photo, thumb?}` takes JPEGs re-drawn on the phone (1600 px, so
+no location), checked and stripped by `cleanJpeg()`; a new stamp each time, so a replaced photo is
+never served from an old link, and the old files are deleted. `DELETE …/photo` removes it;
+deleting the workout or the account deletes the files (`workout_sessions` is in
+`FILE_COLLECTIONS`). Reads sign per read: the list carries `photo.thumbUrl`, the detail
+`thumbUrl` and `photoUrl` (`WorkoutPhotosService.signed`). Closed to pages.
+
+**Never on a portal.** `TrainingPortalService` builds "recent workouts" from the history list and
+drops `photo` by name; a test proves it. A photo is shared only by posting the workout, and the
+post gets its own copy through the post media path.
+
+**The finish sheet** offers "Add a photo" and "Post this workout" (with `trainingPosts`): the
+audience starts at the person's post default and can be changed there, "Show weights and reps"
+is off by default, and the workout's note becomes the caption. Both are carried to the recap
+(`lib/after-finish.ts`), which runs them once the server has the workout (its recap answered), so
+a workout finished offline is photographed and posted when it syncs, while the recap is open. A
+failed step says so and can be tried again; a post whose photo cannot be uploaded is posted
+without it and says so.
+
+**History** has List, Tiles (a grid of photos) and Calendar (months, a day with a photo shows
+it), remembered on the device. A workout's page shows its photo (tap for full size, Change,
+Remove) or "Add a photo".
+
 ## Deletion
 
 There is no account deletion feature yet (as for messages and notifications). When one is added,
