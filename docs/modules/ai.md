@@ -89,7 +89,13 @@ cost, average and top-5% cost; spend per provider; quality (`ai_quality`: per mo
 items shown / removed / amounts changed, sent by the review sheet with `POST /ai/feedback` when a
 guess is logged, never the foods); and people worth a look, flagged for cost far above their
 tier's average, many failures or days at a cap. Recorded costs use `MEAL_GUESS_MODELS` prices;
-each provider's own bill is the truth.
+each provider's own bill is the truth. Cached input is priced at the cached rate (LP-126,
+`aiCallCostMicros`): Anthropic's cache reads, cache writes and plain input are counted
+separately; OpenAI's `cached_tokens` and `cache_write_tokens` are taken out of its
+`input_tokens`. Rates are `CACHE_PRICES` per provider, with a model's own `cacheRead`/`cacheWrite`
+where it differs, checked on `CACHE_PRICES_CHECKED_ON` (Anthropic's still to be re-read on its
+pricing page). Token counts (`chatTokens`, the "chat used" share) still count every input token;
+only the money changes.
 
 ## Collections (`ACCOUNT_PLAN`)
 

@@ -38,7 +38,8 @@ describe('the AI coach’s providers (LP-54)', () => {
     expect(requests[0].system).toEqual([{ type: 'text', text: 'fixed', cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'today' }]);
     expect(requests[0].tools?.[0]).toMatchObject({ name: 'get_day', strict: true });
     expect(requests[1].messages.at(-1)).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'protein 92 g' }] });
-    expect(result.usage).toEqual({ inputTokens: 2600, outputTokens: 60, costMicros: Math.round(0.1 * 2600 + 0.5 * 60) });
+    // Every input token is counted (2,600), but the 500 read from the cache cost a tenth (LP-126).
+    expect(result.usage).toEqual({ inputTokens: 2600, outputTokens: 60, costMicros: Math.round(0.1 * (2100 + 500 * 0.1) + 0.5 * 60) });
   });
 
   it('Anthropic: on the last round the tools stay defined but may not be used', async () => {

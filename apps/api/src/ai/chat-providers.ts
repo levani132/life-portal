@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiEffort, MealGuessModel, MealGuessProvider } from '@life-portal/shared-types';
-import { mealGuessCostMicros } from '@life-portal/shared-domain';
+import { aiCallCostMicros } from '@life-portal/shared-domain';
 import { CONFIG, type AppConfig } from '../config/configuration';
 
 /**
@@ -77,6 +77,8 @@ export class AnthropicChat implements ChatProvider {
         : { role: entry.role, content: entry.text },
     );
     const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0 };
+    // LP-126: priced by kind (the fixed brief is cached); `inputTokens` stays every input token.
+    const kinds = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
     try {
       for (let round = 0; ; round += 1) {
         const last = round >= CHAT_TOOL_ROUNDS;
@@ -94,9 +96,13 @@ export class AnthropicChat implements ChatProvider {
           ...(tools.length ? { tools, ...(last ? { tool_choice: { type: 'none' as const } } : {}) } : {}),
           messages,
         });
-        usage.inputTokens += response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0);
-        usage.outputTokens += response.usage.output_tokens;
-        usage.costMicros = mealGuessCostMicros(model, usage.inputTokens, usage.outputTokens);
+        kinds.inputTokens += response.usage.input_tokens;
+        kinds.cacheReadTokens += response.usage.cache_read_input_tokens ?? 0;
+        kinds.cacheWriteTokens += response.usage.cache_creation_input_tokens ?? 0;
+        kinds.outputTokens += response.usage.output_tokens;
+        usage.inputTokens = kinds.inputTokens + kinds.cacheReadTokens + kinds.cacheWriteTokens;
+        usage.outputTokens = kinds.outputTokens;
+        usage.costMicros = aiCallCostMicros(model, kinds);
         if (response.stop_reason === 'refusal') return { text: '', usage, refused: true };
         const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
         const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('').trim();
@@ -147,6 +153,7 @@ export class OpenAiChat implements ChatProvider {
       ),
     ];
     const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0 };
+    const openai = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
     for (let round = 0; ; round += 1) {
       const last = round >= CHAT_TOOL_ROUNDS;
       let response: Response;
@@ -170,15 +177,26 @@ export class OpenAiChat implements ChatProvider {
       } catch {
         throw new Error('OpenAI could not be reached.');
       }
-      const body = (await response.json().catch(() => ({}))) as { output?: OpenAiItem[]; usage?: { input_tokens?: number; output_tokens?: number }; error?: { message?: string } };
+      const body = (await response.json().catch(() => ({}))) as {
+        output?: OpenAiItem[];
+        usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } };
+        error?: { message?: string };
+      };
       if (response.status === 429) throw new Error('OpenAI is rate-limiting us, or the account has no credit left.');
       if (!response.ok) {
         new Logger('OpenAiChat').warn(`OpenAI ${response.status}: ${(body.error?.message ?? '').slice(0, 300)}`);
         throw new Error(`OpenAI answered ${response.status}.`);
       }
-      usage.inputTokens += body.usage?.input_tokens ?? 0;
-      usage.outputTokens += body.usage?.output_tokens ?? 0;
-      usage.costMicros = mealGuessCostMicros(model, usage.inputTokens, usage.outputTokens);
+      // OpenAI counts cached input inside `input_tokens`; it is priced at the cached rate (LP-126).
+      const cached = body.usage?.input_tokens_details?.cached_tokens ?? 0;
+      const written = body.usage?.input_tokens_details?.cache_write_tokens ?? 0;
+      openai.inputTokens += Math.max(0, (body.usage?.input_tokens ?? 0) - cached - written);
+      openai.cacheReadTokens += cached;
+      openai.cacheWriteTokens += written;
+      openai.outputTokens += body.usage?.output_tokens ?? 0;
+      usage.inputTokens = openai.inputTokens + openai.cacheReadTokens + openai.cacheWriteTokens;
+      usage.outputTokens = openai.outputTokens;
+      usage.costMicros = aiCallCostMicros(model, openai);
       const output = body.output ?? [];
       const parts = output.flatMap((item) => (item.type === 'message' ? (item.content ?? []) : []));
       if (parts.some((part) => part.type === 'refusal')) return { text: '', usage, refused: true };

@@ -24,7 +24,7 @@ import {
   type LabelReading,
   type MealLeftovers,
 } from '@life-portal/shared-types';
-import { candidateLine, cleanJpeg, cleanLabelReading, meaningfulWords, rankFoodsByWords, cleanLeftovers, leftoversPrompt, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, mealGuessCostMicros } from '@life-portal/shared-domain';
+import { candidateLine, cleanJpeg, cleanLabelReading, meaningfulWords, rankFoodsByWords, cleanLeftovers, leftoversPrompt, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, aiCallCostMicros, mealGuessCostMicros } from '@life-portal/shared-domain';
 import { AccessService, RequireModule } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -390,10 +390,13 @@ export class AnthropicGuesser implements MealGuesser {
           },
         ],
       });
+      const cacheRead = response.usage.cache_read_input_tokens ?? 0;
+      const cacheWrite = response.usage.cache_creation_input_tokens ?? 0;
       const usage = {
-        inputTokens: response.usage.input_tokens,
+        inputTokens: response.usage.input_tokens + cacheRead + cacheWrite,
         outputTokens: response.usage.output_tokens,
-        costMicros: mealGuessCostMicros(model, response.usage.input_tokens, response.usage.output_tokens),
+        // LP-126: cached input priced as cached.
+        costMicros: aiCallCostMicros(model, { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite }),
         ms: Date.now() - started,
       };
       if (response.stop_reason === 'refusal') return { json: null, refused: true, usage };
@@ -450,7 +453,7 @@ export class OpenAiGuesser implements MealGuesser {
     }
     const body = (await response.json().catch(() => ({}))) as {
       output?: { type?: string; content?: { type?: string; text?: string; refusal?: string }[] }[];
-      usage?: { input_tokens?: number; output_tokens?: number };
+      usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } };
       error?: { message?: string };
     };
     if (response.status === 429) throw new Error('OpenAI is rate-limiting us, or the account has no credit left.');
@@ -458,7 +461,15 @@ export class OpenAiGuesser implements MealGuesser {
     if (!response.ok) throw new Error(`OpenAI answered ${response.status}${body.error?.message ? `: ${body.error.message.slice(0, 200)}` : ''}.`);
     const inputTokens = body.usage?.input_tokens ?? 0;
     const outputTokens = body.usage?.output_tokens ?? 0;
-    const usage = { inputTokens, outputTokens, costMicros: mealGuessCostMicros(model, inputTokens, outputTokens), ms: Date.now() - started };
+    const cached = Math.min(inputTokens, body.usage?.input_tokens_details?.cached_tokens ?? 0);
+    const written = Math.min(inputTokens - cached, body.usage?.input_tokens_details?.cache_write_tokens ?? 0);
+    const usage = {
+      inputTokens,
+      outputTokens,
+      // LP-126: OpenAI counts cached and cache-written input inside `input_tokens`; each at its own rate.
+      costMicros: aiCallCostMicros(model, { inputTokens: inputTokens - cached - written, outputTokens, cacheReadTokens: cached, cacheWriteTokens: written }),
+      ms: Date.now() - started,
+    };
     const parts = (body.output ?? []).flatMap((item) => (item.type === 'message' ? (item.content ?? []) : []));
     if (parts.some((part) => part.type === 'refusal')) return { json: null, refused: true, usage };
     return { json: parseJson(parts.filter((part) => part.type === 'output_text').map((part) => part.text ?? '').join('')), refused: false, usage };

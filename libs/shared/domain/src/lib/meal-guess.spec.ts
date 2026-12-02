@@ -1,4 +1,4 @@
-import { cleanLabelReading, cleanLeftovers, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, leftoversPrompt, mealGuessCostMicros } from './meal-guess';
+import { aiCallCostMicros, cleanLabelReading, cleanLeftovers, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, leftoversPrompt, mealGuessCostMicros } from './meal-guess';
 
 describe('meal guess (spec 052)', () => {
   it('prices a call in millionths of a dollar from the tokens used', () => {
@@ -132,5 +132,21 @@ describe('numbers read from a label in the photo (LP-101)', () => {
     const [item] = cleanMealGuessItems([{ ...pack, myFood: 'own:6b0000000000000000000001' }]);
     expect(item).toMatchObject({ myFood: 'own:6b0000000000000000000001' });
     expect(item).not.toHaveProperty('fromLabel');
+  });
+});
+
+describe('aiCallCostMicros (LP-126)', () => {
+  const haiku = { provider: 'anthropic' as const, inputPerMillion: 1, outputPerMillion: 5 };
+  it('prices cache reads and writes at their own rates, not the full input rate', () => {
+    // 1,000 plain + 10,000 read (0.1×) + 2,000 written (1.25×) input, 500 output.
+    expect(aiCallCostMicros(haiku, { inputTokens: 1000, cacheReadTokens: 10_000, cacheWriteTokens: 2000, outputTokens: 500 })).toBe(1000 + 1000 + 2500 + 2500);
+    // The old way charged every input token in full: 13,000 + 2,500.
+    expect(mealGuessCostMicros(haiku, 13_000, 500)).toBe(15_500);
+  });
+  it('uses a model’s own cached rate when it has one', () => {
+    expect(aiCallCostMicros({ provider: 'openai', inputPerMillion: 1, outputPerMillion: 5, cacheRead: 0.05 }, { inputTokens: 0, cacheReadTokens: 20_000, outputTokens: 0 })).toBe(1000);
+  });
+  it('is the old price with no cache at all', () => {
+    expect(aiCallCostMicros(haiku, { inputTokens: 1234, outputTokens: 99 })).toBe(mealGuessCostMicros(haiku, 1234, 99));
   });
 });

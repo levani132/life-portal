@@ -16,6 +16,9 @@ export interface MealGuessModel {
   /** US dollars per million tokens, standard tier, as published on `pricesCheckedOn`. */
   inputPerMillion: number;
   outputPerMillion: number;
+  /** LP-126: cached input as a share of `inputPerMillion`, when it differs from the provider's (`CACHE_PRICES`). */
+  cacheRead?: number;
+  cacheWrite?: number;
   /**
    * An item below this confidence is marked "not sure" for the person. Per model because each
    * provider uses the scale differently: in the owner's comparison (2026-11-30) GPT models said
@@ -28,6 +31,19 @@ export interface MealGuessModel {
 export const MEAL_GUESS_PRICES_CHECKED_ON = '2026-11-29';
 
 /**
+ * LP-126: what cached input costs, as a share of the input price, per provider; a model can say
+ * otherwise (`cacheRead`, `cacheWrite`). OpenAI's were read from its pricing and prompt-caching
+ * pages on `CACHE_PRICES_CHECKED_ON` (reads 0.1×, 0.05× on GPT-6.1 Terra and GPT-6.2 Sol; writes
+ * 1.25× on GPT-5.6 and later). Anthropic's (reads 0.1×, five-minute writes 1.25×) are its
+ * documented rates, not re-read that day: check them against its pricing page.
+ */
+export const CACHE_PRICES: Record<MealGuessProvider, { read: number; write: number }> = {
+  anthropic: { read: 0.1, write: 1.25 },
+  openai: { read: 0.1, write: 1.25 },
+};
+export const CACHE_PRICES_CHECKED_ON = '2026-12-02';
+
+/**
  * The models the comparison can run: each provider's cheapest models that take a photo and
  * answer in a fixed JSON shape, and one stronger model each for reference.
  */
@@ -36,8 +52,8 @@ export const MEAL_GUESS_MODELS: readonly MealGuessModel[] = [
   { id: 'claude-sonnet-5-5', provider: 'anthropic', label: 'Claude Sonnet 5.5', inputPerMillion: 2, outputPerMillion: 10, unsureBelow: 0.5 },
   { id: 'claude-opus-5-5', provider: 'anthropic', label: 'Claude Opus 5.5', inputPerMillion: 4, outputPerMillion: 20, unsureBelow: 0.5 },
   { id: 'gpt-6-luna', provider: 'openai', label: 'GPT-6 Luna', inputPerMillion: 0.1, outputPerMillion: 0.5, unsureBelow: 0.8 },
-  { id: 'gpt-6.1-terra', provider: 'openai', label: 'GPT-6.1 Terra', inputPerMillion: 1, outputPerMillion: 5, unsureBelow: 0.8 },
-  { id: 'gpt-6.2-sol', provider: 'openai', label: 'GPT-6.2 Sol', inputPerMillion: 2, outputPerMillion: 10, unsureBelow: 0.8 },
+  { id: 'gpt-6.1-terra', provider: 'openai', label: 'GPT-6.1 Terra', inputPerMillion: 1, outputPerMillion: 5, cacheRead: 0.05, unsureBelow: 0.8 },
+  { id: 'gpt-6.2-sol', provider: 'openai', label: 'GPT-6.2 Sol', inputPerMillion: 2, outputPerMillion: 10, cacheRead: 0.05, unsureBelow: 0.8 },
 ];
 
 /** One food the model saw, as it answered (before matching). */

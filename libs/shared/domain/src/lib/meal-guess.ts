@@ -1,4 +1,4 @@
-import type { LabelReading, MealGuessItemRaw, MealGuessModel, MealGuessQuestion } from '@life-portal/shared-types';
+import { CACHE_PRICES, type LabelReading, type MealGuessItemRaw, type MealGuessModel, type MealGuessQuestion } from '@life-portal/shared-types';
 
 /**
  * Spec 052: what one call cost, in millionths of a US dollar, from the tokens the provider
@@ -7,6 +7,30 @@ import type { LabelReading, MealGuessItemRaw, MealGuessModel, MealGuessQuestion 
 export function mealGuessCostMicros(model: Pick<MealGuessModel, 'inputPerMillion' | 'outputPerMillion'>, inputTokens: number, outputTokens: number): number {
   // $ per million tokens × tokens = millionths of a dollar.
   return Math.round(model.inputPerMillion * Math.max(0, inputTokens) + model.outputPerMillion * Math.max(0, outputTokens));
+}
+
+/** LP-126: the tokens of one call, as each provider counts them, priced separately. */
+export interface AiCallTokens {
+  /** Input read at the full price (not from the cache). */
+  inputTokens: number;
+  outputTokens: number;
+  /** Input read from the cache (about a tenth of the price). */
+  cacheReadTokens?: number;
+  /** Input written to the cache (Anthropic charges a little more for it). */
+  cacheWriteTokens?: number;
+}
+
+/**
+ * LP-126: what one call cost, in millionths of a dollar, with cached input priced as the provider
+ * prices it (`CACHE_PRICES`), not at the full input rate. Integer (principle II).
+ */
+export function aiCallCostMicros(model: Pick<MealGuessModel, 'provider' | 'inputPerMillion' | 'outputPerMillion' | 'cacheRead' | 'cacheWrite'>, tokens: AiCallTokens): number {
+  const cache = { read: model.cacheRead ?? CACHE_PRICES[model.provider].read, write: model.cacheWrite ?? CACHE_PRICES[model.provider].write };
+  const input =
+    Math.max(0, tokens.inputTokens) +
+    Math.max(0, tokens.cacheReadTokens ?? 0) * cache.read +
+    Math.max(0, tokens.cacheWriteTokens ?? 0) * cache.write;
+  return Math.round(model.inputPerMillion * input + model.outputPerMillion * Math.max(0, tokens.outputTokens));
 }
 
 const clamp = (value: unknown, min: number, max: number): number | undefined => {
