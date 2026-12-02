@@ -3434,3 +3434,10 @@ twice. The chat now uses the composer's rule exactly (events only, a transform, 
 re-measuring), and the padding follows the box's height alone, so both change in the same frame.
 The probe was only needed while the chat scrolled with the page; a fixed box that the page never
 scrolls under does not get the stale offsets.
+
+## 2026-12-02: Claude's session branches are not deployed
+
+Claude Code sessions push their work to a `claude/<name>` branch as well as to `main`, and
+Vercel built a preview for each of those pushes: a second deployment of every change, which the
+owner did not want. `git.deploymentEnabled` in both `vercel.json` files now turns off
+deployments for `claude/**`; `main` deploys as before.

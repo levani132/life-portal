@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false
+    }
+  },
   "framework": "nextjs",
   "buildCommand": "npx nx build web",
   "outputDirectory": ".next",
@@ -11,9 +16,13 @@
         {
           "type": "request.headers",
           "op": "set",
-          "target": { "key": "x-lp-proxy" },
+          "target": {
+            "key": "x-lp-proxy"
+          },
           "args": "$LP_PROXY_SECRET",
-          "env": ["LP_PROXY_SECRET"]
+          "env": [
+            "LP_PROXY_SECRET"
+          ]
         }
       ]
     }
