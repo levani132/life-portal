@@ -64,10 +64,12 @@ export function WorkoutRecapView({
     void runAfterFinish(session.id, session.day, after, (step, state, detail) => setSteps((now) => ({ ...now, [step]: { state, detail } })), only);
   };
   useEffect(() => {
-    if (!after || started.current || pending || !recap) return;
+    // The workout is on the server once nothing is waiting to sync and its recap answered, even
+    // with an error: then the photo and post go ahead (they fail on their own, with a retry).
+    if (!after || started.current || pending || (!recap && !error)) return;
     started.current = true;
     runAfter();
-  }, [after, pending, recap]);
+  }, [after, pending, recap, error]);
   const unit = profile.weightUnit;
   let step = 0;
   /** Merges the entrance into an element's own classes, staggered. */

@@ -1032,7 +1032,10 @@ audience starts at the person's post default and can be changed there, "Include 
 workout photo, on by default when there is one) and "Show weights and reps" (off by default), and
 the workout's note becomes the caption. Progress photos (spec 055) never go with a post. Both are carried to the recap
 (`lib/after-finish.ts`), which runs them once the server has the workout (its recap answered), so
-a workout finished offline is photographed and posted when it syncs, while the recap is open. A
+a workout finished offline is photographed and posted when it syncs, while the recap is open. A workout
+shared later (its summary's "Share this workout", or the composer's Training picker) offers its
+photo in the composer: "Add the workout photo?" fetches it from its signed link and adds it like
+any chosen photo, so the post gets its own copy. A
 failed step says so and can be tried again; a post whose photo cannot be uploaded is posted
 without it and says so.
 

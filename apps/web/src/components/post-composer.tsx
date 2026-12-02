@@ -27,6 +27,7 @@ import {
   type PostPreview,
   type PostSelection,
   type PlanDetail,
+  type SessionDetail,
   type TrainingPostPreview,
   type TrainingPostSelection,
 } from '@life-portal/shared-types';
@@ -733,6 +734,14 @@ export function PostComposer({
               onRetry={() => setRetry((value) => value + 1)}
             />
           )}
+          {/* LP-116: a workout with a photo offers it, one tap to attach (the post gets its own copy). */}
+          {training?.kind === 'workout' && mediaAvailable && (
+            <WorkoutPhotoOffer
+              sessionId={training.sessionId}
+              hidden={attachments.length >= MAX_POST_MEDIA}
+              onAdd={(file) => void addFiles([file] as unknown as FileList)}
+            />
+          )}
 
           {food && (
             <PickedFoodCard
@@ -912,6 +921,46 @@ export function PostComposer({
 }
 
 /** A food picked from Food, joined to the post's only photo when there is exactly one. */
+/**
+ * LP-116: the attached workout's own photo, offered once. It is fetched from its signed link
+ * (CORS, no-store, like the share image) and added like any chosen photo, so the post carries its
+ * own copy through the post media path. Progress photos are never offered.
+ */
+function WorkoutPhotoOffer({ sessionId, hidden, onAdd }: { sessionId: string; hidden: boolean; onAdd: (file: File) => void }) {
+  const detail = useApi<SessionDetail>(`/training/sessions/${sessionId}`);
+  const [state, setState] = useState<'idle' | 'adding' | 'added' | 'failed'>('idle');
+  const photo = detail.data?.photo;
+  const url = photo?.photoUrl ?? photo?.thumbUrl;
+  if (!url || hidden || state === 'added') return null;
+  return (
+    <div className="mx-3 mt-2 flex items-center gap-3 rounded-xl border border-border p-2">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+      <img src={photo?.thumbUrl ?? url} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+      <span className="min-w-0 flex-1 text-sm">{state === 'failed' ? 'The workout photo could not be added.' : 'Add the workout photo?'}</span>
+      <button
+        type="button"
+        className="btn-primary shrink-0 px-3"
+        disabled={state === 'adding'}
+        onClick={() => {
+          setState('adding');
+          fetch(url, { mode: 'cors', cache: 'no-store' })
+            .then((response) => {
+              if (!response.ok) throw new Error(String(response.status));
+              return response.blob();
+            })
+            .then((blob) => {
+              onAdd(new File([blob], 'workout.jpg', { type: blob.type || 'image/jpeg' }));
+              setState('added');
+            })
+            .catch(() => setState('failed'));
+        }}
+      >
+        {state === 'adding' ? 'Adding…' : 'Add'}
+      </button>
+    </div>
+  );
+}
+
 /** A labelled switch row, for the choices on a Training attachment. */
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
