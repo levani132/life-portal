@@ -10,19 +10,19 @@ import { useApi } from '../../lib/hooks';
 import { todayLocal } from '../../lib/local-day';
 
 type Facing = 'environment' | 'user';
-type Outline = 'front' | 'side' | 'arms_up' | 'hands_head' | 'lower' | 'upper';
+type Outline = 'front' | 'back' | 'side' | 'arms_up' | 'arms_up_back' | 'hands_head' | 'lower' | 'lower_back' | 'upper';
 
 /** Which example outline shows for an angle with no earlier photo. */
-const OUTLINE: Record<ProgressAngle, Outline> = {
+export const OUTLINE: Record<ProgressAngle, Outline> = {
   front: 'front',
-  back: 'front',
+  back: 'back',
   side: 'side',
   side_chest: 'side',
   front_double_biceps: 'arms_up',
-  back_double_biceps: 'arms_up',
+  back_double_biceps: 'arms_up_back',
   abs_thighs: 'hands_head',
   legs_front: 'lower',
-  glutes_hamstrings: 'lower',
+  glutes_hamstrings: 'lower_back',
   upper_close: 'upper',
 };
 
@@ -164,6 +164,8 @@ export function ProgressCamera({
  */
 const HEAD = { cx: 50, cy: 12, rx: 7, ry: 8.5 };
 const LEGS = 'L39 40 L40 52 L38 66 L41 122 L47 124 L49 76 L50 72 L51 76 L53 124 L59 122 L62 66 L60 52 L61 40';
+/** Seen from behind: the spine and the shoulder blades, so a back pose never reads as a front one. */
+const BACK_MARKS = 'M50 24 L50 64 M43 31 Q41 37 45 40 M57 31 Q59 37 55 40';
 const OUTLINES: Record<Outline, { head?: typeof HEAD; body: string; extra?: string }> = {
   front: {
     head: HEAD,
@@ -177,22 +179,45 @@ const OUTLINES: Record<Outline, { head?: typeof HEAD; body: string; extra?: stri
     head: HEAD,
     body: `M46 20 L46 23 Q41 24 37 26 L27 14 L30 9 L43 9 L43 12 L33 13 L38 23 ${LEGS} L62 23 L67 13 L57 12 L57 9 L70 9 L73 14 L63 26 Q59 24 54 23 L54 20 Z`,
   },
+  back: {
+    head: HEAD,
+    body: `M46 20 L46 23 Q40 24 36 26 Q33 28 33 33 L31 58 L33 63 L35 59 L37 36 ${LEGS} L63 36 L65 59 L67 63 L69 58 L67 33 Q67 28 64 26 Q60 24 54 23 L54 20 Z`,
+    extra: BACK_MARKS,
+  },
+  arms_up_back: {
+    head: HEAD,
+    body: `M46 20 L46 23 Q40 24 36 26 L22 26 L20 22 L22 10 L27 10 L27 21 L36 31 ${LEGS} L64 31 L73 21 L73 10 L78 10 L80 22 L78 26 L64 26 Q60 24 54 23 L54 20 Z`,
+    extra: BACK_MARKS,
+  },
   side: {
     head: HEAD,
     body: 'M48 20 L47 23 Q43 26 44 32 L45 44 Q47 52 46 56 Q41 62 44 70 L46 90 L45 104 L46 122 L57 124 L56 120 L54 104 L55 88 L55 72 Q57 64 56 56 Q58 46 57 36 Q57 26 53 23 L53 20 Z',
     extra: 'M50 27 Q48 44 51 62',
   },
   lower: { body: 'M30 10 L70 10 L72 30 L68 60 L64 122 L54 124 L52 70 L50 64 L48 70 L46 124 L36 122 L32 60 L28 30 Z' },
+  // From behind: the line between the glutes and under them.
+  lower_back: {
+    body: 'M30 10 L70 10 L72 30 L68 60 L64 122 L54 124 L52 70 L50 64 L48 70 L46 124 L36 122 L32 60 L28 30 Z',
+    extra: 'M50 14 L50 52 M33 52 Q41 58 49 52 M51 52 Q59 58 67 52',
+  },
   upper: { head: { cx: 50, cy: 40, rx: 16, ry: 20 }, body: 'M42 58 L42 66 Q24 70 14 80 L10 130 M58 58 L58 66 Q76 70 86 80 L90 130' },
 };
 
 function ExampleOutline({ outline }: { outline: Outline }) {
+  return <PoseOutline outline={outline} color="white" className="pointer-events-none absolute inset-0 h-full w-full opacity-80 drop-shadow" />;
+}
+
+/**
+ * The pose's outline: over the camera (white), and in an empty progress-photo slot (the theme's
+ * own colour via `currentColor`), so a slot shows which pose it is for.
+ */
+export function PoseOutline({ outline, color = 'currentColor', className }: { outline: Outline; color?: string; className?: string }) {
   const shape = OUTLINES[outline];
-  const line = { stroke: 'white', strokeWidth: 0.8, strokeDasharray: '2.5 2', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const line = { stroke: color, strokeWidth: 0.8, strokeDasharray: '2.5 2', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
-    <svg viewBox="0 0 100 130" className="pointer-events-none absolute inset-0 h-full w-full opacity-80 drop-shadow" preserveAspectRatio="xMidYMid meet" aria-hidden>
-      {shape.head && <ellipse {...shape.head} fill="white" fillOpacity={0.06} {...line} />}
-      <path d={shape.body} fill="white" fillOpacity={outline === 'upper' ? 0 : 0.06} {...line} />
+    <svg viewBox="0 0 100 130" className={className} preserveAspectRatio="xMidYMid meet" aria-hidden>
+      {shape.head && <ellipse {...shape.head} fill={color} fillOpacity={0.06} {...line} />}
+      <path d={shape.body} fill={color} fillOpacity={outline === 'upper' ? 0 : 0.06} {...line} />
       {shape.extra && <path d={shape.extra} fill="none" {...line} />}
     </svg>
   );

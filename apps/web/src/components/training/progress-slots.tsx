@@ -6,7 +6,7 @@ import { PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhotosView } from
 import { api } from '../../lib/api';
 import { workoutPhotoDraft, type WorkoutPhotoDraft } from '../../lib/after-finish';
 import { Modal } from '../ui';
-import { ProgressCamera } from './progress-camera';
+import { OUTLINE, PoseOutline, ProgressCamera } from './progress-camera';
 
 /** One slot: the free single one (`angle` absent), or one of the angles in use (Plus). */
 export interface ProgressSlot {
@@ -134,7 +134,7 @@ export function ProgressSlots({
                 <button
                   type="button"
                   aria-label={`Add ${slot.label}`}
-                  className="flex h-32 w-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border px-1 text-center text-ink-muted hover:border-accent/50 hover:text-accent"
+                  className="relative flex h-32 w-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border px-1 text-center text-ink-muted hover:border-accent/50 hover:text-accent"
                   onClick={() => {
                     if (!consented) return askConsent();
                     target.current = slot;
@@ -142,7 +142,11 @@ export function ProgressSlots({
                     else input.current?.click();
                   }}
                 >
-                  <Camera size={20} aria-hidden />
+                  {/* The pose this slot is for (the front for the single slot), and a small camera. */}
+                  <PoseOutline outline={OUTLINE[slot.angle ?? 'front']} className="h-24 w-full text-ink-faint" />
+                  <span className="absolute bottom-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-surface-raised text-ink-muted">
+                    <Camera size={13} aria-hidden />
+                  </span>
                 </button>
               )}
               <p className="mt-1 truncate text-center text-[11px] text-ink-muted">{slot.label}</p>
