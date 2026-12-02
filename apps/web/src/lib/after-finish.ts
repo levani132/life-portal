@@ -37,7 +37,8 @@ export interface AfterFinish {
   photo?: WorkoutPhotoDraft;
   /** Spec 055: progress photos for the workout's day, each in its slot (an angle in Plus). */
   progress?: { angle?: ProgressAngle; label: string; draft: WorkoutPhotoDraft }[];
-  post?: { audience: Audience; includeSets: boolean; caption: string; requestId: string };
+  /** `includePhoto`: the workout photo goes with the post (the person's choice; on by default). */
+  post?: { audience: Audience; includeSets: boolean; includePhoto: boolean; caption: string; requestId: string };
 }
 
 export type AfterFinishStep = 'photo' | 'progress' | 'post';
@@ -87,7 +88,7 @@ export async function runAfterFinish(
       // The photo goes with the post when it can; a post without it is still the post asked for.
       let mediaIds: string[] = [];
       let withoutPhoto = false;
-      if (after.photo) {
+      if (after.photo && after.post.includePhoto) {
         try {
           mediaIds = [await uploadMedia(await prepareImage(after.photo.file), () => undefined, new AbortController().signal)];
         } catch {

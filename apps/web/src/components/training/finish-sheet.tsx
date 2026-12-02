@@ -56,6 +56,8 @@ export function FinishSheet({
   const [post, setPost] = useState(false);
   const [audience, setAudience] = useState<Audience | null>(null);
   const [includeSets, setIncludeSets] = useState(false);
+  // The workout photo goes with the post unless the person turns it off. Progress photos never do.
+  const [includePhoto, setIncludePhoto] = useState(true);
   const shownAudience: Audience = audience ?? nutritionProfile.data?.profile.defaultFoodVisibility ?? 'friends';
   const [requestId] = useState(() => crypto.randomUUID());
   // Spec 055: progress photos, each in its slot. None are required.
@@ -91,7 +93,7 @@ export function FinishSheet({
       const after: AfterFinish = {
         ...(photo ? { photo } : {}),
         ...(progressItems.length ? { progress: progressItems } : {}),
-        ...(post && canPost ? { post: { audience: shownAudience, includeSets, caption: notes, requestId } } : {}),
+        ...(post && canPost ? { post: { audience: shownAudience, includeSets, includePhoto: !!photo && includePhoto, caption: notes, requestId } } : {}),
       };
       onFinished(session, after.photo || after.post || after.progress ? after : undefined);
     } catch (caught) {
@@ -250,12 +252,18 @@ export function FinishSheet({
                   <option value="friends">Friends</option>
                   <option value="public">Everyone</option>
                 </Select>
+                {photo && (
+                  <label className="flex items-center gap-3 text-sm">
+                    <span className="min-w-0 flex-1">Include the photo</span>
+                    <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent-solid" checked={includePhoto} onChange={(event) => setIncludePhoto(event.target.checked)} />
+                  </label>
+                )}
                 <label className="flex items-center gap-3 text-sm">
                   <span className="min-w-0 flex-1">Show weights and reps</span>
                   <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent-solid" checked={includeSets} onChange={(event) => setIncludeSets(event.target.checked)} />
                 </label>
                 <p className="text-xs text-ink-faint">
-                  {photo ? 'With your photo, and' : 'With'} your note as the caption. Never your body weight.
+                  {photo && includePhoto ? 'With your workout photo, and' : 'With'} your note as the caption. Never your body weight, and never your progress photos: those stay private.
                 </p>
               </div>
             )}

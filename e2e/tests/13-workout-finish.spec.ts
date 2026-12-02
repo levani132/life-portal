@@ -26,6 +26,8 @@ test('finishing posts the workout, and History has list, tiles and calendar', as
   await sheet.getByLabel('Workout notes').fill('Push day, felt strong');
   await sheet.getByRole('checkbox').last().check();
   await expect(sheet.getByLabel('Who sees the post')).toBeVisible();
+  // The workout photo goes with the post unless turned off; progress photos never do.
+  await expect(sheet.getByRole('checkbox', { name: 'Include the photo' })).toBeChecked();
   await snap(page, '13-finish-sheet');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '13-finish-sheet-dark');

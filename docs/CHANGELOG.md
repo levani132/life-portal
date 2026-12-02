@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Choose whether a posted workout carries its photo
+
+- Posting a workout from the finish screen now has "Include the photo" (on by default), so you
+  can post it without the workout photo. Progress photos are never posted.
+
 ## 2026-12-02: Progress photos compared by AI (Plus)
 
 - On Plus, compare two progress photos of the same angle and tap "Analyse with AI": you get how

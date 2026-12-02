@@ -1028,8 +1028,9 @@ drops `photo` by name; a test proves it. A photo is shared only by posting the w
 post gets its own copy through the post media path.
 
 **The finish sheet** offers "Add a photo" and "Post this workout" (with `trainingPosts`): the
-audience starts at the person's post default and can be changed there, "Show weights and reps"
-is off by default, and the workout's note becomes the caption. Both are carried to the recap
+audience starts at the person's post default and can be changed there, "Include the photo" (the
+workout photo, on by default when there is one) and "Show weights and reps" (off by default), and
+the workout's note becomes the caption. Progress photos (spec 055) never go with a post. Both are carried to the recap
 (`lib/after-finish.ts`), which runs them once the server has the workout (its recap answered), so
 a workout finished offline is photographed and posted when it syncs, while the recap is open. A
 failed step says so and can be tried again; a post whose photo cannot be uploaded is posted
