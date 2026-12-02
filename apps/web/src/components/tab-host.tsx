@@ -8,7 +8,6 @@ import {
   useState,
   type ComponentType,
 } from 'react';
-import { isStandalone } from '../lib/push';
 
 /** A tab root: Home, Messages, Search, and Profile (or Menu, without social). */
 export interface HostTab {
@@ -29,7 +28,7 @@ const FLICK = 0.35;
 /** How far the page follows the finger when there is no tab on that side. */
 const RUBBER = 0.25;
 const SETTLE_MS = 240;
-/** In a Safari tab the screen edges belong to the browser's own back and forward swipes. */
+/** The screen edges belong to the system's back and forward swipes, in a Safari tab and in the installed app alike (LP-128). */
 const BROWSER_EDGE = 24;
 
 /**
@@ -222,9 +221,9 @@ export function TabHost({
       if (ownsSideways(target, panel)) return;
       const first = event.touches[0];
       if (
-        !isStandalone() &&
-        (first.clientX < BROWSER_EDGE ||
-          first.clientX > window.innerWidth - BROWSER_EDGE)
+        // LP-128: the installed app has the system's back swipe too, so the edges are never ours.
+        first.clientX < BROWSER_EDGE ||
+        first.clientX > window.innerWidth - BROWSER_EDGE
       )
         return;
       const index = list.findIndex((tab) => tab.href === href);
