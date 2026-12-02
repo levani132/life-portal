@@ -227,7 +227,7 @@ export const ROADMAP: Roadmap = {
       points: ['Done: logging, plans, the workout flow, levels, ranks, tournaments, sharing and copying', 'Done: an exercise’s rows are its plan, finished exercises fold away', 'To come: friend leaderboards; GPS needs the native app'],
     },
     { title: 'Video through a service', status: 'later', summary: 'Every clip plays everywhere; library videos and 60 seconds.' },
-    { title: 'Native apps', status: 'later', summary: 'The web app wrapped for the stores, with HealthKit and background GPS, and notifications without iOS’s “from Life Portal”.' },
+    { title: 'Native apps', status: 'next', summary: 'The web app wrapped for the stores, with HealthKit and background GPS, and notifications without iOS’s “from Life Portal”. Started: the Capacitor shell, with an Android test build from CI.' },
     {
       title: 'Post views and who liked a post',
       status: 'later',

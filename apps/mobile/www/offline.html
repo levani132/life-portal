@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>LifePortal</title>
+    <style>
+      :root { color-scheme: light dark; --bg: #f5f6f8; --ink: #14161c; --muted: #5d6472; --accent: #0b6aa2; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #0c0e14; --ink: #eef0f4; --muted: #9aa1ae; --accent: #5fb4e6; } }
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; box-sizing: border-box; text-align: center; }
+      h1 { margin: 0; font-size: 20px; }
+      p { margin: 0; color: var(--muted); font-size: 15px; max-width: 320px; line-height: 1.5; }
+      button { margin-top: 8px; border: 0; border-radius: 10px; padding: 12px 20px; font: inherit; font-weight: 600; background: var(--accent); color: #fff; }
+    </style>
+  </head>
+  <body>
+    <!-- LP-70: shown by the native shell when the app cannot be reached (server.errorPath). -->
+    <main>
+      <h1>Can’t reach LifePortal</h1>
+      <p>Check your connection and try again. Working without a connection comes with a later update.</p>
+      <button type="button" onclick="location.replace(window.LP_APP_URL || 'https://lifeportal.one')">Try again</button>
+    </main>
+  </body>
+</html>

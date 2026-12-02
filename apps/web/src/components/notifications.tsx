@@ -105,7 +105,8 @@ function NotificationOffer() {
       .catch(() => undefined);
   }, [prefs]);
 
-  if (!open || !support) return null;
+  // LP-70: the native app asks for notifications its own way (LP-134).
+  if (!open || !support || support.support === 'native') return null;
   return (
     <Modal open title="Get notified" onClose={dismiss}>
       {support.support === 'ios-tab' ? (
@@ -318,7 +319,9 @@ export function NotificationSettings() {
     <div className="space-y-4">
       {error && <ErrorNote message={error} />}
       <Panel title="This device">
-        {support.support === 'ios-tab' ? (
+        {support.support === 'native' ? (
+          <p className="text-sm text-ink-muted">Notifications on this phone come with an update of the app. Until then they arrive in the browser or Home Screen app where you turned them on.</p>
+        ) : support.support === 'ios-tab' ? (
           <AddToHomeScreen />
         ) : support.support === 'unsupported' ? (
           <p className="text-sm text-ink-muted">

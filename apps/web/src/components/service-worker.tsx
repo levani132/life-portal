@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { serviceWorkerUrl } from '../lib/push';
+import { isNativeApp } from '../lib/native';
 
 /**
  * Registers the service worker, once, after the page is interactive, and follows the
@@ -15,7 +16,8 @@ export function ServiceWorkerRegistration() {
   const router = useRouter();
 
   useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
+    // LP-70: the native app has no web push and will keep its own copy of the app (LP-130).
+    if (!('serviceWorker' in navigator) || isNativeApp()) return;
 
     const register = () => {
       void navigator.serviceWorker.register(serviceWorkerUrl()).catch(() => {

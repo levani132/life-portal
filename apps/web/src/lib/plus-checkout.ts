@@ -5,6 +5,7 @@ import type { BillingCheckout, BillingCurrency, BillingInterval, BillingStatus }
 import { api } from './api';
 import { revalidate, useApi } from './hooks';
 import { openPaddleCheckout } from './paddle';
+import { isNativeApp } from './native';
 
 export const money = (cents: number, currency: BillingCurrency) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase(), minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
@@ -34,7 +35,8 @@ export type PlusCheckout = ReturnType<typeof usePlusCheckout>;
 
 export function usePlusCheckout(options?: { poll?: boolean }) {
   const read = useApi<BillingStatus>('/billing', { refreshInterval: options?.poll ? 3000 : 0 });
-  const billing = read.data;
+  // LP-70: the stores allow only their own payments inside an app; Plus is sold there by LP-71.
+  const billing = read.data && isNativeApp() ? { ...read.data, available: false } : read.data;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currency, setCurrency] = useState<BillingCurrency | undefined>(undefined);

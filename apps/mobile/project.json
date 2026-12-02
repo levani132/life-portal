@@ -1,0 +1,14 @@
+{
+  "name": "mobile",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/mobile",
+  "projectType": "application",
+  "tags": [],
+  "// mobile": "LP-70: the Capacitor shell. Run the Capacitor CLI from this folder (npx cap sync). See docs/modules/native.md.",
+  "targets": {
+    "sync": {
+      "executor": "nx:run-commands",
+      "options": { "cwd": "apps/mobile", "command": "npx cap sync" }
+    }
+  }
+}

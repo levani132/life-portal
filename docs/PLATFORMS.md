@@ -21,7 +21,7 @@ Last reviewed: 2026-11-22.
 | **Render** | Server hosting | Runs the API (`life-portal.onrender.com`, Frankfurt), plan `0.5c-512mb`. All server settings and keys are in its Environment page. `NODE_OPTIONS=--max-old-space-size=400` lets Node use most of the 512 MB (its default stopped at about 256 MB, where it crashed on 2026-11-23) | Instance `0.5c-512mb` (Starter, about $7 a month) as of November 2026; the owner plans to move to the Free instance (512 MB, 0.1 CPU, kept awake by the pinger) until launch. Builds use pipeline minutes: 500 free a month, extra bought in blocks. A build filter (Settings → Build Filters: `apps/api/**`, `libs/**`, `package.json`, `package-lock.json`, `nx.json`, `tsconfig.base.json`, `.node-version`) skips builds for web-only and docs-only pushes | `render.yaml`, `.env.example` |
 | **MongoDB Atlas** | Database | Every record the app stores | M0, free, 512 MB | `MONGODB_URI` on Render |
 | **Cloudflare R2** | File storage | Photos and videos, private, read through expiring links | Free tier | `R2_*` on Render; the bucket's CORS rule lists the web addresses (`docs/modules/posts.md`) |
-| **GitHub** | Code and checks | The repository, and the checks that run on every push. A webhook sends pushes, workflow runs and deployment statuses to the team board (spec 049) | Free | `.github/workflows`; the webhook's secret is made in Menu → Team integrations |
+| **GitHub** | Code and checks | The repository, and the checks that run on every push. `native.yml` builds the Android and iOS apps on GitHub's Linux and macOS runners (macOS minutes count ten times) (`docs/modules/native.md`). A webhook sends pushes, workflow runs and deployment statuses to the team board (spec 049) | Free | `.github/workflows`; the webhook's secret is made in Menu → Team integrations |
 
 ## Email
 
@@ -68,6 +68,8 @@ Last reviewed: 2026-11-22.
 | Service | For | When |
 |---|---|---|
 | A hash-matching service (PhotoDNA, Thorn Safer, or Cloudflare's scanner) | Matching known abuse images, which the photo check does not do | Before large-scale public photos |
+| Apple Developer Program | Publishing the iPhone app (TestFlight, the App Store). Individual enrolment, $99 a year | With the native apps (LP-145) |
+| Google Play Console | Publishing the Android app. Personal account, $25 once; needs a 12-tester closed test for 14 days before production | With the native apps (LP-145) |
 | RevenueCat | Plus bought in the iPhone and Android apps (LP-71). The server's webhook is built (`docs/modules/billing.md`), off until `REVENUECAT_WEBHOOK_AUTH` is set; it will receive the account id and what was bought | With the native apps |
 | Zoho Mail or Google Workspace | Replying *from* `support@lifeportal.one` | When forwarding is not enough |
 | EUIPO and Sakpatenti | Registering the trademark | Once the app shows its worth |

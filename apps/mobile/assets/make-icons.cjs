@@ -1,0 +1,71 @@
+/**
+ * LP-70: writes the app icons and launch screens of both native projects from the PNGs in this
+ * folder, at the sizes the projects already have. Run after changing them:
+ *   npm i --no-save sharp && node apps/mobile/assets/make-icons.cjs
+ * (sharp is not a dependency: this runs only when the icon changes.)
+ */
+const { readdirSync, renameSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const sharp = require('sharp');
+
+const here = __dirname;
+const res = join(here, '../android/app/src/main/res');
+const xcassets = join(here, '../ios/App/App/Assets.xcassets');
+const BG = '#0C0E14';
+
+const sizeOf = async (file) => {
+  const { width, height } = await sharp(file).metadata();
+  return { width, height };
+};
+const mask = (size, shape) =>
+  Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">${
+      shape === 'round' ? `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}"/>` : `<rect width="${size}" height="${size}" rx="${size * 0.22}"/>`
+    }</svg>`,
+  );
+
+async function icon(file, shape) {
+  const { width } = await sizeOf(file);
+  const square = await sharp(join(here, 'icon-only.png')).resize(width, width).png().toBuffer();
+  await sharp(square).composite([{ input: mask(width, shape), blend: 'dest-in' }]).png().toFile(`${file}.tmp`);
+}
+
+async function splash(file) {
+  const { width, height } = await sizeOf(file);
+  const side = Math.round(Math.min(width, height) * 0.45);
+  const mark = await sharp(join(here, 'icon-foreground.png')).resize(side, side).png().toBuffer();
+  await sharp({ create: { width, height, channels: 4, background: BG } })
+    .composite([{ input: mark, gravity: 'centre' }])
+    .png()
+    .toFile(`${file}.tmp`);
+}
+
+async function main() {
+  const jobs = [];
+  for (const dir of readdirSync(res)) {
+    for (const name of readdirSync(join(res, dir))) {
+      const file = join(res, dir, name);
+      if (name === 'ic_launcher.png') jobs.push([file, () => icon(file, 'square')]);
+      else if (name === 'ic_launcher_round.png') jobs.push([file, () => icon(file, 'round')]);
+      else if (name === 'ic_launcher_foreground.png')
+        jobs.push([file, async () => {
+          const { width } = await sizeOf(file);
+          await sharp(join(here, 'icon-foreground.png')).resize(width, width).png().toFile(`${file}.tmp`);
+        }]);
+      else if (name === 'splash.png') jobs.push([file, () => splash(file)]);
+    }
+  }
+  const appIcon = join(xcassets, 'AppIcon.appiconset/AppIcon-512@2x.png');
+  jobs.push([appIcon, () => sharp(join(here, 'icon-only.png')).resize(1024, 1024).flatten({ background: BG }).removeAlpha().png().toFile(`${appIcon}.tmp`)]);
+  for (const name of readdirSync(join(xcassets, 'Splash.imageset')).filter((n) => n.endsWith('.png'))) {
+    const file = join(xcassets, 'Splash.imageset', name);
+    jobs.push([file, () => splash(file)]);
+  }
+  for (const [file, run] of jobs) {
+    await run();
+    renameSync(`${file}.tmp`, file);
+  }
+  writeFileSync(join(res, 'values/ic_launcher_background.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">${BG}</color>\n</resources>\n`);
+  console.log(`wrote ${jobs.length} images`);
+}
+main();

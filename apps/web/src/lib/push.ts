@@ -4,6 +4,7 @@ import type { NotificationsConfig } from '@life-portal/shared-types';
 import { api } from './api';
 import { isIOSDevice } from './ios-device';
 import { actingPageId } from './identity';
+import { isNativeApp } from './native';
 
 /**
  * Browser side of push notifications (specs/012-web-push-notifications).
@@ -21,7 +22,9 @@ export type PushSupport =
   /** iPhone/iPad in a Safari tab: only the Home Screen app can receive pushes. */
   | 'ios-tab'
   /** This browser has no Web Push at all. */
-  | 'unsupported';
+  | 'unsupported'
+  /** LP-70: inside the native app, whose notifications are native (LP-134), not web push. */
+  | 'native';
 
 export function isStandalone(): boolean {
   return (
@@ -31,6 +34,7 @@ export function isStandalone(): boolean {
 }
 
 export function pushSupport(): PushSupport {
+  if (isNativeApp()) return 'native';
   const hasPush =
     'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   if (isIOSDevice(navigator) && !isStandalone()) return 'ios-tab';

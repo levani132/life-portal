@@ -3524,3 +3524,16 @@ and neither awaits its email, so timing tells nothing either; `register:email` (
 how many emails a stranger can make an address receive. A server without email keeps the old
 instant sign-up and its 409, since it has no way to confirm anything. Google sign-in is unchanged:
 Google already proved the address.
+
+## 2026-12-02: The native apps start as a Capacitor shell around the live site (LP-70)
+
+The shell opens `https://lifeportal.one` in a native web view instead of a bundled copy, so the
+first build exists before LP-130's bundling (a static export of this Next app is real work) and
+every web deploy reaches the app at once. The cost is a start that needs the network; LP-130 fixes
+that. Capacitor 8.3.7, not the two-day-old 9.0.0, whose CLI needs Node 24 (the repo is pinned to
+22 for Atlas) and whose plugins have not caught up. Inside the app the web turns off what the
+stores or the web view forbid: Paddle's checkout (store payments only; Plus there is LP-71), Google's
+browser sign-in (refused in web views; LP-139), web push and the service worker (LP-134, LP-130).
+The owner publishes as an individual entrepreneur, so the stores name the owner; Play's 12-tester
+closed test applies to that account type. Subscriptions in the apps are the stores' own.
+

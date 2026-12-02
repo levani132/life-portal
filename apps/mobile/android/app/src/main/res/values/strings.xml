@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LifePortal</string>
+    <string name="title_activity_main">LifePortal</string>
+    <string name="package_name">one.lifeportal.app</string>
+    <string name="custom_url_scheme">one.lifeportal.app</string>
+</resources>

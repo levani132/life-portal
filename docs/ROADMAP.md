@@ -287,6 +287,8 @@ three have moved into the numbered steps, because friends already use the app.
     Next: transcoding through Mux or Cloudflare Stream so every clip plays everywhere, library
     videos and 60 seconds. No reels scroller until people make video on their own.
 16. **Native apps.** Wrap the web app with Capacitor and add HealthKit and background location.
+    Started 2026-12-02: the Capacitor shell opens the live web app (LP-70, `docs/modules/native.md`);
+    the plan and its order are LP-44 on the team board.
     Background GPS (skiing, rides) is the one thing a PWA cannot do. It would also drop the
     "from Life Portal" line iOS adds to every web app's notification.
 17. **Post views and who liked a post.** Low priority (asked 2026-11-26). A view count on your own
