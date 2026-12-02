@@ -20,8 +20,8 @@ const from = (address = ip()) => ({ 'X-Forwarded-For': address });
 
 async function person(password = `pw-${randomUUID()}`) {
   const email = `a-${randomUUID().slice(0, 8)}@int.test`;
-  const registered = await api.call<AuthSession>(null, 'POST', '/auth/register', { email, password, name: 'A' }, from());
-  expect(registered.status).toBe(201);
+  const registered = await api.signUp<AuthSession>({ email, password, name: 'A' }, from());
+  expect(registered.status).toBe(200);
   return { email, password, id: registered.body.user.id, creds: { email, password } };
 }
 

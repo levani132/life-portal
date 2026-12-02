@@ -12,6 +12,7 @@ import { RateLimitCounter, RateLimitCounterSchema, SecurityEvent, SecurityEventS
 import { SecurityService } from './security/security.service';
 import { EmailToken, EmailTokenSchema } from './schemas/email-token.schema';
 import { EmailTokensService } from './email-tokens.service';
+import { SignupCode, SignupCodeSchema } from './schemas/signup-code.schema';
 import { PasswordResetService } from './password-reset.service';
 import { EmailVerificationService } from './email-verification.service';
 import { MailModule } from '../mail/mail.module';
@@ -28,6 +29,7 @@ import { OAuthFlow, OAuthFlowSchema, UserIdentity, UserIdentitySchema } from './
       { name: RateLimitCounter.name, schema: RateLimitCounterSchema },
       { name: SecurityEvent.name, schema: SecurityEventSchema },
       { name: EmailToken.name, schema: EmailTokenSchema },
+      { name: SignupCode.name, schema: SignupCodeSchema },
       { name: OAuthFlow.name, schema: OAuthFlowSchema },
       { name: UserIdentity.name, schema: UserIdentitySchema },
     ]),

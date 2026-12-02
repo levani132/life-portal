@@ -25,6 +25,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   users: { kind: 'custom', how: 'The account itself: deleted last, so an interrupted deletion can be run again.' },
   auth_sessions: machinery,
   auth_email_tokens: machinery,
+  signup_codes: noPerson('A sign-up not yet confirmed: no account exists. Deleted when its code is used or after 30 minutes.'),
   oauth_flows: machinery,
   user_identities: owned,
   security_events: owned,

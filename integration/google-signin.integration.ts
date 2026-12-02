@@ -173,7 +173,7 @@ const googler = (): Person => ({ sub: `g-${randomUUID()}`, email: `g-${randomUUI
 async function passwordAccount() {
   const email = `p-${randomUUID().slice(0, 8)}@int.test`;
   const password = `pw-${randomUUID()}`;
-  const registered = await api.call<AuthSession>(null, 'POST', '/auth/register', { email, password, name: 'Pat' }, ip());
+  const registered = await api.signUp<AuthSession>({ email, password, name: 'Pat' }, ip());
   return { email, password, session: registered.body };
 }
 

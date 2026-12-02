@@ -3510,3 +3510,17 @@ a back gesture. The fixes:
 - `NavigationWatch`: after a back gesture the page on screen must match the address within 1.2 s,
   or the address is loaded; a tapped link that has not moved the address in 6 s is loaded in full.
 Vercel's Skew Protection would remove the first cause at the source, if the plan allows it.
+
+## 2026-12-02: Sign-up waits for an emailed code (LP-48)
+
+Sign-up answered "That email is already registered", which let anyone test whether a person has an
+account. A generic answer is impossible while a new address is signed in on the spot and a taken
+one is not, so with email the account is made only from a 6-digit code sent to the address, and a
+registered address gets the identical answer while its owner is emailed. A code rather than a
+link because an installed iPhone app keeps its own storage: a link opens in Safari and would sign
+in there, not in the app. The cost is one more step at sign-up; it also confirms the address, so
+the separate verification link is no longer sent to new accounts. Both branches hash the password
+and neither awaits its email, so timing tells nothing either; `register:email` (5 an hour) bounds
+how many emails a stranger can make an address receive. A server without email keeps the old
+instant sign-up and its 409, since it has no way to confirm anything. Google sign-in is unchanged:
+Google already proved the address.

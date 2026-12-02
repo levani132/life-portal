@@ -31,7 +31,7 @@ it (issue #27).
 a valid access token unless it is marked `@Public()`. Guarding by default rather than by
 annotation means a newly added controller cannot accidentally ship unauthenticated.
 
-Public routes: `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`,
+Public routes: `POST /auth/register`, `POST /auth/register/confirm`, `POST /auth/login`, `POST /auth/refresh`,
 `GET /auth/capabilities`, `POST /auth/forgot-password`, `POST /auth/reset-password/check`,
 `POST /auth/reset-password`, `POST /auth/verify-email`, `GET /health`.
 
@@ -143,6 +143,8 @@ answer is 429 `RATE_LIMITED`, with the same message for every subject and the se
 | `login:ip` | IP | 30 / 15 min |
 | `login:acct` | email; covers the MCP consent page too | 10 / 15 min |
 | `register:ip` | IP | 10 / hour |
+| `register:email` | email, new or registered alike (LP-48) | 5 / hour |
+| `signup-code:ip` | IP | 20 / hour |
 | `refresh:ip` | IP | 300 / 15 min |
 | `pwchange:user` | account | 10 / hour |
 | `forgot:ip`, `forgot:acct` | IP, email | 10 / hour, 3 / hour |
@@ -157,7 +159,8 @@ Without it, every request behind the proxy would share one IP limit.
 **Security events.** `security_events` keeps `type`, `userId` (when known), `ipHash`, a short
 fixed `detail` (such as the rate-limit bucket) and `at`, and expires them after 90 days. It never
 holds an email, a password, a token or a raw IP. Recorded types:
-- `register`;
+- `register`; `register_existing` (LP-48: a sign-up with this account's address, which was
+  emailed); `signup_code_failed`;
 - `login_succeeded`, `login_failed`;
 - `logout`, `logout_all`;
 - `session_revoked`, `sessions_revoked_others`;
@@ -221,6 +224,34 @@ is in `docs/runbooks/email.md`.
 
 Links last 30 minutes (`RESET_TTL_MINUTES`).
 
+## Sign-up by emailed code (LP-48)
+
+Registration has been open since 2026-11-22, and answering "That email is already registered"
+let anyone test whether a person has an account. So when the server can send email (a mailer and
+`WEB_BASE_URL`), sign-up gives the same answer, after the same work, for every address:
+
+- **`POST /auth/register`** checks the invite code and the password policy, counts the address
+  (`register:email`, 5 an hour, which also bounds the emails a stranger can cause), hashes the
+  password either way, and answers 201 `{pending: 'code', email, minutes: 30}`
+  (`SignupPending`). Nothing is made yet.
+  - **A new address**: a `signup_codes` row (email, name, password hash, the terms agreed to, an
+    HMAC of the 6-digit code, tries, expiry 30 min, TTL) replaces any earlier one, and the code is
+    emailed ("123456 is your LifePortal code").
+  - **A registered address**: no row; the owner is emailed "You already have a LifePortal account"
+    with links to sign in and to reset the password. A page's row gets nothing.
+  - Neither send is awaited, so a slow or failed send cannot tell the two apart. A lost code is
+    fixed with "Send a new code" (signing up again).
+- **`POST /auth/register/confirm {email, code}`** (public, `signup-code:ip`) makes the account and
+  signs in, like sign-up used to. The code is compared in constant time; five wrong tries delete
+  the row; the row is deleted by whoever uses it, so a code works once. The account starts with
+  `emailVerifiedAt` set, because typing the code proved the inbox, so no verification link is
+  sent. Every failure is 400 `SIGNUP_CODE_INVALID`, including an address that got an account
+  meanwhile (Google).
+
+A server with no email (development) still makes the account at once and answers 409 for a taken
+address: there is no other way to confirm anything there. The web page (`/register`) shows the
+code step only when the answer is pending.
+
 ## Email verification (issue #27 S5)
 
 Verification **never blocks anything**. Accounts from before #27, and new unverified ones, sign
@@ -228,8 +259,8 @@ in and use everything as before. `emailVerifiedAt` exists so that #28 can link a
 method (Google) only to an address the person has proved they read. #28 must not link on an
 email match alone.
 
-- **After sign-up**, a link is sent when email is available. This is best effort and never
-  delays or fails the sign-up.
+- **After sign-up**, nothing: with email, the sign-up code already confirmed the address
+  (LP-48). A server without email cannot send a link either.
 - **`POST /auth/verify-email/send`** (signed in) sends a new link and voids the previous one.
   It answers `{alreadyVerified: true}` when there is nothing to do, and it is limited to 5 an
   hour per account.

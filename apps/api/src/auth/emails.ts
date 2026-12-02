@@ -62,6 +62,40 @@ export function verifyEmail(to: string, name: string, link: string, hours: numbe
   };
 }
 
+/** LP-48: the code that finishes a sign-up. */
+export function signupCodeEmail(to: string, name: string, code: string, minutes: number, webOrigin?: string): MailMessage {
+  const lines = [
+    `Hi ${name},`,
+    `Your LifePortal code is ${code}. Type it where you signed up to create your account. It works once and expires in ${minutes} minutes.`,
+    "If you didn't try to create a LifePortal account, ignore this email: nothing is made without the code.",
+  ];
+  return {
+    to,
+    subject: `${code} is your LifePortal code`,
+    text: `${lines.join('\n\n')}\n`,
+    html: layout(lines, undefined, webOrigin),
+  };
+}
+
+/**
+ * LP-48: someone signed up with an address that already has an account. Sign-up answers exactly as
+ * for a new address, so only the inbox's owner learns the account exists.
+ */
+export function signupExistingEmail(to: string, name: string, loginLink: string, resetLink: string): MailMessage {
+  const lines = [
+    `Hi ${name},`,
+    'Someone just tried to create a LifePortal account with this address. You already have one, so nothing was made.',
+    `If it was you, sign in instead. Forgot your password? Choose a new one: ${resetLink}`,
+    "If it wasn't you, ignore this email: your account is unchanged.",
+  ];
+  return {
+    to,
+    subject: 'You already have a LifePortal account',
+    text: `${lines.join('\n\n')}\n\n${loginLink}\n`,
+    html: layout(lines, { href: loginLink, label: 'Sign in' }),
+  };
+}
+
 /** Sent once an account is deleted (spec 038), so a deletion nobody asked for is noticed. */
 export function accountDeletedEmail(to: string, name: string, webOrigin?: string): MailMessage {
   const lines = [

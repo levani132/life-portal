@@ -1,4 +1,5 @@
-import { account, db, expect, signIn, snap, test } from '../support';
+import { randomUUID } from 'node:crypto';
+import { account, db, expect, signIn, signupCode, snap, test } from '../support';
 
 test('signs in through the form and lands on Home', async ({ page }) => {
   const ana = await account('Ana');
@@ -43,4 +44,32 @@ test('the sign-in page fits a Pro Max screen without scrolling', async ({ page }
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+// LP-48: sign-up asks for the emailed code, and answers a registered address the same way.
+test('signs up with the code from the email', async ({ page }) => {
+  const email = `new-${randomUUID().slice(0, 8)}@e2e.test`;
+  await page.goto('/register');
+  await page.getByRole('checkbox').check();
+  await page.getByLabel('Name').fill('Nino');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(`pw-${randomUUID()}`);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  await snap(page, '01-signup-code');
+  await page.getByLabel('Code').fill(await signupCode(email));
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).not.toHaveURL(/\/register/);
+  expect(await (await db()).collection('users').countDocuments({ email, emailVerifiedAt: { $type: 'date' } })).toBe(1);
+});
+
+test('a registered address gets the same "check your email" answer', async ({ page }) => {
+  const ana = await account('Ana');
+  await page.goto('/register');
+  await page.getByRole('checkbox').check();
+  await page.getByLabel('Name').fill('Someone');
+  await page.getByLabel('Email').fill(ana.email);
+  await page.getByLabel('Password').fill(`pw-${randomUUID()}`);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 });

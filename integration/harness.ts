@@ -36,6 +36,10 @@ export interface TestApi {
   ): Promise<Answer<T>>;
   /** Registers an account with every feature on (the `internal` cohort) and signs it in. */
   account(name?: string): Promise<Account>;
+  /** LP-48: the code the last sign-up for this address was emailed (from `dev_mail`). */
+  signupCode(email: string): Promise<string>;
+  /** LP-48: signs up with the emailed code, as the web app does; answers what the confirm answered. */
+  signUp<T = Record<string, unknown>>(body: { email: string; password: string; name: string; agreed?: boolean; inviteCode?: string }, headers?: Record<string, string>): Promise<Answer<T>>;
   close(): Promise<void>;
 }
 
@@ -102,13 +106,30 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
     return { status: response.status, body: parsed as never };
   };
 
+  const signupCode: TestApi['signupCode'] = async (email) => {
+    // The send is not awaited by the sign-up's answer, so the message can land a moment later.
+    for (let tries = 0; tries < 40; tries += 1) {
+      const mail = await db.collection('dev_mail').findOne({ to: email.toLowerCase(), subject: /is your LifePortal code$/ }, { sort: { createdAt: -1 } });
+      if (mail) return /^(\d{6})/.exec(String(mail['subject']))?.[1] ?? '';
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(`no sign-up code was emailed to ${email}`);
+  };
+
+  const signUp: TestApi['signUp'] = async (body, headers = {}) => {
+    const started = await call(null, 'POST', '/auth/register', body, headers);
+    if (started.status >= 300) return started as never;
+    const code = await signupCode(body.email);
+    return call(null, 'POST', '/auth/register/confirm', { email: body.email, code }, headers) as never;
+  };
+
   const account: TestApi['account'] = async (name = 'person') => {
     const email = `${name}-${randomUUID().slice(0, 8)}@int.test`;
     const password = `pw-${randomUUID()}`;
     // #27: sign-in is rate-limited per IP. Each test account comes from its own address (the
     // API trusts one proxy hop), so a file that makes many accounts is never throttled.
     const from = { 'X-Forwarded-For': `10.${randomBytes(3).join('.')}` };
-    const registered = await call(null, 'POST', '/auth/register', { email, password, name }, from);
+    const registered = await signUp({ email, password, name }, from);
     if (registered.status >= 300) throw new Error(`register ${registered.status}: ${JSON.stringify(registered.body)}`);
     await db.collection('users').updateOne({ email }, { $set: { cohort: 'internal' } });
     const login = await call<{ accessToken: string; refreshToken: string }>(null, 'POST', '/auth/login', { email, password }, from);
@@ -122,6 +143,8 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
     db,
     call,
     account,
+    signupCode,
+    signUp,
     async close() {
       await db.dropDatabase();
       await app.close();

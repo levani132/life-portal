@@ -1,4 +1,4 @@
-import type { AuthSession, AuthTokens } from '@life-portal/shared-types';
+import type { AuthSession, AuthTokens, RegisterResult } from '@life-portal/shared-types';
 import { ACTING_ENDED_CODES, actingHeaders, actingPageId, stopActing } from './identity';
 
 /**
@@ -336,5 +336,9 @@ export const api = {
     request<AuthSession>('/auth/login', { method: 'POST', body: { email, password }, anonymous: true }),
 
   register: (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean }) =>
-    request<AuthSession>('/auth/register', { method: 'POST', body, anonymous: true }),
+    request<RegisterResult>('/auth/register', { method: 'POST', body, anonymous: true }),
+
+  /** LP-48: finishes a sign-up with the code emailed to the address. */
+  confirmSignup: (email: string, code: string) =>
+    request<AuthSession>('/auth/register/confirm', { method: 'POST', body: { email, code }, anonymous: true }),
 };

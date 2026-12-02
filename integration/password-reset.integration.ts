@@ -20,8 +20,8 @@ const from = () => ({ 'X-Forwarded-For': `10.88.${Math.floor(n / 250)}.${n++ % 2
 async function person() {
   const email = `r-${randomUUID().slice(0, 8)}@int.test`;
   const password = `pw-${randomUUID()}`;
-  const registered = await api.call<AuthSession>(null, 'POST', '/auth/register', { email, password, name: 'Rita <b>' }, from());
-  expect(registered.status).toBe(201);
+  const registered = await api.signUp<AuthSession>({ email, password, name: 'Rita <b>' }, from());
+  expect(registered.status).toBe(200);
   return { email, password, id: registered.body.user.id, session: registered.body };
 }
 

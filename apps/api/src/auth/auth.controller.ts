@@ -2,10 +2,11 @@ import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Ip, Param, Po
 import type { Request, Response } from 'express';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { SessionCookies } from './session-cookie';
-import type { AuthCapabilities, AuthSession, AuthSessionInfo, AuthTokens, SuspendedAccount, User } from '@life-portal/shared-types';
+import type { AuthCapabilities, AuthSession, RegisterResult, AuthSessionInfo, AuthTokens, SuspendedAccount, User } from '@life-portal/shared-types';
 import { AuthService } from './auth.service';
 import {
   ChangePasswordDto,
+  ConfirmSignupDto,
   ForgotPasswordDto,
   LoginDto,
   RefreshDto,
@@ -85,8 +86,23 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
     @Headers('user-agent') userAgent?: string,
+  ): Promise<RegisterResult> {
+    const result = await this.auth.register(dto, deviceLabel(userAgent), { ip });
+    // LP-48: with email, sign-up answers "check your inbox", whether or not the address is taken.
+    return 'pending' in result ? result : this.cookies.deliver(req, res, result);
+  }
+
+  @Public()
+  @Post('register/confirm')
+  @HttpCode(200)
+  async confirmSignup(
+    @Body() dto: ConfirmSignupDto,
+    @Ip() ip: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Headers('user-agent') userAgent?: string,
   ): Promise<AuthSession> {
-    return this.cookies.deliver(req, res, await this.auth.register(dto, deviceLabel(userAgent), { ip }));
+    return this.cookies.deliver(req, res, await this.auth.confirmSignup(dto, deviceLabel(userAgent), { ip }));
   }
 
   @Public()

@@ -15,11 +15,19 @@ afterAll(() => api?.close());
 let n = 0;
 const from = () => ({ 'X-Forwarded-For': `10.66.${Math.floor(n / 250)}.${n++ % 250}` });
 
-async function person(): Promise<Account> {
+async function signedUp(): Promise<Account> {
   const email = `v-${randomUUID().slice(0, 8)}@int.test`;
-  const registered = await api.call<AuthSession>(null, 'POST', '/auth/register', { email, password: `pw-${randomUUID()}`, name: 'Vera' }, from());
-  expect(registered.status).toBe(201);
-  return { id: registered.body.user.id, email, accessToken: registered.body.accessToken, refreshToken: registered.body.refreshToken };
+  const registered = await api.signUp<AuthSession>({ email, password: `pw-${randomUUID()}`, name: 'Vera' }, from());
+  expect(registered.status).toBe(200);
+  return { id: registered.body.user.id, email, accessToken: registered.body.accessToken, refreshToken: registered.body.refreshToken as string };
+}
+
+/** An account whose address is not confirmed (from before LP-48's sign-up code), with a link sent. */
+async function person(): Promise<Account> {
+  const who = await signedUp();
+  await api.db.collection('users').updateOne({ email: who.email }, { $unset: { emailVerifiedAt: 1 } });
+  expect((await api.call(who, 'POST', '/auth/verify-email/send')).body).toEqual({ sent: true, alreadyVerified: false });
+  return who;
 }
 
 async function tokens(email: string, atLeast = 1): Promise<string[]> {
@@ -34,7 +42,14 @@ async function tokens(email: string, atLeast = 1): Promise<string[]> {
 const confirm = (token: string) => api.call<{ code?: string; verified?: boolean }>(null, 'POST', '/auth/verify-email', { token }, from());
 const me = (who: Account) => api.call<User>(who, 'GET', '/auth/me');
 
-it('sends a link on sign-up without blocking the new account', async () => {
+it('LP-48: a sign-up finished with its emailed code has its address confirmed, and is sent no link', async () => {
+  const who = await signedUp();
+  expect((await me(who)).body.emailVerifiedAt).toEqual(expect.any(String));
+  expect((await api.call(who, 'POST', '/auth/verify-email/send')).body).toEqual({ sent: false, alreadyVerified: true });
+  expect(await api.db.collection('dev_mail').countDocuments({ to: who.email, subject: 'Confirm your email for LifePortal' })).toBe(0);
+});
+
+it('sends a link without blocking an unconfirmed account', async () => {
   const who = await person();
   const [token] = await tokens(who.email);
   expect(token).toBeTruthy();
@@ -73,7 +88,8 @@ it('does not confirm an address the account no longer has', async () => {
 
 it('limits sending to 5 an hour per account', async () => {
   const who = await person();
-  for (let i = 0; i < 5; i++) expect((await api.call(who, 'POST', '/auth/verify-email/send')).status).toBe(200);
+  // person() already sent one.
+  for (let i = 0; i < 4; i++) expect((await api.call(who, 'POST', '/auth/verify-email/send')).status).toBe(200);
   expect((await api.call(who, 'POST', '/auth/verify-email/send')).status).toBe(429);
 });
 

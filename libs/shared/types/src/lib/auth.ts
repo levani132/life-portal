@@ -25,6 +25,23 @@ export interface AuthSession extends AuthTokens {
   user: User;
 }
 
+/**
+ * LP-48: what sign-up answers when the server can send email. A 6-digit code goes to the address
+ * and the account is made only when it is typed in (`POST /auth/register/confirm`). The answer is
+ * the same whether or not the address already has an account (that one gets an email saying so
+ * instead), so sign-up no longer tells anyone who is registered.
+ */
+export interface SignupPending {
+  pending: 'code';
+  email: string;
+  /** How long the code works. */
+  minutes: number;
+}
+
+export const SIGNUP_CODE_MINUTES = 30;
+
+export type RegisterResult = AuthSession | SignupPending;
+
 export interface JwtPayload {
   sub: Id;
   email: string;

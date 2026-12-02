@@ -12,7 +12,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { AuthSession, User } from '@life-portal/shared-types';
+import type { AuthSession, SignupPending, User } from '@life-portal/shared-types';
 import { api, ApiError, NetworkError, tokens } from './api';
 import { unregisterThisDevice } from './push';
 import { endsSession } from './load-error';
@@ -27,7 +27,9 @@ interface AuthState {
   /** True until the stored token has been checked, so pages do not flash the login screen. */
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean }) => Promise<void>;
+  /** LP-48: answers the pending sign-up when the server emailed a code; signs in otherwise. */
+  register: (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean }) => Promise<SignupPending | null>;
+  confirmSignup: (email: string, code: string) => Promise<void>;
   /** Signs in with a session obtained elsewhere (Continue with Google, issue #28), then goes to `to`. */
   adopt: (session: AuthSession, to?: string) => Promise<void>;
   /** Signs out. With unsent changes on this device it asks first (spec 027). */
@@ -116,9 +118,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean }) => adopt(await api.register(body)),
+    async (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean }) => {
+      const result = await api.register(body);
+      if ('pending' in result) return result;
+      await adopt(result);
+      return null;
+    },
     [adopt],
   );
+
+  const confirmSignup = useCallback(async (email: string, code: string) => adopt(await api.confirmSignup(email, code)), [adopt]);
 
   /** Everything this device holds of the account, unsent changes included, and back to sign-in. */
   const forget = useCallback(async () => {
@@ -158,8 +167,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signOut]);
 
   const value = useMemo<AuthState>(
-    () => ({ user, loading, login, register, adopt, logout, forget, offlineSession }),
-    [user, loading, login, register, adopt, logout, forget, offlineSession],
+    () => ({ user, loading, login, register, confirmSignup, adopt, logout, forget, offlineSession }),
+    [user, loading, login, register, confirmSignup, adopt, logout, forget, offlineSession],
   );
 
   return (

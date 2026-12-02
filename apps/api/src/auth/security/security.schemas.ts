@@ -16,6 +16,9 @@ export const RateLimitCounterSchema = SchemaFactory.createForClass(RateLimitCoun
 
 export type SecurityEventType =
   | 'register'
+  /** LP-48: someone tried to sign up with this account's address; it was emailed. */
+  | 'register_existing'
+  | 'signup_code_failed'
   | 'login_succeeded'
   | 'login_failed'
   | 'logout'

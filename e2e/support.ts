@@ -40,6 +40,16 @@ export async function call<T = Record<string, unknown>>(who: Pick<Account, 'acce
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+/** LP-48: the code a sign-up emailed (the development mail sink keeps it in `dev_mail`). */
+export async function signupCode(email: string): Promise<string> {
+  for (let tries = 0; tries < 40; tries += 1) {
+    const mail = await (await db()).collection('dev_mail').findOne({ to: email.toLowerCase(), subject: /is your LifePortal code$/ }, { sort: { createdAt: -1 } });
+    if (mail) return /^(\d{6})/.exec(String(mail['subject']))?.[1] ?? '';
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`no sign-up code was emailed to ${email}`);
+}
+
 /**
  * A new account with every feature on and setup done, signed in through the API. Each comes from
  * its own address, since sign-in is rate-limited per address.
@@ -49,6 +59,7 @@ export async function account(name = 'Tester'): Promise<Account> {
   const password = `pw-${randomUUID()}`;
   const from = { 'X-Forwarded-For': `10.${randomBytes(3).join('.')}` };
   await call(null, 'POST', '/auth/register', { email, password, name }, from);
+  await call(null, 'POST', '/auth/register/confirm', { email, code: await signupCode(email) }, from);
   const users = (await db()).collection('users');
   await users.updateOne({ email }, { $set: { cohort: 'internal', emailVerifiedAt: new Date() } });
   const login = await call<{ accessToken: string; refreshToken: string }>(null, 'POST', '/auth/login', { email, password }, from);

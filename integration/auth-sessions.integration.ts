@@ -26,8 +26,8 @@ const ip = () => `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random
 async function person(): Promise<Person> {
   const email = `s-${randomUUID().slice(0, 8)}@int.test`;
   const password = `pw-${randomUUID()}`;
-  const registered = await api.call(null, 'POST', '/auth/register', { email, password, name: 'S' }, { 'X-Forwarded-For': ip() });
-  expect(registered.status).toBe(201);
+  const registered = await api.signUp({ email, password, name: 'S' }, { 'X-Forwarded-For': ip() });
+  expect(registered.status).toBe(200);
   return { email, password };
 }
 

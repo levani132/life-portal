@@ -1,0 +1,35 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+
+/**
+ * LP-48: a sign-up waiting for the code emailed to its address. No account exists yet. The code is
+ * stored only as a keyed hash; the row is deleted when the code is used, after five wrong tries,
+ * or by Mongo when it expires (`SIGNUP_CODE_MINUTES`). Signing up again replaces it.
+ */
+@Schema({ collection: 'signup_codes', versionKey: false })
+export class SignupCode {
+  @Prop({ required: true, unique: true })
+  email!: string;
+
+  @Prop({ required: true })
+  name!: string;
+
+  @Prop({ required: true })
+  passwordHash!: string;
+
+  @Prop({ required: true })
+  codeHash!: string;
+
+  @Prop({ required: true, default: 0 })
+  attempts!: number;
+
+  /** The terms the person agreed to on the form, recorded on the account when it is made. */
+  @Prop()
+  agreedVersion?: string;
+
+  @Prop({ required: true })
+  createdAt!: Date;
+
+  @Prop({ required: true, expires: 0 })
+  expiresAt!: Date;
+}
+export const SignupCodeSchema = SchemaFactory.createForClass(SignupCode);

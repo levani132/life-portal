@@ -18,6 +18,9 @@ export const RATE_RULES = {
   loginByIp: { bucket: 'login:ip', limit: 30, windowMs: 15 * MIN },
   loginByAccount: { bucket: 'login:acct', limit: 10, windowMs: 15 * MIN },
   registerByIp: { bucket: 'register:ip', limit: 10, windowMs: 60 * MIN },
+  /** LP-48: also bounds the emails one address can be sent by other people's sign-ups. */
+  registerByEmail: { bucket: 'register:email', limit: 5, windowMs: 60 * MIN },
+  signupCodeByIp: { bucket: 'signup-code:ip', limit: 20, windowMs: 60 * MIN },
   refreshByIp: { bucket: 'refresh:ip', limit: 300, windowMs: 15 * MIN },
   changePasswordByUser: { bucket: 'pwchange:user', limit: 10, windowMs: 60 * MIN },
   forgotByIp: { bucket: 'forgot:ip', limit: 10, windowMs: 60 * MIN },

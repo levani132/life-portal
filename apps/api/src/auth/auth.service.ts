@@ -4,31 +4,36 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { pageHasNoActiveManager } from '@life-portal/shared-domain';
-import { LEGAL_VERSION, type SuspendedAccount, type AuthSession, type AuthTokens, type JwtPayload, type RefreshRefusal, type User as UserDto } from '@life-portal/shared-types';
+import { LEGAL_VERSION, SIGNUP_CODE_MINUTES, type RegisterResult, type SignupPending, type SuspendedAccount, type AuthSession, type AuthTokens, type JwtPayload, type RefreshRefusal, type User as UserDto } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { User, type UserDocument } from './schemas/user.schema';
 import { SessionsService } from './sessions.service';
 import { EmailVerificationService } from './email-verification.service';
 import { tokenHash } from './session-rules';
-import type { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto';
+import type { ChangePasswordDto, ConfirmSignupDto, LoginDto, RegisterDto } from './dto/auth.dto';
+import { SignupCode } from './schemas/signup-code.schema';
 import { RATE_RULES } from './security/rate-limit-rules';
 import { MAILER, type Mailer } from '../mail/mailer';
 import { accountSuspendedEmail,
   passwordSetByAdminEmail,
-  pageSuspendedEmail, supportAddress } from './emails';
+  pageSuspendedEmail, signupCodeEmail, signupExistingEmail, supportAddress } from './emails';
 import { PASSWORD_MESSAGES, passwordProblem } from './security/password-policy';
 import { SecurityService, type RequestContext } from './security/security.service';
 
 export const BCRYPT_ROUNDS = 12;
+
+/** LP-48: wrong codes before a sign-up has to start again. */
+const SIGNUP_CODE_TRIES = 5;
 
 /**
  * A real bcrypt hash of a random secret, made once. An unknown email is checked against it so the
@@ -49,6 +54,8 @@ export function assertPasswordPolicy(password: string, email?: string): void {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger('Auth');
+
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<User>,
     private readonly jwt: JwtService,
@@ -56,12 +63,13 @@ export class AuthService {
     private readonly sessions: SessionsService,
     private readonly security: SecurityService,
     private readonly verification: EmailVerificationService,
+    @InjectModel(SignupCode.name) private readonly signupCodes: Model<SignupCode>,
     @Optional() @Inject(MAILER) private readonly mailer: Mailer | null = null,
   ) {
     void timingDummy();
   }
 
-  async register(dto: RegisterDto, device = 'Unknown device', ctx: RequestContext = {}): Promise<AuthSession> {
+  async register(dto: RegisterDto, device = 'Unknown device', ctx: RequestContext = {}): Promise<RegisterResult> {
     await this.security.hit(RATE_RULES.registerByIp, ctx.ip, ctx);
     // When an invite code is configured, registration is closed without it. This is what
     // keeps a publicly deployed instance from accepting strangers.
@@ -71,12 +79,13 @@ export class AuthService {
 
     const email = dto.email.toLowerCase().trim();
     assertPasswordPolicy(dto.password, email);
-    // Registration is open since 2026-11-22, so this answer lets anyone test whether an address
-    // has an account. Still to do (docs/ROADMAP.md): make it generic.
+    if (this.signupByCode) return this.startSignup(dto, email, ctx);
+
+    // No email on this server (development): the account is made at once, and the answer has to
+    // say when the address is taken. A server that sends email never answers this way (LP-48).
     if (await this.userModel.exists({ email })) {
       throw new ConflictException('That email is already registered.');
     }
-
     const created = await this.userModel.create({
       email,
       name: dto.name.trim(),
@@ -89,6 +98,95 @@ export class AuthService {
     await this.security.record('register', ctx, String(created._id));
     this.verification.sendAfterRegister(String(created._id), created.name, created.email, ctx);
     return this.issueSession(created, device);
+  }
+
+  /** LP-48: sign-up waits for an emailed code when the server can send email. */
+  private get signupByCode(): boolean {
+    return Boolean(this.mailer && this.config.webBaseUrl);
+  }
+
+  /**
+   * LP-48: the same answer, the same work and the same timing whether or not the address has an
+   * account. A new address gets a code; a registered one gets an email saying it already has an
+   * account. Neither send is awaited, so a slow or failed send cannot tell the two apart either.
+   */
+  private async startSignup(dto: RegisterDto, email: string, ctx: RequestContext): Promise<SignupPending> {
+    await this.security.hit(RATE_RULES.registerByEmail, email, ctx);
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const existing = await this.userModel.findOne({ email }).select('name kind').lean();
+    const mailer = this.mailer as Mailer;
+    const web = this.config.webBaseUrl as string;
+    if (existing) {
+      await this.security.record('register_existing', ctx, String(existing._id));
+      if (existing.kind !== 'page') {
+        void mailer.send(signupExistingEmail(email, existing.name, `${web}/login`, `${web}/forgot-password`)).catch((error: Error) => this.logger.error(`Could not send the already-registered email: ${error.message}`));
+      }
+    } else {
+      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+      const now = new Date();
+      await this.signupCodes.updateOne(
+        { email },
+        {
+          $set: {
+            name: dto.name.trim(),
+            passwordHash,
+            codeHash: this.signupCodeHash(email, code),
+            attempts: 0,
+            createdAt: now,
+            expiresAt: new Date(now.getTime() + SIGNUP_CODE_MINUTES * 60_000),
+            ...(dto.agreed ? { agreedVersion: LEGAL_VERSION } : {}),
+          },
+          ...(dto.agreed ? {} : { $unset: { agreedVersion: 1 } }),
+        },
+        { upsert: true },
+      );
+      void mailer.send(signupCodeEmail(email, dto.name.trim(), code, SIGNUP_CODE_MINUTES, web)).catch((error: Error) => this.logger.error(`Could not send a sign-up code: ${error.message}`));
+    }
+    return { pending: 'code', email, minutes: SIGNUP_CODE_MINUTES };
+  }
+
+  /**
+   * LP-48: makes the account from a sign-up's code. Typing the code proves the inbox, so the
+   * address is confirmed at once. Every failure is the same answer; five wrong codes end the sign-up.
+   */
+  async confirmSignup(dto: ConfirmSignupDto, device = 'Unknown device', ctx: RequestContext = {}): Promise<AuthSession> {
+    await this.security.hit(RATE_RULES.signupCodeByIp, ctx.ip, ctx);
+    const email = dto.email.toLowerCase().trim();
+    const pending = await this.signupCodes.findOne({ email, expiresAt: { $gt: new Date() } });
+    const wrong = () => new BadRequestException({ code: 'SIGNUP_CODE_INVALID', message: 'That code is wrong or has expired. Check the email, or sign up again for a new one.' });
+    if (!pending) throw wrong();
+    const expected = Buffer.from(pending.codeHash, 'hex');
+    const given = Buffer.from(this.signupCodeHash(email, dto.code), 'hex');
+    if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
+      await this.security.record('signup_code_failed', ctx);
+      if (pending.attempts + 1 >= SIGNUP_CODE_TRIES) await this.signupCodes.deleteOne({ _id: pending._id });
+      else await this.signupCodes.updateOne({ _id: pending._id }, { $inc: { attempts: 1 } });
+      throw wrong();
+    }
+    // Used once: whoever deletes the row makes the account.
+    const spent = await this.signupCodes.findOneAndDelete({ _id: pending._id, codeHash: pending.codeHash });
+    if (!spent) throw wrong();
+    let created: UserDocument;
+    try {
+      created = await this.userModel.create({
+        email,
+        name: spent.name,
+        passwordHash: spent.passwordHash,
+        roles: ['owner'],
+        cohort: 'production',
+        emailVerifiedAt: new Date(),
+        ...(spent.agreedVersion ? { agreedAt: spent.createdAt, agreedVersion: spent.agreedVersion } : {}),
+      });
+    } catch {
+      // The address got an account meanwhile (Google sign-in): nothing to make.
+      throw wrong();
+    }
+    await this.security.record('register', ctx, String(created._id));
+    return this.issueSession(created, device);
+  }
+
+  private signupCodeHash(email: string, code: string): string {
+    return createHmac('sha256', this.config.jwtSecret).update(`signup:${email}:${code}`).digest('hex');
   }
 
   async login(dto: LoginDto, device = 'Unknown device', ctx: RequestContext = {}): Promise<AuthSession> {

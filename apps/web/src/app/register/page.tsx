@@ -13,7 +13,7 @@ import { LegalAgreement } from '../../components/legal-page';
 import { APP_WORDMARK } from '../../lib/brand';
 
 export default function RegisterPage() {
-  const { register, user, loading } = useAuth();
+  const { register, confirmSignup, user, loading } = useAuth();
   const router = useRouter();
   const [form, setForm] = useState({ name: '', email: '', password: '', inviteCode: '' });
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +21,10 @@ export default function RegisterPage() {
   const [canGoogle, setCanGoogle] = useState(false);
   const [needsInvite, setNeedsInvite] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  /** LP-48: the address a code was sent to; the form then asks for the code. */
+  const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null);
+  const [code, setCode] = useState('');
+  const [resent, setResent] = useState(false);
 
   useEffect(() => {
     void authCapabilities().then((caps) => {
@@ -37,12 +41,12 @@ export default function RegisterPage() {
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) =>
     setForm((previous) => ({ ...previous, [key]: event.target.value }));
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  async function submit(event?: React.FormEvent) {
+    event?.preventDefault();
     setPending(true);
     setError(null);
     try {
-      await register({
+      const waiting = await register({
         name: form.name,
         email: form.email,
         password: form.password,
@@ -50,11 +54,86 @@ export default function RegisterPage() {
         inviteCode: form.inviteCode || undefined,
         agreed,
       });
+      if (waiting) {
+        setResent(Boolean(sentTo));
+        setSentTo({ email: waiting.email, minutes: waiting.minutes });
+        setCode('');
+      }
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'Could not create the account.');
     } finally {
       setPending(false);
     }
+  }
+
+  async function confirm(event: React.FormEvent) {
+    event.preventDefault();
+    if (!sentTo) return;
+    setPending(true);
+    setError(null);
+    try {
+      await confirmSignup(sentTo.email, code);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not create the account.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (sentTo) {
+    return (
+      <div className="flex min-h-screen items-center justify-center px-4">
+        <div className="w-full max-w-sm">
+          <h1 className="mb-1 text-lg font-semibold tracking-tight">Check your email</h1>
+          <p className="mb-6 text-sm text-ink-muted">
+            We sent a 6-digit code to <span className="font-medium text-ink">{sentTo.email}</span>. It works for {sentTo.minutes}{' '}
+            minutes. If this address already has an account, the email says so instead.
+          </p>
+          <form onSubmit={confirm} className="card space-y-4 p-5">
+            <Field label="Code">
+              <Input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                autoFocus
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="text-center font-mono text-lg tracking-[0.4em]"
+              />
+            </Field>
+            {error && <ErrorNote message={error} />}
+            {resent && !error && <p className="text-xs text-ink-faint">A new code is on its way; the old one no longer works.</p>}
+            <button type="submit" className="btn-primary w-full" disabled={pending || code.length !== 6}>
+              {pending ? 'Creating…' : 'Create account'}
+            </button>
+            <div className="flex items-center justify-between text-xs">
+              <button type="button" className="text-accent hover:underline" onClick={() => void submit()} disabled={pending}>
+                Send a new code
+              </button>
+              <button
+                type="button"
+                className="text-ink-muted hover:underline"
+                onClick={() => {
+                  setSentTo(null);
+                  setError(null);
+                  setResent(false);
+                }}
+              >
+                Use a different email
+              </button>
+            </div>
+          </form>
+          <p className="mt-4 text-center text-xs text-ink-faint">
+            Already have an account?{' '}
+            <Link href="/login" className="text-accent hover:underline">
+              Sign in
+            </Link>
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return (

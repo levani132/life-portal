@@ -35,11 +35,19 @@ async function raw(path: string, init: { method?: string; body?: unknown; header
 const cookieMode = { 'x-lp-session': 'cookie', origin: WEB };
 const valueOf = (setCookie: string) => /^lp_refresh=([^;]*)/.exec(setCookie)?.[1] ?? '';
 
+/** LP-48: sign-up answers "check your inbox"; the session comes from confirming the code. */
+async function signUp(body: { email: string; password: string; name: string }, headers: Record<string, string> = {}) {
+  const started = await raw('/auth/register', { body, headers });
+  expect(started.status).toBe(201);
+  expect(started.cookies).toEqual([]);
+  return raw('/auth/register/confirm', { body: { email: body.email, code: await api.signupCode(body.email) }, headers });
+}
+
 async function person() {
   const email = `c-${randomUUID().slice(0, 8)}@int.test`;
   const password = `pw-${randomUUID()}`;
-  const registered = await raw('/auth/register', { body: { email, password, name: 'Cookie' }, headers: cookieMode });
-  expect(registered.status).toBe(201);
+  const registered = await signUp({ email, password, name: 'Cookie' }, cookieMode);
+  expect(registered.status).toBe(200);
   return { email, password, registered };
 }
 
@@ -95,14 +103,14 @@ describe('cookie mode', () => {
 describe('body mode and the move to cookies', () => {
   it('is unchanged without the header: tokens in the body, no cookie', async () => {
     const email = `b-${randomUUID().slice(0, 8)}@int.test`;
-    const registered = await raw('/auth/register', { body: { email, password: `pw-${randomUUID()}`, name: 'Body' } });
+    const registered = await signUp({ email, password: `pw-${randomUUID()}`, name: 'Body' });
     expect(registered.body['refreshToken']).toEqual(expect.any(String));
     expect(registered.cookies).toEqual([]);
   });
 
   it('moves a refresh token kept in browser storage into the cookie, once', async () => {
     const email = `m-${randomUUID().slice(0, 8)}@int.test`;
-    const registered = await raw('/auth/register', { body: { email, password: `pw-${randomUUID()}`, name: 'Moving' } });
+    const registered = await signUp({ email, password: `pw-${randomUUID()}`, name: 'Moving' });
     const stored = registered.body['refreshToken'] as string;
     const moved = await raw('/auth/refresh', { body: { refreshToken: stored }, headers: cookieMode });
     expect(moved.status).toBe(200);

@@ -27,6 +27,16 @@ export class RegisterDto {
   agreed?: boolean;
 }
 
+/** LP-48: the code emailed by sign-up. */
+export class ConfirmSignupDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'The code is 6 digits.' })
+  code!: string;
+}
+
 export class LoginDto {
   @IsEmail()
   email!: string;

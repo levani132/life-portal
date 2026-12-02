@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Sign-up finishes with a code from your email
+
+- Creating an account now sends a 6-digit code to your email; typing it creates the account,
+  with your address already confirmed. Sign-up answers the same way whether or not an address is
+  registered, so it no longer tells anyone who has an account; the owner of a registered address
+  gets an email saying so instead. (LP-48)
+
 ## 2026-12-02: Links keep working
 
 - After an update to the app, or after swiping back, links could stop doing anything until the

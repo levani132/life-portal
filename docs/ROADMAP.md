@@ -36,12 +36,13 @@ Terms, a privacy policy and community rules followed the same day. What remains 
 invite code goes is the owner's: a test on a phone with a second
 account. The photo check is switched on and a lawyer has read the documents.
 
-**Registration opened 2026-11-22.** What a stranger meets now is the next concern: with no
+**Registration opened 2026-11-22.** Since LP-48 (2026-12-02) sign-up finishes with a code emailed
+to the address and answers the same for a registered one, so it no longer reveals who has an
+account. What a stranger meets now is the next concern: with no
 friends and For You still off, their Home feed is empty. Pages (the app's own, with content)
 and switching For You on are what fix that.
 
-**Still open from opening up:** sign-up says when an email address is already registered, which
-lets anyone test whether a person has an account; make that answer generic. The free hosting
+**Still open from opening up:** the free hosting
 plans (the server sleeps; Vercel Hobby is not for commercial use) need replacing before the app
 is promoted.
 
