@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Links keep working
+
+- After an update to the app, or after swiping back, links could stop doing anything until the
+  app was restarted. The app now notices and loads the page properly.
+
 ## 2026-12-02: Choose whether a posted workout carries its photo
 
 - Posting a workout from the finish screen now has "Include the photo" (on by default), so you

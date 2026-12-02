@@ -3494,3 +3494,19 @@ named; only the two photos are sent; and the result is deleted with either photo
 estimates in words ("looks leaner"), never numbers: a body-fat percentage read from a phone photo
 is not something to present as fact. The model is told so, and `cleanAnalysis` strips any number
 with a unit that slips through. The brief carries the coach's care for disordered eating.
+
+## 2026-12-02: Navigation never silently does nothing (LP-128)
+
+The owner found that, after some navigating, often with the iPhone's back swipe and on a day of
+many deploys, nothing that changes the address worked any more, while the tabs did. Two causes fit
+and both are handled. First, version skew: the installed app stays open across deploys, asks for
+build files the new deployment no longer has, and Next.js drops the navigation. The service worker
+also cached those 404s for good. Second, the address and Next.js's router getting out of step after
+a back gesture. The fixes:
+- `deploymentId` in `next.config.js`, so Next.js can tell deployments apart;
+- `VersionGuard` (compares `/app-version` on return and every five minutes; when stale, the next
+  link loads in full and a real return after ten minutes reloads; a failed build file reloads);
+- the service worker caches only successful build files (v4 drops the old 404s);
+- `NavigationWatch`: after a back gesture the page on screen must match the address within 1.2 s,
+  or the address is loaded; a tapped link that has not moved the address in 6 s is loaded in full.
+Vercel's Skew Protection would remove the first cause at the source, if the plan allows it.

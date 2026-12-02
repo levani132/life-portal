@@ -30,6 +30,12 @@ const nextConfig = {
         : []),
     ];
   },
+  // LP-128: which deployment this build is. Next.js uses it to notice a newer deployment and load
+  // the page in full instead of failing a navigation; `VersionGuard` compares it with the live one.
+  ...(process.env.VERCEL_DEPLOYMENT_ID ? { deploymentId: process.env.VERCEL_DEPLOYMENT_ID } : {}),
+  env: {
+    NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || 'dev',
+  },
   // The monorepo root, so file tracing follows imports out of `apps/web` into `libs/`.
   outputFileTracingRoot: path.join(__dirname, '../../'),
 };

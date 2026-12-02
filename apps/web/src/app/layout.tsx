@@ -10,6 +10,7 @@ import { ThemeSync } from '../components/theme-preference';
 import { AuthProvider } from '../lib/auth-context';
 import { PortalShell } from '../components/app-shell';
 import { ServiceWorkerRegistration } from '../components/service-worker';
+import { NavigationWatch, VersionGuard } from '../components/version-guard';
 
 export const metadata: Metadata = {
   title: APP_NAME,
@@ -83,6 +84,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <PortalShell>{children}</PortalShell>
         </AuthProvider>
         <ServiceWorkerRegistration />
+        <VersionGuard />
+        <NavigationWatch />
       </body>
     </html>
   );

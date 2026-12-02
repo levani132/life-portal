@@ -22,7 +22,8 @@
  * Registered as `/sw.js?mode=push` in development: push works, caching is off, so a hot reload
  * never serves a stale bundle.
  */
-const VERSION = 'v3';
+// v4 (LP-128): drops any "not found" answers v3 kept for build files.
+const VERSION = 'v4';
 const PUSH_ONLY = new URL(self.location.href).searchParams.get('mode') === 'push';
 const SHELL_CACHE = `life-portal-shell-${VERSION}`;
 const ASSET_CACHE = `life-portal-assets-${VERSION}`;
@@ -67,8 +68,12 @@ self.addEventListener('fetch', (event) => {
         (hit) =>
           hit ??
           fetch(request).then((response) => {
-            const copy = response.clone();
-            caches.open(ASSET_CACHE).then((cache) => cache.put(request, copy));
+            // Only a real file: a build file missing after a new deployment answers 404, and
+            // keeping that made the screen it belongs to fail until the cache was cleared.
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(ASSET_CACHE).then((cache) => cache.put(request, copy));
+            }
             return response;
           }),
       ),
