@@ -8,6 +8,7 @@ import { ErrorNote, Input, Modal, Select, Textarea } from '../ui';
 import { workoutPhotoDraft, type AfterFinish, type WorkoutPhotoDraft } from '../../lib/after-finish';
 import { useCanShareTraining } from './share-training';
 import { ProgressSlots, progressSlots, useProgressConsent } from './progress-slots';
+import { AnglesChooser } from './progress-photos';
 import { todayLocal } from '../../lib/local-day';
 import { useApi } from '../../lib/hooks';
 import { formatDuration, formatWeight, useTrainingProfile, useWorkoutDay } from '../../lib/training';
@@ -65,6 +66,7 @@ export function FinishSheet({
   const slots = progressSlots(progressView.data);
   const [progress, setProgress] = useState<Record<string, WorkoutPhotoDraft | undefined>>({});
   const consent = useProgressConsent(() => void progressView.mutate());
+  const [choosingAngles, setChoosingAngles] = useState(false);
 
   const weightText = weight ?? prefillText;
   // The prefilled text, untouched, is exactly the stored grams (no unit round trip).
@@ -202,7 +204,7 @@ export function FinishSheet({
             >
               <ImagePlus size={22} aria-hidden />
               <span className="text-sm font-medium">Add a photo</span>
-              <span className="text-[11px] text-ink-faint">Kept with this workout, only for you</span>
+              <span className="text-[11px] text-ink-faint">Kept with this workout; you can post it with the workout</span>
             </button>
           )}
           {photoError && <p className="mt-1 text-xs text-danger">{photoError}</p>}
@@ -215,7 +217,16 @@ export function FinishSheet({
               <h4 className="text-sm font-semibold">
                 Progress photos <span className="font-normal text-ink-faint">· optional, only for you</span>
               </h4>
+              {/* Plus: angles are chosen once; until then there is the one plain slot. */}
+              {progressView.data.plus && (
+                <button type="button" className="shrink-0 text-xs font-medium text-accent" onClick={() => setChoosingAngles(true)}>
+                  {progressView.data.angles.length ? 'Angles' : 'Choose angles'}
+                </button>
+              )}
             </div>
+            {progressView.data.plus && progressView.data.angles.length === 0 && (
+              <p className="text-xs text-ink-faint">With Plus, choose the angles you track (front, side, back…) to get a slot for each and a camera that lines you up with your last photo.</p>
+            )}
             <ProgressSlots
               slots={slots}
               drafts={progress}
@@ -226,6 +237,7 @@ export function FinishSheet({
               onClear={(slot) => setProgress((now) => ({ ...now, [slot.key]: undefined }))}
             />
             {consent.dialog}
+            {choosingAngles && <AnglesChooser current={progressView.data.angles} onClose={() => setChoosingAngles(false)} onSaved={() => void progressView.mutate()} />}
           </section>
         )}
 

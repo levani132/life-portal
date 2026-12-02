@@ -248,7 +248,7 @@ function AssignOld({ count, angles, onDone }: { count: number; angles: ProgressA
 }
 
 /** Plus: which of the ten angles to use, in the list's order. */
-function AnglesChooser({ current, onClose, onSaved }: { current: ProgressAngle[]; onClose: () => void; onSaved: () => void }) {
+export function AnglesChooser({ current, onClose, onSaved }: { current: ProgressAngle[]; onClose: () => void; onSaved: () => void }) {
   const [chosen, setChosen] = useState<Set<ProgressAngle>>(new Set(current.length ? current : ['front', 'side', 'back']));
   const [busy, setBusy] = useState(false);
   return (
