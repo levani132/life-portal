@@ -3422,3 +3422,15 @@ up. The message list is the only scroller, and `useChatScroll()` keeps its dista
 newest message whenever it is resized, so the newest message rides above the composer. The page
 itself never scrolls in a chat (a screen test checks), so the header cannot move. The LP-109
 height animation is gone: the box follows the keyboard the way the post composer's does.
+
+## 2026-12-02: The chat box follows iOS exactly as the post composer does (LP-111)
+
+LP-110 still jumped on the owner's phone while the post composer did not. Two differences were
+left. The chat re-measured every frame for 700 ms with the LP-106 probe, so it picked up values
+from the middle of the keyboard's animation; the composer follows `visualViewport` events only
+and places itself with a transform. The chat's bottom padding also switched by the home
+indicator's 34 pt on focus, a moment before the box resized, so closing the keyboard moved it
+twice. The chat now uses the composer's rule exactly (events only, a transform, no probe, no
+re-measuring), and the padding follows the box's height alone, so both change in the same frame.
+The probe was only needed while the chat scrolled with the page; a fixed box that the page never
+scrolls under does not get the stale offsets.

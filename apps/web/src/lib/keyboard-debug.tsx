@@ -56,7 +56,7 @@ export function KeyboardDebug({ frame }: { frame: { top?: unknown; height?: unkn
         `vv h ${px(vv?.height)} · top ${px(vv?.offsetTop)} · pageTop ${px(vv?.pageTop)} · scale ${vv?.scale.toFixed(2)}`,
         `scrollY ${px(window.scrollY)} · shift ${root.getPropertyValue('--vv-top-shift') || '0'} · focus ${document.activeElement?.tagName ?? '-'}`,
         `frame set top ${frame ? String(frame.top) : 'off'} h ${frame ? String(frame.height) : '-'} · open ${keyboardFrameState.open} · tallest ${keyboardFrameState.tallest}`,
-        `offset reported ${px(keyboardFrameState.reported)} · real ${px(keyboardFrameState.real)} · visual rects ${keyboardFrameState.visualRects}`,
+        `offset reported ${px(keyboardFrameState.reported)} · real ${px(keyboardFrameState.real)}`,
         `frame box ${px(box?.top)}→${px(box?.bottom)} · composer bottom ${px(composer?.bottom)}`,
       ]);
     };

@@ -14,36 +14,8 @@ function scrollsInside(target: EventTarget | null): boolean {
 /** How far a finger moves down on the composer before the keyboard goes away, in CSS px. */
 const SWIPE_TO_CLOSE = 40;
 
-/** How long the keyboard's own animation may keep moving the visible area after an event. */
-const SETTLE_MS = 700;
-
-/**
- * LP-106: what the last measurement used, for the diagnostic (`lib/keyboard-debug.tsx`).
- * `real` is the offset read from the probe; `reported` what `visualViewport` said.
- */
-export const keyboardFrameState = { tallest: 0, reported: 0, real: 0, visualRects: false, open: false };
-
-/**
- * An invisible element pinned to the top of the page. iOS gives a fixed element's position
- * relative to what is on screen, so the probe's top is minus how far the visible area has really
- * moved down the page, even while `visualViewport.offsetTop` still reports an old value (the gap
- * under the composer, LP-106: iOS's own value was 165 when right, and stale by about 110 when not).
- */
-let probe: HTMLElement | null = null;
-function probeTop(): number {
-  if (!probe || !probe.isConnected) {
-    probe = document.createElement('div');
-    probe.setAttribute('aria-hidden', 'true');
-    probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;visibility:hidden;pointer-events:none';
-    document.body.appendChild(probe);
-  }
-  return probe.getBoundingClientRect().top;
-}
-
-const editing = () => {
-  const el = document.activeElement as HTMLElement | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
-};
+/** LP-106: what the last measurement used, for the diagnostic (`lib/keyboard-debug.tsx`). */
+export const keyboardFrameState = { tallest: 0, reported: 0, real: 0, open: false };
 
 /**
  * LP-110: a chat is laid out like the post composer: always a fixed box exactly the size of what
@@ -52,9 +24,10 @@ const editing = () => {
  * (Before, the chat scrolled with the page and was pinned only while the keyboard was up; every
  * switch between the two jumped, and iOS's stale numbers left gaps. See docs/DECISIONS.md.)
  *
- * The box sits at the real offset of the visible area (the probe above: iOS can report a stale
- * `offsetTop`) and is as tall as the visible area. `keyboard` says whether the keyboard is up,
- * judged against the tallest the window has been, because iOS shrinks innerHeight with it.
+ * The box is as tall as the visible area and moved to it with a transform, updated only on iOS's
+ * own viewport events, exactly like the post composer (LP-111). `keyboard` says whether the
+ * keyboard is up, from the height alone, against the tallest the window has been (iOS shrinks
+ * innerHeight with the keyboard).
  *
  * A drag that starts where nothing scrolls (the composer, the header) is cancelled so it cannot
  * pan the page under the box; with the keyboard up, one that goes down far enough closes it
@@ -91,48 +64,29 @@ export function useKeyboardFrame(): { style: CSSProperties; keyboard: boolean; t
     const viewport = window.visualViewport;
     if (!viewport) return;
     const state = keyboardFrameState;
-    const measure = () => {
+    // LP-111: exactly what the post composer does (it never jumped): follow iOS's own viewport
+    // events, no re-measuring during the keyboard's animation, placed by a transform. Whether the
+    // keyboard is up is read from the height alone, so the composer's bottom padding changes in
+    // the same frame as the box (tied to focus, it changed first and jumped 34 pt on closing).
+    const update = () => {
       state.tallest = Math.max(state.tallest, window.innerHeight, document.documentElement.clientHeight);
-      const keyboard = editing() && state.tallest - viewport.height > 120;
+      const keyboard = state.tallest - viewport.height > 120;
       state.open = keyboard;
       state.reported = viewport.offsetTop;
-      const probed = -probeTop();
-      // Which way this browser measures is learnt once, from a moment the two agree (iOS: a probe
-      // at the page's top reads minus the offset). Elsewhere the reported offset is used as is.
-      if (!state.visualRects && viewport.offsetTop > 20 && Math.abs(probed - viewport.offsetTop) < 2) state.visualRects = true;
-      state.real = state.visualRects ? probed : viewport.offsetTop;
-      const next = { top: Math.round(state.real), height: Math.round(viewport.height), keyboard };
+      state.real = viewport.offsetTop;
+      const next = { top: viewport.offsetTop, height: viewport.height, keyboard };
       setFrame((now) => (now.top === next.top && now.height === next.height && now.keyboard === next.keyboard ? now : next));
-    };
-    // iOS's events can arrive while the keyboard is still moving things, so after any event the
-    // box is measured again every frame until that is surely over (LP-105).
-    let frameId = 0;
-    let until = 0;
-    const settle = () => {
-      measure();
-      frameId = performance.now() < until ? requestAnimationFrame(settle) : 0;
-    };
-    const update = () => {
-      until = performance.now() + SETTLE_MS;
-      if (!frameId) settle();
     };
     update();
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('focusin', update);
-    window.addEventListener('focusout', update);
     return () => {
-      cancelAnimationFrame(frameId);
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
-      window.removeEventListener('scroll', update);
-      window.removeEventListener('focusin', update);
-      window.removeEventListener('focusout', update);
     };
   }, []);
   return {
-    style: { position: 'fixed', left: 0, right: 0, top: frame.top, height: frame.height ?? '100dvh', zIndex: 45 },
+    style: { position: 'fixed', left: 0, right: 0, top: 0, height: frame.height ?? '100dvh', transform: frame.top ? `translateY(${frame.top}px)` : undefined, zIndex: 45 },
     keyboard: frame.keyboard,
     top: frame.top,
     height: frame.height,

@@ -485,7 +485,7 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div data-kb-frame className="mx-auto flex max-w-2xl flex-col bg-surface px-4" style={frame.style}>
+    <div data-kb-frame className="mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style}>
       <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
         <Link
           href="/messages"
