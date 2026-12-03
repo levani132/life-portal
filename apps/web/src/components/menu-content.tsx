@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import {
   ChevronRight,
   Layers,
@@ -34,89 +35,112 @@ export function MenuContent() {
   const requests = useApi<{ count: number; more: boolean }>(
     data?.access.social ? '/social/requests/count' : null,
   );
-  const links: { href: string; label: string; icon: typeof Users; badge?: string }[] = [
-    ...(data?.access.social
-      ? [
-          {
-            href: '/friends',
-            label: 'Friends',
-            icon: Users,
-            ...(requests.data?.count
-              ? { badge: `${requests.data.count}${requests.data.more ? '+' : ''}` }
-              : {}),
-          },
-        ]
-      : []),
-    ...(data?.access.push && data.access.social
-      ? [{ href: '/settings/notifications', label: 'Notifications', icon: Bell }]
-      : []),
-    { href: '/settings/modules', label: 'Manage modules', icon: Layers },
+  type Item = { href: string; label: string; icon: typeof Users; badge?: string; onClick?: () => void };
+  type Section = { title: string; items: Item[]; folded?: 'open' | 'closed' };
+  const team = isTeam(data?.cohort) && !data?.page;
+  const developer = data?.cohort === 'developer';
+  const foodAdmin = developer && !!data?.access.nutrition;
+  // Owner, 2026-12-03: grouped, because the list had grown past reading. Everyone's sections come
+  // first; the team's and the developer's fold away so they never push the rest down.
+  const sections: Section[] = [
     {
-      href: '/settings/privacy',
-      label: 'Privacy and sharing',
-      icon: LockKeyhole,
+      title: 'Social',
+      items: [
+        ...(data?.access.social
+          ? [
+              {
+                href: '/friends',
+                label: 'Friends',
+                icon: Users,
+                ...(requests.data?.count ? { badge: `${requests.data.count}${requests.data.more ? '+' : ''}` } : {}),
+              },
+            ]
+          : []),
+        ...(data?.access.push && data.access.social ? [{ href: '/settings/notifications', label: 'Notifications', icon: Bell }] : []),
+        // LP-90: asking for the verified mark (a person on Plus; pages have the official mark).
+        ...(data?.access.social && !data.page ? [{ href: '/settings/verification', label: 'Verification', icon: BadgeCheck }] : []),
+      ],
     },
     {
-      href: '/setup',
-      label: data?.setupCompleted ? 'Revisit setup' : 'Continue setup',
-      icon: Sparkles,
+      title: 'Your app',
+      items: [
+        { href: '/settings', label: 'Settings', icon: Settings },
+        { href: '/settings/modules', label: 'Manage modules', icon: Layers },
+        { href: '/setup', label: data?.setupCompleted ? 'Revisit setup' : 'Continue setup', icon: Sparkles },
+      ],
     },
-    // Spec 053: this month's AI, for people with Food (pages cannot use it).
-    ...(data?.access.nutrition && !data.page ? [{ href: '/settings/ai-usage', label: 'AI this month', icon: Sparkles }] : []),
-    // LP-90: asking for the verified mark (a person on Plus; pages have the official mark).
-    ...(data?.access.social && !data.page ? [{ href: '/settings/verification', label: 'Verification', icon: BadgeCheck }] : []),
-    { href: '/settings', label: 'Settings', icon: Settings },
-    { href: '/settings/data', label: 'Your data and account', icon: Database },
-    ...(data?.access.nutrition
-      ? [
-          {
-            href: '/settings/mcp',
-            label: 'AI assistant connections',
-            icon: Plug,
-          },
-        ]
-      : []),
+    {
+      title: 'AI',
+      items: [
+        // Spec 053: this month's AI, for people with Food (pages cannot use it).
+        ...(data?.access.nutrition && !data.page ? [{ href: '/settings/ai-usage', label: 'AI this month', icon: Sparkles }] : []),
+        ...(data?.access.nutrition ? [{ href: '/settings/mcp', label: 'AI assistant connections', icon: Plug }] : []),
+      ],
+    },
+    {
+      title: 'Privacy and account',
+      items: [
+        { href: '/settings/privacy', label: 'Privacy and sharing', icon: LockKeyhole },
+        { href: '/settings/data', label: 'Your data and account', icon: Database },
+      ],
+    },
     // Spec 049: the team's screens. Moderation and people administration stay the developer's.
-    ...(isTeam(data?.cohort) && !data?.page
+    ...(team
       ? [
-          { href: '/settings/tasks', label: 'Tasks', icon: KanbanSquare },
-          ...(data?.cohort !== 'developer'
-            ? [
-                { href: '/settings/roadmap', label: 'Roadmap', icon: Map },
-                { href: '/settings/errors', label: 'Errors', icon: Bug },
-                { href: '/settings/sync-health', label: 'Sync health', icon: Flag },
-              ]
-            : []),
+          {
+            title: 'Team',
+            // The team's daily screens: open until folded.
+            folded: 'open' as const,
+            items: [
+              { href: '/settings/tasks', label: 'Tasks', icon: KanbanSquare },
+              { href: '/settings/roadmap', label: 'Roadmap', icon: Map },
+              { href: '/settings/errors', label: 'Errors', icon: Bug },
+              { href: '/settings/sync-health', label: 'Sync health', icon: Flag },
+              // The team reports a bug from here too (and by shaking the phone).
+              { href: '#report-bug', label: 'Report a bug', icon: Bug, onClick: () => openBugReport() },
+            ],
+          },
         ]
       : []),
-    ...(data?.cohort === 'developer'
+    ...(developer
       ? [
-          { href: '/settings/team-integrations', label: 'Team integrations', icon: GitBranch },
-          ...(data.access.nutrition
-            ? [
-                { href: '/settings/ai', label: 'AI settings', icon: Sparkles },
-                { href: '/settings/ai-economics', label: 'AI economics', icon: BarChart3 },
-                { href: '/settings/meal-guess', label: 'Meal guess comparison', icon: Sparkles },
-              ]
-            : []),
-          { href: '/settings/access', label: 'Feature access', icon: Flag },
-          { href: '/settings/sync-health', label: 'Sync health', icon: Flag },
-          { href: '/settings/people', label: 'People', icon: Users },
-          { href: '/settings/numbers', label: 'Numbers', icon: BarChart3 },
-          { href: '/settings/errors', label: 'Errors', icon: Bug },
-          { href: '/settings/themes', label: 'Themes', icon: Palette },
-          { href: '/settings/roadmap', label: 'Roadmap', icon: Map },
-          ...(data.access.foodPosts &&
-          data.access.social &&
-          data.access.nutrition
-            ? [
-                { href: '/settings/reports', label: 'Review queue', icon: Flag },
-                { href: '/settings/for-you-metrics', label: 'For You measurement', icon: Flag },
-              ]
-            : []),
+          {
+            title: 'People and content',
+            folded: 'closed' as const,
+            items: [
+              { href: '/settings/people', label: 'People', icon: Users },
+              { href: '/settings/access', label: 'Feature access', icon: Flag },
+              { href: '/settings/numbers', label: 'Numbers', icon: BarChart3 },
+              ...(data?.access.foodPosts && data.access.social && data.access.nutrition
+                ? [
+                    { href: '/settings/reports', label: 'Review queue', icon: Flag },
+                    { href: '/settings/for-you-metrics', label: 'For You measurement', icon: Flag },
+                  ]
+                : []),
+            ],
+          },
+          {
+            title: 'AI administration',
+            folded: 'closed' as const,
+            items: foodAdmin
+              ? [
+                  { href: '/settings/ai', label: 'AI settings', icon: Sparkles },
+                  { href: '/settings/ai-economics', label: 'AI economics', icon: BarChart3 },
+                  { href: '/settings/meal-guess', label: 'Meal guess comparison', icon: Sparkles },
+                ]
+              : [],
+          },
+          {
+            title: 'Platform',
+            folded: 'closed' as const,
+            items: [
+              { href: '/settings/themes', label: 'Themes', icon: Palette },
+              { href: '/settings/team-integrations', label: 'Team integrations', icon: GitBranch },
+            ],
+          },
         ]
       : []),
-  ];
+  ].filter((section) => section.items.length > 0);
   // Spec 040: acting as a page, the menu is the switcher and the page's own profile.
   if (data?.page) {
     return (
@@ -148,32 +172,16 @@ export function MenuContent() {
           <PlusInvite plan={plan.data} />
         </div>
       )}
-      <div className="card divide-y divide-border">
-        {links.map(({ href, label, icon: Icon, badge }) => (
-          <Link
-            key={href}
-            href={href}
-            className="flex min-h-16 items-center gap-3 px-5 py-4 hover:bg-surface-raised"
-          >
-            <Icon size={20} className="text-accent" />
-            <span className="flex-1">{label}</span>
-            {badge && (
-              <span
-                className="rounded-full bg-info-solid px-2 py-0.5 text-[11px] font-semibold text-white"
-                aria-label={`${badge} pending friend requests`}
-              >
-                {badge}
-              </span>
-            )}
-            <ChevronRight size={18} className="text-ink-faint" />
-          </Link>
-        ))}
-        {/* Spec 049: the team reports a bug from here too (and by shaking the phone). */}
-        {isTeam(data?.cohort) && (
-          <button type="button" onClick={() => openBugReport()} className="flex min-h-16 w-full items-center gap-3 px-5 py-4 text-left hover:bg-surface-raised">
-            <Bug size={20} className="text-accent" />
-            <span className="flex-1">Report a bug</span>
-          </button>
+      <div className="space-y-6">
+        {sections.map((section) =>
+          section.folded ? (
+            <FoldedSection key={section.title} section={section} startOpen={section.folded === 'open'} />
+          ) : (
+            <section key={section.title}>
+              <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">{section.title}</h2>
+              <MenuList items={section.items} />
+            </section>
+          ),
         )}
       </div>
       <h2 className="mb-3 mt-8 text-sm font-semibold">Your modules</h2>
@@ -195,5 +203,75 @@ export function MenuContent() {
         Sign out
       </button>
     </div>
+  );
+}
+
+type MenuItem = { href: string; label: string; icon: typeof Users; badge?: string; onClick?: () => void };
+
+function MenuList({ items }: { items: MenuItem[] }) {
+  return (
+    <div className="card divide-y divide-border">
+      {items.map(({ href, label, icon: Icon, badge, onClick }) => {
+        const inner = (
+          <>
+            <Icon size={20} className="text-accent" />
+            <span className="flex-1">{label}</span>
+            {badge && (
+              <span className="rounded-full bg-info-solid px-2 py-0.5 text-[11px] font-semibold text-white" aria-label={`${badge} pending friend requests`}>
+                {badge}
+              </span>
+            )}
+            {!onClick && <ChevronRight size={18} className="text-ink-faint" />}
+          </>
+        );
+        return onClick ? (
+          <button key={href} type="button" onClick={onClick} className="flex min-h-16 w-full items-center gap-3 px-5 py-4 text-left hover:bg-surface-raised">
+            {inner}
+          </button>
+        ) : (
+          <Link key={href} href={href} className="flex min-h-16 items-center gap-3 px-5 py-4 hover:bg-surface-raised">
+            {inner}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+const FOLD_KEY = 'lp.menu.open:';
+
+/** The team's and the developer's groups: foldable, and remembered on this device. */
+function FoldedSection({ section, startOpen }: { section: { title: string; items: MenuItem[] }; startOpen: boolean }) {
+  const [open, setOpen] = useState(startOpen);
+  useEffect(() => {
+    try {
+      const kept = localStorage.getItem(FOLD_KEY + section.title);
+      if (kept !== null) setOpen(kept === '1');
+    } catch {
+      /* private mode: as it starts */
+    }
+  }, [section.title]);
+  return (
+    <section>
+      <button
+        type="button"
+        aria-expanded={open}
+        className="mb-2 flex w-full items-center gap-1 px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted"
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          try {
+            localStorage.setItem(FOLD_KEY + section.title, next ? '1' : '0');
+          } catch {
+            /* not remembered */
+          }
+        }}
+      >
+        <ChevronRight size={14} className={open ? 'rotate-90 transition-transform' : 'transition-transform'} />
+        <span className="flex-1 text-left">{section.title}</span>
+        {!open && <span className="font-normal normal-case tracking-normal">{section.items.length}</span>}
+      </button>
+      {open && <MenuList items={section.items} />}
+    </section>
   );
 }

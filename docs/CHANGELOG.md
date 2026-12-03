@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: A tidier Menu
+
+- Menu is grouped into Social, Your app, AI, and Privacy and account. Team and admin screens sit
+  in their own sections, which fold away and stay as you left them. (LP-155)
+
 ## 2026-12-03: Faster refresh
 
 - Pulling down to refresh reloads only the screen you are on (other tabs catch up when you open
