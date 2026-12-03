@@ -14,11 +14,12 @@ export const APP_NAME = 'Life Portal';
 export const APP_WORDMARK = 'LifePortal';
 
 /**
- * Who runs the app, as the terms and the privacy policy name them: the owner's registered
- * individual-entrepreneur status in Georgia, until a company replaces it. The law asks a privacy
+ * Who runs the app, as the terms and the privacy policy name them: IE Ani Beroshvili, the
+ * Georgian individual entrepreneur whose D-U-N-S the store accounts use (owner, 2026-12-03),
+ * until a company replaces it. Her registration number is deliberately not shown. The law asks a privacy
  * policy to say who is responsible for the data, so keep both lines true.
  */
-export const LEGAL_OPERATOR = 'Individual Entrepreneur Levan Beroshvili';
+export const LEGAL_OPERATOR = 'Individual Entrepreneur Ani Beroshvili';
 export const LEGAL_ADDRESS = '36 Afkhazeti St, Tbilisi, Georgia';
 export const SUPPORT_EMAIL = 'support@lifeportal.one';
 export const PRIVACY_EMAIL = 'privacy@lifeportal.one';

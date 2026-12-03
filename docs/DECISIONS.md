@@ -3579,3 +3579,10 @@ privacy policy says so. Money and the other modules still never stay on a device
 in the account's own store, deleted on sign-out. The native app also calls the API directly
 instead of through the website's /api, which Vercel serves from the US.
 
+## 2026-12-03: The operator is IE Ani Beroshvili
+
+The store accounts are registered on IE Ani Beroshvili's D-U-N-S, so the terms and the privacy
+policy name the same operator (`LEGAL_OPERATOR`), at the same address the owner uses for it. The
+owner represents the IE. Her registration number is left off the pages on purpose; add it only if
+a store or a regulator asks for it.
+

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Who runs Life Portal
+
+- The terms and the privacy policy now name Individual Entrepreneur Ani Beroshvili, the same
+  operator as the Google Play listing, as the one running the app.
+
 ## 2026-12-03: Home opens at once
 
 - The app now opens straight to Home with what you saw last time (your Food and Training cards
