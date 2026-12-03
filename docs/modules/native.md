@@ -123,6 +123,12 @@ that key, keeps it as the artifact `LifePortal-android-<version>-build-<n>` (the
 the run number), and, when run by hand, tags the commit `android-v<version>`. A tag made with the
 workflow's own token starts no run, so this cannot loop; a version whose tag exists is refused. The
 check builds (debug APK, iOS simulator) run only on pushes to `main` that change the native project.
+
+With the secret `PLAY_SERVICE_ACCOUNT_JSON` (a Google Cloud service account with the Play Android
+Developer API on, invited in the Play Console with "View app information" and "Release apps to
+testing tracks" only), the job also puts the bundle on **Internal testing**
+(`apps/mobile/scripts/play-upload.mjs`, our own script against the Play Developer API, so the key
+passes through no third-party code). Production is promoted by a person in the Play Console.
 Upload it to a Play testing track. Play App
 Signing re-signs it with Google's key, so a lost upload key can be reset by Google. The key is
 written to the runner's temp folder only for the build and deleted after.

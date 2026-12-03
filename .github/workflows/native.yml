@@ -134,6 +134,14 @@ jobs:
           name: LifePortal-android-${{ env.LP_APP_VERSION }}-build-${{ github.run_number }}
           path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
+      # Straight onto Internal testing once the Play service account is in the secrets; without it
+      # the bundle is uploaded by hand from the artifact.
+      - name: Upload to Google Play (internal testing)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "No PLAY_SERVICE_ACCOUNT_JSON: upload the artifact by hand." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          node apps/mobile/scripts/play-upload.mjs apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "$LP_APP_VERSION" internal | tee -a "$GITHUB_STEP_SUMMARY"
       # A tag made with the workflow's own token never starts another run, so this cannot loop.
       - name: Tag the release
         if: env.LP_TAGGED == '0'
