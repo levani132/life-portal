@@ -364,6 +364,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           <button
             type="button"
             aria-label="Take a photo of your meal"
+            data-press
             disabled={!ready || !!failed}
             onClick={() => void takePhoto()}
             className="relative flex h-[76px] w-[76px] items-center justify-center disabled:opacity-40"

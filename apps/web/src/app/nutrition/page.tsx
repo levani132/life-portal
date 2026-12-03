@@ -243,6 +243,7 @@ function Nutrition() {
         </Link>
         <button
           type="button"
+          data-haptic
           className="flex min-h-[3rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-gradient-to-br from-train-legs-solid to-train-core-solid px-3 text-xs font-semibold text-white shadow transition-opacity hover:opacity-90"
           onClick={() => setLogging({ slot: mealContextNow(dayStartHour).slot })}
         >
@@ -853,7 +854,8 @@ function SlotSection({
           )}
           <button
             type="button"
-            className={clsx('ml-1 flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95', style.tint, style.text)}
+            data-haptic
+            className={clsx('ml-1 flex h-10 w-10 items-center justify-center rounded-xl transition', style.tint, style.text)}
             title={`Add to ${label.toLowerCase()}`}
             onClick={() => {
               setCollapsed(false);
@@ -970,6 +972,7 @@ function SlotSuggestions({
               style.border,
               style.tint,
             )}
+            data-haptic
             aria-label={`Add suggested ${suggestion.name}, ${suggestion.amount} ${suggestion.unit}, to ${slotLabel.toLowerCase()}`}
             onClick={() => log(suggestion)}
             disabled={pending}

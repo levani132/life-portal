@@ -251,6 +251,7 @@ html {
     @apply btn bg-accent-solid text-on-accent hover:bg-accent-solid-hover;
   }
 
+
   :focus-visible {
     @apply outline outline-2 outline-offset-2 outline-accent;
   }
@@ -1162,4 +1163,35 @@ html[data-wallpaper] .portal-header .wordmark-title {
 }
 @media (prefers-reduced-motion: reduce) {
   .scan-frame { animation-name: none; }
+}
+
+/*
+ * LP-169: native-feeling press (lib/press-feedback.ts sets data-pressed while a finger is down).
+ * Outside any layer on purpose: a button's own `transition-colors` utility would otherwise drop
+ * `scale` from its transition and the press would snap instead of easing.
+ * In quickly, back with a slight spring. Transform and filter only, so layout never moves.
+ */
+.btn,
+.btn-primary,
+.btn-ghost,
+.btn-danger,
+[data-press],
+.press,
+[data-haptic] {
+  -webkit-tap-highlight-color: transparent;
+  transition-property: color, background-color, border-color, opacity, transform, translate, scale, filter;
+  transition-duration: 300ms;
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* `scale`, not `transform`: it composes with a button's own translate instead of replacing it. */
+[data-pressed]:not([data-haptic-only]) {
+  scale: 0.95;
+  filter: brightness(0.9);
+  transition-duration: 80ms;
+  transition-timing-function: ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-pressed]:not([data-haptic-only]) {
+    scale: none;
+  }
 }

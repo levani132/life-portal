@@ -142,8 +142,9 @@ export function FoodCard({
             <button
               type="button"
               onClick={onLog}
+              data-haptic
               aria-label={`Log ${food.name}`}
-              className="mr-auto flex h-8 items-center gap-1 rounded-lg bg-accent-solid/10 px-2.5 text-xs font-semibold text-accent transition hover:bg-accent-solid/20 active:scale-95"
+              className="mr-auto flex h-8 items-center gap-1 rounded-lg bg-accent-solid/10 px-2.5 text-xs font-semibold text-accent transition hover:bg-accent-solid/20"
             >
               <Plus size={14} aria-hidden /> Log
             </button>

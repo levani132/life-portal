@@ -512,6 +512,7 @@ function Row({
         <button
           type="button"
           role="checkbox"
+          data-press
           aria-checked={ticked}
           aria-label={ticked ? `Set ${index} done. Untick to take it back` : `Mark set ${index} done`}
           title={ticked ? 'Done. Tap to take it back' : 'Mark as done'}

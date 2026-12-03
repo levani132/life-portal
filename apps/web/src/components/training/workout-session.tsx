@@ -139,7 +139,7 @@ export function CurrentWorkout({ onBrowsePlans }: { onBrowsePlans?: () => void }
           <div className="relative mt-4 grid grid-cols-2 gap-2">
             <button
               type="button"
-              className="inline-flex min-h-[2.75rem] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-train-legs-solid to-train-pull-solid px-3 text-sm font-semibold text-white shadow transition-opacity hover:opacity-90 disabled:opacity-60"
+              data-haptic className="inline-flex min-h-[2.75rem] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-train-legs-solid to-train-pull-solid px-3 text-sm font-semibold text-white shadow transition-opacity hover:opacity-90 disabled:opacity-60"
               disabled={starting}
               onClick={() => void start()}
             >
@@ -305,7 +305,7 @@ export function WorkoutSession({
               <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white transition-colors hover:bg-white/30"
+                  data-haptic className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white transition-colors hover:bg-white/30"
                   aria-label={paused ? 'Resume workout' : 'Pause workout'}
                   title={paused ? 'Resume' : 'Pause'}
                   onClick={() => void (paused ? trainingWrites.resume(session.id) : trainingWrites.pause(session.id))}
@@ -314,7 +314,7 @@ export function WorkoutSession({
                 </button>
                 <button
                   type="button"
-                  className="rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-900 shadow transition-colors hover:bg-white/90 disabled:opacity-60"
+                  data-haptic className="rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-900 shadow transition-colors hover:bg-white/90 disabled:opacity-60"
                   disabled={busy}
                   onClick={() => void finish('now')}
                 >
@@ -324,7 +324,7 @@ export function WorkoutSession({
             ) : (
               <button
                 type="button"
-                className="shrink-0 rounded-xl bg-white/20 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/30"
+                data-press className="shrink-0 rounded-xl bg-white/20 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/30"
                 onClick={() => setShowRecap(true)}
               >
                 Summary
@@ -498,7 +498,7 @@ export function WorkoutSession({
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          className="inline-flex min-h-[2.75rem] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-accent/40 px-4 text-sm font-semibold text-accent transition-colors hover:border-accent hover:bg-accent/5"
+          data-haptic className="inline-flex min-h-[2.75rem] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-accent/40 px-4 text-sm font-semibold text-accent transition-colors hover:border-accent hover:bg-accent/5"
           disabled={busy}
           onClick={() => setPicking(true)}
         >
@@ -575,7 +575,7 @@ function ExerciseBlock({
   const GroupIcon = style.icon;
   const targetCount = setGoal(exercise);
   const complete = targetCount > 0 && done >= targetCount;
-  const iconButton = 'flex h-9 w-9 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-surface hover:text-ink disabled:opacity-30';
+  const iconButton = 'flex h-9 w-9 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 press';
   const isDone = state === 'done';
   const collapsed = isDone && !expanded;
   const rest = exerciseRest(exercise);

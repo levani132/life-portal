@@ -119,7 +119,7 @@ export function PostEngagement({
           aria-pressed={value?.liked ?? false}
           disabled={busy || !value}
           onClick={() => void like()}
-          className={`flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm transition hover:bg-special-solid/10 active:scale-95 disabled:opacity-50 ${value?.liked ? 'text-danger' : 'text-ink-muted'}`}
+          data-haptic className={`flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm transition hover:bg-special-solid/10 disabled:opacity-50 ${value?.liked ? 'text-danger' : 'text-ink-muted'}`}
         >
           <Heart size={18} className={value?.liked ? 'fill-current' : ''} />
           Like
@@ -129,7 +129,7 @@ export function PostEngagement({
           aria-expanded={commentsOpen}
           aria-controls={`post-comments-${post.id}`}
           onClick={() => setCommentsOpen((open) => !open)}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm text-ink-muted transition hover:bg-special-solid/10 active:scale-95"
+          data-haptic className="flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm text-ink-muted transition hover:bg-special-solid/10"
         >
           <MessageCircle size={18} />
           Comment
@@ -138,7 +138,7 @@ export function PostEngagement({
           type="button"
           aria-haspopup="dialog"
           onClick={() => setShareOpen(true)}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm text-ink-muted transition hover:bg-special-solid/10 active:scale-95"
+          data-haptic className="flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm text-ink-muted transition hover:bg-special-solid/10"
         >
           <Send size={18} className="-rotate-12" />
           Share
@@ -437,6 +437,7 @@ function PostComments({
               type="button"
               aria-pressed={likeOf(comment).liked}
               aria-label={likeOf(comment).liked ? 'Unlike comment' : 'Like comment'}
+              data-haptic
               className={`ml-auto flex items-center gap-1 font-semibold ${likeOf(comment).liked ? 'text-danger' : 'text-ink-muted hover:text-ink'}`}
               onClick={() => void toggleCommentLike(comment)}
             >

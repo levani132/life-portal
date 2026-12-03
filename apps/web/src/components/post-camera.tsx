@@ -249,6 +249,7 @@ export function CameraView({
         <button
           type="button"
           aria-label={canRecord ? 'Shutter: tap for a photo, hold to record' : 'Take photo'}
+          data-press
           disabled={!!failed || busy || disabled}
           onPointerDown={pressStart}
           onPointerUp={pressEnd}

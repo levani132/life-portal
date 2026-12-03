@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Buttons press in, app-wide
+
+- Every main button now presses in as your finger lands and springs back, like the phone's own.
+  The important ones also give a light tap: Share, Send, Log, Like, Repost, the tab bar, the centre
+  button, Start, Pause, Finish and Add exercise, Food's add and suggestion buttons, and the
+  progress-photo shutter.
+
 ## 2026-12-04: Widget buttons feel like buttons
 
 - Home's widget buttons (log food, start or resume a workout) press in as your finger lands,

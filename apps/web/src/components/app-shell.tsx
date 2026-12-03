@@ -45,6 +45,7 @@ import { useOfflineCopy } from '../lib/offline/use-offline-copy';
 import { SyncStatus } from './sync-status';
 import { OfflineCopyBar } from './offline-copy-bar';
 import { startMediaCache } from '../lib/media-cache';
+import { startPressFeedback } from '../lib/press-feedback';
 import { useNativeOutbox } from '../lib/native-outbox';
 import { startLive, useLiveEvents } from '../lib/live';
 import { usePresenceBridge } from '../lib/presence';
@@ -120,6 +121,7 @@ function Portal({ children }: { children: ReactNode }) {
   // LP-137: in the app, photos already seen are kept for reading offline.
   const userId = user?.id;
   useEffect(() => (userId ? startMediaCache(userId) : undefined), [userId]);
+  useEffect(() => startPressFeedback(), []);
   // LP-138: in the app, what waits to be sent is sent by the phone even with the app closed.
   useNativeOutbox(userId);
   // Live updates: one socket while the app is visible; chats, the unread badge and the bell
@@ -348,6 +350,7 @@ function Portal({ children }: { children: ReactNode }) {
                 href={canLog && (!canPost || captureMode === 'food') ? '/log' : '/new'}
                 scroll={false}
                 aria-label={canLog ? 'Log food or post' : 'New post'}
+                data-haptic-only
                 className="tab-cell relative z-10 flex min-h-[3.25rem] flex-1 items-center justify-center"
               >
                 <span className="tab-new flex h-10 w-10 items-center justify-center rounded-full bg-ink text-surface shadow-sm transition-transform duration-150 active:scale-90">
@@ -711,6 +714,7 @@ function TabLink({
   return (
     <Link
       href={href}
+      data-haptic-only
       // Each tab keeps its own scroll position; tapping the open tab goes to its top.
       scroll={false}
       {...(onLongPress

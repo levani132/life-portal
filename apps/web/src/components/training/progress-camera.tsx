@@ -143,6 +143,7 @@ export function ProgressCamera({
           <button
             type="button"
             aria-label="Take the photo"
+            data-haptic
             className="h-16 w-16 rounded-full border-4 border-white bg-white/30 disabled:opacity-50"
             disabled={count !== null || !!error}
             onClick={shoot}

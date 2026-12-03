@@ -198,6 +198,7 @@ export function MealGuessReview({
                     type="checkbox"
                     className="h-5 w-5 shrink-0 accent-accent-solid"
                     checked={row.keep}
+                    data-haptic
                     aria-label={`Log ${row.item.name}`}
                     onChange={(event) => setRows((list) => list.map((other, at) => (at === index ? { ...other, keep: event.target.checked } : other)))}
                   />

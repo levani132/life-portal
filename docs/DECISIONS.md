@@ -3735,3 +3735,14 @@ rewrite, which cannot carry a websocket; the token is the first message, never i
 Polling stays as a slow safety net, and the open chat's 10 s sync is still the "viewing" signal.
 One server, so the fan-out is in memory; a second one needs Redis or change streams.
 
+
+## 2026-12-04: Button press feedback from one listener (LP-169)
+
+Every button's press-in and haptic comes from `lib/press-feedback.ts`: one capture-phase
+`pointerdown` listener sets `data-pressed`, which `global.css` styles with `scale` (not
+`transform`, so a button's own translate is kept), unlayered so a `transition-colors` utility
+cannot drop it. Which buttons: every `.btn` and anything marked `data-press` or `.press`; a light
+haptic only for `.btn-primary`, `data-haptic` and `data-haptic-only` (the tab bar, which animates
+itself). Marking a button is one attribute, so new screens get it by using `btn-primary` or
+adding `data-haptic`. Controls that already buzz on success (a set's tick, the food and post
+shutters) are `data-press` only, so they never buzz twice.
