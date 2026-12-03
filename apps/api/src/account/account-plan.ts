@@ -75,7 +75,6 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   nutrition_profiles: owned,
   nutrition_health: owned,
   nutrition_health_days: owned,
-  health_shortcut_settings: noPerson('One row of app configuration set by the developer.'),
 
   // ---- training
   exercises: owned,

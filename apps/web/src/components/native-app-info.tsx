@@ -6,7 +6,7 @@ import { nativePlatform } from '../lib/native';
 import { Panel } from './ui';
 
 /** The native plugins the web app uses, by their native names (what `isPluginAvailable` checks). */
-const EXPECTED = ['App', 'SplashScreen', 'StatusBar', 'Keyboard', 'LiveUpdate', 'Haptics', 'SecureStorage', 'BiometricAuthNative', 'Browser', 'Share', 'Filesystem', 'LpAuth', 'NativeChrome'];
+const EXPECTED = ['App', 'SplashScreen', 'StatusBar', 'Keyboard', 'LiveUpdate', 'Haptics', 'SecureStorage', 'BiometricAuthNative', 'Browser', 'Share', 'Filesystem', 'LpAuth', 'NativeChrome', 'LpHealth'];
 
 interface Info {
   version?: string;

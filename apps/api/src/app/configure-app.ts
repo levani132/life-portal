@@ -3,7 +3,6 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response, NextFunction } from 'express';
 import type { AppConfig } from '../config/configuration';
 import { McpOAuthService } from '../mcp/oauth.service';
-import { healthValidationException } from '../nutrition/health-validation';
 import { webProxyMiddleware } from './web-proxy';
 
 /**
@@ -23,25 +22,6 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   const oauth = app.get(McpOAuthService);
   if (oauth.enabled) app.use(oauth.router());
 
-  // Trace only Health uploads; never log login bodies, credentials or health sample values.
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.path === '/api/nutrition/health/upload') {
-      const started = Date.now();
-      Logger.log(
-        `received path=${req.path} method=${req.method} contentType=${req.headers['content-type'] ?? 'missing'} bytes=${req.headers['content-length'] ?? 'unknown'} hasTicket=${!!req.headers['x-health-ticket']}`,
-        'HealthUpload',
-      );
-      res.on('finish', () =>
-        Logger.log(
-          `completed status=${res.statusCode} durationMs=${Date.now() - started}`,
-          'HealthUpload',
-        ),
-      );
-    }
-    next();
-  });
-
-  // Trace receipt before JSON parsing, so malformed Shortcut bodies also have a status log.
   app.useBodyParser('json', { limit: '2mb' });
 
   app.useGlobalPipes(
@@ -51,7 +31,6 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
-      exceptionFactory: healthValidationException,
     }),
   );
 

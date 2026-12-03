@@ -867,7 +867,8 @@ export class NutritionService {
     const patch: Record<string, unknown> = { weightGrams: dto.weightGrams };
     // `$unset` rather than skipping, so clearing a body-fat reading actually clears it and the
     // basal rate falls back to the weight-based equation.
-    const unset: Record<string, ''> = {};
+    // LP-132: a reading edited in the app is the person's own from now on.
+    const unset: Record<string, ''> = { source: '' };
     if (!options.weightOnly) {
       if (dto.bodyFatPct != null) patch['bodyFatPct'] = dto.bodyFatPct;
       else unset['bodyFatPct'] = '';
@@ -908,6 +909,30 @@ export class NutritionService {
     }
     const now = await this.weighIns.findOne({ userId, day });
     throw now ? staleEdit(now.toJSON()) : rowDeleted();
+  }
+
+  /**
+   * LP-132: weigh-ins read from Apple Health (or Health Connect), one per day. A day with no
+   * weigh-in gets one; a day whose weigh-in came from the same import is updated when the weight
+   * changed; a day the person entered or edited in the app is never touched. Answers how many
+   * were added or changed.
+   */
+  async importWeighIns(userId: string, source: 'appleHealth' | 'healthConnect', readings: { day: string; weightGrams: number }[]): Promise<number> {
+    let written = 0;
+    for (const { day, weightGrams } of readings) {
+      try {
+        const result = await this.weighIns.updateOne(
+          { userId, day: toDay(day), source, weightGrams: { $ne: weightGrams } },
+          { $set: { weightGrams, source }, ...BUMP },
+          { upsert: true, runValidators: true },
+        );
+        written += result.upsertedCount + result.modifiedCount;
+      } catch (error) {
+        // The day has a weigh-in of the person's own (or the same weight already): left as it is.
+        if (!isDuplicateKey(error)) throw error;
+      }
+    }
+    return written;
   }
 
   /** Spec 030: deleting a weigh-in already gone (from another device) counts as done. */

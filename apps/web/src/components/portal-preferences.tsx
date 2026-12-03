@@ -20,6 +20,7 @@ import { ErrorNote, Select, Spinner } from './ui';
 import { NutritionOnboarding } from './nutrition-onboarding';
 import { AppleHealthPanel } from './apple-health';
 import { useIsIOS } from '../lib/ios-device';
+import { healthAvailable } from '../lib/native-health';
 import { todayLocal } from '../lib/local-day';
 import { usePlusCheckout } from '../lib/plus-checkout';
 import { PlanPicker } from './plan-picker';
@@ -32,7 +33,9 @@ export function PortalPreferencesPanel({
   mode: 'setup' | 'modules' | 'privacy';
 }) {
   const { data, error, isLoading } = useApi<PortalState>('/portal');
-  const ios = useIsIOS();
+  // LP-132: the Apple Health step is for the iPhone app, which reads Health itself.
+  const isIos = useIsIOS();
+  const ios = isIos === null ? null : isIos && healthAvailable();
   if (isLoading || ios === null) return <Spinner />;
   if (error) return <ErrorNote message={(error as Error).message} />;
   return data ? (

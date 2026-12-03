@@ -367,6 +367,8 @@ export interface WeighIn extends Timestamped {
   note?: string;
   /** Spec 030: how many times it was edited; sent back as `baseVersion` with an edit. */
   version?: number;
+  /** LP-132: read from Apple Health (or Health Connect) rather than typed in; cleared by an edit. */
+  source?: 'appleHealth' | 'healthConnect';
 }
 
 // ------------------------------------------------------------------ targets

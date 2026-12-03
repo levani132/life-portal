@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { MACRO_COLORS, withAlpha } from '../../lib/macro-colors';
-import { useIsIOS } from '../../lib/ios-device';
+import { healthAvailable } from '../../lib/native-health';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Apple, BookmarkPlus, Bot, CalendarCheck, CookingPot, ChevronDown, Info, Pencil, Plus, Search, Share2, Sparkles, Tags, Trash2, UserRound, Utensils, X, Zap, type LucideIcon } from 'lucide-react';
@@ -411,13 +411,11 @@ function MacroTiles({
   rules?: CombinedRule[];
 }) {
   const [healthOpen, setHealthOpen] = useState(false);
-  const ios = useIsIOS();
-  useEffect(() => {
-    if (!ios) return;
-    const setup = () => setHealthOpen(true);
-    window.addEventListener('lp-health-setup', setup);
-    return () => window.removeEventListener('lp-health-setup', setup);
-  }, [ios]);
+  // LP-132: the activity card wherever there is Health data (the app sends it, every device shows
+  // it), and in the iPhone app before there is any, to connect.
+  const [canConnect, setCanConnect] = useState(false);
+  useEffect(() => setCanConnect(healthAvailable()), []);
+  const ios = !!targets.activity || canConnect;
   const tiles = [
     {
       label: 'Calories',

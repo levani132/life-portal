@@ -1,18 +1,11 @@
 import { MealPlanRecord, MealPlanSchema, MealPlansController, MealPlansService } from './meal-plans';
 import {
-  HealthShortcutSettings,
-  HealthShortcutSettingsSchema,
-  HealthShortcutSettingsService,
-  HealthShortcutSettingsController,
-} from './health-shortcut-settings';
-import {
   HealthDay,
   HealthDaySchema,
   HealthConnection,
   HealthConnectionSchema,
   HealthController,
   HealthService,
-  HealthUploadGuard,
 } from './health.service';
 import { NutritionPublicationService } from './nutrition-publication.service';
 import { RequireModule } from '../access/access.module';
@@ -386,10 +379,6 @@ export class NutritionController {
   imports: [
     AiCoreModule,
     MongooseModule.forFeature([
-      {
-        name: HealthShortcutSettings.name,
-        schema: HealthShortcutSettingsSchema,
-      },
       { name: HealthConnection.name, schema: HealthConnectionSchema },
       { name: HealthDay.name, schema: HealthDaySchema },
       { name: Food.name, schema: FoodSchema },
@@ -420,12 +409,9 @@ export class NutritionController {
     MealScansController,
     NutritionController,
     HealthController,
-    HealthShortcutSettingsController,
   ],
   providers: [
     HealthService,
-    HealthShortcutSettingsService,
-    HealthUploadGuard,
     NutritionService,
     BrandsService,
     OpenFoodFactsProvider,

@@ -3625,3 +3625,16 @@ cache folder (`lib/wallpaper-cache.ts`), replaced when it changes and deleted on
 another person's wallpaper or any other photo: a portal you visit still loads from the network.
 The website keeps nothing. The privacy policy says so (LEGAL_VERSION 2026-12-19).
 
+## 2026-12-03: Apple Health is read by the app; the Health Shortcut is gone (LP-132)
+
+The owner retired the Shortcut everywhere, the website included: only they used it, and a
+Shortcut is not a production feature. The iPhone app reads HealthKit itself and posts with the
+person's own session, so the pairing, the 30-day tickets, the `@TokenAuth` upload route, the
+lenient Shortcut body parsing and the developer's install-link setting are all deleted
+(`health_shortcut_settings` stays in the database, unused). Activity is read as HealthKit's
+hourly totals rather than raw samples: HealthKit applies its own source priority there, which the
+sample-based overlap policy only approximated, and an hour with a fixed id makes uploads
+idempotent. Health weights become weigh-ins but never replace a person's own, and an edit makes
+an imported day theirs (`weigh_ins.source`). The bank-message Shortcut (spending) is unrelated
+and stays.
+

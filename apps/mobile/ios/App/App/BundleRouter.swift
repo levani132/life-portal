@@ -65,5 +65,6 @@ class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LpAuthPlugin())
         bridge?.registerPluginInstance(NativeChromePlugin())
+        bridge?.registerPluginInstance(LpHealthPlugin())
     }
 }

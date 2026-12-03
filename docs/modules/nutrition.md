@@ -456,25 +456,17 @@ Profiles add `everydayMovement`, `exerciseSessionsPerWeek` (0.5 represents less 
 [model, assumptions, receiver and device handoff](../APPLE_HEALTH_SETUP.md) for the new
 maintenance equation, interval replacement, source overlap policy, and remaining iPhone work.
 
-Two collections are necessary: `nutrition_health` holds scoped connection/ticket metadata;
-`nutrition_health_days` holds raw daily sample snapshots, preventing a rolling upload from
-losing historical activity. Unique `{userId, connectionId, day}` scopes raw data to a pairing.
-Neither targets nor adjustments are persisted. Revocation deletes connection and samples.
+Two collections hold Health data: `nutrition_health` (one connection per account: paired,
+last sync) and `nutrition_health_days` (samples per day, unique `{userId, connectionId, day}`).
+Neither targets nor adjustments are persisted. Disconnecting deletes the connection and samples.
 
-JWT-scoped `/api/nutrition/health`: GET status and installation URL, POST `/pair`, POST
-`/launch` (15-minute single-use ticket and `limitPerKind: 50`), DELETE revoke. The app
-passes exactly `{token, uploadUrl, limitPerKind}` to Shortcuts. POST `/upload` uses its
-own `@TokenAuth` guard with `x-health-ticket`, not an account JWT. Its body contains only
-`samples`, at most 50 each for Steps and Active Energy. No date-window protocol is used.
-Absolute sample dates, source/ID, finite values and explicit energy units are validated.
-Samples may be older than the former rolling window. kcal/kJ normalize to kcal.
-
-Storage merges source/type/ID records per UTC start-date bucket without deleting earlier
-imports. The ticket is consumed after successful writes; failed storage leaves it retryable.
-An account/connection lease prevents concurrent uploads. Revocation cleans up racing writes.
-`lastUploadAt`/`lastReceivedCount` describe any accepted upload; `lastSync` describes the last
-nonempty data receipt. Empty results do not erase data or establish inactivity. Launches are
-manual only, reminders are six-hourly, and no browser return callback is used.
+**LP-132: the iPhone app reads Apple Health itself; the Shortcut is retired** (see
+[Apple Health](../APPLE_HEALTH_SETUP.md)). JWT-scoped `/api/nutrition/health`: GET status, DELETE
+disconnect, POST `/native` with `{hours, weights}`: hourly totals of steps and active energy
+(each stored as one sample with id `type:start`, so an hour sent again replaces itself; at most
+`HEALTH_MAX_HOURS` per request) and one weight per day, imported as weigh-ins with
+`source: 'appleHealth'` only where the person has none of their own (`importWeighIns`; an edit in
+the app clears `source`). `weigh_ins.source` is the one schema addition.
 
 Food retains calories/protein/carbs/fat and adds a distinct Activity adjustment without a ring.
 Main calorie denominator is already adjusted. Macro targets remain the starting model's goals.
@@ -482,32 +474,15 @@ Main calorie denominator is already adjusted. Macro targets remain the starting 
 Weekly/cheat banking uses the starting target; today's Health adjustment is never copied to
 all historic days in the week. The Food day view and Home calorie ring use the adjusted target.
 
-Shortcut compatibility: `HealthUploadDto.samples` accepts native arrays, JSON-text arrays,
-JSON dictionaries, bounded double encoding and newline-separated JSON dictionaries.
-Empty text means an empty snapshot. Malformed content and invalid nested fields are rejected.
-The combined maximum is 100; each type is independently limited to 50.
+## Health info
 
-## Recent Health samples
-
-The Shortcut retrieves the newest `limitPerKind` samples of each type with no date filters,
-then uploads the combined list once. This does not establish complete historical coverage:
-more than 50 new records of a type between runs can leave gaps. Existing imported history
-remains available. Earlier batch routes, window planning and generated batch artifacts are
-retired. See [the iPhone setup guide](../integrations/apple-health-shortcut-manual.md).
-
-## Health info and Shortcut publishing
-
-The Activity info panel shows the per-device confirmed Shortcut state (installed, update
-available, or not confirmed), recorded hourly activity, and compact totals. Hourly bars
-use the same source-overlap priority and timezone/food-day boundary as activity targets;
-unimported periods stay missing rather than becoming measured zero. An hour with steps but no
-recorded active energy (no Watch) carries `estimatedKcal` from `stepsActiveKcal()` (height,
-latest weigh-in), counts toward the adjustment and is drawn fainter with "est. from steps";
-recorded energy always wins in an hour that has both. See `docs/APPLE_HEALTH_SETUP.md`.
-
-The configured developer alone can GET/PUT `/settings/health-shortcut`. Its validated
-iCloud URL lives in the singleton `health_shortcut_settings` document; the old environment
-variable is ignored. Publishing a different URL triggers existing per-device update prompts.
+The Activity info panel shows recorded hourly activity, compact totals and the last data
+received; in the iPhone app it also connects, syncs now and disconnects. Hourly bars use the
+source-overlap priority and timezone/food-day boundary as activity targets; unimported periods
+stay missing rather than becoming measured zero. An hour with steps but no recorded active energy
+(no Watch) carries `estimatedKcal` from `stepsActiveKcal()` (height, latest weigh-in), counts
+toward the adjustment and is drawn fainter with "est. from steps"; recorded energy always wins in
+an hour that has both. The Activity card shows wherever there is Health data, and in the app.
 
 ## Food photos (015)
 

@@ -286,6 +286,12 @@ export class WeighIn {
   @Prop({ maxlength: 300 }) note?: string;
   /** Spec 030: edits so far (missing = 0), for stale-edit checks (`common/row-version.ts`). */
   @Prop({ type: Number, min: 0 }) version?: number;
+  /**
+   * LP-132: where the reading came from, when not typed in the app (`appleHealth`). An import fills
+   * only days with no weigh-in and updates only its own; editing the day in the app clears this,
+   * so from then on the reading is the person's and no import touches it.
+   */
+  @Prop({ enum: ['appleHealth', 'healthConnect'] }) source?: 'appleHealth' | 'healthConnect';
 }
 
 export const WeighInSchema = SchemaFactory.createForClass(WeighIn);

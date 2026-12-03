@@ -2,7 +2,6 @@
 import { APP_NAME } from '../../lib/brand';
 import Link from 'next/link';
 import { HealthConnectionSettings } from '../../components/apple-health';
-import { HealthShortcutAdminSetting } from '../../components/health-shortcut-admin-setting';
 import { ThemePreferenceControl } from '../../components/theme-preference';
 import { AppLockSettings } from '../../components/app-lock';
 import { NativeAppInfo } from '../../components/native-app-info';
@@ -85,7 +84,6 @@ function Settings() {
         <div className="mb-4 empty:hidden">
           <NativeAppInfo />
         </div>
-        {portal.data.cohort === 'developer' && <HealthShortcutAdminSetting />}
         {portal.data.access.nutrition && (
           <div className="mb-4">
             <HealthConnectionSettings />
@@ -147,7 +145,6 @@ function Settings() {
         <AppLockSettings />
         <NativeAppInfo />
         {portal.data.access.nutrition && <HealthConnectionSettings />}
-        {portal.data.cohort === 'developer' && <HealthShortcutAdminSetting />}
         <ForYouSettings portal={portal.data} />
         <Panel
           title="Display currency"

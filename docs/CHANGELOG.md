@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Apple Health without a Shortcut
+
+- The iPhone app connects to Apple Health itself: Settings → Apple Health → Connect. Steps and
+  active energy adjust your food targets as before, and body weight from a smart scale arrives as
+  weigh-ins (never over one you entered). It syncs whenever you open the app.
+- The Apple Health Shortcut is gone, on the website too. (LP-132)
+
 ## 2026-12-03: Your wallpaper from the first moment
 
 - The iPhone and Android app keep your own wallpaper photo, so Home opens with it already there
