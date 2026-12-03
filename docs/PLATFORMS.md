@@ -69,7 +69,7 @@ Last reviewed: 2026-11-22.
 |---|---|---|
 | A hash-matching service (PhotoDNA, Thorn Safer, or Cloudflare's scanner) | Matching known abuse images, which the photo check does not do | Before large-scale public photos |
 | Apple Developer Program | Publishing the iPhone app (TestFlight, the App Store). Individual enrolment, $99 a year | With the native apps (LP-145) |
-| Google Cloud project `lifeportal-play` | A service account that puts new Android builds on Play's Internal testing (`PLAY_SERVICE_ACCOUNT_JSON` in GitHub secrets) | With the native apps (LP-145) |
+| Google Cloud project `lifeportal-play` | A service account that puts new Android builds on Play's Internal testing; GitHub signs in as it with no key (Workload Identity Federation; `PLAY_WIF_PROVIDER`, `PLAY_SERVICE_ACCOUNT` as repository variables) | With the native apps (LP-145) |
 | Google Play Console | Publishing the Android app. Personal account, $25 once; needs a 12-tester closed test for 14 days before production | With the native apps (LP-145) |
 | RevenueCat | Plus bought in the iPhone and Android apps (LP-71). The server's webhook is built (`docs/modules/billing.md`), off until `REVENUECAT_WEBHOOK_AUTH` is set; it will receive the account id and what was bought | With the native apps |
 | Zoho Mail or Google Workspace | Replying *from* `support@lifeportal.one` | When forwarding is not enough |

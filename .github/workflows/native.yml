@@ -72,6 +72,8 @@ jobs:
     permissions:
       # To push the release tag.
       contents: write
+      # To prove to Google which repository and branch this run is (no stored key).
+      id-token: write
     env:
       NX_NO_CLOUD: 'true'
       LP_BUILD_NUMBER: ${{ github.run_number }}
@@ -134,13 +136,24 @@ jobs:
           name: LifePortal-android-${{ env.LP_APP_VERSION }}-build-${{ github.run_number }}
           path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
-      # Straight onto Internal testing once the Play service account is in the secrets; without it
-      # the bundle is uploaded by hand from the artifact.
+      # Straight onto Internal testing. GitHub signs in to Google with no stored key (Workload
+      # Identity Federation: Google trusts this repository's runs on main and android-v tags to act
+      # as the play-publisher service account, for this run only). Without the two variables the
+      # bundle is uploaded by hand from the artifact.
+      - name: Sign in to Google Play
+        id: google
+        if: vars.PLAY_WIF_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
       - name: Upload to Google Play (internal testing)
         env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
-          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "No PLAY_SERVICE_ACCOUNT_JSON: upload the artifact by hand." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if [ -z "$PLAY_ACCESS_TOKEN" ]; then echo "Google Play is not connected (PLAY_WIF_PROVIDER, PLAY_SERVICE_ACCOUNT): upload the artifact by hand." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           node apps/mobile/scripts/play-upload.mjs apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "$LP_APP_VERSION" internal | tee -a "$GITHUB_STEP_SUMMARY"
       # A tag made with the workflow's own token never starts another run, so this cannot loop.
       - name: Tag the release

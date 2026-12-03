@@ -124,11 +124,15 @@ the run number), and, when run by hand, tags the commit `android-v<version>`. A 
 workflow's own token starts no run, so this cannot loop; a version whose tag exists is refused. The
 check builds (debug APK, iOS simulator) run only on pushes to `main` that change the native project.
 
-With the secret `PLAY_SERVICE_ACCOUNT_JSON` (a Google Cloud service account with the Play Android
-Developer API on, invited in the Play Console with "View app information" and "Release apps to
-testing tracks" only), the job also puts the bundle on **Internal testing**
-(`apps/mobile/scripts/play-upload.mjs`, our own script against the Play Developer API, so the key
-passes through no third-party code). Production is promoted by a person in the Play Console.
+The job also puts the bundle on **Internal testing** (`apps/mobile/scripts/play-upload.mjs`, our
+own script against the Play Developer API). It signs in with **no key**: the Google Cloud project
+`lifeportal-play` trusts GitHub's identity for this repository's runs on `main` and `android-v*`
+tags (Workload Identity Federation, pool `github`, provider `life-portal`) to act as the service
+account `play-publisher`, which the Play Console lets view the app and release to testing tracks
+only. The organisation forbids service-account key files (Google's secure-by-default policy),
+which is why there is none. The workflow needs the repository variables `PLAY_WIF_PROVIDER` and
+`PLAY_SERVICE_ACCOUNT`; without them the bundle is uploaded by hand from the artifact.
+Production is promoted by a person in the Play Console.
 Upload it to a Play testing track. Play App
 Signing re-signs it with Google's key, so a lost upload key can be reset by Google. The key is
 written to the runner's temp folder only for the build and deleted after.
