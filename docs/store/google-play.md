@@ -121,7 +121,12 @@ Not collected for advertising or marketing; nothing is sold.
 **Graphics:**
 - App icon: `apps/mobile/assets/store/play-icon-512.png` (512 × 512, full square: Play rounds it).
 - Feature graphic: `apps/mobile/assets/store/play-feature-1024x500.png`.
-- Phone screenshots: 2 to 8, each side 320–3840 px, no taller than twice the width (still to make).
+- Phone screenshots: `apps/mobile/assets/store/play-screens/` (seven, 1080 × 1920), upload in their
+  numbered order. They are made from the real app with a demo account (no real person's data):
+  build the web app and API as for the screen tests, then
+  `E2E_MONGODB_URI=… npx playwright test -c e2e/store/playwright.config.ts --trace off` (the raw
+  phone screens, `e2e/store/store-shots.spec.ts`) and `npm i --no-save sharp && node e2e/store/compose.mjs`
+  (the framed images; headlines in `SHOTS`). Run both again when the screens change.
 
 ## Releasing
 
