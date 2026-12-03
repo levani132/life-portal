@@ -67,3 +67,35 @@ it('keeps web storage when the secure store cannot be read (an old app build)', 
   expect(vaultOpen()).toBe(false);
   expect(localStorage.getItem('lp.refreshToken')).toBe('r1');
 });
+
+it('prefers tokens in web storage, which are newer than a vault a start gave up on', async () => {
+  asNative(true);
+  const store = fakeStore({ 'lp.refreshToken': 'old' });
+  resetVaultForTests(store);
+  localStorage.setItem('lp.refreshToken', 'new');
+  await openVault();
+  expect(vaultGet('lp.refreshToken')).toBe('new');
+  expect(store.data.get('lp.refreshToken')).toBe('new');
+});
+
+it('starts the app anyway when the secure store never answers, and ignores a late answer', async () => {
+  jest.useFakeTimers();
+  asNative(true);
+  let answer: (value: string | null) => void = () => undefined;
+  resetVaultForTests({
+    getItem: () => new Promise<string | null>((resolve) => (answer = resolve)),
+    setItem: async () => undefined,
+    removeItem: async () => undefined,
+  });
+  localStorage.setItem('lp.refreshToken', 'r1');
+  const opened = openVault();
+  jest.advanceTimersByTime(3000);
+  await opened;
+  expect(vaultOpen()).toBe(false);
+  answer(null);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(vaultOpen()).toBe(false);
+  expect(localStorage.getItem('lp.refreshToken')).toBe('r1');
+  jest.useRealTimers();
+});

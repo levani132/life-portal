@@ -3598,3 +3598,12 @@ Apple's refresh token is the one provider secret we keep, sealed, only because A
 link to be revoked when an account is deleted. Apple tokens are checked with Node's crypto, not a
 JWT library, to add no dependency to the sign-in path.
 
+## 2026-12-03: Never return a Capacitor plugin from an async function
+
+A Capacitor plugin object answers every property with a native method, `then` included. Returning
+one from an `async` function (or resolving a promise with it) makes JavaScript treat it as a
+promise and call a native `then` that never answers. `token-vault.ts` did exactly that, and the
+iPhone app waited on it forever at start. Wrap the methods in a plain object, or keep the plugin
+in a module constant. The vault also gives up after 3 seconds and starts on web storage, so no
+native store can hold the app's start hostage again (`token-vault-plugin.spec.ts`).
+

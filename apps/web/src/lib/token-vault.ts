@@ -30,9 +30,19 @@ let writes: Promise<unknown> = Promise.resolve();
 async function secureStore(): Promise<SecureStore> {
   if (store) return store;
   const { SecureStorage } = await import('@aparajita/capacitor-secure-storage');
-  store = SecureStorage as unknown as SecureStore;
+  // Never return the plugin itself from an async function: a Capacitor plugin answers every
+  // property, `then` included, so the promise would "resolve" by calling a native `then` that
+  // never answers, and the app would wait on it forever (it did, on boot). A plain object instead.
+  store = {
+    getItem: (key) => SecureStorage.getItem(key),
+    setItem: (key, value) => SecureStorage.setItem(key, value),
+    removeItem: (key) => SecureStorage.removeItem(key),
+  };
   return store;
 }
+
+/** The longest the start waits for the secure store before carrying on with web storage. */
+export const VAULT_OPEN_TIMEOUT_MS = 3000;
 
 /** Whether token reads and writes go to the vault (the native app, once opened). */
 export function vaultOpen(): boolean {
@@ -45,12 +55,16 @@ export function vaultGet(key: string): string | null {
 
 export function vaultSet(key: string, value: string): void {
   memory?.set(key, value);
-  writes = writes.then(() => secureStore().then((s) => s.setItem(key, value))).catch(() => undefined);
+  writes = writes
+    .then(() => secureStore().then((s) => s.setItem(key, value)))
+    .catch(() => undefined);
 }
 
 export function vaultRemove(key: string): void {
   memory?.delete(key);
-  writes = writes.then(() => secureStore().then((s) => s.removeItem(key))).catch(() => undefined);
+  writes = writes
+    .then(() => secureStore().then((s) => s.removeItem(key)))
+    .catch(() => undefined);
 }
 
 /**
@@ -60,27 +74,53 @@ export function vaultRemove(key: string): void {
  */
 export function openVault(): Promise<void> {
   if (!nativePlatform()) return Promise.resolve();
-  opening ??= (async () => {
-    try {
-      const secure = await secureStore();
-      const loaded = new Map<string, string>();
-      for (const key of VAULT_KEYS) {
-        let value = await secure.getItem(key);
-        const legacy = window.localStorage.getItem(key);
-        if (!value && legacy) {
-          await secure.setItem(key, legacy);
-          value = legacy;
+  let gaveUp = false;
+  opening ??= withTimeout(
+    (async () => {
+      try {
+        const secure = await secureStore();
+        const loaded = new Map<string, string>();
+        for (const key of VAULT_KEYS) {
+          let value = await secure.getItem(key);
+          // Web storage holds tokens only while the vault was not in use (a first start, or a
+          // start that gave up on it), so a copy there is the newer one.
+          const legacy = window.localStorage.getItem(key);
+          if (legacy) {
+            await secure.setItem(key, legacy);
+            value = legacy;
+          }
+          if (value) loaded.set(key, value);
         }
-        if (value) loaded.set(key, value);
+        // Too late: the app already started on web storage, which stays the copy in use.
+        if (gaveUp) return;
+        memory = loaded;
+        // Only once the vault holds them: nothing readable stays behind.
+        for (const key of VAULT_KEYS) window.localStorage.removeItem(key);
+      } catch {
+        memory = null;
       }
-      memory = loaded;
-      // Only once the vault holds them: nothing readable stays behind.
-      for (const key of VAULT_KEYS) window.localStorage.removeItem(key);
-    } catch {
-      memory = null;
-    }
-  })();
+    })(),
+    VAULT_OPEN_TIMEOUT_MS,
+    () => (gaveUp = true),
+  );
   return opening;
+}
+
+/**
+ * Whatever happens in the native store, the app starts: after `ms` the vault stays closed and the
+ * tokens are read from web storage as before (nothing is deleted from it until the vault holds them).
+ */
+function withTimeout(work: Promise<void>, ms: number, onTimeout: () => void): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      onTimeout();
+      resolve();
+    }, ms);
+    void work.finally(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
 /** For tests: forget the opened vault. */
