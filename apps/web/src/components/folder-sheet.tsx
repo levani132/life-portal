@@ -61,7 +61,7 @@ export function FolderSheet({
       <button
         type="button"
         aria-label="Close"
-        className={clsx('absolute inset-0 bg-surface/50 backdrop-blur-xl transition-opacity duration-300', shown ? 'opacity-100' : 'opacity-0')}
+        className={clsx('lp-scrim absolute inset-0 bg-surface/50 backdrop-blur-xl transition-opacity duration-300', shown ? 'opacity-100' : 'opacity-0')}
         onClick={onClose}
       />
       <div

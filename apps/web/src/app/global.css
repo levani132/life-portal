@@ -1045,6 +1045,89 @@ html[data-wallpaper] [data-tab-panel] {
 }
 
 /*
+ * LP-129: Material on Android (app and browser), instead of iOS's glass. Android has no system
+ * glass, and a backdrop blur over large areas is slow on mid-range phones, so there: no blur
+ * anywhere, solid tonal surfaces, a full-width navigation bar with a pill behind the open tab
+ * that does not shrink while scrolling, a solid top bar once the page scrolls, a plain dimmed
+ * scrim behind dialogs, and dialogs as bottom sheets (`Modal`). Same content, only the chrome
+ * differs. The wallpaper rules below (LP-148) still win over a wallpaper.
+ */
+html[data-os='android'] [class*='backdrop-blur'],
+html[data-os='android'] .glass,
+html[data-os='android'] .home-widget,
+html[data-os='android'] .glass-tabs,
+html[data-os='android'] .glass-bar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-os='android'] .glass,
+html[data-os='android'] .home-widget:not(.border-accent),
+html[data-os='android'] .glass-tabs {
+  border-color: rgb(var(--ink) / 0.08);
+  background-color: rgb(var(--surface-raised));
+  background-image: none;
+  box-shadow: 0 1px 2px rgb(var(--ink) / 0.08);
+}
+html[data-os='android'] .glass-tab-pill {
+  border-color: transparent;
+  background-color: rgb(var(--accent-solid) / 0.16);
+  background-image: none;
+  box-shadow: none;
+}
+html[data-os='android'] .portal-header {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-os='android'] .portal-header:not(.bg-transparent) {
+  background-color: rgb(var(--surface-raised));
+  box-shadow: 0 1px 0 rgb(var(--ink) / 0.08);
+}
+html[data-os='android'] .portal-tabbar {
+  pointer-events: auto;
+  padding: 0 0 env(safe-area-inset-bottom);
+  border-top: 1px solid rgb(var(--ink) / 0.08);
+  background-color: rgb(var(--surface-raised));
+}
+html[data-os='android'] .portal-tabbar .glass-bar,
+html[data-os='android'] .portal-tabbar[data-compact] .glass-bar {
+  max-width: 28rem;
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+/* A Material navigation bar does not shrink while scrolling; the open tab keeps its name. */
+html[data-os='android'] .portal-tabbar[data-compact] .tab-cell {
+  min-height: 3.25rem;
+}
+html[data-os='android'] .portal-tabbar[data-compact] .tab-cell[aria-current='page'] .tab-label {
+  --show: 1;
+}
+html[data-os='android'] .portal-tabbar[data-compact] .tab-new {
+  transform: none;
+}
+html[data-os='android'] .portal-tabbar .tab-cell[aria-current='page'] {
+  color: rgb(var(--accent));
+}
+/* The active indicator: a tonal pill behind the open tab, no droplet. */
+html[data-os='android'] .glass-bar-drop {
+  inset: 0.125rem 12%;
+  background-color: rgb(var(--accent-solid) / 0.16);
+  box-shadow: none;
+}
+html[data-os='android'] .glass-bar-drop-move {
+  animation: none;
+}
+/* The centre action as a Material FAB: a rounded square. */
+html[data-os='android'] .portal-tabbar .tab-new {
+  border-radius: 1rem;
+}
+/* Behind a dialog: Material's scrim, no blur. */
+html[data-os='android'] .lp-scrim {
+  background-color: rgb(var(--ink) / 0.32);
+}
+
+/*
  * LP-148: Android's Chromium draws a backdrop blur over the fixed wallpaper wrongly while the page
  * scrolls (torn fragments of text and shapes around the cards; iOS is fine). Over a wallpaper on
  * Android the glass panels are a dense, slightly see-through surface instead of a blur.

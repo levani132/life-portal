@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { inAppPath } from '../lib/app-links';
 import { nativePlatform } from '../lib/native';
 import { NATIVE_BUILD, SITE_URL } from '../lib/native-build';
@@ -80,6 +80,24 @@ export function NativeShell() {
       void remove?.();
     };
   }, []);
+  // LP-129: predictive back. On Home with no dialog open, Android handles back itself (it shows
+  // the back-to-home preview and puts the app in the background); everywhere else the app does.
+  const pathname = usePathname();
+  useEffect(() => {
+    if (nativePlatform() !== 'android') return;
+    let last: boolean | undefined;
+    const update = () => {
+      const handled = pathname !== '/' || !!document.querySelector('[aria-modal="true"]');
+      if (handled === last) return;
+      last = handled;
+      void import('@capacitor/app').then(({ App }) => App.toggleBackButtonHandler({ enabled: handled })).catch(() => undefined);
+    };
+    update();
+    // A dialog opening or closing changes who handles back.
+    const watch = new MutationObserver(update);
+    watch.observe(document.body, { childList: true });
+    return () => watch.disconnect();
+  }, [pathname]);
   return null;
 }
 
