@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LpLiveWorkoutPlugin.class);
         registerPlugin(LpOutboxPlugin.class);
         registerPlugin(LpDisplayPlugin.class);
+        registerPlugin(LpShutterPlugin.class);
         super.onCreate(savedInstanceState);
         // LP-130: serve the bundled web app by address (BundleWebViewClient).
         bridge.setWebViewClient(new BundleWebViewClient(bridge));
@@ -45,5 +46,19 @@ public class MainActivity extends BridgeActivity {
         if (SHOW_RATIONALE.equals(action) || VIEW_USAGE.equals(action)) {
             bridge.getWebView().post(() -> bridge.getWebView().loadUrl(bridge.getLocalUrl() + "/privacy"));
         }
+    }
+
+    /** While a camera is open, the volume keys (and a camera key) take the photo instead. */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        int code = event.getKeyCode();
+        if (LpShutterPlugin.getActive()
+            && (code == android.view.KeyEvent.KEYCODE_VOLUME_UP
+                || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+                || code == android.view.KeyEvent.KEYCODE_CAMERA)) {
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) LpShutterPlugin.fire();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 }

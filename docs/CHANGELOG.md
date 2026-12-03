@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Volume buttons take the photo
+
+- In the app, the volume buttons take the photo while a camera is open: progress photos (with the
+  timer, if set), the food camera and the post camera. Elsewhere they change the volume as usual.
+- The workout summary's photos open on the whole screen; swipe between progress photos. A past
+  workout's photo opens the same way from History.
+
 ## 2026-12-03: A better lock screen workout
 
 - The lock screen shows what Set done will log ("60 kg × 10"), uses the numbers you typed into the

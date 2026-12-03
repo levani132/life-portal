@@ -1,5 +1,6 @@
 'use client';
 
+import { useHardwareShutter } from '../../lib/hardware-shutter';
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -85,6 +86,9 @@ export function ProgressCamera({
     canvas.getContext('2d')?.drawImage(el, 0, 0);
     canvas.toBlob((blob) => blob && onCapture(blob), 'image/jpeg', 0.92);
   };
+  useHardwareShutter(!error, () => {
+    if (count === null) shoot();
+  });
   const shoot = () => {
     if (!timer) return capture();
     let left = timer;

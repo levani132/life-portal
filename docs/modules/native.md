@@ -297,6 +297,19 @@ the photo size the browser gives; a native capture and Vision / ML Kit barcodes 
 - Not done: a lock for only some modules (money, health, progress photos). Money stays
   online-only whatever the lock says (constitution; `docs/modules/offline.md`).
 
+### Hardware shutter (LP-162)
+
+`LpShutter` (`lib/hardware-shutter.ts`, `useHardwareShutter(enabled, onPress)`) turns the volume
+buttons into the shutter while one of the app's cameras is open (progress, food, post). Android:
+`MainActivity.dispatchKeyEvent` consumes `VOLUME_UP`/`VOLUME_DOWN`/`CAMERA` only while the plugin
+is started, so the volume does not change. iOS has no button events: `LpShutterPlugin.swift`
+watches `AVAudioSession.outputVolume`, counts a change as a press and puts the volume back through
+a hidden `MPVolumeView` (which also hides the system's volume overlay); a volume at 0 or full is
+moved to the middle while the camera is open and restored when it closes. The iPhone 16 Camera
+Control is asked for with `AVCaptureEventInteraction` (iOS 17.2+), but iOS delivers it only to an
+app running its own capture session, and the web view's camera is not one, so it may not fire;
+that would need a native camera screen. Presses within 400 ms are one.
+
 ## Builds (LP-145)
 
 `.github/workflows/native.yml` builds the bundle into `www` first, and runs when `apps/mobile/**`,

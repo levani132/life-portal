@@ -1,4 +1,5 @@
 'use client';
+import { useHardwareShutter } from '../lib/hardware-shutter';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Images, RefreshCw } from 'lucide-react';
 import { MAX_VIDEO_SECONDS } from '@life-portal/shared-types';
@@ -118,6 +119,8 @@ export function CameraView({
       setBusy(false);
     }
   }
+
+  useHardwareShutter(!recording, () => void takePhoto());
 
   async function startRecording() {
     const type = recorderType();

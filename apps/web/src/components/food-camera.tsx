@@ -1,5 +1,6 @@
 'use client';
 
+import { useHardwareShutter } from '../lib/hardware-shutter';
 import clsx from 'clsx';
 import { Images, Search, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -163,6 +164,8 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
     if (!video.current?.videoWidth) return;
     setFound({ kind: 'photo', media: await captureFrame(video.current, false) });
   }
+
+  useHardwareShutter(ready && !failed && !covered && !found, () => void takePhoto());
 
   const closeSheet = () => {
     setLogging(null);
