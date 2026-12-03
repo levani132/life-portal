@@ -1,6 +1,8 @@
 'use client';
 
 import { SITE_URL } from './native-build';
+import { nativePluginAvailable } from './native';
+import { NativeChrome } from './native-chrome';
 
 /**
  * LP-130: the native app's copy of the web app is replaced whole, in the background. The website's
@@ -32,10 +34,24 @@ const CHECK_AFTER_MS = 15 * 60 * 1000;
 export const READY_AFTER_MS = 4000;
 const APPLY_AFTER_AWAY_MS = 30 * 60 * 1000;
 
+/**
+ * Whether the copy built into the app is newer than the one running (a downloaded copy kept from
+ * before this app build). Ids start with their UTC build time (`yyyymmddhhmm-sha`), so they sort.
+ * The updater only goes back to the built-in copy when the app's build number changes, which a
+ * build from Xcode does not do: without this, a developer's build ran yesterday's download.
+ */
+export function builtInIsNewer(builtIn: string | undefined, running: string | null | undefined): boolean {
+  if (!builtIn || !running || !/^\d{12}-/.test(builtIn) || !/^\d{12}-/.test(running)) return false;
+  return builtIn.slice(0, 12) > running.slice(0, 12);
+}
+
 /** Whether a manifest offers something this app should fetch. Pure, for the test. */
 export function wantsBundle(latest: BundleManifest | null, state: { running: string; current: string | null; next: string | null; nativeBuild: number }): boolean {
   if (!latest || !latest.id || !latest.url || !/^[0-9a-f]{64}$/.test(latest.sha256)) return false;
   if (latest.id === state.running || latest.id === state.current || latest.id === state.next) return false;
+  // Never back in time: a manifest older than the copy running (say, one that came with a newer
+  // app build) would be downloaded, then replaced by the built-in copy again at the next start.
+  if (/^\d{12}-/.test(latest.id) && /^\d{12}-/.test(state.running) && latest.id.slice(0, 12) <= state.running.slice(0, 12)) return false;
   return Number.isFinite(state.nativeBuild) && state.nativeBuild >= latest.minNativeBuild;
 }
 
@@ -47,6 +63,20 @@ export async function startLiveUpdates(): Promise<void> {
   const [{ LiveUpdate }, { App }] = await Promise.all([import('@capawesome/capacitor-live-update'), import('@capacitor/app')]);
   await new Promise((resolve) => setTimeout(resolve, READY_AFTER_MS));
   await LiveUpdate.ready();
+
+  // A newer copy came with the app itself (a new build): it wins over an older download.
+  if (nativePluginAvailable('NativeChrome')) {
+    try {
+      const [{ id: builtIn }, { bundleId: running }] = await Promise.all([NativeChrome.builtInBundle(), LiveUpdate.getCurrentBundle()]);
+      if (builtInIsNewer(builtIn, running)) {
+        await LiveUpdate.reset();
+        await LiveUpdate.reload();
+        return;
+      }
+    } catch {
+      // Carry on with the copy running.
+    }
+  }
 
   let lastCheck = 0;
   let hiddenAt: number | null = null;

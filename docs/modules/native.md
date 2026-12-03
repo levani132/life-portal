@@ -78,7 +78,11 @@ The app's pages are on the phone; only data comes over the network.
   (`NATIVE_APP_ORIGINS`: `capacitor://localhost`, `https://localhost`).
 - **Updates** (`lib/live-update.ts`): once the page has stayed up for 4 s it calls
   `LiveUpdate.ready()` (a bundle that does not within 10 s, such as one that crashes its page at
-  start, is rolled back and blocked; calling it at once let a crashing bundle stay), then reads `latest.json`; a bundle that is not
+  start, is rolled back and blocked; calling it at once let a crashing bundle stay). If the copy
+  built into the app is newer than the one running (`NativeChrome.builtInBundle()` reads
+  `public/lp-bundle.json`; a download kept from before an Xcode build, which keeps its build
+  number), it goes back to the built-in copy (`builtInIsNewer()`), and it never downloads a
+  bundle older than the one running. Then it reads `latest.json`; a bundle that is not
   the one running and that this native build can run (`minNativeBuild`, from
   `apps/mobile/min-native-build.json`, against the store build number) is downloaded, checked
   against its SHA-256 and set for the next start. It is applied at the next start, or on returning

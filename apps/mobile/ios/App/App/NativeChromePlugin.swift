@@ -15,7 +15,22 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "NativeChrome"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "setTabBar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "builtInBundle", returnType: CAPPluginReturnPromise),
     ]
+
+    /// The id of the web-app copy built into this app (`public/lp-bundle.json`, written by
+    /// `build-native-bundle.mjs`). A copy downloaded before this build is older than it: the web
+    /// app compares the two and goes back to the built-in one (`lib/live-update.ts`).
+    @objc func builtInBundle(_ call: CAPPluginCall) {
+        guard let url = Bundle.main.url(forResource: "lp-bundle", withExtension: "json", subdirectory: "public"),
+              let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = json["id"] as? String else {
+            call.resolve([:])
+            return
+        }
+        call.resolve(["id": id])
+    }
 
     private var bar: LpTabBar?
 

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { PluginListenerHandle } from '@capacitor/core';
+import { NativeChrome } from '../lib/native-chrome';
 import { nativePluginAvailable } from '../lib/native';
 
 /**
@@ -26,14 +27,6 @@ export interface NativeTabItem {
   /** A photo in place of the symbol (the Portal tab). */
   image?: string;
 }
-
-interface NativeChromePlugin {
-  setTabBar(options: { items: NativeTabItem[]; hidden: boolean; compact: boolean; dark: boolean }): Promise<void>;
-  addListener(event: 'tabBarTap' | 'tabBarDoubleTap', listener: (data: { id: string }) => void): Promise<PluginListenerHandle>;
-  addListener(event: 'tabBarLongPress', listener: (data: { id: string; x: number; y: number; width: number; height: number }) => void): Promise<PluginListenerHandle>;
-}
-
-const NativeChrome = registerPlugin<NativeChromePlugin>('NativeChrome');
 
 /** SF Symbols for each tab, by address: outline, then filled while open. */
 export const TAB_SYMBOLS: Record<string, [string, string]> = {
