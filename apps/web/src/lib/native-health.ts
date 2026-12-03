@@ -73,6 +73,7 @@ export function forgetHealthHere(userId: string): void {
     localStorage.removeItem(syncedKey(userId));
     localStorage.removeItem(writeKey(userId));
     localStorage.removeItem(backgroundKey(userId));
+    if (localStorage.getItem(BACKGROUND_OWNER) === userId) localStorage.removeItem(BACKGROUND_OWNER);
   } catch {
     /* nothing kept */
   }
@@ -198,9 +199,35 @@ async function ensureBackgroundUpload(userId: string): Promise<void> {
   await LpHealth.setBackgroundUpload({ url: `${API_URL}/nutrition/health/device-upload`, key });
   try {
     localStorage.setItem(backgroundKey(userId), '1');
+    localStorage.setItem(BACKGROUND_OWNER, userId);
   } catch {
     /* asked again next time */
   }
+}
+
+/**
+ * The account the phone's background key sends for. A phone has one key, for one account: when
+ * anyone else is signed in, or nobody (a session that ended without Sign out), it is deleted, so a
+ * phone lent to someone else never keeps uploading the owner's weigh-ins (and could never upload
+ * into the borrower's account: the key only knows the owner's).
+ */
+const BACKGROUND_OWNER = 'lp.health.backgroundOwner';
+
+export function claimHealthPhone(userId: string | null): void {
+  let owner: string | null = null;
+  try {
+    owner = localStorage.getItem(BACKGROUND_OWNER);
+  } catch {
+    return;
+  }
+  if (!owner || owner === userId) return;
+  try {
+    localStorage.removeItem(BACKGROUND_OWNER);
+    localStorage.removeItem(backgroundKey(owner));
+  } catch {
+    /* nothing kept */
+  }
+  if (healthAvailable()) void LpHealth.clearBackgroundUpload().catch(() => undefined);
 }
 
 /**

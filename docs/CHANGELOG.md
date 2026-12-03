@@ -7,6 +7,8 @@ User-visible changes. Newest first.
 - Settings → Apple Health → Save to Apple Health: your workouts, the weigh-ins you enter and your
   meals can go into Apple Health, each its own switch.
 - A smart scale's weigh-in now reaches LifePortal even while the app is closed. (LP-132)
+- Signed in on someone else's iPhone? Connecting Apple Health asks first, the phone's owner's
+  background uploads stop, and Disconnect can also remove the weigh-ins that came from Health.
 
 ## 2026-12-03: Apple Health without a Shortcut
 

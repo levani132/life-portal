@@ -93,3 +93,13 @@ it('takes background weigh-ins with a device key, for that account only, until D
   await api.call(ana, 'DELETE', '/nutrition/health');
   expect((await send({ 'x-health-key': key })).status).toBe(401);
 });
+
+it("can take back the weigh-ins Health brought in (connected on someone else's phone), never the person's own", async () => {
+  const ana = await api.account('ana');
+  await api.call(ana, 'PUT', '/nutrition/weigh-ins', { day: day(3), weightGrams: 60_000 });
+  await api.call(ana, 'POST', '/nutrition/health/native', { hours: [], weights: [{ day: day(2), weightGrams: 95_000 }, { day: day(1), weightGrams: 95_500 }] });
+  expect((await api.call<WeighIn[]>(ana, 'GET', '/nutrition/weigh-ins')).body).toHaveLength(3);
+  const answer = await api.call<{ removedWeighIns: number }>(ana, 'DELETE', '/nutrition/health?weighIns=imported');
+  expect(answer.body.removedWeighIns).toBe(2);
+  expect((await api.call<WeighIn[]>(ana, 'GET', '/nutrition/weigh-ins')).body).toEqual([expect.objectContaining({ day: day(3), weightGrams: 60_000 })]);
+});

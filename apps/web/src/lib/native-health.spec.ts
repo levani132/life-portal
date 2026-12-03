@@ -1,4 +1,4 @@
-import { dailyWeights, mealTime } from './native-health';
+import { claimHealthPhone, dailyWeights, healthConnectedHere, mealTime } from './native-health';
 
 it("keeps one weigh-in per day, the day's latest, in whole grams", () => {
   const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
@@ -26,5 +26,29 @@ describe('mealTime', () => {
   it("otherwise the slot's usual hour on its day", () => {
     const later = new Date(2026, 11, 4, 10).toISOString();
     expect(mealTime({ day: '2026-12-03', slot: 'dinner', createdAt: later })).toEqual(new Date(2026, 11, 3, 19));
+  });
+});
+
+describe('claimHealthPhone (a phone lent to someone else)', () => {
+  afterEach(() => localStorage.clear());
+
+  it("deletes the owner's background key when another account, or nobody, is signed in", () => {
+    localStorage.setItem('lp.health.backgroundOwner', 'owner');
+    localStorage.setItem('lp.health.background:owner', '1');
+    claimHealthPhone('owner');
+    expect(localStorage.getItem('lp.health.backgroundOwner')).toBe('owner');
+    claimHealthPhone('borrower');
+    expect(localStorage.getItem('lp.health.backgroundOwner')).toBeNull();
+    expect(localStorage.getItem('lp.health.background:owner')).toBeNull();
+
+    localStorage.setItem('lp.health.backgroundOwner', 'owner');
+    claimHealthPhone(null);
+    expect(localStorage.getItem('lp.health.backgroundOwner')).toBeNull();
+  });
+
+  it("never syncs a borrower's account by itself", () => {
+    localStorage.setItem('lp.health.synced:owner', String(Date.now()));
+    expect(healthConnectedHere('owner')).toBe(true);
+    expect(healthConnectedHere('borrower')).toBe(false);
   });
 });

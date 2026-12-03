@@ -47,6 +47,23 @@ website too.** Only the owner used it, and a Shortcut is not acceptable for prod
   connection and so every key; sign-out deletes the phone's copy. Needs the "HealthKit Background
   Delivery" capability; without it the scale's weigh-ins arrive when the app opens.
 
+## A phone used by someone else
+
+Apple Health belongs to the phone's owner, and once they allowed LifePortal, iOS asks nobody
+again. So, for a person signed in on a borrowed phone:
+
+- Nothing syncs or writes for them by itself: "this phone syncs Health" and the write switches are
+  kept per account (`lp.health.synced:<userId>`, `lp.health.write:<userId>`).
+- Connect asks "Is this your iPhone?" first, naming the account.
+- The phone's background key belongs to one account (`lp.health.backgroundOwner`):
+  `claimHealthPhone()` deletes it as soon as another account, or nobody, is signed in, and every
+  kind of sign-out (Sign out, or a session the server ended) forgets that account's Health on the
+  phone. The key could never send into another account anyway: it only knows its own.
+- Nothing LifePortal wrote into Health is ever read back, so a borrower's saved meals or weights
+  never come back into the owner's account.
+- Never an overwrite: imported weights fill only days without a weigh-in of the person's own.
+  Disconnect can also remove every weigh-in Health brought in (`DELETE /nutrition/health?weighIns=imported`).
+
 Still to do: workouts from other apps (shown in Training, not counted as ours).
 
 ## Model and coverage policy

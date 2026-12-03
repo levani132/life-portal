@@ -19,7 +19,7 @@ import { endsSession } from './load-error';
 import { openVault } from './token-vault';
 import { forgetAppLock } from './app-lock';
 import { forgetWallpaper } from './wallpaper-cache';
-import { forgetHealthHere } from './native-health';
+import { claimHealthPhone, forgetHealthHere } from './native-health';
 import { forgetUser, rememberedUser, rememberUser } from './offline/account';
 import { deleteOfflineData, endOffline, outbox, startOffline } from './offline/runtime';
 import { PendingLogout } from '../components/pending-logout';
@@ -65,6 +65,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [user, offlineSession]);
 
+  // LP-132: the phone's background Health key belongs to one account; anyone else (or nobody)
+  // signed in deletes it.
+  useEffect(() => {
+    if (!loading) claimHealthPhone(user?.id ?? null);
+  }, [user, loading]);
+
   // On mount, a stored token is verified against the server rather than trusted: it may have
   // been revoked by a logout elsewhere or a password change.
   useEffect(() => {
@@ -97,6 +103,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // The server refused this session: it is over (and the screen opened from the
           // remembered account closes).
           tokens.clear();
+          // LP-132: an account signed out this way is no longer this phone's Health account either.
+          const gone = rememberedUser();
+          if (gone) forgetHealthHere(gone.id);
           if (!cancelled) setUser(null);
         } else {
           // No answer (offline), or the server is having trouble (a 5xx, issue #34): open as the

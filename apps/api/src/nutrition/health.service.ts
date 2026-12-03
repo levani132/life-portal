@@ -10,6 +10,7 @@ import {
   Inject,
   Injectable,
   Post,
+  Query,
   Req,
   UnauthorizedException,
   UseGuards,
@@ -260,8 +261,14 @@ export class HealthController {
     return this.health.status(userId);
   }
 
-  @Delete() revoke(@CurrentUser('userId') userId: string) {
-    return this.health.revoke(userId);
+  /**
+   * Disconnect. With `?weighIns=imported` the weigh-ins Health brought in go too (connected on the
+   * wrong phone, say); weigh-ins the person entered always stay.
+   */
+  @Delete()
+  async revoke(@CurrentUser('userId') userId: string, @Query('weighIns') weighIns?: string) {
+    const removed = weighIns === 'imported' ? await this.nutrition.removeImportedWeighIns(userId, 'appleHealth') : 0;
+    return { ...(await this.health.revoke(userId)), removedWeighIns: removed };
   }
 
   /** LP-132: a key for this phone's background weigh-ins. */

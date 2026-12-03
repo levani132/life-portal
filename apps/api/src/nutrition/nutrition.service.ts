@@ -935,6 +935,15 @@ export class NutritionService {
     return written;
   }
 
+  /**
+   * LP-132: removes the weigh-ins an import made (Disconnect, "also delete weigh-ins from Health"),
+   * for instance after connecting on someone else's phone. Never one the person entered or edited.
+   */
+  async removeImportedWeighIns(userId: string, source: 'appleHealth' | 'healthConnect'): Promise<number> {
+    const { deletedCount } = await this.weighIns.deleteMany({ userId, source });
+    return deletedCount;
+  }
+
   /** Spec 030: deleting a weigh-in already gone (from another device) counts as done. */
   async removeWeighIn(
     userId: string,

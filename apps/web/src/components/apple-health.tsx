@@ -106,6 +106,15 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
   const sync = useCallback(
     async (ask: boolean) => {
       if (!user) return;
+      // Apple Health belongs to the phone's owner, and once they allowed it iOS asks nobody again:
+      // a person signed in on a borrowed phone would otherwise import the owner's data unawares.
+      if (
+        ask &&
+        !window.confirm(
+          `Connect this iPhone's Apple Health to ${user.name}'s account?\n\nOnly do this on your own iPhone: Apple Health holds the steps, activity and weight of whoever owns it.`,
+        )
+      )
+        return;
       setBusy(true);
       setError(null);
       setNotice(null);
@@ -130,12 +139,13 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
     [user],
   );
 
-  async function disconnect() {
+  async function disconnect(withWeighIns = false) {
     if (!user) return;
+    if (withWeighIns && !window.confirm('Also delete every weigh-in that came from Apple Health? Weigh-ins you entered yourself stay.')) return;
     setBusy(true);
     setError(null);
     try {
-      await api.delete('/nutrition/health');
+      await api.delete(withWeighIns ? '/nutrition/health?weighIns=imported' : '/nutrition/health');
       forgetHealthHere(user.id);
       setHere(false);
       setNotice(null);
@@ -216,9 +226,14 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
         </div>
         {inApp && here && user && <SaveToHealth userId={user.id} />}
         {paired && (
-          <button type="button" className="text-xs text-danger underline" disabled={busy} onClick={() => void disconnect()}>
-            Disconnect &amp; delete imported activity
-          </button>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <button type="button" className="text-xs text-danger underline" disabled={busy} onClick={() => void disconnect()}>
+              Disconnect &amp; delete imported activity
+            </button>
+            <button type="button" className="text-xs text-danger underline" disabled={busy} onClick={() => void disconnect(true)}>
+              …and the weigh-ins from Health
+            </button>
+          </div>
         )}
       </div>
     </Panel>
