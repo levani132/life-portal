@@ -43,30 +43,30 @@ async function makeFood(who: Account, food: (typeof FOODS)[keyof typeof FOODS]) 
 }
 
 test('store screenshots', async ({ page }) => {
-  const nino = await account('Nino');
-  const beka = await account('Beka');
+  const emma = await account('Emma');
+  const lucas = await account('Lucas');
   // The test database switches features on per group; the money modules stay unselected below,
   // so nothing a person who installs the app cannot use is shown.
-  await (await db()).collection('users').updateOne({ email: nino.email }, { $set: { name: 'Nino' } });
-  for (const who of [nino, beka]) await call(who, 'GET', '/social/me');
-  await call(nino, 'PUT', '/social/me', { username: 'nino', displayName: 'Nino Kapanadze', bio: 'Lifting, cooking, slowly getting stronger.', discoverable: true });
-  await call(beka, 'PUT', '/social/me', { username: 'beka', displayName: 'Beka Lomidze', bio: 'Runner. Coffee first.', discoverable: true });
-  await call(nino, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
-  await call(beka, 'PUT', `/social/connections/${nino.id}`, { action: 'accept' });
-  await call(nino, 'PUT', '/portal', { selectedModules: ['nutrition', 'training'], moduleVisibility: { nutrition: 'friends', training: 'friends' } });
-  await call(nino, 'PUT', '/social/me/wallpaper', { preset: 'alpine' });
-  await call(nino, 'PUT', '/training/profile', { shareWorkouts: true, shareRecords: true, shareLevel: true });
-  await call(nino, 'PUT', '/portal/arrangement', { order: ['training', 'nutrition'], sizes: { training: '4x2', nutrition: '4x2' } });
+  await (await db()).collection('users').updateOne({ email: emma.email }, { $set: { name: 'Emma' } });
+  for (const who of [emma, lucas]) await call(who, 'GET', '/social/me');
+  await call(emma, 'PUT', '/social/me', { username: 'emma', displayName: 'Emma Clarke', bio: 'Lifting, cooking, slowly getting stronger.', discoverable: true });
+  await call(lucas, 'PUT', '/social/me', { username: 'lucas', displayName: 'Lucas Martin', bio: 'Runner. Coffee first.', discoverable: true });
+  await call(emma, 'PUT', `/social/connections/${lucas.id}`, { action: 'request' });
+  await call(lucas, 'PUT', `/social/connections/${emma.id}`, { action: 'accept' });
+  await call(emma, 'PUT', '/portal', { selectedModules: ['nutrition', 'training'], moduleVisibility: { nutrition: 'friends', training: 'friends' } });
+  await call(emma, 'PUT', '/social/me/wallpaper', { preset: 'alpine' });
+  await call(emma, 'PUT', '/training/profile', { shareWorkouts: true, shareRecords: true, shareLevel: true });
+  await call(emma, 'PUT', '/portal/arrangement', { order: ['training', 'nutrition'], sizes: { training: '4x2', nutrition: '4x2' } });
 
   // Food: a profile with targets, a normal day so far, and weigh-ins over two weeks.
-  await call(nino, 'PUT', '/nutrition/profile', { sex: 'female', heightCm: 168, birthDate: '1996-04-12', goal: 'maintain', shareMeals: true });
+  await call(emma, 'PUT', '/nutrition/profile', { sex: 'female', heightCm: 168, birthDate: '1996-04-12', goal: 'maintain', shareMeals: true });
   const foods: Record<string, { id: string }> = {};
-  for (const [key, food] of Object.entries(FOODS)) foods[key] = await makeFood(nino, food);
+  for (const [key, food] of Object.entries(FOODS)) foods[key] = await makeFood(emma, food);
   // Home asks the server for today, the Food screen uses the phone's day; between midnight UTC and
   // the day's start they differ, so the demo day is logged on both.
   const days = [...new Set([today(), new Date().toISOString().slice(0, 10)])];
   const log = async (slot: string, key: string, amount: number) => {
-    for (const day of days) await call(nino, 'POST', '/nutrition/entries', { day, slot, foodId: foods[key].id, amount });
+    for (const day of days) await call(emma, 'POST', '/nutrition/entries', { day, slot, foodId: foods[key].id, amount });
   };
   await log('breakfast', 'yogurt', 200);
   await log('breakfast', 'granola', 45);
@@ -77,12 +77,12 @@ test('store screenshots', async ({ page }) => {
   await log('snack', 'almonds', 25);
   await log('snack', 'banana', 120);
   for (let n = 13, grams = 64_900; n >= 0; n -= 2, grams -= 150) {
-    await call(nino, 'PUT', `/nutrition/weigh-ins?today=${today()}`, { day: daysAgo(n), weightGrams: grams });
+    await call(emma, 'PUT', `/nutrition/weigh-ins?today=${today()}`, { day: daysAgo(n), weightGrams: grams });
   }
 
   // Training: four lifts, three workouts a week for two weeks, a little heavier each time.
   const lift = async (name: string, muscle: string) =>
-    call<{ id: string }>(nino, 'POST', '/training/exercises', { name, primaryMuscles: [muscle], equipmentType: 'barbell', measure: 'weight_reps' });
+    call<{ id: string }>(emma, 'POST', '/training/exercises', { name, primaryMuscles: [muscle], equipmentType: 'barbell', measure: 'weight_reps' });
   const squat = await lift('Back squat', 'quadriceps');
   const bench = await lift('Bench press', 'chest');
   const row = await lift('Barbell row', 'lats');
@@ -90,17 +90,17 @@ test('store screenshots', async ({ page }) => {
   const workout = async (day: string, list: [{ id: string }, number][], finish: boolean) => {
     // A real hour at the gym in the evening (live: started an hour ago), so durations are not 0.
     const started = finish ? new Date(`${day}T15:00:00Z`) : new Date(Date.now() - 50 * 60_000);
-    const session = await call<{ id: string }>(nino, 'POST', '/training/sessions', { requestId: randomUUID(), day, startedAt: started.toISOString() });
+    const session = await call<{ id: string }>(emma, 'POST', '/training/sessions', { requestId: randomUUID(), day, startedAt: started.toISOString() });
     let minute = 4;
     for (const [exercise, kg] of list) {
-      const added = await call<{ id: string }>(nino, 'POST', `/training/sessions/${session.id}/exercises`, { requestId: randomUUID(), exerciseId: exercise.id });
+      const added = await call<{ id: string }>(emma, 'POST', `/training/sessions/${session.id}/exercises`, { requestId: randomUUID(), exerciseId: exercise.id });
       for (let set = 0; set < 3; set++, minute += 5) {
         // Each set at its own time in the workout: a workout cannot end before its last set.
         const loggedAt = new Date(Math.min(started.getTime() + minute * 60_000, Date.now())).toISOString();
-        await call(nino, 'POST', `/training/sessions/${session.id}/exercises/${added.id}/sets`, { requestId: randomUUID(), reps: set === 2 ? 6 : 8, weightGrams: kg * 1000, loggedAt });
+        await call(emma, 'POST', `/training/sessions/${session.id}/exercises/${added.id}/sets`, { requestId: randomUUID(), reps: set === 2 ? 6 : 8, weightGrams: kg * 1000, loggedAt });
       }
     }
-    if (finish) await call(nino, 'POST', `/training/sessions/${session.id}/finish`, { endedAt: new Date(started.getTime() + 58 * 60_000).toISOString() });
+    if (finish) await call(emma, 'POST', `/training/sessions/${session.id}/finish`, { endedAt: new Date(started.getTime() + 58 * 60_000).toISOString() });
     return session;
   };
   const plan: [number, [{ id: string }, number][]][] = [
@@ -115,15 +115,15 @@ test('store screenshots', async ({ page }) => {
   for (const [n, list] of plan) await workout(daysAgo(n), list, true);
 
   // Social: a post with a comment and likes, and a short conversation.
-  const post = await call<{ id: string }>(nino, 'POST', '/posts', { requestId: randomUUID(), title: 'New deadlift best', caption: '90 kg for 8 today. Two weeks ago 80 felt heavy. Slow and steady.', audience: 'friends' });
-  await call(beka, 'PUT', `/posts/${post.id}/like`);
-  await call(beka, 'POST', `/posts/${post.id}/comments`, { requestId: randomUUID(), text: 'That is huge, well done! 💪' });
-  await call(beka, 'POST', '/posts', { requestId: randomUUID(), title: 'Sunday long run', caption: '18 km along the river, the first cold morning of the year.', audience: 'friends' });
-  const chat = await call<{ id: string }>(nino, 'POST', '/messages/conversations', { userId: beka.id });
-  await call(beka, 'POST', `/messages/conversations/${chat.id}/messages`, { requestId: randomUUID(), text: 'Training tomorrow at 8?' });
-  await call(nino, 'POST', `/messages/conversations/${chat.id}/messages`, { requestId: randomUUID(), text: 'Yes! Legs day, bring coffee ☕' });
+  const post = await call<{ id: string }>(emma, 'POST', '/posts', { requestId: randomUUID(), title: 'New deadlift best', caption: '90 kg for 8 today. Two weeks ago 80 felt heavy. Slow and steady.', audience: 'friends' });
+  await call(lucas, 'PUT', `/posts/${post.id}/like`);
+  await call(lucas, 'POST', `/posts/${post.id}/comments`, { requestId: randomUUID(), text: 'That is huge, well done! 💪' });
+  await call(lucas, 'POST', '/posts', { requestId: randomUUID(), title: 'Sunday long run', caption: '18 km along the river, the first cold morning of the year.', audience: 'friends' });
+  const chat = await call<{ id: string }>(emma, 'POST', '/messages/conversations', { userId: lucas.id });
+  await call(lucas, 'POST', `/messages/conversations/${chat.id}/messages`, { requestId: randomUUID(), text: 'Training tomorrow at 8?' });
+  await call(emma, 'POST', `/messages/conversations/${chat.id}/messages`, { requestId: randomUUID(), text: 'Yes! Legs day, bring coffee ☕' });
 
-  await signIn(page, nino);
+  await signIn(page, emma);
 
   // 1. Home, on the friends' feed.
   await page.goto('/');
@@ -154,7 +154,7 @@ test('store screenshots', async ({ page }) => {
 
   // 5. Messages.
   await page.goto('/messages');
-  await expect(page.getByText('Beka').first()).toBeVisible();
+  await expect(page.getByText('Lucas').first()).toBeVisible();
   await shot(page, '5-messages');
 
   // 6. A workout in progress.
@@ -164,7 +164,7 @@ test('store screenshots', async ({ page }) => {
   await shot(page, '6-workout');
 
   // 7. Training after it: the week, records and level.
-  await call(nino, 'POST', `/training/sessions/${live.id}/finish`, {});
+  await call(emma, 'POST', `/training/sessions/${live.id}/finish`, {});
   await page.goto('/training');
   await page.waitForTimeout(1500);
   await shot(page, '7-training');
