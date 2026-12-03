@@ -9,6 +9,7 @@ const PAGES = [
   { href: '/rules', label: 'Community rules' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/refunds', label: 'Refunds' },
+  { href: '/delete-account', label: 'Delete your account' },
 ];
 
 /** The frame of the three public documents: readable signed in or not, and by a search engine. */

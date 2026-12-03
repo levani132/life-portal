@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: A public page on deleting your account
+
+- lifeportal.one/delete-account says how to delete an account in the app or, without it, by email,
+  and what is deleted. Google Play and the App Store ask for this page; it is linked from the
+  sign-in page and the legal pages.
+
 ## 2026-12-02: Your wallpaper is behind every tab
 
 - Messages and Search now show your wallpaper too, like Home and your portal, with the Messages
