@@ -30,7 +30,7 @@ export function keptSeen<T>(data: T): T {
   // Emptied, not removed: a kept copy is drawn by the same screens as the fresh answer, and a
   // missing list crashed the profile (2026-12-03).
   if (data && typeof data === 'object' && !Array.isArray(data) && Array.isArray((data as Record<string, unknown>)['widgets'])) {
-    return { ...(data as Record<string, unknown>), widgets: [] } as T;
+    return { ...(data as Record<string, unknown>), widgets: [], widgetsWithheld: true } as T;
   }
   return data;
 }

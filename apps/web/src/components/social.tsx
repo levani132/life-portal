@@ -60,6 +60,7 @@ import { useAuth } from '../lib/auth-context';
 import { prepareAvatar, uploadMedia } from '../lib/media';
 import { useOfflineCopy } from '../lib/offline/use-offline-copy';
 import { keptStartupProfile } from '../lib/offline/startup';
+import { WidgetSkeleton } from './skeletons';
 import { requestNotificationOffer } from './notifications';
 import { messagingAvailable, openConversation } from './messages';
 import { PortalGrid } from './portal-grid';
@@ -606,7 +607,13 @@ export function ProfileView({ userId }: { userId?: string }) {
       ) : (
         // The portal's spacing is tight throughout, in step with its 8 px edge.
         <div className="mt-2">
-          {person.widgets.length ? (
+          {!person.widgets.length && (person as { widgetsWithheld?: boolean }).widgetsWithheld ? (
+            // LP-156: the copy kept on the phone has no widgets by rule; they are on their way.
+            <div className="grid gap-2 sm:grid-cols-2" aria-busy="true">
+              <WidgetSkeleton />
+              <WidgetSkeleton />
+            </div>
+          ) : person.widgets.length ? (
             <>
               {/* Spec 046: the portal's widgets, read only; arranged only by its owner, as themselves. */}
               <PortalGrid widgets={person.widgets} arrangeable={own && viewAs === 'normal' && !actingPageId()} ownerId={person.userId} viewAs={viewAs} />

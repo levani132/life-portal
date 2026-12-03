@@ -15,6 +15,6 @@ it('never keeps money, work, settings, admin or a search', () => {
 });
 
 it('drops a profile’s widgets, which can show money', () => {
-  expect(keptSeen({ displayName: 'Ana', widgets: [{ module: 'loans' }] })).toEqual({ displayName: 'Ana', widgets: [] });
+  expect(keptSeen({ displayName: 'Ana', widgets: [{ module: 'loans' }] })).toEqual({ displayName: 'Ana', widgets: [], widgetsWithheld: true });
   expect(keptSeen([1, 2])).toEqual([1, 2]);
 });

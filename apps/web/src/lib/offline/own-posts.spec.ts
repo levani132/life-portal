@@ -87,7 +87,7 @@ describe('own posts kept for reading offline (spec 033)', () => {
 
   it('keeps the own profile header without its shared widgets, which can show money', async () => {
     const profile = { userId: ME, username: 'me', displayName: 'Me', bio: '', relationship: 'self', muted: false, friendCount: 2, widgets: [{ module: 'cashflow' }] } as never;
-    expect(keptOwnProfile(profile)).toEqual({ userId: ME, username: 'me', displayName: 'Me', bio: '', relationship: 'self', muted: false, friendCount: 2, widgets: [] });
+    expect(keptOwnProfile(profile)).toEqual({ userId: ME, username: 'me', displayName: 'Me', bio: '', relationship: 'self', muted: false, friendCount: 2, widgets: [], widgetsWithheld: true });
     get.mockResolvedValueOnce(profile);
     await getWithOfflineCopy('/social/me?preview=normal&today=2026-11-14');
     await flush();

@@ -42,5 +42,7 @@ export function keptOwnProfile(profile: SocialProfile | null | undefined): Socia
     ...(discoverable !== undefined ? { discoverable } : {}),
     ...(friendCount !== undefined ? { friendCount } : {}),
     widgets: [],
-  };
+    // LP-156: a kept copy has no widgets by rule; the screen waits for them rather than saying there are none.
+    widgetsWithheld: true,
+  } as SocialProfile;
 }
