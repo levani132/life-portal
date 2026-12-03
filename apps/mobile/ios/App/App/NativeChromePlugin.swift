@@ -551,14 +551,21 @@ final class LpTabCell: UIControl {
         }
     }
 
+    private func setHidden(_ view: UIView, _ hidden: Bool) {
+        if view.isHidden != hidden { view.isHidden = hidden }
+    }
+
     func show(_ item: LpTabItem, compact: Bool, style: LpTabStyle) {
         accessibilityLabel = item.label
         accessibilityTraits = item.selected ? [.button, .selected] : [.button]
         isAccessibilityElement = true
 
         let isAction = item.kind == "action"
-        action.isHidden = !isAction
-        column.isHidden = false
+        // Set `isHidden` only when it changes: inside an animation, UIKit counts a stack view's
+        // repeated `isHidden = true` and needs as many `false`, so a label hidden while scrolling
+        // stayed hidden for good (owner, 2026-12-03).
+        setHidden(action, !isAction)
+        setHidden(column, false)
         title.text = item.title
         let showTitle: Bool
         switch style.labels {
@@ -566,8 +573,9 @@ final class LpTabCell: UIControl {
         case "none": showTitle = false
         default: showTitle = item.selected
         }
-        title.isHidden = isAction || compact || item.title.isEmpty || !showTitle
-        title.alpha = title.isHidden ? 0 : 1
+        let hideTitle = isAction || compact || item.title.isEmpty || !showTitle
+        setHidden(title, hideTitle)
+        title.alpha = hideTitle ? 0 : 1
 
         actionSizeConstraints.forEach { $0.constant = style.actionSize }
         action.layer.cornerRadius = style.actionSize / 2
@@ -603,7 +611,7 @@ final class LpTabCell: UIControl {
         }
 
         badge.text = item.badge.map { " \($0) " }
-        badge.isHidden = item.badge == nil
+        setHidden(badge, item.badge == nil)
         bringSubviewToFront(badge)
     }
 
@@ -636,6 +644,11 @@ struct LpButtonSpec {
     let label: String
     let frame: CGRect
     let badge: String?
+    /// Text beside the symbol (the camera's "Search"): the button then takes the web's width.
+    let title: String?
+    /// Always dark glass (over the camera), whatever the theme.
+    let dark: Bool
+    let disabled: Bool
 
     init?(_ object: JSObject) {
         func number(_ key: String) -> CGFloat? {
@@ -650,6 +663,10 @@ struct LpButtonSpec {
         self.frame = CGRect(x: x, y: y, width: width, height: height)
         let badge = object["badge"] as? String
         self.badge = (badge?.isEmpty ?? true) ? nil : badge
+        let title = object["title"] as? String
+        self.title = (title?.isEmpty ?? true) ? nil : title
+        self.dark = object["dark"] as? Bool ?? false
+        self.disabled = object["disabled"] as? Bool ?? false
     }
 }
 
@@ -687,12 +704,26 @@ final class LpButtonLayer: UIView {
         }
         for spec in specs {
             let view = views[spec.id] ?? make(spec.id)
-            // A square of the smaller side, centred where the web put it: always round.
+            // A symbol alone: a square of the smaller side, centred where the web put it (round).
+            // With text: the web's own width, a capsule.
             let side = min(spec.frame.width, spec.frame.height)
-            view.button.frame = CGRect(x: spec.frame.midX - side / 2, y: spec.frame.midY - side / 2, width: side, height: side)
+            view.button.frame = spec.title == nil
+                ? CGRect(x: spec.frame.midX - side / 2, y: spec.frame.midY - side / 2, width: side, height: side)
+                : spec.frame
             var config = view.button.configuration ?? Self.baseConfiguration()
-            config.image = UIImage(systemName: spec.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
+            config.image = UIImage(systemName: spec.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: spec.title == nil ? 17 : 14, weight: .medium))
+            config.title = spec.title
+            config.imagePadding = 6
+            if let title = spec.title {
+                var text = AttributeContainer()
+                text.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+                config.attributedTitle = AttributedString(title, attributes: text)
+            } else {
+                config.attributedTitle = nil
+            }
             view.button.configuration = config
+            view.button.overrideUserInterfaceStyle = spec.dark ? .dark : .unspecified
+            view.button.isEnabled = !spec.disabled
             view.button.accessibilityLabel = spec.badge.map { "\(spec.label), \($0) new" } ?? spec.label
             view.badge.text = spec.badge.map { " \($0) " }
             view.badge.isHidden = spec.badge == nil

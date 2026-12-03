@@ -163,7 +163,12 @@ app as"). So tabs, names, icons and badges change with a web update; only drawin
   (`UIButton.Configuration.glass()`) through `NativeGlassButton`: an invisible stand-in holds the
   place in the header, its rect is sent (`setButtons`) for a moment after anything that can move
   it (scroll, touch, resize, a dialog, the header's own `style`), never on an idle page, and a tap
-  comes back as `buttonTap`. Hidden while a dialog is open.
+  comes back as `buttonTap`. Hidden while a dialog is open. The same component makes the camera
+  screens' fixed buttons glass (Food camera: close, Search with its text; Post camera: switch
+  camera; the composer's close), dark over the camera (`dark`). Not the shutter (a custom ring,
+  held to record) and not the photo-library buttons: iOS opens the photo picker only from a tap in
+  the page itself. A stack view's `isHidden` is set only when it changes: repeated `true` inside an
+  animation is counted, and the tab names stayed hidden after a scroll.
 - "…" menus (a post's options, `DropdownMenu`, a message's options) open as iOS action sheets
   (`showActions`, `chooseNativeAction()`); the web menu stays everywhere else. Confirms
   (`window.confirm`) were already native: Capacitor shows them as iOS alerts. Dialogs holding web

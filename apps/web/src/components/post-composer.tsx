@@ -57,6 +57,7 @@ import { TrainingAttachmentView } from './training/training-post';
 import { PublishedFoodMacros, PublishedNutritionSummary } from './published-nutrition';
 import { ErrorNote, Spinner } from './ui';
 import { requestNotificationOffer } from './notifications';
+import { NativeGlassButton } from './native-glass-button';
 
 const audiences = {
   private: { label: 'Only me', icon: Lock },
@@ -524,6 +525,7 @@ export function PostComposer({
         }}
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-border px-2 pb-2 pt-[calc(var(--top-chrome)+0.25rem)]">
+          <NativeGlassButton id="post-close" symbol="xmark" label="Close" onTap={onClose}>
           <button
             type="button"
             aria-label="Close"
@@ -532,6 +534,7 @@ export function PostComposer({
           >
             <X size={22} />
           </button>
+          </NativeGlassButton>
           {onFood ? (
             <div className="flex flex-1 justify-center">
               <div className="flex rounded-full bg-ink/5 p-0.5 text-sm font-semibold" role="tablist" aria-label="Camera mode">
@@ -833,6 +836,7 @@ export function PostComposer({
               >
                 <span className="flex items-center gap-2">
                   {camera === 'full' ? (
+                    <NativeGlassButton id="post-camera-close" symbol="xmark" label="Close" dark onTap={onClose}>
                     <button
                       type="button"
                       aria-label="Close"
@@ -842,6 +846,7 @@ export function PostComposer({
                     >
                       <X size={22} />
                     </button>
+                    </NativeGlassButton>
                   ) : (
                     <span className="h-10 w-10" />
                   )}

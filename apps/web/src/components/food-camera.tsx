@@ -18,6 +18,7 @@ import { FoodForm } from './food-form';
 import { LogFoodModal } from './log-food-modal';
 import { MealGuessReview } from './meal-guess-review';
 import { haptic } from '../lib/haptics';
+import { NativeGlassButton } from './native-glass-button';
 
 /** How often a frame is read for a barcode. */
 const SCAN_EVERY_MS = 280;
@@ -214,9 +215,13 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           leaving && 'opacity-0',
         )}
       >
+        {/* LP-73: iOS glass buttons over the camera in the iPhone app. */}
+        <NativeGlassButton id="camera-close" symbol="xmark" label="Close" dark onTap={onClose}>
         <button type="button" aria-label="Close" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur">
           <X size={20} />
         </button>
+        </NativeGlassButton>
+        <NativeGlassButton id="camera-search" symbol="magnifyingglass" label="Search" title="Search" dark width={108} onTap={() => setLogging({ slot: mealContextNow(dayStartHour).slot })}>
         <button
           type="button"
           onClick={() => setLogging({ slot: mealContextNow(dayStartHour).slot })}
@@ -224,6 +229,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
         >
           <Search size={16} aria-hidden /> Search
         </button>
+        </NativeGlassButton>
       </div>
 
       <p

@@ -77,17 +77,27 @@ export function NativeGlassButton({
   symbol,
   label,
   badge,
+  title,
+  dark,
+  disabled,
   onTap,
   size = 40,
+  width,
   children,
 }: {
   id: string;
   symbol: string;
   label: string;
   badge?: string;
+  /** Text beside the symbol. */
+  title?: string;
+  /** Always dark glass (over the camera). */
+  dark?: boolean;
+  disabled?: boolean;
   onTap: () => void;
-  /** The stand-in's side, in CSS pixels. */
+  /** The stand-in's height (and width, unless `width` is given), in CSS pixels. */
   size?: number;
+  width?: number;
   /** The web button, used where the plugin is not. */
   children: ReactNode;
 }) {
@@ -100,14 +110,18 @@ export function NativeGlassButton({
   useEffect(() => {
     const el = place.current;
     if (!native || !el) return;
-    entries.set(id, { spec: { id, symbol, label, ...(badge ? { badge } : {}) }, el, onTap: () => tap.current() });
+    entries.set(id, {
+      spec: { id, symbol, label, ...(badge ? { badge } : {}), ...(title ? { title } : {}), ...(dark ? { dark } : {}), ...(disabled ? { disabled } : {}) },
+      el,
+      onTap: () => tap.current(),
+    });
     start();
     return () => {
       entries.delete(id);
       stopIfEmpty();
     };
-  }, [native, id, symbol, label, badge]);
+  }, [native, id, symbol, label, badge, title, dark, disabled]);
 
   if (!native) return <>{children}</>;
-  return <span ref={place} aria-hidden className="inline-block shrink-0" style={{ width: size, height: size }} />;
+  return <span ref={place} aria-hidden className="inline-block shrink-0" style={{ width: width ?? size, height: size }} />;
 }

@@ -16,6 +16,7 @@ import {
   releaseCamera,
 } from '../lib/camera-stream';
 import { haptic } from '../lib/haptics';
+import { NativeGlassButton } from './native-glass-button';
 
 /** Holding the shutter this long starts a video instead of taking a photo. */
 const HOLD_MS = 300;
@@ -278,6 +279,7 @@ export function CameraView({
             className={`block rounded-full transition-all duration-200 ${recording ? 'h-7 w-7 rounded-lg bg-danger-solid' : 'h-[60px] w-[60px] bg-white'}`}
           />
         </button>
+        <NativeGlassButton id="camera-flip" symbol="arrow.triangle.2.circlepath.camera" label="Switch camera" dark disabled={recording} size={44} onTap={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}>
         <button
           type="button"
           aria-label="Switch camera"
@@ -288,6 +290,7 @@ export function CameraView({
         >
           <RefreshCw size={20} />
         </button>
+        </NativeGlassButton>
       </div>
     </div>
   );
