@@ -291,7 +291,7 @@ export class WeighIn {
    * only days with no weigh-in and updates only its own; editing the day in the app clears this,
    * so from then on the reading is the person's and no import touches it.
    */
-  @Prop({ enum: ['appleHealth', 'healthConnect'] }) source?: 'appleHealth' | 'healthConnect';
+  @Prop({ type: String, enum: ['appleHealth', 'healthConnect'] }) source?: 'appleHealth' | 'healthConnect';
 }
 
 export const WeighInSchema = SchemaFactory.createForClass(WeighIn);

@@ -22,7 +22,16 @@ export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as con
  * One workout as History lists it. Training passes `onOpen`; a portal (spec 046) shows the same
  * row read only, without an id to open.
  */
-export function HistoryRow({ session, onOpen }: { session: Omit<SessionListItem, 'id' | 'startedAt' | 'endedAt'>; onOpen?: () => void }) {
+export function HistoryRow({
+  session,
+  onOpen,
+  alongside = [],
+}: {
+  session: Omit<SessionListItem, 'id' | 'startedAt' | 'endedAt'>;
+  onOpen?: () => void;
+  /** LP-153: the same workout as another app recorded it (the Watch), shown on ours. */
+  alongside?: { sourceName: string; energyKcal?: number }[];
+}) {
   const weekday = weekdayOf(session.day);
   const body = (
     <>
@@ -50,6 +59,12 @@ export function HistoryRow({ session, onOpen }: { session: Omit<SessionListItem,
         </span>
         {session.plan && <span className="block truncate text-xs text-ink-muted">{session.plan.planName}</span>}
         <span className="block truncate text-xs text-ink-faint">{session.exerciseNames.join(', ') || 'No exercises'}</span>
+        {alongside.map((other, index) => (
+          <span key={index} className="block truncate text-xs text-ink-muted">
+            ⌚ {other.sourceName}
+            {other.energyKcal ? ` · ${other.energyKcal} kcal` : ''}
+          </span>
+        ))}
       </span>
       <span className="shrink-0 text-right text-xs tabular-nums text-ink-muted">
         <span className="block font-semibold text-ink">{session.setCount} {session.setCount === 1 ? 'set' : 'sets'}</span>

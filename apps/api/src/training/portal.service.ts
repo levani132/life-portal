@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { PortalTraining } from '@life-portal/shared-types';
@@ -10,6 +10,7 @@ import { TrainingRankService } from './rank.service';
 import { TrainingSummaryService } from './summary.service';
 import { SessionsService } from './sessions.service';
 import { WorkoutExercise, WorkoutSession } from './training.schemas';
+import { ExternalWorkoutRow } from './external-workouts';
 
 type SessionRow = WorkoutSession & { _id: unknown };
 const RECORD_DAYS = 60;
@@ -32,12 +33,21 @@ export class TrainingPortalService {
     private readonly ranks: TrainingRankService,
     private readonly catalogue: CatalogueService,
     private readonly history: SessionsService,
+    /** LP-153: other apps' workouts keep the week streak going; nothing else of them is shown. */
+    @Optional() @InjectModel(ExternalWorkoutRow.name) private readonly external?: Model<ExternalWorkoutRow>,
   ) {}
 
   /** Which parts the owner shares, for Home's card on the portal. */
   async shares(userId: string): Promise<{ workouts: boolean; records: boolean }> {
     const profile = await this.profiles.read(userId);
     return { workouts: profile.shareWorkouts, records: profile.shareRecords };
+  }
+
+  /** The days other apps recorded a workout, for the streak only (LP-153). */
+  private async externalDays(userId: string, today: string): Promise<string[]> {
+    if (!this.external) return [];
+    const rows = await this.external.find({ userId, day: { $gte: addDays(today, -STREAK_DAYS), $lte: today } }).select('day').lean<{ day: string }[]>();
+    return rows.map((row) => row.day);
   }
 
   async portal(userId: string, today: string): Promise<PortalTraining | undefined> {
@@ -59,7 +69,7 @@ export class TrainingPortalService {
       out.workouts = {
         thisWeek: week.workoutsThisWeek,
         minutesThisWeek: Math.round(week.secondsThisWeek / 60),
-        streakWeeks: trainingWeekStreak(timed.map((row) => row.day), today),
+        streakWeeks: trainingWeekStreak([...timed.map((row) => row.day), ...(await this.externalDays(userId, today))], today),
         days: portalTrainingWeek(today, timed),
         // As History lists them: finished only, no ids (nothing on a portal opens a workout yet),
         // and never the workout's photo (LP-116): that is the person's own, shared only by posting.

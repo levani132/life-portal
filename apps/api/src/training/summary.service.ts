@@ -5,10 +5,13 @@ import type { Measure, RecordEntry, TrainingSummary } from '@life-portal/shared-
 import {
   RECENT_RECORD_DAYS,
   addDays,
+  mergeExternalWorkouts,
   recordEntryFor,
   sessionDurationSeconds,
   weekSummary,
+  weekdayOf,
 } from '@life-portal/shared-domain';
+import { ExternalWorkoutRow } from './external-workouts';
 import { PlansService } from './plans.service';
 import { TrainingProfileService } from './profile.service';
 import { ProgressService } from './progress.service';
@@ -33,7 +36,28 @@ export class TrainingSummaryService {
     private readonly progress: ProgressService,
     private readonly profiles: TrainingProfileService,
     @Optional() private readonly plans?: PlansService,
+    /** LP-153: other apps' workouts, counted beside ours. */
+    @Optional() @InjectModel(ExternalWorkoutRow.name) private readonly external?: Model<ExternalWorkoutRow>,
   ) {}
+
+  /** LP-153: other apps' workouts this week that are not one of ours (merged ones count as ours). */
+  private async otherThisWeek(userId: string, today: string, ours: SessionRow[]): Promise<number> {
+    if (!this.external) return 0;
+    const monday = addDays(today, -((weekdayOf(today) + 6) % 7));
+    const rows = await this.external
+      .find({ userId, day: { $gte: monday, $lte: today } })
+      .select('startedAt endedAt')
+      .lean<{ startedAt: Date; endedAt: Date }[]>();
+    if (!rows.length) return 0;
+    const sessions = ours.map((row) => ({
+      id: String((row as SessionRow & { _id: unknown })._id),
+      startedAt: row.startedAt.toISOString(),
+      // A workout still open runs until now: the Watch recording it alongside is the usual case.
+      endedAt: (row.endedAt ?? new Date()).toISOString(),
+    }));
+    const externals = rows.map((row) => ({ startedAt: row.startedAt.toISOString(), endedAt: row.endedAt.toISOString() }));
+    return mergeExternalWorkouts(sessions, externals).standalone.length;
+  }
 
   async summary(userId: string, today: string): Promise<TrainingSummary> {
     // 14 days covers this week (at most 7) and the record window.
@@ -79,8 +103,10 @@ export class TrainingSummaryService {
       this.recentRecords(userId, exerciseRows, since, today),
       open ? undefined : this.plans?.nextUp(userId, today),
     ]);
+    const other = await this.otherThisWeek(userId, today, recent);
     return {
       ...weekSummary({ sessions, records, today }),
+      ...(other ? { otherWorkoutsThisWeek: other } : {}),
       weightUnit: profile.weightUnit,
       ...(nextPlanWorkout ? { nextPlanWorkout } : {}),
     };

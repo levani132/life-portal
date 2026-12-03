@@ -22,6 +22,7 @@ public class LpHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "requestAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readWeights", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readWorkouts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestWriteAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "writeStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "writeWorkouts", returnType: CAPPluginReturnPromise),
@@ -38,6 +39,7 @@ public class LpHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         if let steps = HKObjectType.quantityType(forIdentifier: .stepCount) { types.insert(steps) }
         if let energy = HKObjectType.quantityType(forIdentifier: .activeEnergyBurned) { types.insert(energy) }
         if let mass = HKObjectType.quantityType(forIdentifier: .bodyMass) { types.insert(mass) }
+        types.insert(HKObjectType.workoutType())
         return types
     }
 
@@ -148,6 +150,77 @@ public class LpHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["weights": rows])
         }
         store.execute(query)
+    }
+
+    /// LP-153: workouts other apps saved (never ours), with what was deleted since `anchor` (a
+    /// base64 `HKQueryAnchor` from the last call; without one, the last 60 days). Answers the new anchor.
+    @objc func readWorkouts(_ call: CAPPluginCall) {
+        var anchor: HKQueryAnchor?
+        if let text = call.getString("anchor"), let data = Data(base64Encoded: text) {
+            anchor = try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
+        }
+        let predicate = anchor == nil ? HKQuery.predicateForSamples(withStart: Date().addingTimeInterval(-60 * 86_400), end: nil, options: []) : nil
+        let query = HKAnchoredObjectQuery(type: HKObjectType.workoutType(), predicate: predicate, anchor: anchor, limit: 500) { _, added, deleted, newAnchor, error in
+            if let error = error {
+                call.reject(error.localizedDescription)
+                return
+            }
+            let calendar = Calendar.current
+            let workouts: [[String: Any]] = (added as? [HKWorkout] ?? [])
+                .filter { $0.sourceRevision.source.bundleIdentifier != Bundle.main.bundleIdentifier }
+                .map { workout in
+                    let parts = calendar.dateComponents([.year, .month, .day], from: workout.startDate)
+                    var row: [String: Any] = [
+                        "healthId": workout.uuid.uuidString,
+                        "activity": LpHealthPlugin.activity(workout.workoutActivityType),
+                        "sourceName": workout.sourceRevision.source.name,
+                        "startedAt": LpHealthPlugin.iso(workout.startDate),
+                        "endedAt": LpHealthPlugin.iso(workout.endDate),
+                        "day": String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1),
+                        "durationSeconds": Int(workout.duration.rounded()),
+                    ]
+                    if let kcal = LpHealthPlugin.energy(workout) { row["energyKcal"] = Int(kcal.rounded()) }
+                    if let meters = workout.totalDistance?.doubleValue(for: .meter()), meters > 0 { row["distanceMeters"] = Int(meters.rounded()) }
+                    return row
+                }
+            var result: [String: Any] = ["workouts": workouts, "deleted": (deleted ?? []).map { $0.uuid.uuidString }]
+            if let newAnchor = newAnchor, let data = try? NSKeyedArchiver.archivedData(withRootObject: newAnchor, requiringSecureCoding: true) {
+                result["anchor"] = data.base64EncodedString()
+            }
+            call.resolve(result)
+        }
+        store.execute(query)
+    }
+
+    private static func energy(_ workout: HKWorkout) -> Double? {
+        if #available(iOS 16.0, *), let type = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned),
+           let sum = workout.statistics(for: type)?.sumQuantity() {
+            return sum.doubleValue(for: .kilocalorie())
+        }
+        return workout.totalEnergyBurned?.doubleValue(for: .kilocalorie())
+    }
+
+    /// Health's activity types, in the few groups Training shows (`EXTERNAL_WORKOUT_ACTIVITIES`).
+    private static func activity(_ type: HKWorkoutActivityType) -> String {
+        switch type {
+        case .running: return "run"
+        case .walking: return "walk"
+        case .hiking: return "hike"
+        case .cycling, .handCycling: return "ride"
+        case .swimming, .waterFitness: return "swim"
+        case .traditionalStrengthTraining, .functionalStrengthTraining, .coreTraining: return "strength"
+        case .highIntensityIntervalTraining, .crossTraining, .mixedCardio: return "hiit"
+        case .yoga, .pilates, .mindAndBody, .flexibility: return "yoga"
+        case .rowing, .paddleSports: return "row"
+        case .elliptical, .stairClimbing, .stairs, .stepTraining: return "elliptical"
+        case .dance, .socialDance, .cardioDance: return "dance"
+        case .soccer, .basketball, .tennis, .badminton, .volleyball, .americanFootball, .australianFootball, .rugby,
+             .hockey, .handball, .baseball, .softball, .cricket, .squash, .tableTennis, .racquetball, .golf,
+             .boxing, .kickboxing, .martialArts, .wrestling, .climbing, .skatingSports, .snowSports, .crossCountrySkiing,
+             .downhillSkiing, .snowboarding, .surfingSports, .sailing, .waterPolo, .pickleball:
+            return "sport"
+        default: return "other"
+        }
     }
 
     // MARK: Writing (LP-132 step 2). Each kind is its own permission, asked when it is switched on.

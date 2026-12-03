@@ -1,5 +1,6 @@
 import {
   CATALOGUE_EQUIPMENT_SUFFIX,
+  mergeExternalWorkouts,
   portalTrainingWeek,
   trainingWeekStreak,
   catalogueName,
@@ -528,5 +529,25 @@ describe('portal training (spec 046)', () => {
     ]);
     expect(week.map((row) => row.minutes)).toEqual([60, 0, 0, 0, 0, 0, 50]);
     expect(week[0].day).toBe('2026-11-20');
+  });
+});
+
+describe('mergeExternalWorkouts (LP-153)', () => {
+  const ours = [{ id: 'push', startedAt: '2026-12-03T08:00:00Z', endedAt: '2026-12-03T09:00:00Z' }];
+  it("attaches a Health workout that overlaps one of ours for more than half its time", () => {
+    const watch = { startedAt: '2026-12-03T08:05:00Z', endedAt: '2026-12-03T09:02:00Z' };
+    const { attached, standalone } = mergeExternalWorkouts(ours, [watch]);
+    expect(attached.get('push')).toEqual([watch]);
+    expect(standalone).toEqual([]);
+  });
+  it('keeps a workout of its own when it barely touches ours', () => {
+    const run = { startedAt: '2026-12-03T08:50:00Z', endedAt: '2026-12-03T09:40:00Z' };
+    const { attached, standalone } = mergeExternalWorkouts(ours, [run]);
+    expect(attached.size).toBe(0);
+    expect(standalone).toEqual([run]);
+  });
+  it('measures an open workout by its duration so far', () => {
+    const open = [{ id: 'open', startedAt: '2026-12-03T10:00:00Z', durationSeconds: 1800 }];
+    expect(mergeExternalWorkouts(open, [{ startedAt: '2026-12-03T10:05:00Z', endedAt: '2026-12-03T10:25:00Z' }]).attached.has('open')).toBe(true);
   });
 });

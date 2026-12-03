@@ -83,6 +83,7 @@ export interface SetValues {
   weightGrams?: number;
   assistGrams?: number;
   durationSeconds?: number;
+  /** Whole metres. */
   distanceMeters?: number;
 }
 
@@ -248,6 +249,11 @@ export interface ExerciseHistorySession {
 export interface TrainingSummary {
   /** Sessions whose day is in this Monday-based week, up to today. */
   workoutsThisWeek: number;
+  /**
+   * LP-153: workouts other apps saved to Apple Health this week that are not one of ours
+   * (`mergeExternalWorkouts`). Shown beside `workoutsThisWeek`, never added to it. Absent when none.
+   */
+  otherWorkoutsThisWeek?: number;
   secondsThisWeek: number;
   /** The newest record set in the last 14 days, if any. */
   latestRecord?: RecordEntry & { exerciseName: string };
@@ -922,3 +928,51 @@ export interface TrainingWeighInInput {
   weightGrams: number;
   baseVersion: number;
 }
+
+/**
+ * LP-153: a workout another app saved to Apple Health (the Watch's Workout app, Strava, Garmin…),
+ * read by the iPhone app. Shown in Training beside ours, never counted for ranks, records, levels
+ * or badges, never on a portal or in a post.
+ */
+export const EXTERNAL_WORKOUT_ACTIVITIES = [
+  'run',
+  'walk',
+  'hike',
+  'ride',
+  'swim',
+  'strength',
+  'hiit',
+  'yoga',
+  'row',
+  'elliptical',
+  'dance',
+  'sport',
+  'other',
+] as const;
+export type ExternalWorkoutActivity = (typeof EXTERNAL_WORKOUT_ACTIVITIES)[number];
+
+export interface ExternalWorkout {
+  id: string;
+  provider: 'appleHealth' | 'healthConnect';
+  activity: ExternalWorkoutActivity;
+  /** The app that recorded it, as Health names it ("Apple Watch", "Strava"). */
+  sourceName: string;
+  startedAt: string;
+  endedAt: string;
+  /** The phone's calendar day it started on. */
+  day: string;
+  durationSeconds: number;
+  energyKcal?: number;
+  /** Whole metres. */
+  distanceMeters?: number;
+}
+
+/** `POST /training/external-workouts/sync`: what changed in Health since the last sync. */
+export interface ExternalWorkoutSync {
+  provider: 'appleHealth' | 'healthConnect';
+  /** Health's own id for each, as `healthId`. */
+  upserts: (Omit<ExternalWorkout, 'id' | 'provider'> & { healthId: string })[];
+  /** Health ids deleted there. */
+  deletes: string[];
+}
+

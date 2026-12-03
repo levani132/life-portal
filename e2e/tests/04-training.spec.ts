@@ -60,3 +60,31 @@ test('while resting, the header follows the scroll and the timer never grows a g
   expect(Math.abs((await timer.boundingBox())!.y - (await header.boundingBox())!.height)).toBeLessThan(2);
   await snap(page, '04-rest-timer-header');
 });
+
+test('History shows a run another app saved to Apple Health, apart from ours (LP-153)', async ({ page }) => {
+  const ana = await account('Ana');
+  const started = new Date(Date.now() - 3 * 3600_000);
+  await call(ana, 'POST', '/training/external-workouts/sync', {
+    provider: 'appleHealth',
+    upserts: [
+      {
+        healthId: randomUUID(),
+        activity: 'run',
+        sourceName: 'Apple Watch',
+        startedAt: started.toISOString(),
+        endedAt: new Date(started.getTime() + 32 * 60_000).toISOString(),
+        day: today(),
+        durationSeconds: 32 * 60,
+        energyKcal: 310,
+        distanceMeters: 5200,
+      },
+    ],
+    deletes: [],
+  });
+  await signIn(page, ana);
+  await page.goto('/training');
+  await page.getByRole('tab', { name: 'History' }).filter({ visible: true }).first().click();
+  await expect(page.getByText('From Apple Watch').first()).toBeVisible();
+  await expect(page.getByText('5.2 km').first()).toBeVisible();
+  await snap(page, '04-history-other-apps');
+});

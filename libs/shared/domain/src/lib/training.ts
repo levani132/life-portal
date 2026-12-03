@@ -653,3 +653,35 @@ export function portalTrainingWeek(today: string, sessions: readonly { day: stri
     return { day, minutes: Math.round(seconds / 60) };
   });
 }
+
+/**
+ * LP-153: which Health workouts from other apps are really one of ours. A Health workout that
+ * overlaps one of our workouts for more than half of its own time is the same workout (the Watch's
+ * Workout app running while it was logged here): it is attached to ours (its energy shown there)
+ * instead of listed again. Everything else is a workout of its own, from another app. Pure.
+ */
+export function mergeExternalWorkouts<
+  S extends { id: string; startedAt: string; endedAt?: string; durationSeconds?: number },
+  E extends { startedAt: string; endedAt: string },
+>(sessions: readonly S[], externals: readonly E[]): { attached: Map<string, E[]>; standalone: E[] } {
+  const attached = new Map<string, E[]>();
+  const standalone: E[] = [];
+  const spans = sessions.map((session) => {
+    const start = Date.parse(session.startedAt);
+    const end = session.endedAt ? Date.parse(session.endedAt) : start + (session.durationSeconds ?? 0) * 1000;
+    return { id: session.id, start, end };
+  });
+  for (const external of externals) {
+    const start = Date.parse(external.startedAt);
+    const end = Date.parse(external.endedAt);
+    const length = Math.max(1, end - start);
+    let best: { id: string; overlap: number } | null = null;
+    for (const span of spans) {
+      const overlap = Math.min(end, span.end) - Math.max(start, span.start);
+      if (overlap > length / 2 && (!best || overlap > best.overlap)) best = { id: span.id, overlap };
+    }
+    if (best) attached.set(best.id, [...(attached.get(best.id) ?? []), external]);
+    else standalone.push(external);
+  }
+  return { attached, standalone };
+}

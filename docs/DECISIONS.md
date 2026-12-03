@@ -3649,3 +3649,11 @@ for that one account and nothing else (`@TokenAuth()` + `HealthKeyGuard`), and r
 Disconnect. Writing to Health reads what the server already returns instead of hooking every
 place that logs (offline queue included), and is idempotent by Health's own sync identifiers.
 
+## 2026-12-03: Other apps' workouts are shown, never mixed into ours (LP-153)
+
+Owner's decisions: other apps' workouts count for "this week" (shown apart, "2 +1") and for active
+days and the week streak, never for ranks, records, levels or badges, and stay private (only the
+streak count reaches a portal). One recorded alongside ours is the same workout: the overlap rule
+(more than half of its own time) attaches it to ours instead of listing it twice, decided on read
+by a pure function, never stored.
+

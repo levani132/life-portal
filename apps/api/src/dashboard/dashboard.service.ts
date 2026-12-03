@@ -639,7 +639,12 @@ export class DashboardService {
       accent: 'orange',
       tone: training.openSessionId ? 'good' : 'neutral',
       stats: [
-        { label: 'Workouts', value: String(training.workoutsThisWeek), raw: training.workoutsThisWeek },
+        // LP-153: other apps' workouts beside ours, never added to them ("2 +1").
+        {
+          label: training.otherWorkoutsThisWeek ? 'Workouts · +other apps' : 'Workouts',
+          value: training.otherWorkoutsThisWeek ? `${training.workoutsThisWeek} +${training.otherWorkoutsThisWeek}` : String(training.workoutsThisWeek),
+          raw: training.workoutsThisWeek,
+        },
         { label: 'Time', value: time, raw: training.secondsThisWeek },
         third,
       ],

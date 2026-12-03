@@ -1129,3 +1129,22 @@ the portal's Training widget and its folder (`portal-grid.tsx`), which renders T
 rank emblems. Tested in
 `integration/portal-training.integration.ts`.
 
+## Other apps' workouts (LP-153)
+
+Workouts other apps saved to Apple Health (the Watch's Workout app, Strava, Garmin…) are read by the
+iPhone app (`LpHealthPlugin.readWorkouts`, an `HKAnchoredObjectQuery` whose anchor the phone keeps,
+so deletions in Health arrive too; never LifePortal's own) and sent to `POST
+/training/external-workouts/sync` (`{provider, upserts, deletes}`, keyed by Health's id, so a sync
+is idempotent). Collection `training_external_workouts` {userId, provider, healthId, activity (one
+of `EXTERNAL_WORKOUT_ACTIVITIES`), sourceName, startedAt, endedAt, day, durationSeconds,
+energyKcal?, distanceMeters?}. `GET /training/external-workouts?from&to` lists the person's own;
+`DELETE ?provider=` (Disconnect) removes them. Closed to pages.
+
+`mergeExternalWorkouts()` (shared domain) decides which are really ours: one that overlaps our
+workout for more than half its own time (an open workout runs until now) is the same workout and is
+shown on ours ("⌚ Apple Watch · 310 kcal"); the rest are listed in History beside ours, dashed,
+read only. They count in `TrainingSummary.otherWorkoutsThisWeek` (Home's card and the Training hero
+show "2 +1", never a sum) and keep the portal's week streak going; nothing else of them reaches a
+portal, a post, ranks, records, levels or badges, and their energy is never added to food targets
+(it is already in Health's active energy).
+

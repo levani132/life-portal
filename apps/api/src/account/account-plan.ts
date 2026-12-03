@@ -75,6 +75,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   nutrition_profiles: owned,
   nutrition_health: owned,
   nutrition_health_days: owned,
+  training_external_workouts: owned,
 
   // ---- training
   exercises: owned,

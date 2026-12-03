@@ -4,8 +4,9 @@ import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Camera, ChevronLeft, ChevronRight, ClipboardList, Dumbbell, History as HistoryIcon, Library, type LucideIcon } from 'lucide-react';
-import type { SessionListItem, SessionPage, TrainingSummary } from '@life-portal/shared-types';
-import { addDays, diffDays, formatDay, weekdayOf } from '@life-portal/shared-domain';
+import type { ExternalWorkout, SessionListItem, SessionPage, TrainingSummary } from '@life-portal/shared-types';
+import { addDays, diffDays, formatDay, mergeExternalWorkouts, weekdayOf } from '@life-portal/shared-domain';
+import { ExternalWorkoutRow } from '../../components/training/external-workout-row';
 import { AppShell } from '../../components/app-shell';
 import { ExerciseLibrary } from '../../components/training/exercise-library';
 import { Plans } from '../../components/training/plans';
@@ -122,6 +123,10 @@ function History() {
   // Spec 028: with workouts kept on this device (started or changed offline) applied.
   const { data, error, isLoading } = useHistoryPage();
   const today = useWorkoutDay()();
+  // LP-153: other apps' workouts over the same span as the workouts loaded (two months at least).
+  const loaded = [...(data?.sessions ?? []), ...older];
+  const from = loaded.reduce((min, session) => (session.day < min ? session.day : min), addDays(today, -60));
+  const external = useApi<ExternalWorkout[]>(data ? `/training/external-workouts?from=${from}&to=${today}` : null);
 
   if (openId) return <SessionView id={openId} onBack={() => setOpenId(null)} />;
   if (isLoading) return <Spinner />;
@@ -145,7 +150,9 @@ function History() {
     }
   };
 
-  if (!sessions.length) {
+  const { attached, standalone } = mergeExternalWorkouts(sessions, external.data ?? []);
+
+  if (!sessions.length && !standalone.length) {
     return (
       <div className="card flex flex-col items-center gap-2 p-8 text-center">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-train-pull/10 text-train-pull">
@@ -169,21 +176,32 @@ function History() {
       />
       {layout === 'tiles' && <HistoryTiles sessions={sessions} onOpen={setOpenId} />}
       {layout === 'calendar' && <HistoryCalendar sessions={sessions} today={today} onOpen={setOpenId} />}
-      {layout === 'list' && groupByWeek(sessions, today).map((week) => (
+      {layout === 'list' && groupByWeek(sessions, today, standalone).map((week) => (
         <section key={week.start}>
           <header className="mb-2 flex items-baseline justify-between gap-3 px-1">
             <h2 className="text-sm font-bold">{week.label}</h2>
             <p className="shrink-0 text-xs tabular-nums text-ink-faint">
-              {week.sessions.length} {week.sessions.length === 1 ? 'workout' : 'workouts'} · {week.sets} sets ·{' '}
-              {formatDuration(week.seconds)}
+              {week.sessions.length > 0 && (
+                <>
+                  {week.sessions.length} {week.sessions.length === 1 ? 'workout' : 'workouts'} · {week.sets} sets ·{' '}
+                  {formatDuration(week.seconds)}
+                </>
+              )}
+              {week.others.length > 0 && `${week.sessions.length ? ' · +' : ''}${week.others.length} from other apps`}
             </p>
           </header>
           <ul className="space-y-2">
-            {week.sessions.map((session) => (
-              <li key={session.id}>
-                <HistoryRow session={session} onOpen={() => setOpenId(session.id)} />
-              </li>
-            ))}
+            {week.rows.map((row) =>
+              'setCount' in row ? (
+                <li key={row.id}>
+                  <HistoryRow session={row} onOpen={() => setOpenId(row.id)} alongside={attached.get(row.id)} />
+                </li>
+              ) : (
+                <li key={`external-${row.id}`}>
+                  <ExternalWorkoutRow workout={row} />
+                </li>
+              ),
+            )}
           </ul>
         </section>
       ))}
@@ -217,30 +235,50 @@ interface Week {
   start: string;
   label: string;
   sessions: SessionListItem[];
+  /** LP-153: other apps' workouts that week (not ours), counted apart. */
+  others: ExternalWorkout[];
+  /** Ours and theirs, newest first. */
+  rows: (SessionListItem | ExternalWorkout)[];
   sets: number;
   seconds: number;
 }
 
 /** Monday-start weeks, newest first, with totals summed from the rows already loaded. */
-function groupByWeek(sessions: SessionListItem[], today: string): Week[] {
+function groupByWeek(sessions: SessionListItem[], today: string, others: ExternalWorkout[] = []): Week[] {
   const monday = (day: string) => addDays(day, -((weekdayOf(day) + 6) % 7));
   const thisWeek = monday(today);
   const weeks = new Map<string, Week>();
-  for (const session of sessions) {
-    const start = monday(session.day);
+  const weekOf = (day: string) => {
+    const start = monday(day);
     const ago = Math.round(diffDays(start, thisWeek) / 7);
     const week = weeks.get(start) ?? {
       start,
       label: ago <= 0 ? 'This week' : ago === 1 ? 'Last week' : `Week of ${formatDay(start)}`,
       sessions: [],
+      others: [],
+      rows: [],
       sets: 0,
       seconds: 0,
     };
+    weeks.set(start, week);
+    return week;
+  };
+  for (const session of sessions) {
+    const week = weekOf(session.day);
     week.sessions.push(session);
+    week.rows.push(session);
     week.sets += session.setCount;
     week.seconds += session.durationSeconds;
-    weeks.set(start, week);
   }
+  // Only within the weeks loaded so far: older ones arrive with "Older workouts".
+  const oldest = sessions.reduce<string | null>((min, session) => (!min || session.day < min ? session.day : min), null);
+  for (const other of others) {
+    if (oldest && other.day < monday(oldest)) continue;
+    const week = weekOf(other.day);
+    week.others.push(other);
+    week.rows.push(other);
+  }
+  for (const week of weeks.values()) week.rows.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
   return [...weeks.values()].sort((a, b) => (a.start < b.start ? 1 : -1));
 }
 

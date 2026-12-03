@@ -61,13 +61,15 @@ export function TrainingHeroView({
   onRanks,
   visitor,
 }: {
-  summary?: Pick<TrainingSummary, 'workoutsThisWeek' | 'secondsThisWeek' | 'latestRecord' | 'daysSinceLast' | 'weightUnit' | 'openSessionId'>;
+  summary?: Pick<TrainingSummary, 'workoutsThisWeek' | 'secondsThisWeek' | 'latestRecord' | 'daysSinceLast' | 'weightUnit' | 'openSessionId'> &
+    Partial<Pick<TrainingSummary, 'otherWorkoutsThisWeek'>>;
   level?: Pick<TrainingLevel, 'level' | 'xpIntoLevel' | 'xpForLevel'>;
   action?: React.ReactNode;
   onRanks?: () => void;
   visitor?: boolean;
 }) {
   const workouts = data?.workoutsThisWeek ?? 0;
+  const others = data?.otherWorkoutsThisWeek ?? 0;
   const line = !data
     ? visitor
       ? 'Training level'
@@ -81,7 +83,9 @@ export function TrainingHeroView({
             ? 'No workouts yet this week.'
             : `${workouts} ${workouts === 1 ? 'workout' : 'workouts'} this week.`
           : workouts === 0
-            ? 'A fresh week. Time to get moving.'
+            ? others
+              ? `${others} from other apps this week.`
+              : 'A fresh week. Time to get moving.'
             : workouts === 1
               ? 'One workout down this week. Nice start.'
               : `${workouts} workouts down this week. Nice work.`;
@@ -103,7 +107,12 @@ export function TrainingHeroView({
         </div>
         {/* A visitor shown only the level has no week to count. */}
         {!(visitor && !data) && <dl className="mt-4 grid grid-cols-3 gap-2">
-          <Stat icon={<Flame className="h-4 w-4" />} value={String(workouts)} label={workouts === 1 ? 'workout' : 'workouts'} />
+          {/* LP-153: other apps' workouts beside ours, never added to them (a portal never has them). */}
+          <Stat
+            icon={<Flame className="h-4 w-4" />}
+            value={others ? `${workouts} +${others}` : String(workouts)}
+            label={others ? '+ other apps' : workouts === 1 ? 'workout' : 'workouts'}
+          />
           <Stat icon={<Clock className="h-4 w-4" />} value={shortTime(data?.secondsThisWeek ?? 0)} label="time" />
           {data?.latestRecord ? (
             <Stat icon={<Trophy className="h-4 w-4" />} value="PR" label="new record" />

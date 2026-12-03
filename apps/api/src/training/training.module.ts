@@ -82,6 +82,7 @@ import {
   WorkoutSetSchema,
 } from './training.schemas';
 import { ForPages } from '../auth/acting';
+import { ExternalWorkoutRow, ExternalWorkoutSchema, ExternalWorkoutsController, ExternalWorkoutsService } from './external-workouts';
 
 /** Training data is one person's; nothing in between may keep a copy. */
 @Injectable()
@@ -480,10 +481,11 @@ export class TrainingController {
       { name: WorkoutSession.name, schema: WorkoutSessionSchema },
       { name: WorkoutExercise.name, schema: WorkoutExerciseSchema },
       { name: WorkoutSet.name, schema: WorkoutSetSchema },
+      { name: ExternalWorkoutRow.name, schema: ExternalWorkoutSchema },
     ]),
   ],
-  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController],
-  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService],
+  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController, ExternalWorkoutsController],
+  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService, ExternalWorkoutsService],
   exports: [TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService],
 })
 export class TrainingModule {}

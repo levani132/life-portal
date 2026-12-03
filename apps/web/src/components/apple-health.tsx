@@ -33,7 +33,14 @@ interface HealthStatus {
 
 /** Fresh targets and Home after new Health data. */
 async function refreshAfterSync() {
-  await Promise.all([revalidate('/nutrition'), revalidate('/dashboard'), revalidate('/nutrition/health'), revalidate('/nutrition/weigh-ins')]);
+  await Promise.all([
+    revalidate('/nutrition'),
+    revalidate('/dashboard'),
+    revalidate('/nutrition/health'),
+    revalidate('/nutrition/weigh-ins'),
+    revalidate('/training/external-workouts'),
+    revalidate('/training/summary'),
+  ]);
 }
 
 /**
@@ -146,6 +153,8 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
     setError(null);
     try {
       await api.delete(withWeighIns ? '/nutrition/health?weighIns=imported' : '/nutrition/health');
+      // LP-153: other apps' workouts came from the same connection.
+      await api.delete('/training/external-workouts?provider=appleHealth').catch(() => undefined);
       forgetHealthHere(user.id);
       setHere(false);
       setNotice(null);

@@ -1,7 +1,7 @@
 'use client';
 
 import { registerPlugin } from '@capacitor/core';
-import type { MealEntry, NutritionOverview, SessionPage, WeighIn } from '@life-portal/shared-types';
+import type { ExternalWorkoutSync, MealEntry, NutritionOverview, SessionPage, WeighIn } from '@life-portal/shared-types';
 import { api, API_URL } from './api';
 import { todayLocal } from './local-day';
 import { nativePluginAvailable } from './native';
@@ -38,6 +38,7 @@ interface LpHealth {
   requestAuthorization(): Promise<{ granted: boolean }>;
   readActivity(options: { since: string }): Promise<{ hours: ActivityHour[] }>;
   readWeights(options: { since: string }): Promise<{ weights: WeightReading[] }>;
+  readWorkouts(options: { anchor?: string }): Promise<{ workouts: ExternalWorkoutSync['upserts']; deleted: string[]; anchor?: string }>;
 }
 
 const LpHealth = registerPlugin<LpHealth>('LpHealth');
@@ -52,6 +53,33 @@ const OVERLAP_MS = 3 * 3600 * 1000;
 const HOURS_PER_REQUEST = 2 * 24 * 31;
 
 const syncedKey = (userId: string) => `lp.health.synced:${userId}`;
+/** LP-153: where Health's workout changes were last read up to (an opaque anchor). */
+const workoutAnchorKey = (userId: string) => `lp.health.workouts:${userId}`;
+
+/**
+ * LP-153: other apps' workouts since the last read, deletions included, to Training. The anchor
+ * moves only once the server has them, so nothing is skipped after a failed send.
+ */
+async function syncWorkouts(userId: string): Promise<void> {
+  let anchor: string | undefined;
+  try {
+    anchor = localStorage.getItem(workoutAnchorKey(userId)) ?? undefined;
+  } catch {
+    anchor = undefined;
+  }
+  const read = await LpHealth.readWorkouts(anchor ? { anchor } : {});
+  if (read.workouts.length || read.deleted.length) {
+    const body: ExternalWorkoutSync = { provider: 'appleHealth', upserts: read.workouts, deletes: read.deleted };
+    await api.post('/training/external-workouts/sync', body);
+  }
+  if (read.anchor) {
+    try {
+      localStorage.setItem(workoutAnchorKey(userId), read.anchor);
+    } catch {
+      /* read again next time */
+    }
+  }
+}
 
 /** Whether this app build can read Apple Health (an iPhone build with the plugin). */
 export function healthAvailable(): boolean {
@@ -71,6 +99,7 @@ export function healthConnectedHere(userId: string): boolean {
 export function forgetHealthHere(userId: string): void {
   try {
     localStorage.removeItem(syncedKey(userId));
+    localStorage.removeItem(workoutAnchorKey(userId));
     localStorage.removeItem(writeKey(userId));
     localStorage.removeItem(backgroundKey(userId));
     if (localStorage.getItem(BACKGROUND_OWNER) === userId) localStorage.removeItem(BACKGROUND_OWNER);
@@ -296,6 +325,8 @@ export async function syncHealth(userId: string, { ask = false } = {}): Promise<
       } catch {
         /* the next sync rereads a little more */
       }
+      // LP-153: other apps' workouts, to Training.
+      await syncWorkouts(userId).catch(() => undefined);
       // Step 2: what LifePortal has goes to Health, and the scale may report while the app is closed.
       await writeToHealth(userId).catch(() => undefined);
       await ensureBackgroundUpload(userId).catch(() => undefined);

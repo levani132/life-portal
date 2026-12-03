@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Your other workouts in Training
+
+- Runs, rides, swims and other workouts from Apple Watch, Strava, Garmin and other apps now show in
+  Training → History beside yours. The same workout recorded by your Watch while you logged it here
+  shows on yours with its calories, not twice.
+- Home and Training count them beside yours ("2 +1"); they keep your streak going, but never count
+  for ranks, records or levels. (LP-153)
+
 ## 2026-12-03: Saving to Apple Health, and weigh-ins in the background
 
 - Settings → Apple Health → Save to Apple Health: your workouts, the weigh-ins you enter and your
