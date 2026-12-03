@@ -2,12 +2,9 @@
 
 User-visible changes. Newest first.
 
-## 2026-12-03: Android looks like Android
+## 2026-12-03: Android's back preview
 
-- On Android (the app and the browser) LifePortal uses Material's look instead of iPhone's glass:
-  a full-width bottom bar, solid cards with no blur (smoother scrolling on mid-range phones),
-  dialogs as bottom sheets you can drag down to close, and Android's back-to-home preview when you
-  swipe back on Home. (LP-129)
+- In the Android app, swiping back on Home shows Android's back-to-home preview. (LP-129)
 
 ## 2026-12-03: Your phone's text size
 

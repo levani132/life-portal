@@ -217,23 +217,14 @@ Settings → This app, and the event `liveWorkoutAction` `{action, sessionId}`.
   it). `POST_NOTIFICATIONS` is asked the
   first time a workout is open.
 
-### Material on Android (LP-129)
+### Android back (LP-129)
 
-Android has no system glass and a backdrop blur over large areas is slow on mid-range phones, so
-on Android (`html[data-os='android']`, the app and the browser alike) the chrome is Material,
-drawn by the web app so it changes without a rebuild (`global.css`, LP-129 block):
-- no `backdrop-filter` anywhere; cards, tab strips and dialogs are solid tonal surfaces;
-- a full-width navigation bar (no floating capsule) that does not shrink while scrolling, with a
-  tonal pill behind the open tab and the centre action as a rounded-square FAB;
-- the top bar turns solid once the page scrolls;
-- a plain scrim (`.lp-scrim`) behind dialogs, and `Modal` as a bottom sheet with a drag handle
-  (drag down past a third to close);
-- predictive back: `android:enableOnBackInvokedCallback`, and `NativeShell` turns the app's back
-  handler off on Home with no dialog open (`App.toggleBackButtonHandler`), so Android shows its
-  back-to-home preview there; everywhere else back works as before (LP-140).
-The wallpaper rules (LP-148) still apply over a wallpaper. `FolderSheet` keeps its grow-from-the-
-card motion. The fully native Material bar the task first described was not built: the web one
-looks the same, costs no blur, and needs no app build to change.
+A Material look for Android was built and reverted the same day (owner, 2026-12-03): the app
+keeps one design on both platforms, like Instagram, with the same glass capsule and pill. What
+stayed is behaviour: predictive back. `android:enableOnBackInvokedCallback` is on, and
+`NativeShell` turns the app's back handler off on Home with no dialog open
+(`App.toggleBackButtonHandler`), so Android shows its back-to-home preview there; everywhere else
+back works as before (LP-140).
 
 ### Text size (LP-152)
 

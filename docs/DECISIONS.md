@@ -3701,3 +3701,11 @@ stored row, revocation list or `ACCOUNT_PLAN` entry. Post drafts with photos are
 background: they need upload links and the draft sender, so they and every write after them wait
 for the app.
 
+## 2026-12-03: One design on both platforms (LP-129)
+
+A Material look for Android (full-width bar, tonal pill, no blur, bottom-sheet dialogs) was built
+and reverted the same day by the owner's choice: like Instagram and most large apps, LifePortal
+keeps its own design on iPhone and Android and adapts behaviour, not looks. Kept: predictive back
+on Home. If blur proves slow on mid-range Android phones, remove only the blur there, keeping the
+shapes.
+

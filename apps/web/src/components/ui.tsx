@@ -8,7 +8,6 @@ import {
   useState,
   type FormEvent,
   type InputHTMLAttributes,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
@@ -310,11 +309,8 @@ export function Modal({
   }, [open, onClose]);
 
   // Grows out of what was tapped to open it, like a portal widget's folder (owner, 2026-11-28).
-  // LP-129: on Android a Material bottom sheet instead, rising from the bottom edge.
   const panel = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(false);
-  const sheet = typeof document !== 'undefined' && document.documentElement.dataset['os'] === 'android';
-  const drag = useRef<{ y: number; dy: number } | null>(null);
   useLayoutEffect(() => {
     if (!open) {
       setShown(false);
@@ -325,10 +321,7 @@ export function Modal({
     const from = recentTapOrigin();
     const to = node.getBoundingClientRect();
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (!reduce && sheet) {
-      node.style.transform = 'translateY(100%)';
-      node.getBoundingClientRect();
-    } else if (!reduce) {
+    if (!reduce) {
       node.style.transformOrigin = 'top left';
       node.style.transform =
         from && to.width && to.height
@@ -344,74 +337,27 @@ export function Modal({
       setShown(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, sheet]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
-
-  // LP-129: the sheet follows a finger dragging its handle down, and closes past a third of it.
-  const dragHandlers = sheet
-    ? {
-        onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
-          drag.current = { y: event.clientY, dy: 0 };
-          event.currentTarget.setPointerCapture(event.pointerId);
-          if (panel.current) panel.current.style.transition = 'none';
-        },
-        onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
-          if (!drag.current || !panel.current) return;
-          drag.current.dy = Math.max(0, event.clientY - drag.current.y);
-          panel.current.style.transform = `translateY(${drag.current.dy}px)`;
-        },
-        onPointerUp: () => {
-          const node = panel.current;
-          const moved = drag.current?.dy ?? 0;
-          drag.current = null;
-          if (!node) return;
-          node.style.transition = 'transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1)';
-          if (moved > Math.min(160, node.getBoundingClientRect().height / 3)) {
-            node.style.transform = 'translateY(100%)';
-            window.setTimeout(onClose, 180);
-          } else node.style.transform = '';
-        },
-        onPointerCancel: () => {
-          drag.current = null;
-          if (panel.current) panel.current.style.transform = '';
-        },
-      }
-    : {};
 
   // On <body>, never inside the page: a glass card (backdrop-filter) or a transformed tab would
   // otherwise become the box a `fixed` dialog is placed in, and trap it inside that card.
   return createPortal(
-    <div
-      className={clsx(
-        'fixed inset-0 z-[65] flex justify-center',
-        sheet ? 'items-end pt-[max(3rem,var(--top-chrome,0px))]' : 'items-start overflow-y-auto p-4 pt-[10vh]',
-      )}
-      data-no-tab-swipe
-    >
+    <div className="fixed inset-0 z-[65] flex items-start justify-center overflow-y-auto p-4 pt-[10vh]" data-no-tab-swipe>
       {/* Backdrop click closes; the dialog stops propagation so inner clicks do not. */}
       <div
-        className={clsx('lp-scrim fixed inset-0 bg-surface/50 backdrop-blur-xl transition-opacity duration-300', shown ? 'opacity-100' : 'opacity-0')}
+        className={clsx('fixed inset-0 bg-surface/50 backdrop-blur-xl transition-opacity duration-300', shown ? 'opacity-100' : 'opacity-0')}
         onClick={onClose}
         aria-hidden
       />
       <div
         ref={panel}
-        className={clsx(
-          'card home-widget relative w-full shadow-2xl',
-          sheet
-            ? 'max-h-full max-w-2xl overflow-y-auto overscroll-contain rounded-b-none rounded-t-[1.75rem] border-b-0 px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-2'
-            : clsx('rounded-3xl p-5', wide ? 'max-w-2xl' : 'max-w-md'),
-        )}
+        className={clsx('card home-widget relative w-full rounded-3xl p-5 shadow-2xl', wide ? 'max-w-2xl' : 'max-w-md')}
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        {sheet && (
-          <div className="-mx-5 mb-1 flex cursor-grab touch-none justify-center py-2" {...dragHandlers} aria-hidden>
-            <span className="h-1 w-8 rounded-full bg-ink/25" />
-          </div>
-        )}
         <div className="mb-4 flex items-center justify-between gap-2">
           <h3 className="min-w-0 truncate text-sm font-semibold">{title}</h3>
           {headerAction && <div className="ml-auto shrink-0">{headerAction}</div>}
