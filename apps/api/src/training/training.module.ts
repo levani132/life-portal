@@ -82,6 +82,7 @@ import {
   WorkoutSetSchema,
 } from './training.schemas';
 import { ForPages } from '../auth/acting';
+import { LiveWorkoutController, LiveWorkoutKeyGuard, LiveWorkoutKeys } from './live-workout';
 import { ExternalWorkoutRow, ExternalWorkoutSchema, ExternalWorkoutsController, ExternalWorkoutsService } from './external-workouts';
 
 /** Training data is one person's; nothing in between may keep a copy. */
@@ -484,8 +485,8 @@ export class TrainingController {
       { name: ExternalWorkoutRow.name, schema: ExternalWorkoutSchema },
     ]),
   ],
-  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController, ExternalWorkoutsController],
-  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService, ExternalWorkoutsService],
+  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController, ExternalWorkoutsController, LiveWorkoutController],
+  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService, ExternalWorkoutsService, LiveWorkoutKeys, LiveWorkoutKeyGuard],
   exports: [TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService],
 })
 export class TrainingModule {}

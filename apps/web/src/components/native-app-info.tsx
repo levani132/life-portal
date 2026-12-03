@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { availableBiometry } from '../lib/app-lock';
 import { nativePlatform } from '../lib/native';
+import { LpLiveWorkout, liveWorkoutAvailable, type LiveWorkoutStatus } from '../lib/live-workout';
 import { Panel } from './ui';
 
 /** The native plugins the web app uses, by their native names (what `isPluginAvailable` checks). */
@@ -14,6 +15,7 @@ interface Info {
   bundle?: string;
   plugins: string[];
   biometry?: string;
+  workout?: LiveWorkoutStatus;
 }
 
 /**
@@ -44,6 +46,7 @@ export function NativeAppInfo() {
         /* no live updates in this build */
       }
       next.biometry = (await availableBiometry()) ?? 'none';
+      if (liveWorkoutAvailable()) next.workout = await LpLiveWorkout.status().catch(() => undefined);
       setInfo(next);
     })();
   }, []);
@@ -60,7 +63,36 @@ export function NativeAppInfo() {
         <dd>{info.biometry}</dd>
         <dt className="text-ink-muted">Missing</dt>
         <dd className="break-all">{missing.length ? missing.join(', ') : 'nothing'}</dd>
+        {info.workout && (
+          <>
+            <dt className="text-ink-muted">Lock screen</dt>
+            <dd>
+              {info.workout.lockScreen && info.workout.notifications === 'granted' ? (
+                'Workout and rest alerts on'
+              ) : (
+                <WorkoutPermission status={info.workout} onChange={(workout) => setInfo({ ...info, workout })} />
+              )}
+            </dd>
+          </>
+        )}
       </dl>
     </Panel>
   );
+}
+
+/** LP-135/136: why the workout may not show on the lock screen, and the way to turn it on. */
+function WorkoutPermission({ status, onChange }: { status: LiveWorkoutStatus; onChange: (status: LiveWorkoutStatus) => void }) {
+  if (status.notifications === 'prompt') {
+    return (
+      <button
+        type="button"
+        className="text-accent underline"
+        onClick={() => void LpLiveWorkout.requestPermission().then(() => LpLiveWorkout.status().then(onChange)).catch(() => undefined)}
+      >
+        Allow notifications for workouts
+      </button>
+    );
+  }
+  if (status.notifications === 'denied') return <>Notifications are off: turn them on for LifePortal in the phone&apos;s Settings</>;
+  return <>Live Activities are off: turn them on for LifePortal in the phone&apos;s Settings</>;
 }

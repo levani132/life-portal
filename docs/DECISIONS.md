@@ -3657,3 +3657,13 @@ streak count reaches a portal). One recorded alongside ours is the same workout:
 (more than half of its own time) attaches it to ours instead of listing it twice, decided on read
 by a pure function, never stored.
 
+## 2026-12-03: The lock screen logs a set with its own key (LP-135/136)
+
+A Live Activity's button runs in the app's process, but iOS keeps the web view asleep while the
+phone is locked, so handing Set done to the page did nothing until the app was opened. The phone
+now logs the set itself: the page gives it a key for the one open workout and the next sets worked
+out ahead. The key is an HMAC (person, workout, 12-hour expiry) rather than a stored row or a
+session token: it can only add a set to that open workout, dies with it, and needs no cleanup or
+`ACCOUNT_PLAN` entry. Giving the phone the session's tokens instead would have meant a second
+refresher racing the page's refresh rotation.
+

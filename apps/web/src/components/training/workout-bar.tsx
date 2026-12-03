@@ -5,7 +5,9 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Dumbbell, Timer } from 'lucide-react';
 import type { SessionDetail } from '@life-portal/shared-types';
-import { api } from '../../lib/api';
+import { API_URL, api } from '../../lib/api';
+import { CURRENT_KEY } from '../../lib/training';
+import { revalidate } from '../../lib/hooks';
 import { formatDuration, useTrainingProfile } from '../../lib/training';
 import { useCurrentSession } from '../../lib/training-offline';
 import {
@@ -20,6 +22,7 @@ import { useDraftsVersion } from '../../lib/training-drafts';
 import { trainingWrites } from '../../lib/training-offline';
 import { LOCK_SCREEN_EXTRA_REST, LpLiveWorkout, liveWorkoutAvailable, liveWorkoutState } from '../../lib/live-workout';
 import { nextPlannedSet } from './set-table';
+import { lockScreenSteps, stepIds } from './lock-screen-steps';
 
 /**
  * Spec 025: a slim bar under the app header while a workout is open, on every page: how long it
@@ -91,14 +94,38 @@ function LiveWorkoutSync({ session }: { session: SessionDetail }) {
   const controls = useRestControls(session.lastSetAt);
   const current = focus.current;
   const next = current ? nextPlannedSet(current) : undefined;
-  const state = liveWorkoutState({
-    session,
-    current: current && { name: current.snapshot.name, done: current.sets.length, goal: setGoal(current) },
-    restSeconds: focus.restSeconds,
-    rest: controls,
-    canLogSet: next !== undefined,
-    now: Date.now(),
-  });
+  // The phone logs Set done itself with this workout's key (the page sleeps while it is locked).
+  const [key, setKey] = useState<{ sessionId: string; key: string } | null>(null);
+  const [keyTry, retryKey] = useState(0);
+  useEffect(() => {
+    if (!available) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    api
+      .post<{ key: string }>('/training/live-workout/key', { sessionId: session.id })
+      .then((answer) => live && setKey({ sessionId: session.id, key: answer.key }))
+      // Offline, or a workout started offline and not sent yet: Set done goes through the page.
+      .catch(() => {
+        if (live) timer = setTimeout(() => retryKey((n) => n + 1), 60_000);
+      });
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [available, session.id, keyTry]);
+  const lockKey = key?.sessionId === session.id ? key.key : undefined;
+  const steps = available && lockKey ? lockScreenSteps(session, profile.defaultRestSeconds, stepIds(session.id)) : [];
+  const state = {
+    ...liveWorkoutState({
+      session,
+      current: current && { name: current.snapshot.name, done: current.sets.length, goal: setGoal(current) },
+      restSeconds: focus.restSeconds,
+      rest: controls,
+      canLogSet: next !== undefined,
+      now: Date.now(),
+    }),
+    ...(lockKey && steps.length ? { lockScreen: { url: `${API_URL}/training/live-workout/sets`, key: lockKey, steps } } : {}),
+  };
   const message = JSON.stringify(state);
 
   useEffect(() => {
@@ -112,15 +139,14 @@ function LiveWorkoutSync({ session }: { session: SessionDetail }) {
     // `message` holds everything `state` says.
   }, [available, message]);
 
-  // The workout closed (finished, discarded, or signed out): the lock screen says so briefly.
-  const startedAt = session.startedAt;
+  // The workout closed (finished, discarded, or signed out): off the lock screen.
   useEffect(() => {
     if (!available) return;
     return () => {
-      const minutes = Math.max(1, Math.round((Date.now() - Date.parse(startedAt)) / 60_000));
-      void LpLiveWorkout.end({ summary: `Workout done · ${minutes} min` }).catch(() => undefined);
+      // Gone at once: finished or discarded, nothing is left to do on the lock screen.
+      void LpLiveWorkout.end({}).catch(() => undefined);
     };
-  }, [available, session.id, startedAt]);
+  }, [available, session.id]);
 
   // The buttons, with what is current at the moment they are pressed.
   const latest = useRef({ current, next, controls, session, state });
@@ -134,6 +160,7 @@ function LiveWorkoutSync({ session }: { session: SessionDetail }) {
       if (action === 'addRest') {
         if (now.state.restEndsAt && Date.parse(now.state.restEndsAt) > Date.now()) now.controls.adjust(LOCK_SCREEN_EXTRA_REST);
       }
+      else if (action === 'setLogged') void revalidate(CURRENT_KEY);
       else if (action === 'setDone' && now.current && now.next) void trainingWrites.logSet(now.session.id, now.current, now.next).catch(() => undefined);
       else if (action === 'open') {
         if (pathname === '/training') window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));

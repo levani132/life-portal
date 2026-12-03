@@ -23,14 +23,41 @@ export interface LiveWorkoutState {
   restEndsAt?: string;
   /** Whether Set done can log the next set as planned. */
   canLogSet: boolean;
+  /**
+   * The phone logs Set done itself (the page is asleep while the phone is locked): where, with
+   * this workout's key, and the next sets as planned. Without it, Set done is handed to the page.
+   */
+  lockScreen?: { url: string; key: string; steps: LiveWorkoutStep[] };
 }
 
-export type LiveWorkoutAction = 'setDone' | 'addRest' | 'open';
+/** One press of Set done, worked out ahead (`lockScreenSteps`). */
+export interface LiveWorkoutStep {
+  workoutExerciseId: string;
+  /** The set, as `POST /training/live-workout/sets` takes it; the phone adds `loggedAt`. */
+  body: Record<string, unknown> & { requestId: string; id: string };
+  /** What the lock screen shows once it is logged. */
+  after: { exercise?: string; setLabel?: string; restSeconds: number };
+}
+
+/**
+ * `setLogged`: the phone logged a set itself; the page only needs to fetch the workout again.
+ * `setDone`: the phone could not (no key, or offline), so the page logs it.
+ */
+export type LiveWorkoutAction = 'setDone' | 'setLogged' | 'addRest' | 'open';
 
 interface LpLiveWorkoutPlugin {
   update(state: LiveWorkoutState): Promise<void>;
-  end(options: { summary?: string }): Promise<void>;
+  end(options: Record<string, never>): Promise<void>;
+  /** Whether the workout can show outside the app and ring when a rest ends. */
+  status(): Promise<LiveWorkoutStatus>;
+  requestPermission(): Promise<Pick<LiveWorkoutStatus, 'notifications'>>;
   addListener(event: 'liveWorkoutAction', listener: (data: { action: LiveWorkoutAction; sessionId?: string }) => void): Promise<PluginListenerHandle>;
+}
+
+export interface LiveWorkoutStatus {
+  notifications: 'granted' | 'denied' | 'prompt';
+  /** iPhone: Live Activities allowed for the app; Android: its notifications are on. */
+  lockScreen: boolean;
 }
 
 export const LpLiveWorkout = registerPlugin<LpLiveWorkoutPlugin>('LpLiveWorkout');

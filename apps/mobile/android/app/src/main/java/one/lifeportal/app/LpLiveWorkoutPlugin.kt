@@ -21,13 +21,18 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.Instant
+import org.json.JSONObject
 
 /**
  * LP-136: the open workout as an ongoing notification (Android's Live Activity), drawn from what
  * the web app sends (`lib/live-workout.ts`): the exercise and set, and a clock the system ticks by
  * itself, counting up from the start or down to the end of the rest. Buttons Set done, +30 s and
- * Open come back to the web app as `liveWorkoutAction`. On Android 16 it asks to be a Live Update
+ * Open come back to the web app as `liveWorkoutAction`. Set done is logged from here with the
+ * workout's key when the page sent one (`lockScreen`), so it works whatever the page is doing, then
+ * the page is told `setLogged`; without a key it goes to the page as `setDone`. On Android 16 it asks to be a Live Update
  * (promoted ongoing). When the rest ends an alarm rings a "Rest over" notification, also with the
  * screen off.
  */
@@ -46,6 +51,12 @@ class LpLiveWorkoutPlugin : Plugin() {
     @PluginMethod
     fun update(call: PluginCall) {
         val state = call.data
+        // A page that has not caught up with a set logged from here would undo it on screen.
+        val first = state.optJSONObject("lockScreen")?.optJSONArray("steps")?.optJSONObject(0)?.optJSONObject("body")?.optString("requestId")
+        if (first != null && first in logged) {
+            call.resolve()
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
             // Asked once, the first time a workout is open; the workout carries on either way.
             pending = state
@@ -65,21 +76,36 @@ class LpLiveWorkoutPlugin : Plugin() {
 
     @PluginMethod
     fun end(call: PluginCall) {
-        val manager = NotificationManagerCompat.from(context)
-        manager.cancel(ONGOING)
+        // Finished or discarded: gone at once.
+        NotificationManagerCompat.from(context).cancel(ONGOING)
         cancelRestAlarm(context)
-        val summary = call.getString("summary")
-        if (summary != null && canNotify(context)) {
-            val done = NotificationCompat.Builder(context, CHANNEL_WORKOUT)
-                .setSmallIcon(R.mipmap.ic_launcher_monochrome)
-                .setContentTitle(summary)
-                .setContentIntent(openIntent(context, null))
-                .setAutoCancel(true)
-                .setTimeoutAfter(5 * 60_000L)
-                .build()
-            manager.notify(ONGOING, done)
-        }
+        lastState = null
+        logged.clear()
         call.resolve()
+    }
+
+    /** For Settings → This app: whether the workout can show and ring. */
+    @PluginMethod
+    fun status(call: PluginCall) {
+        val enabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val answer = JSObject()
+            .put("notifications", if (enabled) "granted" else if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") == PermissionState.PROMPT) "prompt" else "denied")
+            .put("lockScreen", enabled)
+        call.resolve(answer)
+    }
+
+    @PluginMethod
+    fun requestPermission(call: PluginCall) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "permissionAnswered")
+            return
+        }
+        status(call)
+    }
+
+    @PermissionCallback
+    private fun permissionAnswered(call: PluginCall) {
+        status(call)
     }
 
     fun emit(action: String, sessionId: String?) {
@@ -90,6 +116,10 @@ class LpLiveWorkoutPlugin : Plugin() {
 
     companion object {
         var instance: LpLiveWorkoutPlugin? = null
+        /** What the page last sent, so a set logged from here can be drawn without it. */
+        @Volatile var lastState: JSObject? = null
+        /** Sets logged from here (their requestId), until the page has them. */
+        val logged: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
         const val ONGOING = 4101
         const val REST_OVER = 4102
         const val CHANNEL_WORKOUT = "workout"
@@ -126,6 +156,7 @@ class LpLiveWorkoutPlugin : Plugin() {
         }
 
         fun show(context: Context, state: JSObject) {
+            lastState = state
             channels(context)
             if (!canNotify(context)) return
             val sessionId = state.getString("sessionId")
@@ -197,6 +228,58 @@ class LpLiveWorkoutPlugin : Plugin() {
             context.getSystemService(AlarmManager::class.java)?.cancel(restAlarmIntent(context, null))
         }
 
+        /**
+         * Set done with the workout's key: true when it is taken care of (logged and drawn, or the
+         * workout is gone), false when the page should log it (no key, offline, refused).
+         */
+        fun logSetHere(context: Context, sessionId: String?): Boolean {
+            val state = lastState ?: return false
+            if (sessionId != null && state.optString("sessionId") != sessionId) return false
+            val lock = state.optJSONObject("lockScreen") ?: return false
+            val steps = lock.optJSONArray("steps") ?: return false
+            val step = steps.optJSONObject(0) ?: return false
+            val body = JSONObject(step.optJSONObject("body")?.toString() ?: return false)
+            val requestId = body.optString("requestId")
+            body.put("workoutExerciseId", step.optString("workoutExerciseId"))
+            body.put("loggedAt", Instant.now().toString())
+            val status = try {
+                val connection = URL(lock.optString("url")).openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 4_000
+                connection.readTimeout = 5_000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("x-live-workout-key", lock.optString("key"))
+                connection.setRequestProperty("Idempotency-Key", requestId)
+                connection.outputStream.use { it.write(body.toString().toByteArray()) }
+                connection.responseCode.also { connection.disconnect() }
+            } catch (_: Exception) {
+                return false
+            }
+            if (status == 404) {
+                // Finished or discarded elsewhere.
+                NotificationManagerCompat.from(context).cancel(ONGOING)
+                cancelRestAlarm(context)
+                lastState = null
+                return true
+            }
+            if (status !in 200..299) return false
+            logged.add(requestId)
+            val after = step.optJSONObject("after") ?: JSONObject()
+            val next = JSObject(state.toString())
+            listOf("exercise", "setLabel", "restEndsAt").forEach { next.remove(it) }
+            if (after.has("exercise")) next.put("exercise", after.optString("exercise"))
+            if (after.has("setLabel")) next.put("setLabel", after.optString("setLabel"))
+            val rest = after.optInt("restSeconds", 0)
+            if (rest > 0) next.put("restEndsAt", Instant.now().plusSeconds(rest.toLong()).toString())
+            val remaining = org.json.JSONArray()
+            for (i in 1 until steps.length()) remaining.put(steps.get(i))
+            next.getJSONObject("lockScreen").put("steps", remaining)
+            next.put("canLogSet", remaining.length() > 0)
+            show(context, next)
+            return true
+        }
+
         fun restOver(context: Context, next: String?) {
             channels(context)
             if (!canNotify(context)) return
@@ -223,10 +306,28 @@ class LpLiveWorkoutReceiver : BroadcastReceiver() {
             LpLiveWorkoutPlugin.restOver(context, intent.getStringExtra("next"))
             return
         }
+        val sessionId = intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_SESSION)
+        if (action == "setDone" && LpLiveWorkoutPlugin.lastState?.optJSONObject("lockScreen") != null) {
+            // The network is not allowed on this thread: log it on another, then tell the page.
+            val pending = goAsync()
+            Thread {
+                try {
+                    val done = LpLiveWorkoutPlugin.logSetHere(context, sessionId)
+                    forward(context, if (done) "setLogged" else "setDone", sessionId)
+                } finally {
+                    pending.finish()
+                }
+            }.start()
+            return
+        }
+        forward(context, action, sessionId)
+    }
+
+    private fun forward(context: Context, action: String, sessionId: String?) {
         val plugin = LpLiveWorkoutPlugin.instance
         if (plugin != null) {
-            plugin.emit(action, intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_SESSION))
-        } else {
+            plugin.emit(action, sessionId)
+        } else if (action != "setLogged") {
             context.startActivity(
                 Intent(context, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -1,10 +1,13 @@
+import ActivityKit
 import Capacitor
 import UIKit
 import UserNotifications
 
 /// LP-135: the open workout as a Live Activity (lock screen and Dynamic Island), drawn by the
 /// LiveWorkout extension from what the web app sends (`lib/live-workout.ts`). iOS ticks the clocks
-/// itself; Set done and +30 s (iOS 17) come back as `liveWorkoutAction`. When a rest ends, a local
+/// itself. +30 s and Set done (iOS 17) are answered here, because iOS keeps the page asleep while
+/// the phone is locked: Set done logs the next planned set with the workout's key
+/// (`LiveWorkoutBridge.logSet`) and then tells the page (`setLogged`). When a rest ends, a local
 /// notification rings, also with the phone locked.
 ///
 /// Registered by `MainViewController.capacitorDidLoad()`.
@@ -15,9 +18,10 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestPermission", returnType: CAPPluginReturnPromise),
     ]
 
-    private static let restAlert = "lp.liveWorkout.restOver"
     private var askedForAlerts = false
 
     override public func load() {
@@ -51,65 +55,102 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
         let restEndsAt = Self.date(call.getString("restEndsAt"))
         let exercise = call.getString("exercise")
         let title = call.getString("title") ?? "Workout"
-        scheduleRestAlert(at: restEndsAt, next: exercise ?? title)
-        guard #available(iOS 16.2, *) else {
-            call.resolve(["shown": false])
-            return
+        let lockObject = call.getObject("lockScreen")
+        let steps = (lockObject?["steps"] as? [JSObject] ?? []).map { step -> [String: Any] in
+            var plain: [String: Any] = [:]
+            for (name, value) in step { plain[name] = value }
+            if let body = step["body"] as? JSObject {
+                var inner: [String: Any] = [:]
+                for (name, value) in body { inner[name] = value }
+                plain["body"] = inner
+            }
+            if let after = step["after"] as? JSObject {
+                var inner: [String: Any] = [:]
+                for (name, value) in after { inner[name] = value }
+                plain["after"] = inner
+            }
+            return plain
         }
-        let state = LiveWorkoutAttributes.ContentState(
-            title: title,
-            startedAt: Self.date(call.getString("startedAt")) ?? Date(),
-            exercise: exercise,
-            setLabel: call.getString("setLabel"),
-            restEndsAt: restEndsAt,
-            canLogSet: call.getBool("canLogSet") ?? false
-        )
+        let firstRequest = (steps.first?["body"] as? [String: Any])?["requestId"] as? String
+        let lock: LiveWorkoutLockScreen? = {
+            guard let lockObject, let text = lockObject["url"] as? String, let url = URL(string: text),
+                  let key = lockObject["key"] as? String else { return nil }
+            return LiveWorkoutLockScreen(sessionId: sessionId, url: url, key: key, steps: steps)
+        }()
+        askForAlertsOnce(resting: restEndsAt != nil)
+        let state: Any? = {
+            guard #available(iOS 16.2, *) else { return nil }
+            return LiveWorkoutAttributes.ContentState(
+                title: title,
+                startedAt: Self.date(call.getString("startedAt")) ?? Date(),
+                exercise: exercise,
+                setLabel: call.getString("setLabel"),
+                restEndsAt: restEndsAt,
+                canLogSet: call.getBool("canLogSet") ?? false
+            )
+        }()
         Task { @MainActor in
-            await LiveWorkoutActivities.show(sessionId: sessionId, state: state)
+            // A page that has not caught up with a set this phone logged would undo it on screen:
+            // keep what the lock screen shows until the page has the set.
+            if let firstRequest, LiveWorkoutBridge.logged.contains(firstRequest) {
+                call.resolve(["shown": true])
+                return
+            }
+            LiveWorkoutBridge.lockScreen = lock
+            LiveWorkoutAlerts.schedule(at: restEndsAt, next: exercise ?? title)
+            if #available(iOS 16.2, *), let state = state as? LiveWorkoutAttributes.ContentState {
+                await LiveWorkoutActivities.show(sessionId: sessionId, state: state)
+            }
             LiveWorkoutBridge.updates += 1
-            call.resolve(["shown": true])
+            call.resolve(["shown": state != nil])
         }
     }
 
     @objc func end(_ call: CAPPluginCall) {
-        let summary = call.getString("summary")
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.restAlert])
-        guard #available(iOS 16.2, *) else {
-            call.resolve()
-            return
-        }
+        LiveWorkoutAlerts.cancel()
         Task { @MainActor in
-            await LiveWorkoutActivities.endAll(summary: summary)
+            LiveWorkoutBridge.lockScreen = nil
+            LiveWorkoutBridge.logged = []
+            if #available(iOS 16.2, *) { await LiveWorkoutActivities.endAll() }
             call.resolve()
         }
     }
 
-    /// "Rest over" when the rest ends. Asked for once, the first time a rest runs.
-    private func scheduleRestAlert(at end: Date?, next: String) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.restAlert])
-        guard let end, end.timeIntervalSinceNow > 1 else { return }
-        let schedule = {
-            let content = UNMutableNotificationContent()
-            content.title = "Rest over"
-            content.body = "Next: \(next)"
-            content.sound = .default
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, end.timeIntervalSinceNow), repeats: false)
-            center.add(UNNotificationRequest(identifier: Self.restAlert, content: content, trigger: trigger))
+    /// For Settings → This app: whether the lock screen can show the workout and ring.
+    @objc func status(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            var activities = false
+            if #available(iOS 16.2, *) { activities = ActivityAuthorizationInfo().areActivitiesEnabled }
+            call.resolve([
+                "notifications": Self.name(settings.authorizationStatus),
+                "lockScreen": activities,
+            ])
         }
-        center.getNotificationSettings { [weak self] settings in
-            switch settings.authorizationStatus {
-            case .authorized, .provisional, .ephemeral:
-                schedule()
-            case .notDetermined:
-                guard let self, !self.askedForAlerts else { return }
-                self.askedForAlerts = true
-                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                    if granted { schedule() }
-                }
-            default:
-                break
+    }
+
+    @objc func requestPermission(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                call.resolve(["notifications": Self.name(settings.authorizationStatus)])
             }
+        }
+    }
+
+    private static func name(_ status: UNAuthorizationStatus) -> String {
+        switch status {
+        case .authorized, .provisional, .ephemeral: return "granted"
+        case .denied: return "denied"
+        default: return "prompt"
+        }
+    }
+
+    /// "Rest over" needs notifications: asked once, the first time a rest runs.
+    private func askForAlertsOnce(resting: Bool) {
+        guard resting, !askedForAlerts else { return }
+        askedForAlerts = true
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         }
     }
 }

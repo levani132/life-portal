@@ -155,6 +155,9 @@ export function useCurrentSession(enabled = true) {
   const result = useApi<SessionDetail | null | undefined>(enabled && !actingPageId() ? CURRENT_KEY : null, {
     // A workout started on another device shows up when this one comes back to the app.
     revalidateOnFocus: true,
+    // LP-135: while one is open, a set logged on another device (or from the lock screen) shows
+    // here without a pull to refresh. Only while the page is visible (SWR's default).
+    refreshInterval: (latest) => (latest?.status === 'open' ? 10_000 : 0),
   });
   const writes = useTrainingWrites();
   const data = useMemo(

@@ -7,7 +7,11 @@ User-visible changes. Newest first.
 - In the app, an open workout shows on the lock screen: on iPhone as a Live Activity (also in the
   Dynamic Island), on Android as a notification that stays. It shows the exercise, the set and a
   clock that counts your rest down, with Set done and +30 s buttons (iPhone: iOS 17 or newer). When a
-  rest ends, the phone tells you, also when locked. (LP-135, LP-136)
+  rest ends, the phone tells you, also when locked. Set done logs the set and starts the rest right
+  there, without opening the app; finishing or discarding the workout takes it off at once.
+  (LP-135, LP-136)
+- An open workout keeps itself up to date across your devices: a set logged on one shows on the
+  other within seconds.
 
 ## 2026-12-03: Health Connect on Android
 
