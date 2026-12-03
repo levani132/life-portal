@@ -22,7 +22,13 @@ test('onboarding shows no tab bar', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/setup/);
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeHidden();
+  // Owner, 2026-12-03: modules, who sees them and their order on Home are one first step.
+  await expect(page.getByRole('heading', { name: 'Your modules' })).toBeVisible();
+  await expect(page.getByLabel('Food audience')).toBeVisible();
   await snap(page, '01-setup');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '01-setup-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
 });
 
 test('the pricing page is public, with the reseller named', async ({ page }) => {

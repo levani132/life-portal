@@ -53,6 +53,7 @@ const CARD_ID: Record<ModuleId, string> = {
 const INTERESTS_STEP = SETUP_STEPS.indexOf('interests-v1');
 const TRIAL_STEP = SETUP_STEPS.indexOf('plus-trial-v1');
 const READY_STEP = SETUP_STEPS.indexOf('ready');
+const MERGED_INTO_MODULES: string[] = ['privacy', 'home'];
 const STEPS = [
   'Your modules',
   'Your privacy',
@@ -85,7 +86,10 @@ function PreferencesEditor({
     };
     return available.sort((a, b) => rank(a) - rank(b));
   });
+  // Owner, 2026-12-03: which modules, who sees each and their order on Home are one step (the
+  // first); `privacy` and `home` stay in SETUP_STEPS so accounts that completed them keep them.
   const relevantStep = (id: string) =>
+    !MERGED_INTO_MODULES.includes(id) &&
     (selected.includes('nutrition') ||
       !['nutrition-profile-v2', 'apple-health-v1'].includes(id)) &&
     (ios || id !== 'apple-health-v1') &&
@@ -153,6 +157,7 @@ function PreferencesEditor({
       ...new Set([
         ...completed,
         SETUP_STEPS[step],
+        ...(step === 0 ? (['privacy', 'home'] as const) : []),
         ...(!ios ? ['apple-health-v1' as const] : []),
       ]),
     ];
@@ -210,7 +215,7 @@ function PreferencesEditor({
       </h1>
       <p className="mb-6 mt-2 text-sm text-ink-muted">
         {active === 0
-          ? 'Choose what you want to manage. You can change this anytime.'
+          ? 'Choose what you want to keep track of, who may see each one, and its place on Home. Everything starts private, and you can change it anytime.'
           : active === 1
             ? 'Everything starts private. Choose who can see each widget on your profile and in Friends.'
             : active === 2
@@ -228,33 +233,81 @@ function PreferencesEditor({
       )}
       <fieldset disabled={pending} className="space-y-3">
         <legend className="sr-only">{STEPS[active]}</legend>
-        {active === 0 &&
-          available.map((module) => (
-            <label
-              key={module.id}
-              className={`card flex cursor-pointer items-center gap-4 p-5 ${selected.includes(module.id) ? 'border-info-solid/50 bg-info-solid/5' : ''}`}
-            >
-              <input
-                type="checkbox"
-                className="h-5 w-5 shrink-0 accent-info-solid"
-                checked={selected.includes(module.id)}
-                onChange={(event) => {
-                  setSelected((current) =>
-                    event.target.checked
-                      ? [...current, module.id]
-                      : current.filter((id) => id !== module.id),
-                  );
-                  setSaved(false);
-                }}
-              />
-              <span>
-                <span className="block font-medium">{module.name}</span>
-                <span className="mt-1 block text-sm text-ink-muted">
-                  {module.description}
-                </span>
-              </span>
-            </label>
-          ))}
+        {active === 0 && (
+          <>
+            {/* Chosen modules first, in their order on Home; then the rest. */}
+            {[...visibleOrder, ...available.map((m) => m.id).filter((id) => !selected.includes(id))].map((id) => {
+              const module = MODULES.find((m) => m.id === id)!;
+              const on = selected.includes(id);
+              const place = visibleOrder.indexOf(id);
+              return (
+                <div key={id} className={`card p-4 ${on ? 'border-info-solid/50 bg-info-solid/5' : ''}`}>
+                  <label className="flex cursor-pointer items-center gap-4">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 shrink-0 accent-info-solid"
+                      checked={on}
+                      onChange={(event) => {
+                        setSelected((current) =>
+                          event.target.checked ? [...current, id] : current.filter((each) => each !== id),
+                        );
+                        setSaved(false);
+                      }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{module.name}</span>
+                      <span className="mt-0.5 block text-sm text-ink-muted">{module.description}</span>
+                    </span>
+                  </label>
+                  {on && (
+                    <div className="mt-3 flex items-center gap-2 pl-9">
+                      <span className="min-w-0 flex-1">
+                        <Select
+                          aria-label={`${module.name} audience`}
+                          value={visibility[id]}
+                          onChange={(event) => {
+                            setVisibility((current) => ({ ...current, [id]: event.target.value as Audience }));
+                            setSaved(false);
+                          }}
+                        >
+                          <option value="private">Only me</option>
+                          {isShareableModule(id) && (
+                            <>
+                              <option value="friends">Friends</option>
+                              <option value="public">Everyone in {APP_NAME}</option>
+                            </>
+                          )}
+                        </Select>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn shrink-0 px-3"
+                        aria-label={`Move ${module.name} up`}
+                        disabled={place <= 0}
+                        onClick={() => move(id, -1)}
+                      >
+                        <ArrowUp size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn shrink-0 px-3"
+                        aria-label={`Move ${module.name} down`}
+                        disabled={place === visibleOrder.length - 1}
+                        onClick={() => move(id, 1)}
+                      >
+                        <ArrowDown size={18} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <p className="pt-1 text-xs text-ink-faint">
+              Who sees a module is about its live widget on your portal. Posting a meal or a workout is chosen each time you post.
+              Friends see your first two widgets they’re allowed to.
+            </p>
+          </>
+        )}
         {active === 1 && (
           <>
             <div className="mb-4 flex items-start gap-3 rounded-xl bg-success-solid/5 p-4 text-sm text-ink-muted">

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: A shorter setup
+
+- Choosing your modules, who may see each one and their order on Home is now one screen instead of
+  three: each module you tick shows who sees it and arrows for its place. (LP-146)
+
 ## 2026-12-03: A public page on deleting your account
 
 - lifeportal.one/delete-account says how to delete an account in the app or, without it, by email,
