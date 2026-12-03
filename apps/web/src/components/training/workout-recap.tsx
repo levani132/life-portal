@@ -9,7 +9,7 @@ import { formatDay, rankLabel, workoutTotals } from '@life-portal/shared-domain'
 import { Modal } from '../ui';
 import { useApi } from '../../lib/hooks';
 import { RECORD_LABELS, formatDuration, formatRecordValue, formatWeight, useTrainingProfile } from '../../lib/training';
-import { hasUnsyncedWrites, useTrainingSync, useTrainingWrites } from '../../lib/training-offline';
+import { hasUnsyncedWrites, trainingWrites, useTrainingSync, useTrainingWrites } from '../../lib/training-offline';
 import { PlanDayUpdate } from './plan-day-update';
 import { runAfterFinish, type AfterFinish, type AfterFinishStep } from '../../lib/after-finish';
 import { SaveWorkoutToPlan } from './save-to-plan';
@@ -69,12 +69,35 @@ export function WorkoutRecapView({
     if (!after) return;
     void runAfterFinish(session.id, session.day, after, (step, state, detail) => setSteps((now) => ({ ...now, [step]: { state, detail } })), only);
   };
+  // LP-138: a workout not on the server yet (offline) keeps its photos in the outbox at once, so
+  // closing this or the app loses nothing; they are sent after the workout.
+  const queued = useRef(false);
+  useEffect(() => {
+    if (!after || !pending || queued.current || started.current) return;
+    queued.current = true;
+    if (after.photo) {
+      const photo = after.photo;
+      void trainingWrites
+        .photo(session.id, photo)
+        .then(() => setSteps((now) => ({ ...now, photo: { state: 'done', detail: 'queued' } })))
+        .catch(() => setSteps((now) => ({ ...now, photo: { state: 'failed' } })));
+    }
+    if (after.progress?.length) {
+      const items = after.progress;
+      void (async () => {
+        for (const item of items) await trainingWrites.progressPhoto(session.id, session.day, { ...(item.angle ? { angle: item.angle } : {}), photo: item.draft.photo, thumb: item.draft.thumb });
+      })()
+        .then(() => setSteps((now) => ({ ...now, progress: { state: 'done', detail: 'queued' } })))
+        .catch(() => setSteps((now) => ({ ...now, progress: { state: 'failed' } })));
+    }
+  }, [after, pending, session.id, session.day]);
   useEffect(() => {
     // The workout is on the server once nothing is waiting to sync and its recap answered, even
     // with an error: then the photo and post go ahead (they fail on their own, with a retry).
     if (!after || started.current || pending || (!recap && !error)) return;
     started.current = true;
-    runAfter();
+    // Photos already queued went with the outbox.
+    runAfter(queued.current ? ['post'] : undefined);
   }, [after, pending, recap, error]);
   const unit = profile.weightUnit;
   let step = 0;
@@ -181,7 +204,7 @@ export function WorkoutRecapView({
                   step={steps.photo}
                   waiting={pending ? 'Kept once the workout is saved to your account. Keep this open.' : 'Keeping your photo…'}
                   working="Keeping your photo…"
-                  done="Photo kept with this workout"
+                  done={steps.photo?.detail === 'queued' ? 'Photo saved on this phone; sent with the workout' : 'Photo kept with this workout'}
                   failed="The photo could not be kept."
                   onRetry={() => runAfter(['photo'])}
                 />
@@ -193,10 +216,16 @@ export function WorkoutRecapView({
                 step={steps.progress}
                 waiting={pending ? 'Progress photos are kept once the workout is saved. Keep this open.' : 'Keeping your progress photos…'}
                 working="Keeping your progress photos…"
-                done={after.progress.length === 1 ? 'Progress photo kept' : `${after.progress.length} progress photos kept`}
+                done={
+                  steps.progress?.detail === 'queued'
+                    ? 'Progress photos saved on this phone; sent with the workout'
+                    : after.progress.length === 1
+                      ? 'Progress photo kept'
+                      : `${after.progress.length} progress photos kept`
+                }
                 failed="The progress photos could not be kept."
                 onRetry={() => runAfter(['progress'])}
-                link={steps.progress?.state === 'done' ? '/training/progress' : undefined}
+                link={steps.progress?.state === 'done' && steps.progress.detail !== 'queued' ? '/training/progress' : undefined}
               />
             ) : null}
             {after.post && (

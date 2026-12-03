@@ -48,7 +48,9 @@ export default function PrivacyPage() {
           also keeps your own portal wallpaper, if you uploaded one. This stays inside the app&apos;s own storage on your
           phone, which the phone itself encrypts, at most about 800 screens and 500 photos, the least recently seen
           going first; nothing about money, work or your settings is kept. Signing out or deleting your account
-          removes all of it.
+          removes all of it. So that changes you made without a connection are sent even while the app is closed,
+          the app gives your phone a key that can only send those changes (food, training and social), only for the
+          sign-in it came from; signing out, signing out everywhere or changing your password ends it.
         </p>
         <p>
           Our error log and usage counters hold no person: a scrubbed error message, the kind of page, and a count.

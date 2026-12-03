@@ -1,5 +1,6 @@
 'use client';
 
+import { WaitingMealPhotos } from '../../components/waiting-meal-photos';
 import clsx from 'clsx';
 import { MACRO_COLORS, withAlpha } from '../../lib/macro-colors';
 import { healthAvailable } from '../../lib/native-health';
@@ -249,6 +250,9 @@ function Nutrition() {
           <span>Log food</span>
         </button>
       </header>
+
+      {/* LP-138: meal photos taken offline, read now and waiting to be checked. */}
+      <WaitingMealPhotos />
 
       {canPost && recentEntry && (
         <div className="card mb-5 flex flex-wrap items-center gap-3 p-4">

@@ -10,6 +10,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // LP-132: a scale's weigh-in can wake the app in the background. HealthKit needs the observer
         // set up at every launch, before anything else, to deliver it.
         LpHealthBackground.shared.start()
+        // LP-138: sending what waited offline while the app is closed; iOS needs it registered now.
+        LpOutboxSender.register()
         return true
     }
 

@@ -58,7 +58,8 @@ the UI draws while pending), `dependsOn?`, `label?`, `state`, `attempts`, `nextA
   changes are announced on a `BroadcastChannel` of the same name.
 - Sync triggers (`runtime.ts`): enqueue, `online`, `focus`, `visibilitychange` to visible, and a
   30 s interval while something is pending and the page is visible. **No Background Sync API**
-  (iOS has none); nothing is sent while the app is closed.
+  (iOS has none); on the website nothing is sent while it is closed. The apps send in the
+  background (LP-138, below).
 - `navigator.storage.persist()` is asked once, on the first stored write.
 
 ## Cache (`lib/offline/cache.ts`, `use-offline-copy.ts`)
@@ -104,6 +105,30 @@ owner's decision of 2026-12-03 (`docs/DECISIONS.md`):
 - **Encryption at rest** is the phone's: iOS data protection and Android's file-based encryption
   cover the app's own storage, which no other app can read.
 - Signing out and "Delete offline data" remove the database and the photos (`forgetMedia`).
+
+## Writes in the app (LP-138)
+
+- **Sent with the app closed.** In the iPhone and Android apps the page keeps a copy of the
+  outbox on the phone (`lib/native-outbox.ts`, `mirrorable()`: the pending writes in order, up to
+  the first one the phone may not send: a post draft, whose photos have their own sender, or one
+  refused, held or signed out). The phone holds a key from `POST /sync/device-key`, an HMAC over
+  the person and the sign-in session, asked again on every start. When the connection returns,
+  Android's WorkManager (`LpOutboxWorker`, network constraint) or iOS's BGTaskScheduler (a
+  processing task with a connection and a refresh task; iOS decides when) trades the key at
+  `POST /sync/token` for a ten-minute access token with `scope: 'outbox'`, which `JwtStrategy`
+  lets through only for POST/PUT/PATCH/DELETE under `/api/training`, `/api/nutrition`,
+  `/api/posts` and `/api/social`, never as a page. Each write keeps its `Idempotency-Key`, so the
+  app resending it later gets the server's replay. A refusal stops the run and posts "A change
+  needs you"; the sync sheet has it. The key ends with its session (sign-out, sign out
+  everywhere, a new password) and is removed on sign-out (`clearNativeOutbox`). Nothing is stored
+  on the server for it.
+- **Workout and progress photos** from the finish sheet are outbox writes (`training.photo.put`,
+  `training.progress.put`, waiting for every write of their workout) when the workout is not on
+  the server yet, so closing the summary or the app loses nothing.
+- **A meal photo taken offline** is kept (`lib/meal-photo-queue.ts`, `nutrition:photo-wait`, at
+  most 5) and read when the connection returns, with an `Idempotency-Key` so a lost answer is
+  replayed rather than read twice. It then waits on Food (`WaitingMealPhotos`) to be checked;
+  nothing is logged until the person does.
 
 ## Accounts and sign-in (`lib/auth-context.tsx`, `lib/offline/account.ts`)
 

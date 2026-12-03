@@ -55,6 +55,11 @@ export interface JwtPayload {
   sid?: Id;
   /** Random per token, so two tokens never share a hash (issue #27). */
   jti?: string;
+  /**
+   * LP-138: `outbox` on a token the phone got with its background-sync key: it may only send
+   * queued Training, Food and Social writes (`OUTBOX_SCOPE_PATHS`), nothing else.
+   */
+  scope?: 'outbox';
   iat?: number;
   exp?: number;
 }

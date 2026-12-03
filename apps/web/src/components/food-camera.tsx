@@ -17,6 +17,7 @@ import { useNutritionDay } from '../lib/nutrition-offline';
 import { FoodForm } from './food-form';
 import { LogFoodModal } from './log-food-modal';
 import { MealGuessReview } from './meal-guess-review';
+import { keepMealPhoto } from '../lib/meal-photo-queue';
 import { haptic } from '../lib/haptics';
 import { NativeGlassButton } from './native-glass-button';
 
@@ -51,6 +52,8 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   const [logging, setLogging] = useState<{ slot: MealSlot; food?: FoodWithUsage } | null>(null);
   const [adding, setAdding] = useState<{ code: string; name?: string } | null>(null);
   const [logged, setLogged] = useState<string | null>(null);
+  /** LP-138: a meal photo kept to be read when back online. */
+  const [kept, setKept] = useState(false);
 
   const [dayStartHour, setDayStartHour] = useState(4);
   const now = useMemo(() => mealContextNow(dayStartHour), [dayStartHour]);
@@ -242,7 +245,9 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           ? `Found ${found.code}…`
           : logged
             ? `Logged ${logged}. Scan the next one.`
-            : 'Point at a barcode, or take a photo of your meal'}
+            : kept
+              ? 'Photo kept. It is read when you are back online and waits on Food for you.'
+              : 'Point at a barcode, or take a photo of your meal'}
       </p>
 
       {failed && (
@@ -291,6 +296,12 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           onGuess={(guess, photo) => {
             setFound(null);
             setReview({ guess, photoUrl: found.media.previewUrl, photo });
+          }}
+          onKeep={async (photo) => {
+            await keepMealPhoto({ ...photo, day: now.day, slot: mealContextNow(dayStartHour).slot });
+            URL.revokeObjectURL(found.media.previewUrl);
+            setFound(null);
+            setKept(true);
           }}
         />
       )}
@@ -420,6 +431,7 @@ function MealPhoto({
   onSearch,
   onRetake,
   onGuess,
+  onKeep,
 }: {
   media: PreparedMedia;
   status?: MealGuessStatus;
@@ -427,23 +439,37 @@ function MealPhoto({
   onRetake: () => void;
   /** The guess, and the photo as it was sent (for a follow-up). */
   onGuess: (guess: MealGuess, photo: string) => void;
+  /** LP-138: offline, keep the photo on the phone and read it when the connection returns. */
+  onKeep?: (photo: { photo: string; thumb: string }) => Promise<void>;
 }) {
   const [phase, setPhase] = useState<'ask' | 'reading' | 'failed'>('ask');
   const [problem, setProblem] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [keeping, setKeeping] = useState(false);
   const provider = status?.provider;
   const enabled = !!status?.enabled && !!provider && status.remainingToday > 0;
 
   const send = useCallback(async () => {
     if (!provider) return;
     setPhase('reading');
+    setOffline(false);
     try {
       const [photo, thumb] = await Promise.all([mealPhotoBase64(media.blob), mealPhotoBase64(media.blob, 256)]);
       onGuess(await api.post<MealGuess>('/nutrition/meal-guess', { photo, thumb, consent: true }), photo);
     } catch (caught) {
-      setProblem(caught instanceof NetworkError ? 'Reading a photo needs a connection. Search instead; your own foods work offline.' : caught instanceof Error ? caught.message : 'The photo could not be read.');
+      setOffline(caught instanceof NetworkError);
+      setProblem(
+        caught instanceof NetworkError
+          ? onKeep
+            ? 'Reading a photo needs a connection. Keep it on your phone and it is read when you are back online, then waits on Food for you to check; or search, your own foods work offline.'
+            : 'Reading a photo needs a connection. Search instead; your own foods work offline.'
+          : caught instanceof Error
+            ? caught.message
+            : 'The photo could not be read.',
+      );
       setPhase('failed');
     }
-  }, [media, provider, onGuess]);
+  }, [media, provider, onGuess, onKeep]);
 
   // Agreed before on this device: no question, straight to reading.
   const started = useRef(false);
@@ -501,8 +527,24 @@ function MealPhoto({
                 Read it
               </button>
             )}
+            {phase === 'failed' && offline && onKeep && (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={keeping}
+                onClick={() => {
+                  setKeeping(true);
+                  void Promise.all([mealPhotoBase64(media.blob), mealPhotoBase64(media.blob, 256)])
+                    .then(([photo, thumb]) => onKeep({ photo, thumb }))
+                    .catch((caught) => setProblem(caught instanceof Error ? caught.message : 'The photo could not be kept.'))
+                    .finally(() => setKeeping(false));
+                }}
+              >
+                Read it when back online
+              </button>
+            )}
             {phase === 'failed' && (
-              <button type="button" className="btn-primary" onClick={() => void send()}>
+              <button type="button" className={offline && onKeep ? 'btn-ghost' : 'btn-primary'} onClick={() => void send()}>
                 Try again
               </button>
             )}

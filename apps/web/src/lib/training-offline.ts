@@ -234,9 +234,10 @@ async function write(
   label: string,
   id: string = crypto.randomUUID(),
 ): Promise<void> {
-  // A plan-day update is worked out from the finished workout, so it waits for all of it.
+  // A plan-day update is worked out from the finished workout, so it waits for all of it; so do
+  // its photos (LP-138), which need the workout on the server.
   const dependsOn =
-    meta.op === 'plan-update'
+    meta.op === 'plan-update' || meta.op === 'photo.put' || meta.op === 'progress.put'
       ? outboxItems().filter((item) => metaOf(item)?.sessionId === meta.sessionId).map((item) => item.id)
       : [
           ...creatorsOf(referencedIds(meta)),
@@ -505,6 +506,31 @@ export const trainingWrites = {
    * none). Never sent unless the person changed it and confirmed; a clash with a weigh-in made
    * elsewhere waits in the sync sheet for them to choose.
    */
+  /**
+   * LP-138: the finish sheet's workout photo, kept on the device until the workout is on the
+   * server (a JSON write of the two re-drawn JPEGs, so it survives the app closing).
+   */
+  photo(sessionId: string, photo: { photo: string; thumb: string }): Promise<void> {
+    return write(
+      { op: 'photo.put', sessionId },
+      { method: 'PUT', path: `/training/sessions/${sessionId}/photo`, body: { photo: photo.photo, thumb: photo.thumb } },
+      'Workout photo',
+    );
+  },
+
+  /** LP-138: a progress photo for the workout's day, the same way. */
+  progressPhoto(sessionId: string, day: string, item: { angle?: string; photo: string; thumb: string }): Promise<void> {
+    return write(
+      { op: 'progress.put', sessionId, day },
+      {
+        method: 'PUT',
+        path: `/training/progress/photos?today=${day}`,
+        body: { day, ...(item.angle ? { angle: item.angle } : {}), sessionId, photo: item.photo, thumb: item.thumb },
+      },
+      'Progress photo',
+    );
+  },
+
   weighIn(sessionId: string, input: { day: string; weightGrams: number }, seen: { version?: number } | undefined): Promise<void> {
     const baseVersion = seen ? (seen.version ?? 0) : 0;
     return write(
@@ -517,7 +543,9 @@ export const trainingWrites = {
 
 /** Whether this workout still has writes on the device: its records and ranks are not final. */
 export function hasUnsyncedWrites(writes: readonly TrainingWriteMeta[], sessionId: string): boolean {
-  return writes.some((meta) => meta.sessionId === sessionId && meta.op !== 'plan-update' && meta.op !== 'weighin.put');
+  return writes.some(
+    (meta) => meta.sessionId === sessionId && meta.op !== 'plan-update' && meta.op !== 'weighin.put' && meta.op !== 'photo.put' && meta.op !== 'progress.put',
+  );
 }
 
 /**

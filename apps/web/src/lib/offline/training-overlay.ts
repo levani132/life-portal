@@ -78,7 +78,13 @@ export type TrainingWriteMeta =
    * Issue #25: the body weight saved from a workout's finish sheet. Food's one-per-day row, weight
    * only, against the version the sheet saw. It changes nothing in the workout.
    */
-  | { op: 'weighin.put'; sessionId: string; day: string; weightGrams: number; baseVersion: number };
+  | { op: 'weighin.put'; sessionId: string; day: string; weightGrams: number; baseVersion: number }
+  /**
+   * LP-138: a workout photo or progress photo chosen while offline, sent once the workout is on
+   * the server. Nothing in the workout changes on screen.
+   */
+  | { op: 'photo.put'; sessionId: string }
+  | { op: 'progress.put'; sessionId: string; day: string };
 
 /** What the overlay needs of an outbox item. */
 export interface OverlayItem {
@@ -263,6 +269,8 @@ export function applyWrite(session: SessionDetail | null, meta: TrainingWriteMet
       return null;
     case 'plan-update':
     case 'weighin.put':
+    case 'photo.put':
+    case 'progress.put':
       return session;
   }
 }

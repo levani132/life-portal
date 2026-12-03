@@ -45,6 +45,7 @@ import { useOfflineCopy } from '../lib/offline/use-offline-copy';
 import { SyncStatus } from './sync-status';
 import { OfflineCopyBar } from './offline-copy-bar';
 import { startMediaCache } from '../lib/media-cache';
+import { useNativeOutbox } from '../lib/native-outbox';
 import { requestRefresh } from './pull-to-refresh';
 import { ProfileView } from './social';
 import { useBadgeCheckOnStart } from '../lib/badges';
@@ -117,6 +118,8 @@ function Portal({ children }: { children: ReactNode }) {
   // LP-137: in the app, photos already seen are kept for reading offline.
   const userId = user?.id;
   useEffect(() => (userId ? startMediaCache(userId) : undefined), [userId]);
+  // LP-138: in the app, what waits to be sent is sent by the phone even with the app closed.
+  useNativeOutbox(userId);
   const [scrolledDown, revealChrome, revealedCount] = useScrolledDown(pathname);
   // Long-pressing the profile tab opens "Using the app as" here.
   // The tab's place on screen: the chooser grows out of it, like a portal widget's folder.

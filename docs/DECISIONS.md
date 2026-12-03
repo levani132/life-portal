@@ -3689,3 +3689,15 @@ profile's widgets are never kept since a shared widget can show money. The websi
 narrower rules of specs 027 to 033: its storage is the browser's, which other code on the device
 and the browser itself handle less predictably.
 
+## 2026-12-03: Background sending uses a session-bound key, not the session's tokens (LP-138)
+
+To send queued writes with the app closed, the phone's native side needs a credential. Giving it
+the refresh token would make a second refresher race the page's refresh rotation (the same reason
+as the lock screen's key). Instead the page asks `POST /sync/device-key` for an HMAC over the
+person and the sign-in session; the phone trades it for a ten-minute token whose `scope: 'outbox'`
+`JwtStrategy` limits to Training, Food and Social writes, as the person. Because the key names
+the session, it dies with it (sign-out, sign out everywhere, a password change) without any
+stored row, revocation list or `ACCOUNT_PLAN` entry. Post drafts with photos are not sent in the
+background: they need upload links and the draft sender, so they and every write after them wait
+for the app.
+

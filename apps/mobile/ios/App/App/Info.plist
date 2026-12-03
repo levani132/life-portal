@@ -12,6 +12,16 @@
 	<string>LifePortal reads your steps, active energy and body weight to adjust your daily food targets. Health data is never used for advertising or sold.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>LifePortal can save your workouts and weigh-ins to Apple Health when you allow it.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>one.lifeportal.app.outbox</string>
+		<string>one.lifeportal.app.outbox.refresh</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSFaceIDUsageDescription</key>

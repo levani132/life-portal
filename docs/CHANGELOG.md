@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Saved offline, sent even with the app closed
+
+- In the iPhone and Android apps, food, workouts and likes or comments you save without a
+  connection are now sent when the connection returns, even if the app is closed (on iPhone,
+  when iOS lets the app run in the background). If one is refused, the phone tells you.
+- A workout's photo and progress photos chosen offline are kept on the phone and sent with the
+  workout, even if you close the summary.
+- A meal photo taken offline can be kept: it is read when you are back online and waits on Food
+  for you to check and log. (LP-138)
+
 ## 2026-12-03: What you have seen, offline in the app
 
 - In the iPhone and Android apps, the Training, Food and social screens you have already opened

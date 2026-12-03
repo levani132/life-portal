@@ -1,3 +1,4 @@
+import { OutboxSyncController, OutboxSyncKeys } from './outbox-sync';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -39,8 +40,8 @@ import { OAuthFlow, OAuthFlowSchema, UserIdentity, UserIdentitySchema } from './
     PassportModule,
     JwtModule.register({}),
   ],
-  controllers: [AuthController, GoogleController, AppleController],
-  providers: [AuthService, JwtStrategy, SessionsService, SecurityService, EmailTokensService, PasswordResetService, EmailVerificationService, GoogleOidc, GoogleAuthService, AppleAuthService],
+  controllers: [AuthController, GoogleController, AppleController, OutboxSyncController],
+  providers: [OutboxSyncKeys, AuthService, JwtStrategy, SessionsService, SecurityService, EmailTokensService, PasswordResetService, EmailVerificationService, GoogleOidc, GoogleAuthService, AppleAuthService],
   exports: [AuthService, SessionsService, SecurityService, EmailVerificationService],
 })
 export class AuthModule {}

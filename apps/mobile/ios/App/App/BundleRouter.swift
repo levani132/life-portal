@@ -67,5 +67,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NativeChromePlugin())
         bridge?.registerPluginInstance(LpHealthPlugin())
         bridge?.registerPluginInstance(LpLiveWorkoutPlugin())
+        bridge?.registerPluginInstance(LpOutboxPlugin())
     }
 }

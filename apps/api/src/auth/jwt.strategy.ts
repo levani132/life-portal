@@ -1,9 +1,10 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { JwtPayload } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { SessionsService } from './sessions.service';
+import { outboxMayCall } from './outbox-sync';
 
 /** What every guarded controller receives from `@CurrentUser()`. */
 export interface AuthenticatedUser {
@@ -29,10 +30,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: config.jwtSecret,
+      passReqToCallback: true,
     });
   }
 
-  async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
+  async validate(req: { method: string; originalUrl?: string; url: string; headers: Record<string, unknown> }, payload: JwtPayload): Promise<AuthenticatedUser> {
     // A refresh token must not open data routes, so the token type is checked here rather
     // than trusting that only access tokens reach the Authorization header.
     if (payload.typ !== 'access') {
@@ -43,6 +45,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // when the access token expires. A token without a session predates them and is refused.
     if (!payload.sid || !(await this.sessions.isLive(payload.sub, payload.sid))) {
       throw new UnauthorizedException('Your session has been signed out.');
+    }
+    // LP-138: the phone's background token sends queued Training, Food and Social writes, as the
+    // person (never as a page), and opens nothing else.
+    if (payload.scope === 'outbox' && (!outboxMayCall(req.method, req.originalUrl ?? req.url) || req.headers['x-lp-act-as'])) {
+      throw new ForbiddenException('This token only sends writes queued on the phone.');
     }
     return { userId: payload.sub, email: payload.email, roles: payload.roles ?? [], sessionId: payload.sid, actorId: payload.sub };
   }

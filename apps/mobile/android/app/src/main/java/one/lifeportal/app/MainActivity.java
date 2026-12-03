@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         // The app's own plugins (LP-133: Health Connect), before Capacitor starts.
         registerPlugin(LpHealthPlugin.class);
         registerPlugin(LpLiveWorkoutPlugin.class);
+        registerPlugin(LpOutboxPlugin.class);
         super.onCreate(savedInstanceState);
         // LP-130: serve the bundled web app by address (BundleWebViewClient).
         bridge.setWebViewClient(new BundleWebViewClient(bridge));
