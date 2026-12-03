@@ -417,6 +417,10 @@ export class PostsService {
       ? author
       : null;
   }
+  /** LP-156: refuses exactly as opening the post would, without building it. */
+  async assertReadable(viewerId: string, id: string): Promise<void> {
+    await this.read(viewerId, id);
+  }
   private async read(viewerId: string, id: string) {
     await this.requireEnabled(viewerId);
     this.id(id);

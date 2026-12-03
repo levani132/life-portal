@@ -3709,3 +3709,12 @@ keeps its own design on iPhone and Android and adapts behaviour, not looks. Kept
 on Home. If blur proves slow on mid-range Android phones, remove only the blur there, keeping the
 shapes.
 
+## 2026-12-03: Fewer, parallel queries on the hot reads (LP-156)
+
+Measured in production: the profile took 122 queries, the friends list 91, a feed page 56 and
+For You 108, run one after another at about 10 ms each, so 1-2 s alone and 9-11 s when the app's
+start-up reads arrived together on the small server. The fix is fewer queries where the answer is
+not used (`?widgets=none` for the tab photo, the wallpaper and the Messages friends row), building
+a feed page's cards together instead of in turn, and checking access to a post without building it
+for its counts. A caller that shows widgets still asks for them.
+

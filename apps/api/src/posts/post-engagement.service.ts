@@ -234,7 +234,9 @@ export class PostEngagementService implements OnModuleInit {
     return { likeCount, commentCount, liked: !!liked, ...reposts };
   }
   async stats(userId: string, postId: string) {
-    await this.posts.detail(userId, postId);
+    // LP-156: only whether the viewer may read it (the same check as opening it), not the whole
+    // post with its signed photos; then the counts, together.
+    await this.posts.assertReadable(userId, postId);
     return this.counts(userId, postId);
   }
   async setLike(userId: string, postId: string, liked: boolean) {

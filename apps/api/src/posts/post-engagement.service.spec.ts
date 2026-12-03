@@ -39,6 +39,7 @@ function fixture() {
   };
   const posts = {
     detail: jest.fn(async () => ({ isOwner: false })),
+    assertReadable: jest.fn(async () => undefined),
     repostState: jest.fn(async () => ({ reposted: false, repostCount: 0 })),
   };
   const social = {
@@ -80,6 +81,7 @@ function fixture() {
 it('checks current post access before every engagement read or write', async () => {
   const f = fixture();
   f.posts.detail.mockRejectedValue(new NotFoundException());
+  f.posts.assertReadable.mockRejectedValue(new NotFoundException());
   await expect(f.service.stats('reader', 'post')).rejects.toThrow(
     NotFoundException,
   );

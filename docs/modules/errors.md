@@ -61,3 +61,13 @@ The admin page is `/settings/errors` (Menu → Errors).
 Errors before sign-in (the route needs a session), a server that cannot start, and alerts: the
 log is read, it does not notify. A hosted service (Sentry) remains the Tier 1 choice in the
 roadmap if those matter.
+
+## Slow calls (LP-156)
+
+`app/request-timing.ts` times every request and counts its Mongo operations (AsyncLocalStorage
+and a mongoose debug hook). A request of 400 ms or more (`SLOW_REQUEST_MS` overrides it) is
+logged to the server log as `slow <METHOD> <route pattern> <ms> queries=<n> status=<code>`: the
+pattern, never an id, a person, a body or a query string. At start the server logs the median of
+five database pings. Many queries in a slow call means queries made one after another; few
+queries but a long time means a slow query or a crowded server.
+

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: A faster server
+
+- Your profile, friends, feeds and likes load several times faster: the server now asks the
+  database far fewer questions for them, and asks the rest at the same time. (LP-156)
+
 ## 2026-12-03: Messages and Search open at once
 
 - Your wallpaper shows on Messages and Search from the first moment, as on Home, instead of after
