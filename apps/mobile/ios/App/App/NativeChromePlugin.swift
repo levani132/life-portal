@@ -39,13 +39,14 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         let hidden = call.getBool("hidden") ?? false
         let compact = call.getBool("compact") ?? false
         let dark = call.getBool("dark")
+        let style = LpTabStyle(call.getObject("style") ?? [:])
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let host = self.bridge?.viewController?.view else {
                 call.resolve()
                 return
             }
             let bar = self.bar ?? self.makeBar(in: host)
-            bar.update(items: items, hidden: hidden, compact: compact, dark: dark)
+            bar.update(items: items, hidden: hidden, compact: compact, dark: dark, style: style)
             call.resolve()
         }
     }
@@ -105,6 +106,57 @@ struct LpTabItem {
     }
 }
 
+/// How the bar looks, as the web chooses it (`NATIVE_TAB_STYLE` in `native-tab-bar.tsx`): sizes in
+/// points (CSS pixels), colours as `#rrggbb`. Everything has a default, so an older web app still
+/// gets a sensible bar.
+struct LpTabStyle {
+    /// `selected`: only the open tab shows its name (the web bar's way); `all`; `none`.
+    var labels = "selected"
+    var maxWidth: CGFloat = 448
+    var compactMaxWidth: CGFloat = 272
+    var height: CGFloat = 64
+    var compactHeight: CGFloat = 52
+    var actionSize: CGFloat = 40
+    var actionCompactScale: CGFloat = 0.8
+    var actionColor: UIColor?
+    var actionIconColor: UIColor?
+    var pillColor: UIColor?
+
+    init(_ object: JSObject) {
+        labels = object["labels"] as? String ?? labels
+        maxWidth = LpTabStyle.number(object["maxWidth"]) ?? maxWidth
+        compactMaxWidth = LpTabStyle.number(object["compactMaxWidth"]) ?? compactMaxWidth
+        height = LpTabStyle.number(object["height"]) ?? height
+        compactHeight = LpTabStyle.number(object["compactHeight"]) ?? compactHeight
+        actionSize = LpTabStyle.number(object["actionSize"]) ?? actionSize
+        actionCompactScale = LpTabStyle.number(object["actionCompactScale"]) ?? actionCompactScale
+        actionColor = LpTabStyle.color(object["actionColor"])
+        actionIconColor = LpTabStyle.color(object["actionIconColor"])
+        pillColor = LpTabStyle.color(object["pillColor"])
+    }
+
+    private static func number(_ value: JSValue?) -> CGFloat? {
+        if let number = value as? NSNumber { return CGFloat(truncating: number) }
+        if let double = value as? Double { return CGFloat(double) }
+        if let int = value as? Int { return CGFloat(int) }
+        return nil
+    }
+
+    /// `#rrggbb` or `#rrggbbaa`.
+    static func color(_ value: JSValue?) -> UIColor? {
+        guard var hex = value as? String, hex.hasPrefix("#") else { return nil }
+        hex.removeFirst()
+        guard hex.count == 6 || hex.count == 8, let raw = UInt64(hex, radix: 16) else { return nil }
+        let rgba = hex.count == 6 ? (raw << 8) | 0xff : raw
+        return UIColor(
+            red: CGFloat((rgba >> 24) & 0xff) / 255,
+            green: CGFloat((rgba >> 16) & 0xff) / 255,
+            blue: CGFloat((rgba >> 8) & 0xff) / 255,
+            alpha: CGFloat(rgba & 0xff) / 255
+        )
+    }
+}
+
 /// The floating capsule and its cells.
 final class LpTabBar: UIView {
     var onTap: ((String) -> Void)?
@@ -117,12 +169,11 @@ final class LpTabBar: UIView {
     private var cells: [LpTabCell] = []
     private var items: [LpTabItem] = []
     private var heightConstraint: NSLayoutConstraint!
+    private var maxWidthConstraint: NSLayoutConstraint!
     private var hiddenByWeb = false
     private var hiddenByKeyboard = false
     private var lastTap: (id: String, at: Date)?
 
-    private static let fullHeight: CGFloat = 64
-    private static let compactHeight: CGFloat = 52
 
     override init(frame: CGRect) {
         if #available(iOS 26.0, *) {
@@ -150,14 +201,15 @@ final class LpTabBar: UIView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         capsule.contentView.addSubview(stack)
 
-        heightConstraint = capsule.heightAnchor.constraint(equalToConstant: Self.fullHeight)
+        heightConstraint = capsule.heightAnchor.constraint(equalToConstant: 64)
+        maxWidthConstraint = capsule.widthAnchor.constraint(lessThanOrEqualToConstant: 448)
         let width = capsule.widthAnchor.constraint(equalTo: widthAnchor, constant: -24)
         width.priority = .defaultHigh
         NSLayoutConstraint.activate([
             capsule.topAnchor.constraint(equalTo: topAnchor),
             capsule.centerXAnchor.constraint(equalTo: centerXAnchor),
             width,
-            capsule.widthAnchor.constraint(lessThanOrEqualToConstant: 448),
+            maxWidthConstraint,
             heightConstraint,
             // Above the home indicator, as the web bar sits (at least 8 points from the edge).
             capsule.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor, constant: 0),
@@ -192,7 +244,7 @@ final class LpTabBar: UIView {
         placePill(animated: false)
     }
 
-    func update(items: [LpTabItem], hidden: Bool, compact: Bool, dark: Bool?) {
+    func update(items: [LpTabItem], hidden: Bool, compact: Bool, dark: Bool?, style: LpTabStyle) {
         if let dark = dark { overrideUserInterfaceStyle = dark ? .dark : .light }
         hiddenByWeb = hidden
         applyVisibility()
@@ -209,17 +261,27 @@ final class LpTabBar: UIView {
                 return cell
             }
         }
+        let firstShow = self.items.isEmpty
         self.items = items
-        for (cell, item) in zip(cells, items) { cell.show(item, compact: compact) }
+        if let pillColor = style.pillColor { pill.backgroundColor = pillColor }
 
-        let height = compact ? Self.compactHeight : Self.fullHeight
-        if heightConstraint.constant != height {
-            heightConstraint.constant = height
-            UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-                self.layoutIfNeeded()
-            }
+        let height = compact ? style.compactHeight : style.height
+        let width = compact ? style.compactMaxWidth : style.maxWidth
+        let resize = heightConstraint.constant != height || maxWidthConstraint.constant != width
+        heightConstraint.constant = height
+        maxWidthConstraint.constant = width
+        let change = {
+            // Names unfold under the icon and fold away, as on the web bar.
+            for (cell, item) in zip(self.cells, items) { cell.show(item, compact: compact, style: style) }
+            self.layoutIfNeeded()
+            self.placePill(animated: false)
         }
-        placePill(animated: true)
+        if firstShow {
+            change()
+        } else {
+            // The web bar's spring (cubic-bezier 0.3, 1.2, 0.5, 1 over 340 ms), near enough.
+            UIView.animate(withDuration: resize ? 0.34 : 0.25, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: change)
+        }
     }
 
     private func placePill(animated: Bool) {
@@ -293,6 +355,8 @@ final class LpTabCell: UIControl {
     private let action = UIView()
     private let column = UIStackView()
     private var imageAddress: String?
+    private var actionScale: CGFloat = 1
+    private var actionSizeConstraints: [NSLayoutConstraint] = []
     private static var images: [String: UIImage] = [:]
 
     override init(frame: CGRect) {
@@ -335,13 +399,14 @@ final class LpTabCell: UIControl {
             column.centerYAnchor.constraint(equalTo: centerYAnchor),
             action.centerXAnchor.constraint(equalTo: centerXAnchor),
             action.centerYAnchor.constraint(equalTo: centerYAnchor),
-            action.widthAnchor.constraint(equalToConstant: 40),
-            action.heightAnchor.constraint(equalToConstant: 40),
+
             badge.leadingAnchor.constraint(equalTo: centerXAnchor, constant: 6),
             badge.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             badge.heightAnchor.constraint(equalToConstant: 16),
             badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 16),
         ])
+        actionSizeConstraints = [action.widthAnchor.constraint(equalToConstant: 40), action.heightAnchor.constraint(equalToConstant: 40)]
+        NSLayoutConstraint.activate(actionSizeConstraints)
     }
 
     required init?(coder: NSCoder) {
@@ -353,13 +418,13 @@ final class LpTabCell: UIControl {
             // The icon dips under the finger and springs back, as the web bar's did.
             UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.5, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
                 let scale: CGFloat = self.isHighlighted ? 0.84 : 1
-                self.column.transform = CGAffineTransform(scaleX: scale, y: scale)
-                self.action.transform = CGAffineTransform(scaleX: scale, y: scale)
+                self.column.transform = CGAffineTransform(scaleX: scale * (self.action.isHidden ? 1 : self.actionScale), y: scale * (self.action.isHidden ? 1 : self.actionScale))
+                self.action.transform = CGAffineTransform(scaleX: scale * self.actionScale, y: scale * self.actionScale)
             }
         }
     }
 
-    func show(_ item: LpTabItem, compact: Bool) {
+    func show(_ item: LpTabItem, compact: Bool, style: LpTabStyle) {
         accessibilityLabel = item.label
         accessibilityTraits = item.selected ? [.button, .selected] : [.button]
         isAccessibilityElement = true
@@ -368,15 +433,32 @@ final class LpTabCell: UIControl {
         action.isHidden = !isAction
         column.isHidden = false
         title.text = item.title
-        title.isHidden = isAction || compact || item.title.isEmpty
+        let showTitle: Bool
+        switch style.labels {
+        case "all": showTitle = true
+        case "none": showTitle = false
+        default: showTitle = item.selected
+        }
+        title.isHidden = isAction || compact || item.title.isEmpty || !showTitle
+        title.alpha = title.isHidden ? 0 : 1
+
+        actionSizeConstraints.forEach { $0.constant = style.actionSize }
+        action.layer.cornerRadius = style.actionSize / 2
+        actionScale = isAction && compact ? style.actionCompactScale : 1
+        action.transform = CGAffineTransform(scaleX: actionScale, y: actionScale)
+        column.transform = isAction ? CGAffineTransform(scaleX: actionScale, y: actionScale) : .identity
         title.textColor = item.selected ? .label : .secondaryLabel
 
         let weight: UIImage.SymbolWeight = item.selected ? .semibold : .regular
         let config = UIImage.SymbolConfiguration(pointSize: isAction ? 20 : 19, weight: isAction ? .bold : weight)
         let name = item.selected ? (item.symbolSelected ?? item.symbol) : item.symbol
         if isAction {
-            icon.image = UIImage(systemName: name, withConfiguration: config)
-            icon.tintColor = .systemBackground
+            // Fixed colours from the theme, drawn as they are: inside the glass a template
+            // image takes on the colours behind the bar (the plus turned orange over a photo).
+            let fill = style.actionColor ?? UIColor.label
+            let mark = style.actionIconColor ?? UIColor.systemBackground
+            action.backgroundColor = fill
+            icon.image = UIImage(systemName: name, withConfiguration: config)?.withTintColor(mark, renderingMode: .alwaysOriginal)
             icon.layer.cornerRadius = 0
             bringSubviewToFront(column)
         } else if let address = item.image {

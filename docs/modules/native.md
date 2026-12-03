@@ -145,6 +145,11 @@ Portal photo, the centre camera as an `action`), and the plugin answers `tabBarT
 `tabBarDoubleTap` (identity switch) and `tabBarLongPress` (with the cell's rect, for "Using the
 app as"). So tabs, names, icons and badges change with a web update; only drawing needs a build.
 
+- How it looks is also the web's: `NATIVE_TAB_STYLE` (only the open tab's name, the capsule's
+  widths and heights, full and compact, the centre button's size and its compact scale) plus the
+  theme's ink and surface for the centre button and the pill, read from the CSS roles and sent
+  again when the theme changes. Colours inside the glass are drawn as given (`alwaysOriginal`),
+  or the glass tints them with what is behind the bar.
 - The web `<nav>` is `hidden` while the plugin is there (`nativePluginAvailable('NativeChrome')`):
   Android until LP-129, older iPhone builds and the website keep the web bar. Page padding stays
   the same, the capsule is the same height (64 pt, 52 compact).

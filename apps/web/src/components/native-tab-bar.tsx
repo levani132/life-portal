@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { NativeChrome } from '../lib/native-chrome';
+import { THEME_APPLIED_EVENT } from '../lib/theme-runtime';
 import { nativePluginAvailable } from '../lib/native';
 
 /**
@@ -37,6 +38,31 @@ export const TAB_SYMBOLS: Record<string, [string, string]> = {
   '/profile': ['person.crop.circle', 'person.crop.circle.fill'],
   '/menu': ['line.3.horizontal', 'line.3.horizontal'],
 };
+
+/**
+ * How the native bar looks: the web bar's own design (global.css, `.portal-tabbar`), in points.
+ * Only the open tab shows its name; scrolling down makes the capsule narrower (17rem) and shorter,
+ * hides the names and shrinks the centre button. Change it here, and the app follows on its next
+ * web update.
+ */
+export const NATIVE_TAB_STYLE = {
+  labels: 'selected' as 'selected' | 'all' | 'none',
+  maxWidth: 448,
+  compactMaxWidth: 272,
+  height: 64,
+  compactHeight: 52,
+  actionSize: 40,
+  actionCompactScale: 0.8,
+};
+
+/** A theme role (`r g b` in a CSS variable) as `#rrggbb`, with an optional alpha 0 to 1. */
+function roleHex(name: string, alpha?: number): string | undefined {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const parts = value.split(/\s+/).map(Number);
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return undefined;
+  const hex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${parts.map(hex).join('')}${alpha === undefined ? '' : hex(alpha * 255)}`;
+}
 
 /** Whether this app build draws the tab bar itself. Read once: a build does not change while running. */
 export function useNativeTabBar(): boolean {
@@ -83,7 +109,21 @@ export function NativeTabBar({
   const handlers = useRef({ onTap, onDoubleTap, onLongPress });
   handlers.current = { onTap, onDoubleTap, onLongPress };
 
-  const description = JSON.stringify({ items, hidden: hidden || covered, compact, dark });
+  // The centre button in the theme's ink with a surface-coloured plus, as on the web bar; the
+  // open tab's pill is ink at 12%. Read again when the theme changes (`dark` follows it).
+  const [themeVersion, setThemeVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setThemeVersion((version) => version + 1);
+    window.addEventListener(THEME_APPLIED_EVENT, bump);
+    return () => window.removeEventListener(THEME_APPLIED_EVENT, bump);
+  }, []);
+  const colors = useMemo(() => {
+    void dark;
+    void themeVersion;
+    if (typeof document === 'undefined') return {};
+    return { actionColor: roleHex('--ink'), actionIconColor: roleHex('--surface'), pillColor: roleHex('--ink', 0.12) };
+  }, [dark, themeVersion]);
+  const description = JSON.stringify({ items, hidden: hidden || covered, compact, dark, style: { ...NATIVE_TAB_STYLE, ...colors } });
   useEffect(() => {
     if (!enabled) return;
     void NativeChrome.setTabBar(JSON.parse(description)).catch(() => undefined);
