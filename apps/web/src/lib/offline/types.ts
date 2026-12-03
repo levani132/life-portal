@@ -100,9 +100,10 @@ export type OfflineModule = (typeof OFFLINE_MODULES)[number];
 /**
  * Cache keys allowed outside those modules, each one exact. `shell:portal` is the portal state
  * (which modules are on, widget order, setup progress): no records, and without it the app
- * cannot draw its shell offline at all.
+ * cannot draw its shell offline at all. `shell:dashboard` is Home's widgets cut down to Food and
+ * Training only (`keptDashboard`, LP-147), so Home draws at once on the next start.
  */
-export const CACHE_SHELL_KEYS = ['shell:portal'] as const;
+export const CACHE_SHELL_KEYS = ['shell:portal', 'shell:dashboard'] as const;
 
 /** `training.set` → `training`, if that module may keep data on the device. */
 export function offlineModuleOf(kindOrKey: string): OfflineModule | undefined {

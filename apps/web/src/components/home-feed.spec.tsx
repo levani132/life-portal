@@ -92,7 +92,7 @@ it('points an empty For You at Following', () => {
 it('shows loading and error states per tab', () => {
   pages['/posts?preview=normal'] = { error: new Error('Friends failed') };
   render(<HomeFeed />);
-  expect(screen.getByText('Loading posts…')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading posts' })).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: 'Following' }));
   expect(screen.getByText('Friends failed')).toBeTruthy();
 });

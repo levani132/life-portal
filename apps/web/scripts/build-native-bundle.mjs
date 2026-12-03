@@ -36,8 +36,10 @@ execFileSync('npx', ['next', 'build'], {
     ...process.env,
     LP_NATIVE_BUILD: '1',
     LP_BUNDLE_ID: id,
-    // The app is not on the website's origin, so it calls the API by its full address.
-    NEXT_PUBLIC_API_URL: process.env.LP_NATIVE_API_URL || 'https://lifeportal.one/api',
+    // The app is not on the website's origin, so it calls the API by its full address: the API's
+    // own, not the website's /api, which Vercel serves from the US before forwarding to the API in
+    // Frankfurt (a detour on every request; LP-147). Bundles update live, so a move is one deploy.
+    NEXT_PUBLIC_API_URL: process.env.LP_NATIVE_API_URL || 'https://life-portal.onrender.com/api',
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || 'https://lifeportal.one',
   },
 });

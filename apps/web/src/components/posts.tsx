@@ -1,5 +1,8 @@
 'use client';
 import { APP_NAME } from '../lib/brand';
+import { useOfflineCopy } from '../lib/offline/use-offline-copy';
+import { keptFeedPage } from '../lib/offline/startup';
+import { PostsSkeleton } from './skeletons';
 import { Avatar } from './avatar';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -139,12 +142,17 @@ export function PostsList({
     const search = new URLSearchParams({ ...base, ...(cursor ? { cursor } : {}) }).toString();
     return search ? `${path}?${search}` : path;
   };
-  const result = useApi<PostPage>(
+  const live = useApi<PostPage>(
     url(),
     // A ranked For You first page starts a new session (#9), so polling it would reshuffle the
     // feed under the reader and expire the pages below. It refreshes when asked.
     feed === 'forYou' ? FOR_YOU_REFRESH : SOCIAL_REFRESH,
   );
+  // LP-147: Home's feeds (not a profile's) open with the posts kept from the last start, and the
+  // fresh page replaces them when it arrives. The kept copy has no next page.
+  const home = !authorId;
+  const kept = useOfflineCopy(home ? `social:feed:${feed}` : 'social:feed:none', live, home ? { startup: true, keep: keptFeedPage } : {});
+  const result = { ...live, data: home ? kept.data : live.data, isLoading: live.isLoading && !(home && kept.data) };
   // For You measurement (#11): only when the API says it is on and not opted out.
   const metrics = useApi<FeedMetricsStatus>(
     feed === 'forYou' ? METRICS_KEY : null,
@@ -202,7 +210,7 @@ export function PostsList({
   if (result.error)
     return <ErrorNote message={(result.error as Error).message} />;
   if (!result.data || result.isLoading)
-    return <Spinner label="Loading posts…" />;
+    return <PostsSkeleton />;
   if (result.data.expired)
     return (
       <div className="card p-6 text-sm text-ink-muted">

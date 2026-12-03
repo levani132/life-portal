@@ -26,6 +26,9 @@ import { LogFoodModal } from './log-food-modal';
 import { PostsList } from './posts';
 import { HomeFeed } from './home-feed';
 import { PortalWallpaperLayer } from './portal-wallpaper';
+import { useOfflineCopy } from '../lib/offline/use-offline-copy';
+import { keptDashboard, keptStartupProfile } from '../lib/offline/startup';
+import { HomeSkeleton } from './skeletons';
 import { useSocialApi } from '../lib/social-hooks';
 import { SuggestedPages } from './follow';
 import {
@@ -49,13 +52,20 @@ const SIZE_SHARE: Record<WidgetSize, string> = { half: '50%', wide: '75%', full:
 
 export function Dashboard() {
   // Issue #34: Home reads again on its own after a failure (resume, reconnect, backoff).
-  const portal = useApi<PortalState>('/portal');
+  const portalLive = useApi<PortalState>('/portal');
+  const portal = { ...portalLive, data: useOfflineCopy('shell:portal', portalLive, { startup: true }).data };
   // The same read as the tab bar's photo, so the wallpaper costs no extra request.
-  const me = useSocialApi<SocialProfile>(portal.data?.access.social ? '/social/me?preview=normal' : null);
+  const meLive = useSocialApi<SocialProfile>(portal.data?.access.social ? '/social/me?preview=normal' : null);
+  // LP-147: the wallpaper from the last start, at once.
+  const me = useOfflineCopy('social:me:startup', meLive, { startup: true, keep: keptStartupProfile });
   const wallpaper = me.data?.wallpaper;
   // Spec 040: a page has no widgets; its Home is the feeds.
   const isPage = !!portal.data?.page;
-  const { data, error, isLoading, mutate: reload } = useApi<DashboardResponse>(isPage || !portal.data ? null : '/dashboard', RECOVERS);
+  const dashboardLive = useApi<DashboardResponse>(isPage || !portal.data ? null : '/dashboard', RECOVERS);
+  // LP-147: Home's Food and Training widgets from the last start draw at once (money never kept).
+  const dashboardCopy = useOfflineCopy('shell:dashboard', dashboardLive, { startup: true, keep: keptDashboard });
+  const { error, isLoading, mutate: reload } = dashboardLive;
+  const data = dashboardCopy.data;
   const [logging, setLogging] = useState<MealSlot | null>(null);
   const router = useRouter();
   // Play starts the plan's next workout the card names (issue #7), or an empty one.
@@ -146,7 +156,7 @@ export function Dashboard() {
       </div>
     );
   }
-  if ((isLoading || !portal.data) && !data) return <Spinner label="Opening Home…" />;
+  if ((isLoading || !portal.data) && !data) return <HomeSkeleton />;
   if (!data) {
     if (!error) return null;
     // Home's cards mix money, stocks and work with food and training, so none of it is kept on

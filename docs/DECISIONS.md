@@ -3566,3 +3566,16 @@ as well, so it is behind every tab, and the screens now share one layer per pict
 navigations. Screens that are not tabs (a post, Settings) still cover it; the native wallpaper
 (LP-78) removes the gap there too.
 
+## 2026-12-03: The last Home is kept on the device, other people's posts included (LP-147)
+
+Opening the app waited for the server three times before anything showed: the session check,
+the portal state, then Home. Like Facebook and Instagram, the app now opens from what it kept at
+the last start and replaces it with the fresh answer: the session opens from the remembered
+account (a refusal still signs out), the portal state from `shell:portal`, Home's widgets from
+`shell:dashboard` (Food and Training only, `keptDashboard`), the wallpaper from the own profile, and
+the feeds' first page (`social:feed:*`, eight posts, no next page). That last one reverses spec 033's
+"never keep another person's post" for this one purpose; the owner chose it on 2026-12-03 and the
+privacy policy says so. Money and the other modules still never stay on a device. Everything sits
+in the account's own store, deleted on sign-out. The native app also calls the API directly
+instead of through the website's /api, which Vercel serves from the US.
+

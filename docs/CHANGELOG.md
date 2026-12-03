@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Home opens at once
+
+- The app now opens straight to Home with what you saw last time (your Food and Training cards
+  and the newest posts) while the fresh copy loads, instead of a spinner. Anything not kept yet
+  shows its outline first. The privacy policy says what is kept on the phone and when it goes.
+  (LP-147)
+- On Android, the dark bars and fragments behind posts on a portal with a wallpaper are gone: the
+  hidden tabs keep their colour and the wallpaper is drawn on its own. (LP-148)
+
 ## 2026-12-03: No torn fragments around posts on Android
 
 - On Android, posts and panels over a portal's wallpaper showed broken pieces of text around them

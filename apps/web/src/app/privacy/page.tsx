@@ -39,7 +39,10 @@ export default function PrivacyPage() {
         <p>
           We do not use advertising or tracking cookies and we run no third-party analytics. The app keeps one cookie
           that holds your sign-in. On your own device it also keeps a copy of your recent food, training and your own
-          posts, so it works without a connection; signing out or deleting your account removes it.
+          posts, so it works without a connection, and, so that it opens at once, the Home you saw last: your Food and
+          Training widgets and the newest posts of your feed, which can include posts by friends and pages that you could
+          already see. That copy is replaced by the fresh one every time the app opens. Signing out or deleting your
+          account removes all of it.
         </p>
         <p>
           Our error log and usage counters hold no person: a scrubbed error message, the kind of page, and a count.

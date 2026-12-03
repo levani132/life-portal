@@ -71,14 +71,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setLoading(false);
         return;
       }
+      // LP-147: open at once as the account this device last confirmed, while the server checks
+      // the session in the background; a refusal still signs out (below). The remembered account
+      // must be the one the tokens belong to, so another account's copy never opens.
+      const remembered = rememberedUser();
+      if (remembered && tokens.subject === remembered.id && !cancelled) {
+        setUser(remembered);
+        setLoading(false);
+      }
       try {
         const me = await api.get<User>('/auth/me');
         rememberUser(me);
-        if (!cancelled) setUser(me);
+        if (!cancelled) {
+          setUser(me);
+          setOfflineSession(false);
+        }
       } catch (error) {
         if (endsSession(error)) {
-          // The server refused this session: it is over.
+          // The server refused this session: it is over (and the screen opened from the
+          // remembered account closes).
           tokens.clear();
+          if (!cancelled) setUser(null);
         } else {
           // No answer (offline), or the server is having trouble (a 5xx, issue #34): open as the
           // account this device last confirmed, if any.

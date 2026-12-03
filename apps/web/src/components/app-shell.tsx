@@ -80,12 +80,13 @@ function Portal({ children }: { children: ReactNode }) {
     refreshInterval: 30000,
   });
   // Spec 027: without a connection the shell opens from the last portal state this account saw.
-  const portalCopy = useOfflineCopy('shell:portal', portalLive);
+  // LP-147: and on every start it draws from that copy at once, while the fresh state is fetched.
+  const portalCopy = useOfflineCopy('shell:portal', portalLive, { startup: true });
   const portal = {
     ...portalLive,
     data: portalCopy.data,
     error: portalCopy.data ? undefined : portalLive.error,
-    isLoading: portalLive.isLoading || portalCopy.looking,
+    isLoading: !portalCopy.data && (portalLive.isLoading || portalCopy.looking),
   };
   const requests = useApi<{ count: number; more: boolean }>(
     portal.data?.access.social ? '/social/requests/count' : null,

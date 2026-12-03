@@ -68,11 +68,22 @@ pruned. `useOfflineCopy(key, swrResult)` keeps every successful answer and, only
 got **no answer at all**, returns the kept copy with `offlineCopy: true` (a server refusal is never
 hidden behind an old copy). It never returns another account's copy.
 
+**Instant start (LP-147).** With `{ startup: true }` the kept copy is also returned while the first
+answer is on its way (`startupCopy: true`), so a screen draws at once and is replaced when the
+answer arrives; `keep` cuts down what is stored (`lib/offline/startup.ts`, tested). Used for the
+portal state (`shell:portal`), Home's widgets (`shell:dashboard`: Food and Training cards and
+summaries only, no money, no nudges), the own profile with its wallpaper (`social:me:startup`) and
+Home's two feeds' first page (`social:feed:forYou`, `social:feed:wall`: eight posts, no next page,
+other people's posts included by the owner's decision of 2026-12-03, in the privacy policy).
+Profiles' post lists are not kept this way. Home shows skeletons (`components/skeletons.tsx`) where
+nothing is kept yet.
+
 ## Accounts and sign-in (`lib/auth-context.tsx`, `lib/offline/account.ts`)
 
 - `localStorage['lp.offline.user']` remembers the last confirmed `User` (id, name, email — what
-  `/auth/me` returns). When `/auth/me` gets no answer, the app opens as that user with
-  `offlineSession: true`. The same happens on a 5xx or 429 (issue #34): only a refusal (401, 403,
+  `/auth/me` returns). LP-147: on start the app opens as that user at once when the stored tokens
+  belong to them, and `/auth/me` checks in the background; a refusal signs out. When `/auth/me`
+  gets no answer, the app stays open as that user with `offlineSession: true`. The same happens on a 5xx or 429 (issue #34): only a refusal (401, 403,
   `endsSession()` in `lib/load-error.ts`) signs out, so an API outage never sends anyone to the
   sign-in page.
 - `lib/api.ts`: a token refresh that gets no answer (network error or 5xx) keeps the tokens and

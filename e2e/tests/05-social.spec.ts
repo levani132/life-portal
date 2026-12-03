@@ -30,7 +30,7 @@ test('a comment can be liked, and the post has no title bar or frame', async ({ 
 
   await signIn(page, ana);
   await page.goto(`/posts/${post.id}`);
-  await expect(page.getByText('E2E: rate my lunch').first()).toBeVisible();
+  await expect(page.getByText('E2E: rate my lunch').filter({ visible: true }).first()).toBeVisible();
   // No "Post" heading; the way back is the arrow in the top bar.
   await expect(page.getByRole('heading', { name: 'Post', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
