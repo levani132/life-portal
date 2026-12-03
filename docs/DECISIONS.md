@@ -3616,3 +3616,12 @@ native half. Most plugins then fail cleanly ("not implemented"), but the @aparaj
 out of memory and iOS restarted it in a loop. `nativePluginAvailable()` (its native name) guards
 every call to them; `token-vault-plugin.spec.ts` and `token-vault.spec.ts` pin it.
 
+## 2026-12-03: The app keeps your own wallpaper photo on the phone (LP-78)
+
+Until now no photo was ever copied to a device (#20). The owner's LP-78 asks for the wallpaper to
+be there from the first frame, and a signed link (new every read) means no browser cache can help,
+so the native app keeps one file: the signed-in person's own uploaded wallpaper, in the app's
+cache folder (`lib/wallpaper-cache.ts`), replaced when it changes and deleted on sign-out. Never
+another person's wallpaper or any other photo: a portal you visit still loads from the network.
+The website keeps nothing. The privacy policy says so (LEGAL_VERSION 2026-12-19).
+

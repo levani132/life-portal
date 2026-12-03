@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Your wallpaper from the first moment
+
+- The iPhone and Android app keep your own wallpaper photo, so Home opens with it already there
+  instead of a moment later. Only your own, and signing out deletes it. (LP-78)
+
 ## 2026-12-03: More of the iPhone app is native
 
 - The tab bar's highlight follows your finger when you swipe between tabs.

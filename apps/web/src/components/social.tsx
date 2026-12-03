@@ -455,7 +455,7 @@ export function ProfileView({ userId }: { userId?: string }) {
   const canChooseWallpaper = own && preview === 'normal';
   return (
     <div className="mx-auto max-w-3xl">
-      {wallpaper && <PortalWallpaperLayer wallpaper={wallpaper} />}
+      {wallpaper && <PortalWallpaperLayer wallpaper={wallpaper} own={own && !person.isPage} />}
       <section className={wallpaper ? 'portal-glass relative rounded-xl border border-border/60 bg-surface-raised/55 backdrop-blur-xl' : 'card relative'}>
         {/* Without a wallpaper, the coloured band runs behind the name and username and ends above
             the photo's bottom edge (owner, 2026-11-28); the photo sits on it. It is drawn behind

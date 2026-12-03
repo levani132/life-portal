@@ -41,8 +41,9 @@ export default function PrivacyPage() {
           that holds your sign-in. On your own device it also keeps a copy of your recent food, training and your own
           posts, so it works without a connection, and, so that it opens at once, the Home you saw last: your Food and
           Training widgets and the newest posts of your feed, which can include posts by friends and pages that you could
-          already see. That copy is replaced by the fresh one every time the app opens. Signing out or deleting your
-          account removes all of it.
+          already see. That copy is replaced by the fresh one every time the app opens. In the iPhone and Android
+          app it also keeps your own portal wallpaper, if you uploaded one, so it is there from the first moment; never
+          anyone else&apos;s photos. Signing out or deleting your account removes all of it.
         </p>
         <p>
           Our error log and usage counters hold no person: a scrubbed error message, the kind of page, and a count.

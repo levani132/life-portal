@@ -205,7 +205,9 @@ author to open and review. It is never published as something they did not see.
   - the first page of the person's profile, with own posts only;
   - the own profile header, with its widgets dropped, since a shared widget can show money.
 - **How copies go away.** An answer with nothing to keep, or a refusal from the server, removes the
-  copy. No photo is copied: the kept signed links expire within 2 hours. Logout and "Delete
+  copy. No photo is copied: the kept signed links expire within 2 hours. The one exception is in the
+  native app: your own uploaded wallpaper is kept as a file for the first frame (LP-78,
+  `lib/wallpaper-cache.ts`; see `docs/DECISIONS.md`). Logout and "Delete
   offline data" delete it all with the account's database.
 
 ## Edits from two devices (spec 030, issue #19)

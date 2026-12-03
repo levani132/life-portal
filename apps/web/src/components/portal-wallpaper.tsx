@@ -10,6 +10,7 @@ import { revalidate, useApi } from '../lib/hooks';
 import { prepareWallpaper, uploadMedia } from '../lib/media';
 import { useSocialApi } from '../lib/social-hooks';
 import { THEME_APPLIED_EVENT } from '../lib/theme-runtime';
+import { keepWallpaper, keptWallpaper } from '../lib/wallpaper-cache';
 import { ErrorNote, Modal } from './ui';
 
 /** Where a wallpaper's picture is: a preset ships with the app, an own photo is a signed link. */
@@ -36,8 +37,11 @@ let chromeOwner: symbol | null = null;
 export function PortalWallpaperLayer({
   wallpaper,
   variant = 'screen',
+  own = false,
 }: {
   wallpaper: PortalWallpaper;
+  /** LP-78: your own wallpaper, which the app keeps on the phone for its first frame. */
+  own?: boolean;
   /**
    * `screen`: a portal. `band`: Home, Messages and Search (owner, 2026-11-28 and 2026-12-02): the
    * same fixed picture, but the screen keeps its own look (its content is solid and slides over the
@@ -51,6 +55,11 @@ export function PortalWallpaperLayer({
   const [top, setTop] = useState<string | undefined>(() =>
     'preset' in wallpaper ? PORTAL_WALLPAPERS.find((each) => each.id === wallpaper.preset)?.top : undefined,
   );
+
+  // LP-78: in the app, your own photo is kept on the phone (a fresh signed link fetches it).
+  useEffect(() => {
+    if (own && !('preset' in wallpaper)) void keepWallpaper(keyOf(wallpaper.url), wallpaper.url);
+  }, [own, wallpaper]);
 
   // An own photo's top colour is measured once it loads (with CORS, so the canvas may read it).
   useEffect(() => {
@@ -149,7 +158,10 @@ function acquire(src: string): SharedLayer {
   root.style.zIndex = '-30';
   root.dataset.wallpaperLayer = 'away';
   const img = document.createElement('img');
-  img.src = src;
+  // LP-78: the copy kept on the phone draws in the first frame; if the phone has dropped it, the network.
+  const kept = keptWallpaper(key);
+  img.src = kept ?? src;
+  if (kept) img.addEventListener('error', () => (img.src = src), { once: true });
   img.alt = '';
   img.className = 'absolute inset-0 h-full w-full object-cover object-top';
   img.decoding = 'async';
@@ -201,7 +213,7 @@ function release(layer: SharedLayer, token: symbol) {
 export function OwnWallpaper({ enabled }: { enabled: boolean }) {
   const me = useSocialApi<SocialProfile>(enabled ? '/social/me?preview=normal' : null);
   const wallpaper = me.data?.wallpaper;
-  return wallpaper ? <PortalWallpaperLayer wallpaper={wallpaper} variant="band" /> : null;
+  return wallpaper ? <PortalWallpaperLayer wallpaper={wallpaper} variant="band" own /> : null;
 }
 
 /** The average colour of a picture's top edge, or nothing when it cannot be read. */

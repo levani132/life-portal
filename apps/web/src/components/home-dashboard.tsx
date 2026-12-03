@@ -198,7 +198,7 @@ export function Dashboard() {
       <h1 className="sr-only">Home</h1>
       {/* Your portal's wallpaper, fixed behind Home's top; the feed below is solid and slides over
           it as you scroll (owner, 2026-11-28). */}
-      {wallpaper && <PortalWallpaperLayer wallpaper={wallpaper} variant="band" />}
+      {wallpaper && <PortalWallpaperLayer wallpaper={wallpaper} variant="band" own />}
       <div className="pb-1">
       {/* A failed refresh keeps the cards that were loaded (issue #34). */}
       {error && <LoadProblemBar error={error} onRetry={() => void reload()} />}
