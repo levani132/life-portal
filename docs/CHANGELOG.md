@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: More of the iPhone app is native
+
+- The tab bar's highlight follows your finger when you swipe between tabs.
+- The back arrow and the notifications bell are iPhone glass buttons.
+- "…" menus on posts, profiles and messages open as the iPhone's own action sheet. (LP-73)
+
 ## 2026-12-03: A real iPhone tab bar
 
 - In the iPhone app the tab bar at the bottom is now drawn by iOS itself, in Liquid Glass on

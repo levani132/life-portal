@@ -18,7 +18,40 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "builtInBundle", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setTabSwipe", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setButtons", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showActions", returnType: CAPPluginReturnPromise),
     ]
+
+    /// An iOS action sheet (the "…" menus): `items` [{id, label, destructive, checked, disabled}],
+    /// an optional `title`. Resolves `{id}` for the choice, `{}` when cancelled.
+    @objc func showActions(_ call: CAPPluginCall) {
+        let items = call.getArray("items", JSObject.self) ?? []
+        let title = call.getString("title")
+        DispatchQueue.main.async { [weak self] in
+            guard var presenter = self?.bridge?.viewController else {
+                call.resolve([:])
+                return
+            }
+            while let shown = presenter.presentedViewController { presenter = shown }
+            let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
+            for item in items {
+                guard let id = item["id"] as? String, let label = item["label"] as? String else { continue }
+                let destructive = item["destructive"] as? Bool ?? false
+                let action = UIAlertAction(title: label, style: destructive ? .destructive : .default) { _ in
+                    call.resolve(["id": id])
+                }
+                if item["checked"] as? Bool == true { action.setValue(true, forKey: "checked") }
+                action.isEnabled = !(item["disabled"] as? Bool ?? false)
+                sheet.addAction(action)
+            }
+            sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in call.resolve([:]) })
+            // An iPad shows it as a popover, which needs a place.
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.maxY - 80, width: 1, height: 1)
+            }
+            presenter.present(sheet, animated: true)
+        }
+    }
 
     private var buttons: LpButtonLayer?
 

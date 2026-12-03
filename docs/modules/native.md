@@ -156,8 +156,18 @@ app as"). So tabs, names, icons and badges change with a web update; only drawin
 - The bar hides while a dialog is open (any `aria-modal` under `<body>`, watched by a
   `MutationObserver`), in a chat, on setup, and while the keyboard is up (native).
 - Only the capsule takes touches; the band beside it passes them to the page (`hitTest`).
-- The header stays the web's (owner, 2026-12-03); only its back button and the bell may become
-  native glass buttons later.
+- A swipe between tabs moves the native pill with the finger: `tab-host.tsx` emits
+  `TAB_SWIPE_EVENT` with the same progress as `--tab-swipe` (and the settle's duration), sent as
+  `setTabSwipe` at most once a frame. The end of a swipe moves nothing; a tab change clears it.
+- The header stays the web's (owner, 2026-12-03); its back button and bell are iOS glass buttons
+  (`UIButton.Configuration.glass()`) through `NativeGlassButton`: an invisible stand-in holds the
+  place in the header, its rect is sent (`setButtons`) for a moment after anything that can move
+  it (scroll, touch, resize, a dialog, the header's own `style`), never on an idle page, and a tap
+  comes back as `buttonTap`. Hidden while a dialog is open.
+- "…" menus (a post's options, `DropdownMenu`, a message's options) open as iOS action sheets
+  (`showActions`, `chooseNativeAction()`); the web menu stays everywhere else. Confirms
+  (`window.confirm`) were already native: Capacitor shows them as iOS alerts. Dialogs holding web
+  content (forms, pickers) stay web: a native sheet cannot hold web content.
 
 ### Camera (LP-131)
 

@@ -8,6 +8,7 @@ import { ChevronDown, Globe, Lock, MoreHorizontal, Users,
 import type { Audience } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { revalidate } from '../lib/hooks';
+import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 import { postTimeLabel } from '../lib/post-time';
 
 export function PostRelativeTime({ date }: { date: string }) {
@@ -170,6 +171,19 @@ export function PostOptions({
     ref.current?.removeAttribute('open');
     action();
   };
+  // One list for both menus: the web one below, and the iPhone's own action sheet (LP-73).
+  const entries: { id: string; label: string; danger?: boolean; disabled?: boolean; run: () => void }[] = owner
+    ? [
+        { id: 'edit', label: 'Edit post', run: onEdit },
+        ...(pin ? [{ id: 'pin', label: pin.pinned ? 'Unpin from profile' : 'Pin to profile', disabled: busy, run: pin.run }] : []),
+        { id: 'delete', label: 'Delete post', danger: true, disabled: busy, run: onDelete },
+      ]
+    : [
+        ...(onImport ? [{ id: 'import', label: 'Import foods', run: onImport }] : []),
+        ...(onNotInterested ? [{ id: 'not-interested', label: 'Not interested', disabled: busy, run: onNotInterested }] : []),
+        ...(onHideAuthor ? [{ id: 'hide-author', label: onHideAuthor.label, disabled: busy, run: onHideAuthor.run }] : []),
+        { id: 'report', label: 'Report / hide', danger: true, run: onReport },
+      ];
   return (
     <details
       ref={ref}
@@ -185,78 +199,32 @@ export function PostOptions({
       <summary
         aria-label="Post options"
         className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-muted hover:bg-special-solid/10 [&::-webkit-details-marker]:hidden"
+        onClick={(event) => {
+          if (!nativeActionsAvailable()) return;
+          event.preventDefault();
+          void chooseNativeAction(entries.map(({ id, label, danger, disabled }) => ({ id, label, destructive: danger, disabled }))).then((chosen) => {
+            entries.find((entry) => entry.id === chosen)?.run();
+          });
+        }}
       >
         <MoreHorizontal size={20} />
       </summary>
       <div className="absolute right-0 top-10 z-30 w-56 rounded-xl border border-border bg-surface p-1 shadow-xl">
-        {owner ? (
-          <>
-            <button
-              type="button"
-              className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-special-solid/10"
-              onClick={() => choose(onEdit)}
-            >
-              Edit post
-            </button>
-            {pin && (
-              <button
-                type="button"
-                disabled={busy}
-                className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-special-solid/10"
-                onClick={() => choose(pin.run)}
-              >
-                {pin.pinned ? 'Unpin from profile' : 'Pin to profile'}
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={busy}
-              className="w-full rounded-lg px-3 py-2 text-left text-sm text-danger hover:bg-danger-solid/10"
-              onClick={() => choose(onDelete)}
-            >
-              Delete post
-            </button>
-          </>
-        ) : (
-          <>
-            {onImport && (
-              <button
-                type="button"
-                className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-special-solid/10"
-                onClick={() => choose(onImport)}
-              >
-                Import foods
-              </button>
-            )}
-            {onNotInterested && (
-              <button
-                type="button"
-                disabled={busy}
-                className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-special-solid/10"
-                onClick={() => choose(onNotInterested)}
-              >
-                Not interested
-              </button>
-            )}
-            {onHideAuthor && (
-              <button
-                type="button"
-                disabled={busy}
-                className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-special-solid/10"
-                onClick={() => choose(onHideAuthor.run)}
-              >
-                {onHideAuthor.label}
-              </button>
-            )}
-            <button
-              type="button"
-              className="w-full rounded-lg px-3 py-2 text-left text-sm text-danger hover:bg-danger-solid/10"
-              onClick={() => choose(onReport)}
-            >
-              Report / hide
-            </button>
-          </>
-        )}
+        {entries.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            disabled={entry.disabled}
+            className={
+              entry.danger
+                ? 'w-full rounded-lg px-3 py-2 text-left text-sm text-danger hover:bg-danger-solid/10'
+                : 'w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-special-solid/10'
+            }
+            onClick={() => choose(entry.run)}
+          >
+            {entry.label}
+          </button>
+        ))}
       </div>
     </details>
   );

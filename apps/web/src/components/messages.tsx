@@ -40,6 +40,7 @@ import { actingPageId } from '../lib/identity';
 import { ByPersonMark, PageMark } from './identity-switcher';
 import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
 import { AiChatRow } from './ai-chat';
+import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 
 /** While a conversation is on screen and the app is visible (research R1). */
 const SYNC_MS = 3000;
@@ -706,7 +707,17 @@ function Bubble({
         className="rounded-full p-1 text-ink-faint opacity-60 hover:opacity-100"
         aria-label="Message options"
         aria-expanded={menu}
-        onClick={() => setMenu((open) => !open)}
+        onClick={() => {
+          // LP-73: in the iPhone app, the system's own action sheet.
+          if (nativeActionsAvailable()) {
+            void chooseNativeAction([
+              ...(onForward ? [{ id: 'forward', label: 'Forward' }] : []),
+              ...(onUnsend ? [{ id: 'unsend', label: 'Unsend', destructive: true }] : []),
+            ]).then((chosen) => (chosen === 'forward' ? onForward?.() : chosen === 'unsend' ? onUnsend?.() : undefined));
+            return;
+          }
+          setMenu((open) => !open);
+        }}
       >
         <MoreHorizontal size={16} />
       </button>
