@@ -59,6 +59,7 @@ import { DropdownMenu, type DropdownItem } from './dropdown-menu';
 import { useAuth } from '../lib/auth-context';
 import { prepareAvatar, uploadMedia } from '../lib/media';
 import { useOfflineCopy } from '../lib/offline/use-offline-copy';
+import { keptStartupProfile } from '../lib/offline/startup';
 import { requestNotificationOffer } from './notifications';
 import { messagingAvailable, openConversation } from './messages';
 import { PortalGrid } from './portal-grid';
@@ -422,7 +423,12 @@ export function ProfileView({ userId }: { userId?: string }) {
   const path = own
     ? `/social/me?preview=${preview}`
     : `/social/profiles/${userId}`;
-  const profile = useSocialApi<SocialProfile>(path);
+  const profileLive = useSocialApi<SocialProfile>(path);
+  // Your own portal opens at once with the header and wallpaper kept from the last start, the same
+  // copy Home, Messages and Search draw (LP-147), and is replaced when the fresh answer arrives.
+  const startupOwn = own && preview === 'normal';
+  const kept = useOfflineCopy(startupOwn ? 'social:me:startup' : 'social:me:none', profileLive, startupOwn ? { startup: true, keep: keptStartupProfile } : { write: false });
+  const profile = { ...profileLive, data: profileLive.data ?? (startupOwn ? kept.data : undefined) };
   if (profile.error)
     return (
       <div className="mx-auto max-w-2xl">
@@ -432,7 +438,7 @@ export function ProfileView({ userId }: { userId?: string }) {
         </Link>
       </div>
     );
-  if (profile.isLoading || !profile.data)
+  if (!profile.data)
     return <Spinner label="Opening profile…" />;
   const person = profile.data;
   const viewAs = own ? preview : 'normal';

@@ -43,5 +43,12 @@ export function keptFeedPage(page: PostPage | null | undefined): PostPage | unde
 export function keptStartupProfile(profile: SocialProfile | null | undefined): SocialProfile | undefined {
   const kept = keptOwnProfile(profile);
   if (!kept || !profile) return undefined;
-  return { ...kept, ...(profile.wallpaper ? { wallpaper: profile.wallpaper } : {}) };
+  return {
+    ...kept,
+    ...(profile.wallpaper ? { wallpaper: profile.wallpaper } : {}),
+    // Marks drawn beside the name, so the portal kept for its first frame matches the fresh one.
+    ...(profile.verified ? { verified: true as const } : {}),
+    ...(profile.official ? { official: true as const } : {}),
+    ...(profile.isPage ? { isPage: true as const } : {}),
+  };
 }
