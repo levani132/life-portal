@@ -10,6 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -79,6 +83,7 @@ class LpLiveWorkoutPlugin : Plugin() {
         // Finished or discarded: gone at once.
         NotificationManagerCompat.from(context).cancel(ONGOING)
         cancelRestAlarm(context)
+        stopRestTimer()
         lastState = null
         logged.clear()
         call.resolve()
@@ -91,7 +96,19 @@ class LpLiveWorkoutPlugin : Plugin() {
         val answer = JSObject()
             .put("notifications", if (enabled) "granted" else if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") == PermissionState.PROMPT) "prompt" else "denied")
             .put("lockScreen", enabled)
+            .put("exactAlarms", exactAlarmsAllowed(context))
         call.resolve(answer)
+    }
+
+    /** Android 12+: the system page where "Alarms & reminders" is allowed, so rests end on time. */
+    @PluginMethod
+    fun openExactAlarmSettings(call: PluginCall) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+        }
+        call.resolve()
     }
 
     @PluginMethod
@@ -190,7 +207,13 @@ class LpLiveWorkoutPlugin : Plugin() {
                 notification.extras.putBoolean("android.requestPromotedOngoing", true)
             }
             NotificationManagerCompat.from(context).notify(ONGOING, notification)
-            if (resting) scheduleRestAlarm(context, restEnd!!, exercise ?: title) else cancelRestAlarm(context)
+            if (resting) {
+                scheduleRestAlarm(context, restEnd!!, exercise ?: title)
+                startRestTimer(context, restEnd, exercise ?: title)
+            } else {
+                cancelRestAlarm(context)
+                stopRestTimer()
+            }
         }
 
         private fun actionIntent(context: Context, action: String, sessionId: String?, code: Int): PendingIntent {
@@ -280,6 +303,44 @@ class LpLiveWorkoutPlugin : Plugin() {
             return true
         }
 
+        private val main = Handler(Looper.getMainLooper())
+        private var restTimer: Runnable? = null
+
+        /**
+         * The rest is over: say so, and put the workout's clock back, because Android's countdown
+         * does not stop at zero. Runs from the app's own timer when the app is alive (on time), or
+         * from the alarm (which Android may delay unless exact alarms are allowed); the first wins.
+         */
+        fun restEnded(context: Context, next: String?) {
+            restTimer?.let { main.removeCallbacks(it) }
+            restTimer = null
+            cancelRestAlarm(context)
+            restOver(context, next)
+            val state = lastState ?: return
+            val end = state.optString("restEndsAt")
+            val over = end.isEmpty() || runCatching { Instant.parse(end).toEpochMilli() <= System.currentTimeMillis() + 1_000 }.getOrDefault(true)
+            if (!over) return
+            val back = JSObject(state.toString())
+            back.remove("restEndsAt")
+            show(context, back)
+        }
+
+        private fun startRestTimer(context: Context, at: Long, next: String) {
+            restTimer?.let { main.removeCallbacks(it) }
+            val app = context.applicationContext
+            val tick = Runnable { restEnded(app, next) }
+            restTimer = tick
+            main.postDelayed(tick, (at - System.currentTimeMillis()).coerceAtLeast(0))
+        }
+
+        private fun stopRestTimer() {
+            restTimer?.let { main.removeCallbacks(it) }
+            restTimer = null
+        }
+
+        fun exactAlarmsAllowed(context: Context): Boolean =
+            Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+
         fun restOver(context: Context, next: String?) {
             channels(context)
             if (!canNotify(context)) return
@@ -303,7 +364,7 @@ class LpLiveWorkoutReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_ACTION) ?: return
         if (action == "restOver") {
-            LpLiveWorkoutPlugin.restOver(context, intent.getStringExtra("next"))
+            LpLiveWorkoutPlugin.restEnded(context, intent.getStringExtra("next"))
             return
         }
         val sessionId = intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_SESSION)

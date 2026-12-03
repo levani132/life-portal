@@ -51,6 +51,8 @@ interface LpLiveWorkoutPlugin {
   /** Whether the workout can show outside the app and ring when a rest ends. */
   status(): Promise<LiveWorkoutStatus>;
   requestPermission(): Promise<Pick<LiveWorkoutStatus, 'notifications'>>;
+  /** Android only: the system page that allows exact alarms. */
+  openExactAlarmSettings(): Promise<void>;
   addListener(event: 'liveWorkoutAction', listener: (data: { action: LiveWorkoutAction; sessionId?: string }) => void): Promise<PluginListenerHandle>;
 }
 
@@ -58,6 +60,8 @@ export interface LiveWorkoutStatus {
   notifications: 'granted' | 'denied' | 'prompt';
   /** iPhone: Live Activities allowed for the app; Android: its notifications are on. */
   lockScreen: boolean;
+  /** Android 12+: whether "Alarms & reminders" is allowed, so "Rest over" rings on time. */
+  exactAlarms?: boolean;
 }
 
 export const LpLiveWorkout = registerPlugin<LpLiveWorkoutPlugin>('LpLiveWorkout');

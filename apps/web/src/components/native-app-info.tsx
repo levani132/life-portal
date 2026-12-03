@@ -73,6 +73,16 @@ export function NativeAppInfo() {
                 <WorkoutPermission status={info.workout} onChange={(workout) => setInfo({ ...info, workout })} />
               )}
             </dd>
+            {info.workout.exactAlarms === false && (
+              <>
+                <dt className="text-ink-muted">Rest alerts</dt>
+                <dd>
+                  <button type="button" className="text-accent underline" onClick={() => void LpLiveWorkout.openExactAlarmSettings().catch(() => undefined)}>
+                    Allow alarms so rests end on time
+                  </button>
+                </dd>
+              </>
+            )}
           </>
         )}
       </dl>

@@ -209,8 +209,12 @@ Settings → This app, and the event `liveWorkoutAction` `{action, sessionId}`.
   (`one.lifeportal.app.LiveWorkout`) and needs the team picked under Signing in Xcode.
 - **Android:** `LpLiveWorkoutPlugin.kt` posts the notification (channel "Workout in progress",
   low, silent, so it sits in the shade and status bar without popping up) with a chronometer and the
-  buttons through `LpLiveWorkoutReceiver`, which logs Set done on a background thread. "Rest over"
-  is an alarm (exact where allowed) on the "Rest over" channel. `POST_NOTIFICATIONS` is asked the
+  buttons through `LpLiveWorkoutReceiver`, which logs Set done on a background thread. Android's
+  countdown does not stop at zero, so when the rest ends (`restEnded`) the clock goes back to
+  counting up from the start and "Rest over" posts on its channel: from the app's own timer while
+  its process lives (on time), else from an alarm, which Android delays unless "Alarms & reminders"
+  is allowed (`SCHEDULE_EXACT_ALARM`, off by default from Android 13; Settings → This app links to
+  it). `POST_NOTIFICATIONS` is asked the
   first time a workout is open.
 
 ### Camera (LP-131)
