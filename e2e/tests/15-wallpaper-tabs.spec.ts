@@ -38,7 +38,7 @@ test('one wallpaper sits behind every tab and is already showing when a tab open
   await expect(page.locator('[data-wallpaper-layer]')).toHaveCount(1);
   const uncoveredWhenShown = await page.evaluate(async () => {
     const layer = document.querySelector('[data-wallpaper-layer]') as HTMLElement;
-    const link = [...document.querySelectorAll('nav[aria-label="Main navigation"] a')].find((a) => a.textContent?.includes('Home')) as HTMLElement;
+    const link = Array.from(document.querySelectorAll('nav[aria-label="Main navigation"] a')).find((a) => a.textContent?.includes('Home')) as HTMLElement;
     link.click();
     // The next frame after the tab switch: the picture must already be on.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
