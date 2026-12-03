@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import type { NutritionSummary, PortalWidgetSize, SharedWidget, WidgetCard } from '@life-portal/shared-types';
 import { portalSize, rankLabel } from '@life-portal/shared-domain';
@@ -20,6 +21,19 @@ import { SortableGrid, type SortableState } from './sortable-grid';
 import { EstimateMark, ErrorNote } from './ui';
 
 /** A module's widget look: Money is drawn as Home's cash-flow card. */
+/** Where each module lives in the app, for a widget on your own portal. */
+const MODULE_PAGES: Record<string, string> = {
+  nutrition: '/nutrition',
+  training: '/training',
+  money: '/cashflow',
+  stocks: '/stocks',
+  loans: '/loans',
+  items: '/items',
+  personal: '/personal',
+  projects: '/projects',
+  epam: '/boards/epam',
+};
+
 const keyOf = (module: string): WidgetCard['key'] => (module === 'money' ? 'cashflow' : (module as WidgetCard['key']));
 // Tight, like a phone's home screen, in step with the portal's 8 px edge (owner, 2026-11-28).
 const GAP = '0.375rem';
@@ -46,6 +60,7 @@ export function PortalGrid({
   ownerId,
   viewAs = 'normal',
   onLocked,
+  own = false,
 }: {
   widgets: SharedWidget[];
   arrangeable?: boolean;
@@ -54,6 +69,8 @@ export function PortalGrid({
   viewAs?: Viewer;
   /** A visitor without an account: opening a widget asks them to join instead. */
   onLocked?: () => void;
+  /** Your own portal: a widget opens its module rather than the shared view. */
+  own?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [order, setOrder] = useState(() => widgets.map((widget) => widget.module as string));
@@ -85,7 +102,14 @@ export function PortalGrid({
     setSizes(next);
     void save(order, next);
   };
-  const openWidget = (widget: SharedWidget, from: DOMRect) => (onLocked ? onLocked() : setOpen({ widget, from }));
+  const router = useRouter();
+  // On your own portal, seen as yourself, a widget opens the module itself (LP-165); the sheet is
+  // what other people (and your "as friends / as everyone" preview) see.
+  const openWidget = (widget: SharedWidget, from: DOMRect) => {
+    if (onLocked) return onLocked();
+    if (own && viewAs === 'normal') return router.push(MODULE_PAGES[widget.module] ?? '/');
+    setOpen({ widget, from });
+  };
 
   const gridStyle: CSSProperties = {
     display: 'grid',

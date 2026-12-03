@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Your own widgets open their module
+
+- On your own portal, tapping a widget opens that module (Food, Training, Money…). The sheet with
+  what is shared stays for other people's portals and for your "as friends / as everyone" preview.
+
 ## 2026-12-03: Volume buttons take the photo
 
 - In the app, the volume buttons take the photo while a camera is open: progress photos (with the

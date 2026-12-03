@@ -616,7 +616,7 @@ export function ProfileView({ userId }: { userId?: string }) {
           ) : person.widgets.length ? (
             <>
               {/* Spec 046: the portal's widgets, read only; arranged only by its owner, as themselves. */}
-              <PortalGrid widgets={person.widgets} arrangeable={own && viewAs === 'normal' && !actingPageId()} ownerId={person.userId} viewAs={viewAs} />
+              <PortalGrid widgets={person.widgets} arrangeable={own && viewAs === 'normal' && !actingPageId()} own={own && !actingPageId()} ownerId={person.userId} viewAs={viewAs} />
             </>
           ) : own ? (
             <div className="card p-6 text-sm text-ink-muted">Your portal shows no widgets to this audience yet. Choose who sees each module below.</div>
