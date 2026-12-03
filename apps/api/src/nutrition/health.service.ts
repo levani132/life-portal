@@ -88,14 +88,17 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
 /** At most a month of hours for both kinds, and a year of daily weights. */
 export const HEALTH_MAX_HOURS = 2 * 24 * 31;
 export class NativeHealthUploadDto {
+  /** LP-133: which phone's health store sent it; Apple Health when absent (older app copies). */
+  @IsOptional() @IsIn(['appleHealth', 'healthConnect']) provider?: 'appleHealth' | 'healthConnect';
   @IsArray() @ArrayMaxSize(HEALTH_MAX_HOURS) @ValidateNested({ each: true }) @Type(() => HourDto)
   hours!: HourDto[];
   @IsOptional() @IsArray() @ArrayMaxSize(366) @ValidateNested({ each: true }) @Type(() => WeightDto)
   weights?: WeightDto[];
 }
 
-/** The source name hourly totals are stored under: HealthKit has already merged phone and Watch. */
+/** The source name hourly totals are stored under: the store has already merged its apps and devices. */
 export const APPLE_HEALTH_SOURCE = 'Apple Health';
+export const HEALTH_CONNECT_SOURCE = 'Health Connect';
 
 /**
  * Health data for food targets (spec 010; LP-132). The iPhone app reads Apple Health and posts
@@ -167,7 +170,8 @@ export class HealthService {
   }
 
   /** Stores the hours the app read. Connecting is implicit: the first upload pairs. */
-  async storeHours(userId: string, hours: HourDto[]) {
+  async storeHours(userId: string, hours: HourDto[], provider: 'appleHealth' | 'healthConnect' = 'appleHealth') {
+    const source = provider === 'healthConnect' ? HEALTH_CONNECT_SOURCE : APPLE_HEALTH_SOURCE;
     const now = Date.now();
     const samples: HealthSample[] = hours.map((hour) => {
       const start = Date.parse(hour.start);
@@ -176,7 +180,7 @@ export class HealthService {
         throw new BadRequestException('Each hour needs a valid start and end, not in the future.');
       }
       const startIso = new Date(start).toISOString();
-      return { id: `${hour.type}:${startIso}`, type: hour.type, source: APPLE_HEALTH_SOURCE, start: startIso, end: new Date(end).toISOString(), value: hour.value };
+      return { id: `${hour.type}:${startIso}`, type: hour.type, source, start: startIso, end: new Date(end).toISOString(), value: hour.value };
     });
     const connection = await this.model.findOneAndUpdate(
       { userId },
@@ -267,7 +271,10 @@ export class HealthController {
    */
   @Delete()
   async revoke(@CurrentUser('userId') userId: string, @Query('weighIns') weighIns?: string) {
-    const removed = weighIns === 'imported' ? await this.nutrition.removeImportedWeighIns(userId, 'appleHealth') : 0;
+    const removed =
+      weighIns === 'imported'
+        ? (await this.nutrition.removeImportedWeighIns(userId, 'appleHealth')) + (await this.nutrition.removeImportedWeighIns(userId, 'healthConnect'))
+        : 0;
     return { ...(await this.health.revoke(userId)), removedWeighIns: removed };
   }
 
@@ -295,8 +302,9 @@ export class HealthController {
   }
 
   private async store(userId: string, dto: NativeHealthUploadDto) {
-    const { received } = dto.hours.length ? await this.health.storeHours(userId, dto.hours) : { received: 0 };
-    const weighIns = dto.weights?.length ? await this.nutrition.importWeighIns(userId, 'appleHealth', dto.weights) : 0;
+    const provider = dto.provider ?? 'appleHealth';
+    const { received } = dto.hours.length ? await this.health.storeHours(userId, dto.hours, provider) : { received: 0 };
+    const weighIns = dto.weights?.length ? await this.nutrition.importWeighIns(userId, provider, dto.weights) : 0;
     return { received, weighIns };
   }
 }

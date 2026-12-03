@@ -35,7 +35,8 @@ export function PortalPreferencesPanel({
   const { data, error, isLoading } = useApi<PortalState>('/portal');
   // LP-132: the Apple Health step is for the iPhone app, which reads Health itself.
   const isIos = useIsIOS();
-  const ios = isIos === null ? null : isIos && healthAvailable();
+  // LP-133: and on Android, Health Connect, through the same plugin.
+  const ios = isIos === null ? null : healthAvailable();
   if (isLoading || ios === null) return <Spinner />;
   if (error) return <ErrorNote message={(error as Error).message} />;
   return data ? (
@@ -62,7 +63,8 @@ const STEPS = [
   'Your privacy',
   'Your Home',
   'Your food & activity',
-  'Apple Health',
+  // LP-133: Apple Health on an iPhone, Health Connect on Android.
+  'Your health app',
   'Your interests',
   'A free week of Plus',
   'Ready to begin',

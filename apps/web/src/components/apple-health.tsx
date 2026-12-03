@@ -9,6 +9,7 @@ import { useAuth } from '../lib/auth-context';
 import {
   forgetHealthHere,
   healthAvailable,
+  healthStore,
   healthConnectedHere,
   setWriting,
   syncHealth,
@@ -78,7 +79,7 @@ export function HealthSyncButton() {
       type="button"
       disabled={busy}
       className="flex h-10 items-center gap-1 rounded-lg px-2 text-xs font-medium text-special hover:bg-special-solid/10"
-      aria-label="Sync Apple Health"
+      aria-label={`Sync ${healthStore().name}`}
       onClick={() => {
         setBusy(true);
         void syncHealth(user.id)
@@ -118,7 +119,7 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
       if (
         ask &&
         !window.confirm(
-          `Connect this iPhone's Apple Health to ${user.name}'s account?\n\nOnly do this on your own iPhone: Apple Health holds the steps, activity and weight of whoever owns it.`,
+          `Connect this ${healthStore().device}'s ${healthStore().name} to ${user.name}'s account?\n\nOnly do this on your own ${healthStore().device}: ${healthStore().name} holds the steps, activity and weight of whoever owns it.`,
         )
       )
         return;
@@ -134,10 +135,10 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
         const code = (caught as { code?: string }).code;
         setError(
           code === 'unavailable'
-            ? 'Apple Health is not available in this build of the app.'
+            ? `${healthStore().name} is not available on this phone or in this build of the app.`
             : caught instanceof Error
               ? caught.message
-              : 'Could not read Apple Health.',
+              : `Could not read ${healthStore().name}.`,
         );
       } finally {
         setBusy(false);
@@ -148,13 +149,13 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
 
   async function disconnect(withWeighIns = false) {
     if (!user) return;
-    if (withWeighIns && !window.confirm('Also delete every weigh-in that came from Apple Health? Weigh-ins you entered yourself stay.')) return;
+    if (withWeighIns && !window.confirm(`Also delete every weigh-in that came from ${healthStore().name}? Weigh-ins you entered yourself stay.`)) return;
     setBusy(true);
     setError(null);
     try {
       await api.delete(withWeighIns ? '/nutrition/health?weighIns=imported' : '/nutrition/health');
       // LP-153: other apps' workouts came from the same connection.
-      await api.delete('/training/external-workouts?provider=appleHealth').catch(() => undefined);
+      await api.delete(`/training/external-workouts?provider=${healthStore().provider}`).catch(() => undefined);
       forgetHealthHere(user.id);
       setHere(false);
       setNotice(null);
@@ -170,14 +171,17 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
   // On the website, a panel with nothing to say about an account that never connected is noise.
   if (!inApp && !paired && !activity) {
     return setupGuide ? (
-      <Panel title="Apple Health">
-        <p className="text-sm text-ink-muted">Connect Apple Health in the LifePortal iPhone app: your steps, activity and weight then adjust your food targets here too.</p>
+      <Panel title="Apple Health & Health Connect">
+        <p className="text-sm text-ink-muted">
+          Connect Apple Health (iPhone) or Health Connect (Android) in the LifePortal app: your steps, activity and weight then adjust your
+          food targets here too.
+        </p>
       </Panel>
     ) : null;
   }
 
   return (
-    <Panel title="Apple Health">
+    <Panel title={inApp ? healthStore().name : 'Health'}>
       <div className="space-y-4 text-sm">
         {setupGuide && inApp && !here && (
           <p className="text-xs text-ink-muted">
@@ -229,7 +233,7 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
           </p>
           {inApp && (
             <button type="button" disabled={busy} className="btn-primary shrink-0" onClick={() => void sync(!here)}>
-              {busy ? 'Reading Health…' : here ? 'Sync now' : 'Connect Apple Health'}
+              {busy ? 'Reading Health…' : here ? 'Sync now' : `Connect ${healthStore().name}`}
             </button>
           )}
         </div>
@@ -262,7 +266,7 @@ function SaveToHealth({ userId }: { userId: string }) {
   const [refused, setRefused] = useState<WriteKind | null>(null);
   return (
     <fieldset className="space-y-2 rounded-xl border border-border p-3">
-      <legend className="px-1 text-xs font-medium text-ink-muted">Save to Apple Health</legend>
+      <legend className="px-1 text-xs font-medium text-ink-muted">Save to {healthStore().name}</legend>
       {WRITE_KINDS.map(({ kind, label, hint }) => (
         <label key={kind} className="flex items-start gap-3">
           <input
@@ -288,7 +292,9 @@ function SaveToHealth({ userId }: { userId: string }) {
             <span className="block text-xs text-ink-muted">{hint}</span>
             {refused === kind && (
               <span className="block text-xs text-warning">
-                Not allowed. Turn it on in the Health app → Sharing → Apps → LifePortal, then try again.
+                {healthStore().provider === 'healthConnect'
+                  ? 'Not allowed. Turn it on in Health Connect → App permissions → LifePortal, then try again.'
+                  : 'Not allowed. Turn it on in the Health app → Sharing → Apps → LifePortal, then try again.'}
               </span>
             )}
           </span>

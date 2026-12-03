@@ -103,3 +103,15 @@ it("can take back the weigh-ins Health brought in (connected on someone else's p
   expect(answer.body.removedWeighIns).toBe(2);
   expect((await api.call<WeighIn[]>(ana, 'GET', '/nutrition/weigh-ins')).body).toEqual([expect.objectContaining({ day: day(3), weightGrams: 60_000 })]);
 });
+
+it('labels what an Android phone sends as Health Connect (LP-133)', async () => {
+  const ana = await api.account('ana');
+  const at = new Date(Date.now() - 2 * 3_600_000);
+  at.setUTCMinutes(0, 0, 0);
+  await api.call(ana, 'POST', '/nutrition/health/native', { provider: 'healthConnect', hours: [hour(at.toISOString(), 800)], weights: [{ day: day(0), weightGrams: 64_000 }] });
+  const stored = await api.db.collection('nutrition_health_days').find({ userId: ana.id }).toArray();
+  expect(stored.flatMap((row) => row['samples'] as { source: string }[]).map((sample) => sample.source)).toEqual(['Health Connect']);
+  expect((await api.call<WeighIn[]>(ana, 'GET', '/nutrition/weigh-ins')).body).toEqual([expect.objectContaining({ source: 'healthConnect' })]);
+  // Removing imported weigh-ins covers both stores.
+  expect((await api.call<{ removedWeighIns: number }>(ana, 'DELETE', '/nutrition/health?weighIns=imported')).body.removedWeighIns).toBe(1);
+});

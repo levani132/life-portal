@@ -1,4 +1,17 @@
-# Apple Health
+# Apple Health and Health Connect
+
+**LP-133: Android reads Health Connect through the same plugin name and calls**
+(`LpHealthPlugin.kt`): hourly totals from `aggregateGroupByDuration`, weights and other apps'
+exercise sessions (the changes token is the "anchor"), writes with `clientRecordId` / version (a
+day's meals deleted and written again; an app may delete only its own records), and background
+weigh-ins through a WorkManager job every 15 minutes (`LpHealthWorker`; Health Connect wakes no
+app), which needs Health Connect's background-read permission. Uploads carry `provider:
+'healthConnect'`: hours are stored under the source "Health Connect" and weigh-ins with `source:
+'healthConnect'`. The upload key is kept in the app's private storage. The manifest declares the
+health permissions, the `ACTION_SHOW_PERMISSIONS_RATIONALE` intent and Android 14's
+`VIEW_PERMISSION_USAGE` alias, both opening the privacy policy, and minimum Android 8 (API 26).
+Google Play needs the Health Connect declaration in the Play Console before a release.
+
 
 **LP-132 (2026-12-03): the iPhone app reads Apple Health itself; the Shortcut is retired, on the
 website too.** Only the owner used it, and a Shortcut is not acceptable for production.

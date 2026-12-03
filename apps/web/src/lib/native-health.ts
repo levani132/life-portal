@@ -4,7 +4,7 @@ import { registerPlugin } from '@capacitor/core';
 import type { ExternalWorkoutSync, MealEntry, NutritionOverview, SessionPage, WeighIn } from '@life-portal/shared-types';
 import { api, API_URL } from './api';
 import { todayLocal } from './local-day';
-import { nativePluginAvailable } from './native';
+import { nativePlatform, nativePluginAvailable } from './native';
 
 /**
  * LP-132: Apple Health, read by the iPhone app itself (`LpHealthPlugin.swift`); the Shortcut is
@@ -69,7 +69,7 @@ async function syncWorkouts(userId: string): Promise<void> {
   }
   const read = await LpHealth.readWorkouts(anchor ? { anchor } : {});
   if (read.workouts.length || read.deleted.length) {
-    const body: ExternalWorkoutSync = { provider: 'appleHealth', upserts: read.workouts, deletes: read.deleted };
+    const body: ExternalWorkoutSync = { provider: healthStore().provider, upserts: read.workouts, deletes: read.deleted };
     await api.post('/training/external-workouts/sync', body);
   }
   if (read.anchor) {
@@ -81,7 +81,17 @@ async function syncWorkouts(userId: string): Promise<void> {
   }
 }
 
-/** Whether this app build can read Apple Health (an iPhone build with the plugin). */
+/**
+ * LP-133: the phone's health store: Apple Health on an iPhone, Health Connect on Android. The same
+ * plugin name and calls on both (`LpHealthPlugin.swift`, `LpHealthPlugin.kt`).
+ */
+export function healthStore(): { provider: 'appleHealth' | 'healthConnect'; name: string; device: string } {
+  return nativePlatform() === 'android'
+    ? { provider: 'healthConnect', name: 'Health Connect', device: 'phone' }
+    : { provider: 'appleHealth', name: 'Apple Health', device: 'iPhone' };
+}
+
+/** Whether this app build can read the phone's health store (an app build with the plugin). */
 export function healthAvailable(): boolean {
   return nativePluginAvailable('LpHealth');
 }
@@ -315,6 +325,7 @@ export async function syncHealth(userId: string, { ask = false } = {}): Promise<
       let weighIns = 0;
       for (let index = 0; index === 0 || index < hours.length; index += HOURS_PER_REQUEST) {
         const answer = await api.post<{ received: number; weighIns: number }>('/nutrition/health/native', {
+          provider: healthStore().provider,
           hours: hours.slice(index, index + HOURS_PER_REQUEST),
           ...(index === 0 && days.length ? { weights: days } : {}),
         });

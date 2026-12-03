@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Health Connect on Android
+
+- The Android app connects to Health Connect, as the iPhone app does to Apple Health: steps and
+  activity adjust your food targets, a scale's weigh-ins arrive (also while the app is closed),
+  other apps' workouts show in Training, and you can save your workouts, weigh-ins and meals to it.
+  The app now needs Android 8 or newer. (LP-133)
+
 ## 2026-12-03: Your other workouts in Training
 
 - Runs, rides, swims and other workouts from Apple Watch, Strava, Garmin and other apps now show in
