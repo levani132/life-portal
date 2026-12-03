@@ -76,8 +76,9 @@ The app's pages are on the phone; only data comes over the network.
   first-party cookie; access and refresh tokens are kept by the page (localStorage in the app's
   own sandbox for now; the Keychain / Keystore is LP-142). The API allows the apps' origins
   (`NATIVE_APP_ORIGINS`: `capacitor://localhost`, `https://localhost`).
-- **Updates** (`lib/live-update.ts`): at start the page calls `LiveUpdate.ready()` (a bundle that
-  does not within 10 s is rolled back and blocked), then reads `latest.json`; a bundle that is not
+- **Updates** (`lib/live-update.ts`): once the page has stayed up for 4 s it calls
+  `LiveUpdate.ready()` (a bundle that does not within 10 s, such as one that crashes its page at
+  start, is rolled back and blocked; calling it at once let a crashing bundle stay), then reads `latest.json`; a bundle that is not
   the one running and that this native build can run (`minNativeBuild`, from
   `apps/mobile/min-native-build.json`, against the store build number) is downloaded, checked
   against its SHA-256 and set for the next start. It is applied at the next start, or on returning

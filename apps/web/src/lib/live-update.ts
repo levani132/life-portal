@@ -8,8 +8,11 @@ import { SITE_URL } from './native-build';
  * `/app-bundles/latest.json` names the newest bundle, its zip, its SHA-256 and the oldest native
  * build it runs on. The app:
  *
- * 1. tells the updater it started fine (`ready()`); a bundle that never gets that far within ten
- *    seconds is rolled back to the previous one and never fetched again (capacitor.config.ts);
+ * 1. tells the updater it started fine (`ready()`), but only once the page has stayed up for
+ *    `READY_AFTER_MS`: a bundle that crashes its page at start (2026-12-03: a missing plugin made
+ *    one run out of memory, and it had said "ready" first, so it was never rolled back) never says
+ *    it, and within ten seconds it is rolled back to the previous one and never fetched again
+ *    (capacitor.config.ts);
  * 2. asks for `latest.json` at start and when it comes back after a while; a newer bundle this
  *    native build can run is downloaded, checked against its hash, and set for the next start;
  * 3. applies it at the next start, or when the person returns after half an hour away and is not
@@ -25,6 +28,8 @@ export interface BundleManifest {
 
 const BUILD = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev';
 const CHECK_AFTER_MS = 15 * 60 * 1000;
+/** Well inside the updater's 10-second `readyTimeout`, well past the start a broken bundle dies in. */
+export const READY_AFTER_MS = 4000;
 const APPLY_AFTER_AWAY_MS = 30 * 60 * 1000;
 
 /** Whether a manifest offers something this app should fetch. Pure, for the test. */
@@ -40,6 +45,7 @@ export async function startLiveUpdates(): Promise<void> {
   if (started) return;
   started = true;
   const [{ LiveUpdate }, { App }] = await Promise.all([import('@capawesome/capacitor-live-update'), import('@capacitor/app')]);
+  await new Promise((resolve) => setTimeout(resolve, READY_AFTER_MS));
   await LiveUpdate.ready();
 
   let lastCheck = 0;
