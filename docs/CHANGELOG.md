@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: A real iPhone tab bar
+
+- In the iPhone app the tab bar at the bottom is now drawn by iOS itself, in Liquid Glass on
+  iOS 26: the same tabs, badges and centre camera, a double tap or long press on your photo as
+  before. (LP-73)
+
 ## 2026-12-03: Sharing from the app
 
 - Sharing a post, a portal or a share image in the iPhone and Android app opens the phone's own

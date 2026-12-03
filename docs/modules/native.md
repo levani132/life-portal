@@ -130,6 +130,26 @@ hides the launch screen. Inside the app:
   from a 16px root, so a larger root would scale whole layouts, not only text; it needs a pass
   per screen first.
 
+### Native chrome (LP-73)
+
+The tab bar is drawn by iOS in the iPhone app: `NativeChromePlugin.swift` (registered in
+`MainViewController`) puts a floating capsule over the web view, Liquid Glass (`UIGlassEffect`,
+interactive) on iOS 26 and the system blur before. React stays the source of truth:
+`components/native-tab-bar.tsx` sends `setTabBar({items, hidden, compact, dark})` from the
+shell's own tab list (address as id, SF Symbol names from `TAB_SYMBOLS`, the open tab, badges, the
+Portal photo, the centre camera as an `action`), and the plugin answers `tabBarTap`,
+`tabBarDoubleTap` (identity switch) and `tabBarLongPress` (with the cell's rect, for "Using the
+app as"). So tabs, names, icons and badges change with a web update; only drawing needs a build.
+
+- The web `<nav>` is `hidden` while the plugin is there (`nativePluginAvailable('NativeChrome')`):
+  Android until LP-129, older iPhone builds and the website keep the web bar. Page padding stays
+  the same, the capsule is the same height (64 pt, 52 compact).
+- The bar hides while a dialog is open (any `aria-modal` under `<body>`, watched by a
+  `MutationObserver`), in a chat, on setup, and while the keyboard is up (native).
+- Only the capsule takes touches; the band beside it passes them to the page (`hitTest`).
+- The header stays the web's (owner, 2026-12-03); only its back button and the bell may become
+  native glass buttons later.
+
 ### Camera (LP-131)
 
 The cameras stay the web's (`getUserMedia`): Capacitor's web view grants the page the camera and

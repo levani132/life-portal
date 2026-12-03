@@ -64,5 +64,6 @@ class MainViewController: CAPBridgeViewController {
     /// LP-139: the app's own plugins (sign-in sheets), beside the ones `cap sync` lists.
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LpAuthPlugin())
+        bridge?.registerPluginInstance(NativeChromePlugin())
     }
 }

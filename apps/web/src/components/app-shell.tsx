@@ -49,6 +49,7 @@ import { TabHost, type HostTab } from './tab-host';
 import { WorkoutBar } from './training/workout-bar';
 import { LoadProblem } from './load-problem';
 import { haptic } from '../lib/haptics';
+import { NativeTabBar, TAB_SYMBOLS, useNativeTabBar, type NativeTabItem } from './native-tab-bar';
 
 /** Routes that render without the portal: signing in and creating an account. */
 const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules', '/pricing', '/refunds', '/delete-account'];
@@ -116,6 +117,8 @@ function Portal({ children }: { children: ReactNode }) {
   // iOS can leave the screen shifted after the keyboard: the bar and header follow it.
   useViewportDrift();
   const unreadMessages = useUnreadMessages(portal.data?.access ?? NO_ACCESS);
+  // LP-73: in an iPhone build that draws the tab bar itself, the web bar steps aside.
+  const nativeBar = useNativeTabBar();
   if (loading || !user || portal.isLoading)
     return <PortalLoader label="Opening your portal…" />;
   if (portal.error)
@@ -241,8 +244,56 @@ function Portal({ children }: { children: ReactNode }) {
           and a pill slides to the open tab. Only the capsule takes touches; the band beside
           it lets them through to the page. */}
       {/* Onboarding owns the screen too: the tabs would lead away from a setup not yet finished. */}
-      <nav
+      <NativeTabBar
+        enabled={nativeBar}
         hidden={inChat || pathname === '/setup'}
+        compact={scrolledDown}
+        items={bar.map((tab): NativeTabItem => {
+          if (tab === NEW_POST)
+            return { id: 'new', title: '', label: canLog ? 'Log food or post' : 'New post', symbol: 'plus', kind: 'action', selected: false };
+          const [symbol, symbolSelected] = TAB_SYMBOLS[tab.href] ?? ['circle', 'circle.fill'];
+          const badge =
+            tab.label === 'Messages' && unreadMessages > 0
+              ? unreadMessages > 99
+                ? '99+'
+                : String(unreadMessages)
+              : tab.href === LAST_TAB_HREF.profile && requests.data?.count
+                ? `${requests.data.count}${requests.data.more ? '+' : ''}`
+                : undefined;
+          return {
+            id: tab.href,
+            title: tab.label,
+            label: tab.label,
+            symbol,
+            symbolSelected,
+            kind: 'tab',
+            selected: tab.active,
+            ...(badge ? { badge } : {}),
+            ...(tab.href === LAST_TAB_HREF.profile && me.data?.avatarUrl ? { image: me.data.avatarUrl } : {}),
+          };
+        })}
+        onTap={(id) => {
+          revealChrome();
+          if (id === 'new') {
+            router.push(canLog && (!canPost || captureMode === 'food') ? '/log' : '/new', { scroll: false });
+            return;
+          }
+          // As on the web bar: the open tab goes back to its top.
+          if (id === pathname) window.scrollTo({ top: 0, behavior: 'smooth' });
+          else router.push(id, { scroll: false });
+        }}
+        onDoubleTap={(id) => {
+          if (id !== LAST_TAB_HREF.profile) return;
+          void switchToOtherIdentity(user.id).then((problem) => {
+            if (problem) window.alert(problem);
+          });
+        }}
+        onLongPress={(id, from) => {
+          if (id === LAST_TAB_HREF.profile) setChoosingIdentity(from);
+        }}
+      />
+      <nav
+        hidden={nativeBar || inChat || pathname === '/setup'}
         aria-label="Main navigation"
         onFocusCapture={revealChrome}
         className={clsx(
