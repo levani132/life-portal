@@ -64,3 +64,7 @@ apps/web/public/app-bundles
 apps/mobile/www
 e2e/store/raw
 e2e/results-store
+
+# LP-145: signing keys never go into the repository (they live in GitHub secrets).
+*.jks
+*.keystore
