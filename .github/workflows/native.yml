@@ -150,6 +150,8 @@ jobs:
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
       - name: Upload to Google Play (internal testing)
+        # bash with pipefail: a failed upload fails the run (and nothing is tagged), even through tee.
+        shell: bash
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
