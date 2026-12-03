@@ -699,7 +699,7 @@ export function PostComposer({
                 <>Uploading photo… {Math.round(attachments[0].progress * 100)}%</>
               ) : (
                 <>
-                  Upload failed.
+                  {attachments[0].error ?? 'Upload failed.'}
                   <button type="button" className="underline" onClick={() => startUpload(attachments[0])}>
                     Retry
                   </button>
