@@ -122,9 +122,9 @@ export function refreshAll(): Promise<unknown> {
  * Live updates: refetches the reads under `prefix` that are on screen now, and marks the rest to
  * read again when their tab opens (a hidden tab's reads are paused, `useApi`).
  */
-export function revalidateLive(prefix: string): Promise<unknown> {
+export function revalidateLive(prefix: string | RegExp): Promise<unknown> {
   return globalMutate((key) => {
-    if (typeof key !== 'string' || !key.startsWith(prefix)) return false;
+    if (typeof key !== 'string' || !(typeof prefix === 'string' ? key.startsWith(prefix) : prefix.test(key))) return false;
     if (onScreen(key)) return true;
     markStale(key);
     return false;

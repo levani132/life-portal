@@ -26,6 +26,7 @@ import { usePostMetrics } from '../lib/feed-metrics';
 import { useAuth } from '../lib/auth-context';
 import { overlayComments, overlayEngagement, type ShownComment } from '../lib/offline/social-overlay';
 import { socialWrites, useOffline, useSocialWrites } from '../lib/social-offline';
+import { useInView } from '../lib/in-view';
 
 export function PostEngagement({
   post,
@@ -41,9 +42,13 @@ export function PostEngagement({
   /** Start with the share sheet open. */
   openShare?: boolean;
 }) {
+  // LP-173: counts are re-read only while the post is on screen, every minute; a like or a
+  // comment on your own post arrives at once over the live connection instead.
+  const box = useRef<HTMLDivElement>(null);
+  const inView = useInView(box);
   const stats = useApi<Engagement>(`/posts/${post.id}/engagement`, {
-    refreshInterval: 30000,
-    revalidateOnFocus: true,
+    refreshInterval: inView ? 60_000 : 0,
+    revalidateOnFocus: inView,
   });
   const [busy, setBusy] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(!!focusCommentId);
@@ -86,6 +91,7 @@ export function PostEngagement({
   const toggleRepost = () => toggle('repost');
   return (
     <div
+      ref={box}
       className={`mt-3 ${commentsOpen || error || statsFailed ? '' : '-mb-4 sm:-mb-5'}`}
     >
       {value?.likeCount || value?.commentCount ? (

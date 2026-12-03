@@ -48,7 +48,7 @@ import { startMediaCache } from '../lib/media-cache';
 import { startPressFeedback } from '../lib/press-feedback';
 import { startImageFallback } from '../lib/image-fallback';
 import { useNativeOutbox } from '../lib/native-outbox';
-import { startLive, useLiveEvents } from '../lib/live';
+import { startLive, useLiveConnected, useLiveEvents } from '../lib/live';
 import { usePresenceBridge } from '../lib/presence';
 import { requestRefresh } from './pull-to-refresh';
 import { ProfileView } from './social';
@@ -86,9 +86,10 @@ function Portal({ children }: { children: ReactNode }) {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  // LP-173: what the account may use changes rarely; every 5 minutes and on coming back to the app.
   const portalLive = useApi<PortalState>(user ? '/portal' : null, {
     ...RECOVERS,
-    refreshInterval: 30000,
+    refreshInterval: 300_000,
   });
   // Spec 027: without a connection the shell opens from the last portal state this account saw.
   // LP-147: and on every start it draws from that copy at once, while the fresh state is fetched.
@@ -99,9 +100,12 @@ function Portal({ children }: { children: ReactNode }) {
     error: portalCopy.data ? undefined : portalLive.error,
     isLoading: !portalCopy.data && (portalLive.isLoading || portalCopy.looking),
   };
+  // LP-173: a friend request is an activity event over the live connection (re-read below), so
+  // with it up this only checks every 5 minutes, as a safety net.
+  const liveUp = useLiveConnected();
   const requests = useApi<{ count: number; more: boolean }>(
     portal.data?.access.social ? '/social/requests/count' : null,
-    { revalidateOnFocus: true, refreshInterval: 30000 },
+    { revalidateOnFocus: true, refreshInterval: liveUp ? 300_000 : 30_000 },
   );
   // Spec 040: a page has no badges, workouts or health data, so nothing asks for them.
   const isPage = !!portal.data?.page;
@@ -133,7 +137,13 @@ function Portal({ children }: { children: ReactNode }) {
   useEffect(() => (userId ? startLive(userId) : undefined), [userId]);
   useLiveEvents((event) => {
     if (event.type === 'chat' || event.type === 'resync') void revalidateLive('/messages');
-    if (event.type === 'activity' || event.type === 'resync') void revalidateLive('/notifications');
+    if (event.type === 'activity' || event.type === 'resync') {
+      void revalidateLive('/notifications');
+      void revalidateLive('/social/requests');
+      // A like, comment or repost on a post on screen: its counts and comments at once (never a
+      // feed, which stays still until pulled).
+      void revalidateLive(/^\/posts\/[^/]+\/(engagement|comments)/);
+    }
   });
   // Who you chat with is online, and typing (both of you showing it).
   usePresenceBridge(!!portal.data?.access.messages && !portal.data?.page);

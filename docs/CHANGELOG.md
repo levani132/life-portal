@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Fewer requests in the background
+
+- Posts refresh their likes and comments only while you can see them, and right away when
+  someone reacts to yours; friend requests and app settings are checked less often now that live
+  updates bring them. Less battery and data, and less load on the server.
+
 ## 2026-12-04: "Offline" only when offline
 
 - The "Offline · last updated" bar no longer stays up while the app is online. One dropped

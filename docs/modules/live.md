@@ -60,3 +60,16 @@ notification), the inbox and the unread badge every 60 s. While it is down: as b
 The fan-out is in memory, which is right for one API instance. A second instance needs a shared
 channel (Redis pub/sub, or MongoDB change streams on a paid Atlas tier) so an event raised on one
 reaches sockets on the other.
+
+## Polling that the connection replaces (LP-173)
+
+With the live connection up, the app polls less:
+
+- a post's counts (`/posts/:id/engagement`) only while the post is on screen (`useInView`), every
+  60 s; an `activity` event re-reads the counts and comments of posts on screen at once;
+- friend requests (`/social/requests/count`) every 5 minutes, re-read on every `activity` event;
+  every 30 s when the connection is down;
+- `/portal` (what the account may use) every 5 minutes and on returning to the app.
+
+Production, 3 December: about 26 requests a minute from open apps at rest, against about one a
+minute before; most of it was every loaded post's counts every 30 s, off screen included.
