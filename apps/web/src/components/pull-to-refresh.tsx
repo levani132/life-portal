@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { refreshAll } from '../lib/hooks';
+import { haptic } from '../lib/haptics';
 
 /** How far the content must be pulled (after damping) before release refreshes. */
 const ARM_AT = 64;
@@ -118,7 +119,7 @@ export function PullToRefresh({
 
       const armed = damped >= ARM_AT;
       // One tick on crossing the threshold, like the feed apps — not a buzz per pixel.
-      if (armed && !g.armed) navigator.vibrate?.(10);
+      if (armed && !g.armed) haptic('select');
       g.armed = armed;
     };
 

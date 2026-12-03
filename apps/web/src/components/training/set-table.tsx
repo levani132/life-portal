@@ -29,6 +29,7 @@ import {
   type SetFields,
   type SetFormValue,
 } from './set-row';
+import { haptic } from '../../lib/haptics';
 
 const message = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Could not reach the server. Try again.';
@@ -181,6 +182,7 @@ export function SetTable({
     }
     touch();
     setProblem(null);
+    haptic('tap');
     onLog(value);
     // The ticked row becomes the next logged set; rows above it that are still open move down one.
     dropRow(position, (other) => (other < position ? other + 1 : other));

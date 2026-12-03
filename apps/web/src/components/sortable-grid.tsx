@@ -13,6 +13,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { moveWidget } from '@life-portal/shared-domain';
+import { haptic } from '../lib/haptics';
 
 /**
  * Long-press-to-rearrange, the way a phone home screen does it.
@@ -388,7 +389,7 @@ export function SortableGrid<T>({
         // Window listeners already cover the case where capture is unavailable.
       }
       document.body.style.setProperty('user-select', 'none');
-      navigator.vibrate?.(8);
+      haptic('select');
 
       cancelAnimationFrame(frame.current);
       frame.current = requestAnimationFrame(autoScroll);

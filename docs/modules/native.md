@@ -108,6 +108,27 @@ hides the launch screen. Inside the app:
 - In the app there is no iOS 26 Home Screen blur, so `--top-chrome` is just the safe area (the
   `display-mode: standalone` rule does not match a native web view).
 
+### Native feel (LP-140)
+
+- **Haptics** go through `lib/haptics.ts` (`haptic('select' | 'tap' | 'success' | 'warning')`):
+  the system's haptics in the app (`@capacitor/haptics`, the only way to reach an iPhone's
+  Taptic Engine), `navigator.vibrate` in a browser. Never call `navigator.vibrate` directly. Used
+  for: a card lifted (long press), a pull armed, a set ticked, a photo taken, rest over (on
+  screen), a confirmed workout recap.
+- **Back**: on iOS the web view's edge swipe is on (`MainViewController`); it is a `popstate`, as in
+  Safari. On Android `NativeShell` takes the back button: it closes the top dialog (an Escape
+  to the `aria-modal` on top), else `history.back()`, and with nothing behind it puts the app in the
+  background (`androidBack()`).
+- **Status bar**: `ThemeSync` also calls `applyNativeStatusBar()` with the colour it gives
+  `theme-color`: dark icons over a light colour, light over dark, and Android's bar background.
+- **Keyboard**: the accessory bar above the iPhone keyboard is hidden. The web view still is not
+  resized (`resize: 'none'`): the LP-110 composer layout handles the keyboard as in Safari.
+- **Icons**: `make-icons.cjs` also writes the iOS 18 dark and tinted icons and Android 13's themed
+  (monochrome) icon.
+- Not done: following the system text size (Dynamic Type / font scale). Everything is in `rem`
+  from a 16px root, so a larger root would scale whole layouts, not only text; it needs a pass
+  per screen first.
+
 ## Builds (LP-145)
 
 `.github/workflows/native.yml` builds the bundle into `www` first, and runs when `apps/mobile/**`,

@@ -61,6 +61,35 @@ async function main() {
     const file = join(xcassets, 'Splash.imageset', name);
     jobs.push([file, () => splash(file)]);
   }
+  // LP-140: iOS 18's dark and tinted home screens. Dark: the mark alone on a transparent square,
+  // at the size it has on the light icon (the system draws the dark backdrop). Tinted: the same,
+  // in grey (the system colours it). Android 13's themed icons: a one-colour silhouette.
+  const iconMark = async (size) => {
+    // The mark is 414 of 1024 wide in icon-foreground.png and 668 of 1024 in icon-only.png.
+    const scaled = Math.round((size * 668) / 414);
+    const offset = Math.round((scaled - size) / 2);
+    return sharp(join(here, 'icon-foreground.png'))
+      .resize(scaled, scaled)
+      .extract({ left: offset, top: offset, width: size, height: size })
+      .png()
+      .toBuffer();
+  };
+  const darkIcon = join(xcassets, 'AppIcon.appiconset/AppIcon-dark.png');
+  jobs.push([darkIcon, async () => sharp(await iconMark(1024)).png().toFile(`${darkIcon}.tmp`)]);
+  const tintedIcon = join(xcassets, 'AppIcon.appiconset/AppIcon-tinted.png');
+  jobs.push([tintedIcon, async () => sharp(await iconMark(1024)).grayscale().linear(1.6, 0).png().toFile(`${tintedIcon}.tmp`)]);
+  for (const dir of readdirSync(res).filter((d) => d.startsWith('mipmap-') && !d.includes('anydpi'))) {
+    const foreground = join(res, dir, 'ic_launcher_foreground.png');
+    const monochrome = join(res, dir, 'ic_launcher_monochrome.png');
+    jobs.push([monochrome, async () => {
+      const { width } = await sizeOf(foreground);
+      const alpha = await sharp(join(here, 'icon-foreground.png')).resize(width, width).ensureAlpha().extractChannel('alpha').toBuffer();
+      await sharp({ create: { width, height: width, channels: 3, background: '#ffffff' } })
+        .joinChannel(alpha)
+        .png()
+        .toFile(`${monochrome}.tmp`);
+    }]);
+  }
   for (const [file, run] of jobs) {
     await run();
     renameSync(`${file}.tmp`, file);

@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { revalidate, useAction } from '../lib/hooks';
 import { REPORT_BUG_EVENT, SHAKE_KEY, type BugReportFrom } from '../lib/team';
 import { Field, Input, Modal, Textarea } from './ui';
+import { haptic } from '../lib/haptics';
 
 type MotionPermission = { requestPermission?: () => Promise<'granted' | 'denied'> };
 
@@ -67,7 +68,7 @@ export function BugReporter({ enabled }: { enabled: boolean }) {
       jolts = [...jolts.filter((at) => now - at < 1000), now];
       if (jolts.length >= 3) {
         jolts = [];
-        navigator.vibrate?.(30);
+        haptic('warning');
         where.current = window.location.pathname;
         setFrom({});
         setSent(null);

@@ -49,8 +49,15 @@ struct BundleRouter: Router {
 }
 
 /// The app's web view controller (Main.storyboard): Capacitor's, with the bundle's routing.
+/// LP-140: the edge swipe goes back, as in every iPhone app (and as in Safari, which the web app
+/// already follows: a back swipe is a `popstate`, the same as the shell's back arrow).
 class MainViewController: CAPBridgeViewController {
     override open func router() -> Router {
         return BundleRouter()
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        webView?.allowsBackForwardNavigationGestures = true
     }
 }

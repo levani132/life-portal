@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatDuration } from '../../lib/training';
 import { restLeft, useRestControls } from '../../lib/training-workout';
+import { haptic } from '../../lib/haptics';
 
 /**
  * Counts down from the last logged set. Client-only: nothing about it is stored. It reads the
@@ -41,6 +42,17 @@ export function RestTimer({ since, seconds, next }: { since?: string; seconds: n
       {children}
     </div>
   );
+
+  // LP-140: the phone taps once when a rest it was counting on screen runs out.
+  const leftNow = seconds > 0 ? restLeft(since, seconds, controls, now) : undefined;
+  const wasCounting = useRef(false);
+  useEffect(() => {
+    if (leftNow !== undefined && leftNow > 0) wasCounting.current = true;
+    else if (leftNow !== undefined && wasCounting.current) {
+      wasCounting.current = false;
+      if (document.visibilityState === 'visible') haptic('success');
+    } else wasCounting.current = false;
+  }, [leftNow]);
 
   const fresh = since !== undefined && now - Date.parse(since) < 60_000;
   if (seconds <= 0) {

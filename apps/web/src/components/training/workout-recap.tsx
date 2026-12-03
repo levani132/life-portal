@@ -15,6 +15,7 @@ import { runAfterFinish, type AfterFinish, type AfterFinishStep } from '../../li
 import { SaveWorkoutToPlan } from './save-to-plan';
 import { ShareTrainingLink } from './share-training';
 import { RankEmblem } from './rank-emblem';
+import { haptic } from '../../lib/haptics';
 
 export const recapKey = (sessionId: string) => `/training/sessions/${sessionId}/recap`;
 
@@ -55,6 +56,11 @@ export function WorkoutRecapView({
   if (recap && decided.current === null) {
     decided.current = celebrate && !offlineAtOpen.current && Date.now() - opened.current < CELEBRATE_WITHIN_MS;
   }
+  // LP-140: a workout finished and confirmed right now gets one tap from the phone.
+  const celebrating = recap !== undefined && decided.current === true;
+  useEffect(() => {
+    if (celebrating) haptic('success');
+  }, [celebrating]);
   const totals: WorkoutTotals = recap?.totals ?? workoutTotals(session);
   // LP-116: once the server has the workout (its recap answered), keep the photo and post it.
   const [steps, setSteps] = useState<Partial<Record<AfterFinishStep, { state: 'working' | 'done' | 'failed'; detail?: string }>>>({});

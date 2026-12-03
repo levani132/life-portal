@@ -17,6 +17,7 @@ import { useNutritionDay } from '../lib/nutrition-offline';
 import { FoodForm } from './food-form';
 import { LogFoodModal } from './log-food-modal';
 import { MealGuessReview } from './meal-guess-review';
+import { haptic } from '../lib/haptics';
 
 /** How often a frame is read for a barcode. */
 const SCAN_EVERY_MS = 280;
@@ -93,7 +94,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
       const recent = lastCode.current;
       if (recent && recent.code === code && Date.now() - recent.at < SAME_CODE_PAUSE_MS) return;
       lastCode.current = { code, at: Date.now() };
-      navigator.vibrate?.(25);
+      haptic('tap');
       setLogged(null);
       // The person's own food first: it works offline and keeps their own numbers.
       const own = foodsRef.current.find((food) => food.barcode === code && !food.archived);

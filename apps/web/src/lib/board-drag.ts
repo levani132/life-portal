@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { haptic } from './haptics';
 
 /** Where a dragged card would land: a column, just before a card (or at its end). */
 export interface DropTarget {
@@ -78,7 +79,7 @@ export function useCardDrag(scroller: RefObject<HTMLElement | null>, onDrop: (id
       const rect = from.element.getBoundingClientRect();
       const next: CardDrag = { id: from.id, from: from.from, x: from.x, y: from.y, dx: from.x - rect.left, dy: from.y - rect.top, width: rect.width };
       if (!from.touch) from.element.setPointerCapture?.(from.pointerId);
-      navigator.vibrate?.(15);
+      haptic('select');
       update(next, { column: from.from, ...(nextSibling(from.element, from.id) ? { beforeId: nextSibling(from.element, from.id) } : {}) });
     },
     [update],

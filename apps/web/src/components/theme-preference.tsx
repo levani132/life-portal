@@ -3,6 +3,7 @@ import { APP_NAME } from '../lib/brand';
 import { useEffect, useSyncExternalStore } from 'react';
 import { THEME_APPLIED_EVENT } from '../lib/theme-runtime';
 import { Field, Panel, Select } from './ui';
+import { applyNativeStatusBar } from '../lib/native-status-bar';
 
 const STORAGE_KEY = 'lp.theme.v1';
 const CHANGE_EVENT = 'lp-theme-change';
@@ -49,6 +50,7 @@ function hex(rgb: string) {
  */
 function setThemeColor(colour: string) {
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute('content', colour));
+  applyNativeStatusBar(colour);
 }
 
 /** Keep native controls and browser chrome aligned with the resolved palette. */

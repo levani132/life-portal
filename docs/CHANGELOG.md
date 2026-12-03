@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: The app feels more like an app
+
+- The iPhone and Android app tap back when you tick a set, a rest ends, a workout is confirmed,
+  a card lifts or a pull arms the refresh.
+- Swipe from the left edge on an iPhone to go back; Android's back button closes the open dialog
+  first, then goes back, and leaves the app in the background at the start.
+- The status bar's icons follow the theme, and the app icon has dark, tinted and themed versions.
+  (LP-140)
+
 ## 2026-12-03: Who runs Life Portal
 
 - The terms and the privacy policy now name Individual Entrepreneur Ani Beroshvili, the same

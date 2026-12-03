@@ -15,6 +15,7 @@ import {
   muteMicrophone,
   releaseCamera,
 } from '../lib/camera-stream';
+import { haptic } from '../lib/haptics';
 
 /** Holding the shutter this long starts a video instead of taking a photo. */
 const HOLD_MS = 300;
@@ -157,7 +158,7 @@ export function CameraView({
     setElapsed(0);
     next.start(1000);
     setRecording(true);
-    navigator.vibrate?.(15);
+    haptic('tap');
   }
 
   function pressStart(event: React.PointerEvent) {

@@ -48,6 +48,7 @@ import { useBadgeCheckOnStart } from '../lib/badges';
 import { TabHost, type HostTab } from './tab-host';
 import { WorkoutBar } from './training/workout-bar';
 import { LoadProblem } from './load-problem';
+import { haptic } from '../lib/haptics';
 
 /** Routes that render without the portal: signing in and creating an account. */
 const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules', '/pricing', '/refunds', '/delete-account'];
@@ -628,7 +629,7 @@ function TabLink({
               const tab = event.currentTarget;
               pressTimer.current = setTimeout(() => {
                 pressed.current = true;
-                navigator.vibrate?.(10);
+                haptic('select');
                 onLongPress(tab.getBoundingClientRect());
               }, LONG_PRESS_MS);
             },
