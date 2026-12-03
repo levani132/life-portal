@@ -1044,6 +1044,24 @@ html[data-wallpaper] [data-tab-panel] {
  * scrolls (torn fragments of text and shapes around the cards; iOS is fine). Over a wallpaper on
  * Android the glass panels are a dense, slightly see-through surface instead of a blur.
  */
+/*
+ * LP-148 (second report): the tearing was also in the margins, over the fixed picture itself, from
+ * when the tab sheets became transparent. Android's Chromium redraws a fixed full-screen picture
+ * behind a transparent scrolling page badly. There the sheets keep the page's colour (a swipe
+ * slides it in, as before) and the picture is its own GPU layer.
+ */
+html[data-os='android'][data-wallpaper] [data-tab-panel]:not([aria-hidden='true']) {
+  background-color: transparent;
+}
+html[data-os='android'][data-wallpaper] [data-tab-panel][aria-hidden='true'] {
+  background-color: rgb(var(--surface));
+}
+html[data-os='android'] [data-wallpaper-layer] {
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
 html[data-os='android'][data-wallpaper] :is(.portal-post, .wallpaper-glass, .portal-glass, .home-widget, .glass) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
