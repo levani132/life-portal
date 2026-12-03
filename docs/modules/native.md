@@ -140,6 +140,23 @@ permission texts are in `Info.plist` (camera, microphone, adding to Photos) and 
 manifest (`CAMERA`, `RECORD_AUDIO`). Still the web's: barcode reading (zxing WebAssembly) and
 the photo size the browser gives; a native capture and Vision / ML Kit barcodes are a later step.
 
+### Links and sharing (LP-141)
+
+- **Links into the app**: `lifeportal.one` links (posts, portals, sign-up and email links,
+  conversations: `APP_LINK_PATHS` in `lib/app-links.ts`) open in the installed app. Android: an
+  `autoVerify` intent filter in the manifest, verified against `/.well-known/assetlinks.json`; iOS:
+  `/.well-known/apple-app-site-association` plus the Associated Domains capability
+  (`applinks:lifeportal.one`), which a paid Apple team adds in Xcode. Both files are served by the
+  website (`route.web.ts`) from `ANDROID_CERT_SHA256` and `APPLE_APP_IDS`, which stay empty (valid
+  files that claim nothing) until the Play app-signing fingerprint and the Apple Team ID are known.
+  `NativeShell` turns an opened link (and the launch link) into a router push (`inAppPath()`).
+- **Share out**: `lib/share.ts`: the system sheet in the app (`@capacitor/share`; Android's web
+  view has no Web Share API), a share image written to the app's cache first
+  (`@capacitor/filesystem`); the Web Share API on the website. Post, portal and share-image
+  sharing go through it.
+- Not done: **share in** (a photo from Photos to LifePortal). It needs an iOS share extension (a
+  second target with an App Group, paid team) and an Android `ACTION_SEND` target.
+
 ### Session and app lock (LP-142)
 
 - **Tokens in the Keychain / Keystore**: `lib/token-vault.ts`, through

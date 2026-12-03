@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Sharing from the app
+
+- Sharing a post, a portal or a share image in the iPhone and Android app opens the phone's own
+  share sheet (on Android it did nothing before).
+- LifePortal links can open straight in the app; this switches on once the app's signing details
+  are added. (LP-141)
+
 ## 2026-12-03: The camera in the app
 
 - In the iPhone and Android app the camera asks for permission once, and turns off (with its

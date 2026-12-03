@@ -32,6 +32,23 @@
                 <data android:scheme="one.lifeportal.app" android:host="auth" />
             </intent-filter>
 
+            <!-- LP-141: lifeportal.one links open in the app once the site's assetlinks.json names
+                 this app's signing certificate (apps/web/src/lib/app-links.ts). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="lifeportal.one" />
+                <data android:pathPrefix="/posts/" />
+                <data android:pathPrefix="/@" />
+                <data android:pathPrefix="/u/" />
+                <data android:pathPrefix="/people/" />
+                <data android:pathPrefix="/messages/" />
+                <data android:path="/register" />
+                <data android:path="/verify-email" />
+                <data android:path="/reset-password" />
+            </intent-filter>
+
         </activity>
 
         <provider

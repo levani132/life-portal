@@ -64,6 +64,7 @@ import { messagingAvailable, openConversation } from './messages';
 import { PortalGrid } from './portal-grid';
 import { PortalWallpaperLayer, WallpaperPicker } from './portal-wallpaper';
 import { publicOrigin } from '../lib/native-build';
+import { shareLink } from '../lib/share';
 
 export function SharedWidgets({
   widgets,
@@ -675,14 +676,8 @@ function OwnHeaderActions({
   async function share() {
     // Spec 046: a portal's address is its username.
     const url = person.username ? `${publicOrigin()}/@${person.username}` : `${publicOrigin()}/people/${person.userId}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: person.displayName, url });
-        return;
-      } catch (error) {
-        if ((error as Error).name === 'AbortError') return;
-      }
-    }
+    const shared = await shareLink({ title: person.displayName, url });
+    if (shared !== 'unavailable') return;
     if (!navigator.clipboard) return setShareUrl(url);
     navigator.clipboard
       .writeText(url)

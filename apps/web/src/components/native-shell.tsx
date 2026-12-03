@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { inAppPath } from '../lib/app-links';
 import { nativePlatform } from '../lib/native';
-import { NATIVE_BUILD } from '../lib/native-build';
+import { NATIVE_BUILD, SITE_URL } from '../lib/native-build';
 import { startLiveUpdates } from '../lib/live-update';
 
 /**
@@ -13,6 +15,33 @@ import { startLiveUpdates } from '../lib/live-update';
  * browser.
  */
 export function NativeShell() {
+  const router = useRouter();
+  // LP-141: a lifeportal.one link opened from another app (Messages, a browser, a notification)
+  // arrives here; it opens its screen inside the app. The launch link too, when the link started it.
+  useEffect(() => {
+    if (!nativePlatform()) return;
+    const open = (address: string | undefined) => {
+      const path = address ? inAppPath(address, SITE_URL) : null;
+      if (path) router.push(path);
+    };
+    let removed = false;
+    let remove: (() => Promise<void>) | undefined;
+    void import('@capacitor/app')
+      .then(async ({ App }) => {
+        open((await App.getLaunchUrl())?.url);
+        return App.addListener('appUrlOpen', ({ url }) => open(url));
+      })
+      .then((handle) => {
+        if (removed) void handle.remove();
+        else remove = () => handle.remove();
+      })
+      .catch(() => undefined);
+    return () => {
+      removed = true;
+      void remove?.();
+    };
+  }, [router]);
+
   useEffect(() => {
     // LP-148: Android (app or browser) draws glass over a wallpaper differently (global.css).
     if (/Android/i.test(navigator.userAgent)) document.documentElement.dataset['os'] = 'android';

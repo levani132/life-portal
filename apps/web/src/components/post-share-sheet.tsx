@@ -27,6 +27,7 @@ import { Avatar, errorText, FRIENDS_KEY, openConversation } from './messages';
 import { actingPageId } from '../lib/identity';
 import { ErrorNote } from './ui';
 import { publicOrigin } from '../lib/native-build';
+import { canShareLink, shareLink } from '../lib/share';
 
 interface Head {
   userId: string;
@@ -110,7 +111,7 @@ export function PostShareSheet({
     if (post.shareKey) link.searchParams.set('k', post.shareKey);
     return link.href;
   };
-  const canNativeShare = typeof navigator !== 'undefined' && !!navigator.share;
+  const canNativeShare = canShareLink();
   const heads = canMessage ? shareHeads(inbox.data, friends.data?.people) : [];
   const loadingHeads = canMessage && (inbox.isLoading || friends.isLoading) && !heads.length;
 
@@ -152,12 +153,9 @@ export function PostShareSheet({
   }
 
   async function nativeShare() {
-    try {
-      await navigator.share({ title, url: url() });
-      onClose();
-    } catch (caught) {
-      if ((caught as Error).name !== 'AbortError') void copyLink();
-    }
+    const result = await shareLink({ title, url: url() });
+    if (result === 'shared') onClose();
+    else if (result === 'unavailable') void copyLink();
   }
 
   async function shareImage(app?: string) {

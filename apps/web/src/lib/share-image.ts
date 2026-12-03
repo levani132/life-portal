@@ -3,6 +3,7 @@ import { APP_NAME } from './brand';
 import { macroShares, ringArcs } from '@life-portal/shared-domain';
 import { MACRO_HEX } from './macro-colors';
 import type { FoodPost } from '@life-portal/shared-types';
+import { shareFile } from './share';
 
 /**
  * The post as a 1080×1920 Story image (spec 017), drawn in the browser from what the viewer
@@ -209,15 +210,9 @@ export async function renderShareImage(post: FoodPost): Promise<File> {
  * or downloads it where files cannot be shared.
  */
 export async function shareImageFile(file: File, title: string): Promise<'shared' | 'saved' | 'cancelled'> {
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title });
-      return 'shared';
-    } catch (error) {
-      if ((error as Error).name === 'AbortError') return 'cancelled';
-      // NotAllowedError: the tap's permission ran out. Fall through to saving it.
-    }
-  }
+  // LP-141: the system's sheet in the app (Android's web view has none of its own).
+  const shared = await shareFile(file, title);
+  if (shared !== 'unavailable') return shared;
   const url = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = url;
