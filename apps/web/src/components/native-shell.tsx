@@ -6,6 +6,7 @@ import { inAppPath } from '../lib/app-links';
 import { nativePlatform } from '../lib/native';
 import { NATIVE_BUILD, SITE_URL } from '../lib/native-build';
 import { startLiveUpdates } from '../lib/live-update';
+import { startTextScale } from '../lib/text-scale';
 
 /**
  * LP-70: inside the native app, marks the page (`<html data-native="ios|android">`, for styles;
@@ -41,6 +42,9 @@ export function NativeShell() {
       void remove?.();
     };
   }, [router]);
+
+  // LP-152: the phone's text size, on iPhone (app and Safari) and in the Android app.
+  useEffect(() => startTextScale(), []);
 
   useEffect(() => {
     // LP-148: Android (app or browser) draws glass over a wallpaper differently (global.css).

@@ -5,6 +5,7 @@ import { HealthConnectionSettings } from '../../components/apple-health';
 import { ThemePreferenceControl } from '../../components/theme-preference';
 import { AppLockSettings } from '../../components/app-lock';
 import { NativeAppInfo } from '../../components/native-app-info';
+import { TextSizeSettings } from '../../components/text-size-settings';
 import { OfflineDataSettings } from '../../components/offline-data-settings';
 import { ForYouSettings, hasForYou } from '../../components/for-you-preferences';
 import type {
@@ -75,6 +76,9 @@ function Settings() {
         <div className="mb-4">
           <ThemePreferenceControl />
         </div>
+        <div className="mb-4 empty:hidden">
+          <TextSizeSettings />
+        </div>
         <div className="mb-4">
           <OfflineDataSettings />
         </div>
@@ -141,6 +145,7 @@ function Settings() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <ThemePreferenceControl />
+        <TextSizeSettings />
         <OfflineDataSettings />
         <AppLockSettings />
         <NativeAppInfo />

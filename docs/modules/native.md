@@ -217,6 +217,18 @@ Settings → This app, and the event `liveWorkoutAction` `{action, sessionId}`.
   it). `POST_NOTIFICATIONS` is asked the
   first time a workout is open.
 
+### Text size (LP-152)
+
+The app follows the phone's text size by scaling the root font size (`--text-scale`,
+`lib/text-scale.ts`), so whole layouts grow with the text, as Dynamic Type does. On iPhone (app
+and Safari) it is measured from `font: -apple-system-body` (17px at the default size), so it
+needs no native code; in the Android app `LpDisplay.textScale()` reads the system font scale and
+sets the web view's own `textZoom` to 100 so nothing is scaled twice (`fontScale` is in
+`configChanges`, so changing it does not restart the app; it is read again on return). Capped to
+0.85–1.3: every main screen was checked at phone width at both ends (no screen wider than the
+phone; Home's widget row is in rem since). Settings → Text size can set "Standard" on a device.
+Fixed `px` heights on text containers break this; use rem.
+
 ### Camera (LP-131)
 
 The cameras stay the web's (`getUserMedia`): Capacitor's web view grants the page the camera and

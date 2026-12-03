@@ -12,6 +12,11 @@
  * that `lib/theme-runtime.ts` writes, in the same three places: light, explicit dark, and a dark
  * system without an explicit light choice.
  */
+/* LP-152: the phone's text size (lib/text-scale.ts); 1 outside the apps and iPhone Safari. */
+html {
+  font-size: calc(100% * var(--text-scale, 1));
+}
+
 :root {
   color-scheme: light;
   --surface: 245 247 250;

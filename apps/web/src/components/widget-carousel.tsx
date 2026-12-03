@@ -188,7 +188,7 @@ export function WidgetCarousel({
           onEditingChange={onEditingChange}
           onOrderChange={onOrderChange}
           onCommit={onCommit}
-          className="flex h-[184px] w-max items-stretch gap-2 sm:gap-3"
+          className="flex h-[11.5rem] w-max items-stretch gap-2 sm:gap-3"
           // Each card takes the width its owner chose for it (`card.size`).
           getItemStyle={(card, index) => ({
             flexShrink: 0,

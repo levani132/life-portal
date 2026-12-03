@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Your phone's text size
+
+- On iPhone and in the Android app, LifePortal follows the text size set on your phone, up to the
+  largest that fits a screen. Settings → Text size can keep it standard instead. (LP-152)
+
 ## 2026-12-03: Saved offline, sent even with the app closed
 
 - In the iPhone and Android apps, food, workouts and likes or comments you save without a
