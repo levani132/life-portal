@@ -46,6 +46,7 @@ import { SyncStatus } from './sync-status';
 import { OfflineCopyBar } from './offline-copy-bar';
 import { startMediaCache } from '../lib/media-cache';
 import { startPressFeedback } from '../lib/press-feedback';
+import { startImageFallback } from '../lib/image-fallback';
 import { useNativeOutbox } from '../lib/native-outbox';
 import { startLive, useLiveEvents } from '../lib/live';
 import { usePresenceBridge } from '../lib/presence';
@@ -121,7 +122,10 @@ function Portal({ children }: { children: ReactNode }) {
   // LP-137: in the app, photos already seen are kept for reading offline.
   const userId = user?.id;
   useEffect(() => (userId ? startMediaCache(userId) : undefined), [userId]);
-  useEffect(() => startPressFeedback(), []);
+  useEffect(() => {
+    startPressFeedback();
+    startImageFallback();
+  }, []);
   // LP-138: in the app, what waits to be sent is sent by the phone even with the app closed.
   useNativeOutbox(userId);
   // Live updates: one socket while the app is visible; chats, the unread badge and the bell

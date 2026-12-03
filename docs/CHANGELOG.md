@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: No more broken-image icons
+
+- A photo that cannot be loaded (an expired link, a deleted photo, no connection) shows a soft
+  tile with a photo outline in the theme's colours, instead of the browser's broken image.
+
 ## 2026-12-04: Buttons press in, app-wide
 
 - Every main button now presses in as your finger lands and springs back, like the phone's own.
