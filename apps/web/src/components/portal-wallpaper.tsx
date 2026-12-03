@@ -1,5 +1,7 @@
 'use client';
 
+import { useOfflineCopy } from '../lib/offline/use-offline-copy';
+import { keptStartupProfile } from '../lib/offline/startup';
 import clsx from 'clsx';
 import { Check, ImagePlus, Trash2 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
@@ -211,8 +213,11 @@ function release(layer: SharedLayer, token: symbol) {
 
 /** Your own wallpaper behind a tab (Home, Messages, Search): one read, shared with the tab bar. */
 export function OwnWallpaper({ enabled }: { enabled: boolean }) {
-  const me = useSocialApi<SocialProfile>(enabled ? '/social/me?preview=normal' : null);
-  const wallpaper = me.data?.wallpaper;
+  const meLive = useSocialApi<SocialProfile>(enabled ? '/social/me?preview=normal' : null);
+  // The wallpaper from the last start, at once, exactly as Home has it (LP-147): these tabs used to
+  // wait for the profile to come back from the server, leaving them blank for seconds.
+  const me = useOfflineCopy('social:me:startup', meLive, { startup: true, keep: keptStartupProfile });
+  const wallpaper = enabled ? me.data?.wallpaper : undefined;
   return wallpaper ? <PortalWallpaperLayer wallpaper={wallpaper} variant="band" own /> : null;
 }
 

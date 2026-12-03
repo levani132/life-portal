@@ -91,6 +91,10 @@ owner's decision of 2026-12-03 (`docs/DECISIONS.md`):
   banking, investments, work, settings, admin, `/portal` and `/dashboard` match nothing there. A
   kept answer loses a top-level `widgets` (a shared widget can show money). Without an answer the
   copy is returned and `device-copies.ts` notes when it was fetched (`CacheEntry.savedAt`).
+- **Drawn at once, online too.** `useApi` in the app returns the kept copy while the fresh answer
+  is on its way (`useKeptCopy` in `lib/hooks.ts`, also kept in memory for the session), so a
+  screen seen before opens with its content instead of a spinner, and is replaced when the answer
+  arrives. Sign-out clears the memory copy too.
 - **"Offline · last updated …"** (`components/offline-copy-bar.tsx`) shows above the screen
   while anything on it came from the phone, with the oldest copy's time.
 - **Feeds** (Home's For You and Wall) keep every post loaded since the last refresh, written by

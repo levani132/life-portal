@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Messages and Search open at once
+
+- Your wallpaper shows on Messages and Search from the first moment, as on Home, instead of after
+  your profile loads. In the app, screens you have opened before (your chats, friends, and the
+  rest) show what they had at once and update when the fresh data arrives. (LP-137)
+
 ## 2026-12-03: Android's back preview
 
 - In the Android app, swiping back on Home shows Android's back-to-home preview. (LP-129)

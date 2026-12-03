@@ -4,9 +4,12 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import useSWR, { mutate as globalMutate, type SWRConfiguration } from 'swr';
 import type { Currency, UserSettings } from '@life-portal/shared-types';
 import { ApiError, NetworkError } from './api';
-import { getWithOfflineCopy } from './offline/reads';
+import { getWithOfflineCopy, offlineReadKey } from './offline/reads';
 import { loadErrorKind, retriesOnItsOwn, retryDelayMs } from './load-error';
 import { markStale, onScreen, RefreshScope, registerRefreshKey } from './refresh-scope';
+import { nativePlatform } from './native';
+import { seenReadKey } from './offline/seen-reads';
+import { waitForOfflineCache } from './offline/runtime';
 
 /**
  * SWR bound to the API client.
@@ -20,11 +23,49 @@ export function useApi<T>(path: string | null, config?: SWRConfiguration<T>) {
   const scope = useContext(RefreshScope);
   useEffect(() => (path ? registerRefreshKey(scope, path) : undefined), [scope, path]);
   // Spec 028: the reads offline screens need are kept on the device (`offline/reads.ts`).
-  return useSWR<T>(path, (key: string) => getWithOfflineCopy<T>(key), {
+  const result = useSWR<T>(path, (key: string) => getWithOfflineCopy<T>(key), {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
     ...config,
   });
+  // LP-137: in the app, a screen seen before draws its kept copy at once while the fresh answer is
+  // on its way (and is replaced when it arrives), instead of a spinner.
+  const kept = useKeptCopy<T>(result.data === undefined && !result.error ? path : null);
+  if (result.data !== undefined || kept === undefined) return result;
+  return { ...result, data: kept, isLoading: false };
+}
+
+/** Kept copies already read this session, so a screen shown again draws them in its first frame. */
+const keptInMemory = new Map<string, unknown>();
+
+function useKeptCopy<T>(path: string | null): T | undefined {
+  const key = path && nativePlatform() ? (offlineReadKey(path) ?? seenReadKey(path)) : undefined;
+  const [kept, setKept] = useState<{ key: string; value: T } | undefined>(() =>
+    key && keptInMemory.has(key) ? { key, value: keptInMemory.get(key) as T } : undefined,
+  );
+  useEffect(() => {
+    if (!key || keptInMemory.has(key)) return;
+    let live = true;
+    void waitForOfflineCache()
+      .then((cache) => cache?.get<T>(key))
+      .then((value) => {
+        if (value === undefined || value === null) return;
+        keptInMemory.set(key, value);
+        if (live) setKept({ key, value });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  if (!key) return undefined;
+  if (kept?.key === key) return kept.value;
+  return keptInMemory.has(key) ? (keptInMemory.get(key) as T) : undefined;
+}
+
+/** Sign-out: nothing kept for the last account stays in memory. */
+export function forgetKeptInMemory() {
+  keptInMemory.clear();
 }
 
 /**

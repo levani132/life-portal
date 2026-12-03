@@ -20,6 +20,7 @@ import { openVault } from './token-vault';
 import { forgetAppLock } from './app-lock';
 import { forgetWallpaper } from './wallpaper-cache';
 import { clearNativeOutbox } from './native-outbox';
+import { forgetKeptInMemory } from './hooks';
 import { claimHealthPhone, forgetHealthHere } from './native-health';
 import { forgetUser, rememberedUser, rememberUser } from './offline/account';
 import { deleteOfflineData, endOffline, outbox, startOffline } from './offline/runtime';
@@ -170,6 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void forgetWallpaper();
     // LP-138: the phone stops sending this account's writes in the background.
     void clearNativeOutbox();
+    forgetKeptInMemory();
     if (user) forgetHealthHere(user.id);
     setOfflineSession(false);
     setUser(null);
