@@ -46,6 +46,12 @@ const LpHealth = registerPlugin<LpHealth>('LpHealth');
 export const SYNC_EVERY_MS = 15 * 60 * 1000;
 /** How far back the first sync reads activity, and weights. */
 const FIRST_ACTIVITY_DAYS = 14;
+/**
+ * How far back a later sync may reach: everything since the last successful one, up to this.
+ * Health is the buffer while the phone is offline (nothing is kept on our side); a long gap is
+ * sent in pieces of `HOURS_PER_REQUEST`.
+ */
+const CATCH_UP_DAYS = 60;
 const FIRST_WEIGHT_DAYS = 365;
 /** Each later sync rereads the last hours too: an hour still going on was sent half-full. */
 const OVERLAP_MS = 3 * 3600 * 1000;
@@ -315,7 +321,7 @@ export async function syncHealth(userId: string, { ask = false } = {}): Promise<
       } catch {
         last = null;
       }
-      const activitySince = new Date(last ? Math.max(last - OVERLAP_MS, now - FIRST_ACTIVITY_DAYS * 86_400_000) : now - FIRST_ACTIVITY_DAYS * 86_400_000);
+      const activitySince = new Date(last ? Math.max(last - OVERLAP_MS, now - CATCH_UP_DAYS * 86_400_000) : now - FIRST_ACTIVITY_DAYS * 86_400_000);
       const weightSince = new Date(last ? last - OVERLAP_MS : now - FIRST_WEIGHT_DAYS * 86_400_000);
       const [{ hours }, { weights }] = await Promise.all([
         LpHealth.readActivity({ since: activitySince.toISOString() }),

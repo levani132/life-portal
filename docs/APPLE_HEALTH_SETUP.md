@@ -60,6 +60,15 @@ website too.** Only the owner used it, and a Shortcut is not acceptable for prod
   connection and so every key; sign-out deletes the phone's copy. Needs the "HealthKit Background
   Delivery" capability; without it the scale's weigh-ins arrive when the app opens.
 
+## Offline
+
+Nothing is kept on our side while the phone is offline: Apple Health or Health Connect is the
+buffer. Every marker of "sent up to here" moves only after the server took the upload: the last
+sync time (activity and weights, read again from there, with a three-hour overlap, up to 60 days
+back), the workouts' anchor, the iPhone's background weight anchor and the Android job's changes
+token (that job also runs only with a connection, and retries). Writing to Health is built from the
+server's data, so it runs on the next sync online.
+
 ## A phone used by someone else
 
 Apple Health belongs to the phone's owner, and once they allowed LifePortal, iOS asks nobody
