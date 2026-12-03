@@ -17,7 +17,12 @@ let frame = 0;
 let lastSent = '';
 let listening = false;
 
-const dialogOpen = () => document.body.querySelector('[aria-modal="true"]') !== null;
+/** The dialog on top, if any: only buttons inside it are drawn (a full-screen dialog such as the
+ * new post page has its own Close; the page's buttons underneath must not show over it). */
+const topDialog = (): Element | null => {
+  const open = document.body.querySelectorAll('[aria-modal="true"]');
+  return open.length ? open[open.length - 1] : null;
+};
 const dark = () => document.documentElement.dataset['theme'] === 'dark';
 
 /** How long after a scroll, touch or resize the buttons keep being measured (the header settles). */
@@ -30,13 +35,15 @@ function tick() {
   frame = 0;
   if (!entries.size) return;
   const buttons: NativeButtonSpec[] = [];
+  const top = topDialog();
   for (const { spec, el } of entries.values()) {
+    if (top && !top.contains(el)) continue;
     const rect = el.getBoundingClientRect();
     // A button scrolled or slid out of sight (the header hidden) is left out.
     if (rect.width === 0 || rect.bottom <= 0) continue;
     buttons.push({ ...spec, x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) });
   }
-  const message = JSON.stringify({ buttons, hidden: dialogOpen(), dark: dark() });
+  const message = JSON.stringify({ buttons, hidden: false, dark: dark() });
   if (message !== lastSent) {
     lastSent = message;
     void NativeChrome.setButtons(JSON.parse(message)).catch(() => undefined);
