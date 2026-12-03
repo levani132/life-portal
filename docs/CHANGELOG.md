@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Starting a workout no longer hangs
+
+- In the iPhone app, starting a workout (or any saved-on-the-phone action) could stay on
+  "Starting…" forever after the app had been in the background. It now reconnects to the phone's
+  storage and carries on, or says what is wrong.
+
 ## 2026-12-04: Your own widgets open their module
 
 - On your own portal, tapping a widget opens that module (Food, Training, Money…). The sheet with

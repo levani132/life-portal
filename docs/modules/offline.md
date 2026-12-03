@@ -363,3 +363,12 @@ navigation offline falls back to the same page with any query, then to `/`.
 None added. `idb` and `fake-indexeddb` were approved in principle, but installing either rewrote
 about 1,400 unrelated lockfile entries; the adapter is four operations on two stores
 (`idb-store.ts`), and the queue is tested against `memory-store.ts` behind the same interface.
+
+## Storage that stops answering (LP-166)
+
+iOS's web view can leave IndexedDB without an answer after the app returns from the background:
+no result and no error, ever. `openIdb()` (`lib/offline/idb-store.ts`) therefore runs every
+operation with a time limit (4 s; 8 s to open). Past it, or on a lost connection
+(`InvalidStateError`/`UnknownError`), the connection is replaced once and the operation tried
+again; a second silence is `StorageNotAnswering`, shown to the person. Every store operation is a
+put, get, delete, count or a cache sweep, so trying one again is safe.
