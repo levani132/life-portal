@@ -4,6 +4,9 @@ import type { Request, Response, NextFunction } from 'express';
 import type { AppConfig } from '../config/configuration';
 import { McpOAuthService } from '../mcp/oauth.service';
 import { webProxyMiddleware } from './web-proxy';
+import { logDatabaseDistance, requestTiming } from './request-timing';
+import { getConnectionToken } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
 
 /**
  * Everything `main.ts` does to the app between creating it and listening. Shared with the
@@ -12,6 +15,9 @@ import { webProxyMiddleware } from './web-proxy';
  */
 export function configureApp(app: NestExpressApplication, config: AppConfig): void {
   app.setGlobalPrefix('api');
+  // LP-156: slow calls logged by route pattern, time and query count (no ids, no person).
+  app.use(requestTiming());
+  void logDatabaseDistance(app.get<Connection>(getConnectionToken()));
   // Render terminates TLS one proxy hop away, so `req.ip` must come from that hop's
   // X-Forwarded-For. Needed by the OAuth server and, since #27, by sign-in's per-IP rate limits:
   // without it every request would carry the proxy's address and share one limit. Never trust
