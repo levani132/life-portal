@@ -174,3 +174,13 @@ On the web, `PortalWallpaperLayer` draws it fixed behind the screen and, while t
 screen, sets `html[data-wallpaper]` (the header turns see-through) and `data-wallpaper-top`
 (Android's status bar colour, via `ThemeSync`). See `specs/048-portal-wallpaper/spec.md`.
 
+Your own wallpaper is behind every tab (owner, 2026-12-02): Home, Messages and Search show it as a
+band (`OwnWallpaper`, the same `/social/me` read as the tab bar's photo), your portal as a portal.
+All of them share **one** layer per picture (keyed by its address without the signature, since an
+own photo is signed per read): switching tabs never uncovers a picture that was covered, which a
+phone may have stopped drawing (it came back about 0.1 s late). The layer outlives a navigation,
+when every screen lets go and takes hold again, and is removed two seconds after nothing shows it.
+Content that is not a card already sits on `.wallpaper-glass` (the Messages list), glass only while
+a wallpaper is on screen. `e2e/tests/15-wallpaper-tabs.spec.ts` checks that the very same picture
+is on in the frame after a tab switch. In the native apps LP-78 draws it natively instead.
+

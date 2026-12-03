@@ -31,6 +31,7 @@ import { seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { useApi } from '../lib/hooks';
+import { OwnWallpaper } from './portal-wallpaper';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { postTimeLabel } from '../lib/post-time';
@@ -90,71 +91,76 @@ export function Inbox() {
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="sr-only">Messages</h1>
-      <FriendBalloons
-        people={friends.data?.people}
-        loading={!friends.data && !friends.error}
-      />
-      <AiChatRow />
-      {inbox.isLoading ? (
-        <Spinner />
-      ) : inbox.error ? (
-        <ErrorNote message="Your messages could not be loaded." />
-      ) : !inbox.data?.length ? (
-        hasFriends ? (
-          <p className="px-1 py-6 text-center text-sm text-ink-muted">
-            Tap a friend above to start a conversation.
-          </p>
+      {/* Your wallpaper, behind every tab (owner, 2026-12-02): one picture shared with Home, so
+          moving between tabs never has to draw it again. */}
+      <OwnWallpaper enabled />
+      <div className="wallpaper-glass">
+        <FriendBalloons
+          people={friends.data?.people}
+          loading={!friends.data && !friends.error}
+        />
+        <AiChatRow />
+        {inbox.isLoading ? (
+          <Spinner />
+        ) : inbox.error ? (
+          <ErrorNote message="Your messages could not be loaded." />
+        ) : !inbox.data?.length ? (
+          hasFriends ? (
+            <p className="px-1 py-6 text-center text-sm text-ink-muted">
+              Tap a friend above to start a conversation.
+            </p>
+          ) : (
+            <EmptyState
+              message="No messages yet. Add a friend, then tap them here to start a conversation."
+              action={
+                <Link href="/search" className="btn">
+                  Find people
+                </Link>
+              }
+            />
+          )
         ) : (
-          <EmptyState
-            message="No messages yet. Add a friend, then tap them here to start a conversation."
-            action={
-              <Link href="/search" className="btn">
-                Find people
-              </Link>
-            }
-          />
-        )
-      ) : (
-        <ul className="-mx-2" aria-label="Conversations">
-          {inbox.data.map((entry) => (
-            <li key={entry.id}>
-              <Link
-                href={`/messages/${entry.id}`}
-                className="flex items-center gap-3 rounded-xl px-2 py-2 active:bg-surface-raised hover:bg-surface-raised"
-              >
-                <Avatar name={entry.other.displayName} url={entry.other.avatarUrl} size={52} />
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={clsx(
-                      'block truncate',
-                      entry.unread ? 'font-semibold' : 'font-medium',
-                    )}
-                  >
-                    {entry.other.displayName}
-                    {entry.other.isPage && <PageMark className="ml-1.5" ai={entry.other.aiManaged} />}
+          <ul className="-mx-2" aria-label="Conversations">
+            {inbox.data.map((entry) => (
+              <li key={entry.id}>
+                <Link
+                  href={`/messages/${entry.id}`}
+                  className="flex items-center gap-3 rounded-xl px-2 py-2 active:bg-surface-raised hover:bg-surface-raised"
+                >
+                  <Avatar name={entry.other.displayName} url={entry.other.avatarUrl} size={52} />
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={clsx(
+                        'block truncate',
+                        entry.unread ? 'font-semibold' : 'font-medium',
+                      )}
+                    >
+                      {entry.other.displayName}
+                      {entry.other.isPage && <PageMark className="ml-1.5" ai={entry.other.aiManaged} />}
+                    </span>
+                    <span
+                      className={clsx(
+                        'block truncate text-sm',
+                        entry.unread ? 'text-ink' : 'text-ink-muted',
+                      )}
+                    >
+                      {entry.preview} · {postTimeLabel(entry.lastMessageAt)}
+                    </span>
                   </span>
-                  <span
-                    className={clsx(
-                      'block truncate text-sm',
-                      entry.unread ? 'text-ink' : 'text-ink-muted',
-                    )}
-                  >
-                    {entry.preview} · {postTimeLabel(entry.lastMessageAt)}
-                  </span>
-                </span>
-                {entry.unread > 0 && (
-                  <span
-                    className="min-w-[22px] rounded-full bg-info-solid px-1.5 text-center text-xs font-semibold leading-[22px] text-white"
-                    aria-label={`${entry.unread} unread`}
-                  >
-                    {entry.unread >= 99 ? '99+' : entry.unread}
-                  </span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+                  {entry.unread > 0 && (
+                    <span
+                      className="min-w-[22px] rounded-full bg-info-solid px-1.5 text-center text-xs font-semibold leading-[22px] text-white"
+                      aria-label={`${entry.unread} unread`}
+                    >
+                      {entry.unread >= 99 ? '99+' : entry.unread}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

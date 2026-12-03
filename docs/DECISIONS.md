@@ -3557,3 +3557,12 @@ instantly and offline, and a web deploy still reaches them without a store relea
   first-party cookie for any server, so the API's body mode (kept since #29 for other clients) is
   what the app uses; moving the tokens into the Keychain / Keystore is LP-142.
 
+## 2026-12-02: One wallpaper picture shared by every tab
+
+After a tab switch the wallpaper appeared about 0.1 s late: each screen had its own copy of the
+picture, and a copy that was covered (never hidden, see 2026-11-29) could still be dropped by the
+phone and drawn again on return. The owner chose to show the wallpaper behind Messages and Search
+as well, so it is behind every tab, and the screens now share one layer per picture, kept across
+navigations. Screens that are not tabs (a post, Settings) still cover it; the native wallpaper
+(LP-78) removes the gap there too.
+

@@ -190,17 +190,16 @@ test('a wallpaper fills the portal behind a see-through header, and the picker c
   await page.waitForTimeout(400);
   await snap(page, '05-home-wallpaper');
   await page.emulateMedia({ colorScheme: 'light' });
-  // Switching tabs keeps both pictures loaded and painted: the one away is covered by the page's
-  // colour, never hidden (iOS drops a hidden picture's pixels and decodes it again on return).
+  // Your portal and Home show the same picture, shared (one layer, owner 2026-12-02): switching
+  // between them keeps it uncovered, never hidden (iOS drops a hidden picture's pixels).
   await page.locator('nav a[href="/profile"]').first().click();
   await expect(page.locator('html')).toHaveAttribute('data-wallpaper', 'on');
-  const away = page.locator('[data-wallpaper-layer="away"] img');
-  await expect(away).toHaveCount(1);
-  expect(await away.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0 && getComputedStyle(node).visibility === 'visible')).toBe(true);
+  await expect(page.locator('[data-wallpaper-layer]')).toHaveCount(1);
+  const shown = page.locator('[data-wallpaper-layer="on"] img');
+  expect(await shown.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0 && getComputedStyle(node).visibility === 'visible')).toBe(true);
   await page.locator('nav a[href="/"]').first().click();
   await expect(page.locator('html')).toHaveAttribute('data-wallpaper', 'band');
-  expect(await page.locator('[data-wallpaper-layer="on"] img').evaluate((node: HTMLImageElement) => node.complete)).toBe(true);
-  // The picture on screen is uncovered, and above the one away.
+  // The picture on screen is uncovered.
   expect(await page.locator('[data-wallpaper-layer="on"]').evaluate((node) => (node.lastElementChild as HTMLElement).style.display)).toBe('none');
   // A screen without one hands the header and the status bar back.
   await page.goto('/menu');

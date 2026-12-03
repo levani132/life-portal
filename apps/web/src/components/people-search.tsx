@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { PeoplePage } from '@life-portal/shared-types';
 import { PersonCard, useSocialApi } from './social';
 import { SuggestedPages } from './follow';
+import { OwnWallpaper } from './portal-wallpaper';
 import { ErrorNote, Input, Spinner } from './ui';
 export function PeopleSearch() {
   const [text, setText] = useState('');
@@ -22,6 +23,8 @@ export function PeopleSearch() {
   );
   return (
     <div className="mx-auto max-w-3xl">
+      {/* Your wallpaper, behind every tab (owner, 2026-12-02); see `OwnWallpaper`. */}
+      <OwnWallpaper enabled />
       <Input
         type="search"
         aria-label="Search people"

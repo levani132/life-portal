@@ -4,11 +4,11 @@ import clsx from 'clsx';
 import { Check, ImagePlus, Trash2 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { PORTAL_WALLPAPERS, type MediaConfig, type PortalWallpaper } from '@life-portal/shared-types';
+import { PORTAL_WALLPAPERS, type MediaConfig, type PortalWallpaper, type SocialProfile } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { prepareWallpaper, uploadMedia } from '../lib/media';
+import { useSocialApi } from '../lib/social-hooks';
 import { THEME_APPLIED_EVENT } from '../lib/theme-runtime';
 import { ErrorNote, Modal } from './ui';
 
@@ -39,20 +39,13 @@ export function PortalWallpaperLayer({
 }: {
   wallpaper: PortalWallpaper;
   /**
-   * `screen`: a portal. `band`: Home (owner, 2026-11-28): the same fixed picture, but Home's feed
-   * keeps its own look (its section is solid and slides over the picture), so posts are not
-   * turned to glass (`data-wallpaper="band"` instead of `"on"`).
+   * `screen`: a portal. `band`: Home, Messages and Search (owner, 2026-11-28 and 2026-12-02): the
+   * same fixed picture, but the screen keeps its own look (its content is solid and slides over the
+   * picture), so posts are not turned to glass (`data-wallpaper="band"` instead of `"on"`).
    */
   variant?: 'screen' | 'band';
 }) {
   const host = useRef<HTMLSpanElement>(null);
-  const [onScreen, setOnScreen] = useState(false);
-  // The portal target exists only in the browser.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const dim = useRef<HTMLDivElement>(null);
-  const layer = useRef<HTMLDivElement>(null);
-  const cover = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const src = wallpaperSrc(wallpaper);
   const [top, setTop] = useState<string | undefined>(() =>
@@ -74,25 +67,20 @@ export function PortalWallpaperLayer({
     };
   }, [wallpaper]);
 
-  // The chrome follows whether this portal is the one on screen: a kept tab that is hidden is
-  // `inert`, so its wallpaper must not touch the header or the status bar.
+  // The chrome follows whether this screen is the one shown: a kept tab that is hidden is `inert`,
+  // so its wallpaper must not touch the header or the status bar.
   useEffect(() => {
     const token = Symbol('wallpaper');
     const root = document.documentElement;
+    const layer = acquire(src);
     const sync = () => {
       const node = host.current;
       const visible = !!node && !node.closest('[inert]');
-      // Straight on the nodes as well as through state: the tab is already showing in this frame,
-      // and a re-render would uncover the picture a frame later.
-      if (layer.current) {
-        layer.current.style.zIndex = visible ? '-20' : '-30';
-        layer.current.dataset.wallpaperLayer = visible ? 'on' : 'away';
-      }
-      if (cover.current) cover.current.style.display = visible ? 'none' : 'block';
-      setOnScreen(visible);
+      // Straight on the nodes, in the same frame the tab shows (no re-render in between).
+      show(layer, token, visible);
       if (visible) {
         chromeOwner = token;
-        // `on` also turns the portal's posts to glass; Home's band leaves its feed as it is.
+        // `on` also turns the portal's posts to glass; a band leaves the screen as it is.
         root.dataset.wallpaper = variant === 'band' ? 'band' : 'on';
         if (top) root.dataset.wallpaperTop = top;
         else delete root.dataset.wallpaperTop;
@@ -108,6 +96,7 @@ export function PortalWallpaperLayer({
     observer.observe(document.body, { attributes: true, attributeFilter: ['inert'], subtree: true });
     return () => {
       observer.disconnect();
+      release(layer, token);
       if (chromeOwner === token) {
         chromeOwner = null;
         delete root.dataset.wallpaper;
@@ -115,49 +104,128 @@ export function PortalWallpaperLayer({
         window.dispatchEvent(new Event(THEME_APPLIED_EVENT));
       }
     };
-  }, [top, pathname, variant]);
+  }, [src, top, pathname, variant]);
 
-  // The further down the page, the stronger the veil: posts are read over a quiet background.
-  useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      if (dim.current) dim.current.style.opacity = String(Math.min(0.7, Math.max(0, window.scrollY) / 700));
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
+  return <span ref={host} hidden />;
+}
+
+/**
+ * One layer per picture, on `<body>`, shared by every screen that shows it (Home, Messages, Search
+ * and your portal all show your wallpaper). The picture is drawn on `<body>`, not where a screen
+ * sits: pull-to-refresh and tab swipes move the page with a transform, which would carry a `fixed`
+ * picture along with it.
+ *
+ * A layer is never hidden (owner, 2026-11-29 and 2026-12-01): iOS drops the decoded pixels of a
+ * hidden image, and decoding a full-screen photo again took about half a second on coming back.
+ * While none of its screens is shown it is *covered* by the page's own colour and sits below the
+ * shown one. Even covered, a phone may stop drawing it (it came back about 0.1 s late, owner,
+ * 2026-12-02), which is why the tabs share one layer: moving between them never uncovers it.
+ */
+interface SharedLayer {
+  key: string;
+  /** Pending removal once no screen uses it (cancelled if one does again). */
+  removal?: number;
+  root: HTMLDivElement;
+  dim: HTMLDivElement;
+  cover: HTMLDivElement;
+  owners: Map<symbol, boolean>;
+  stopScroll: () => void;
+}
+
+const layers = new Map<string, SharedLayer>();
+
+/** An own photo's link is signed per read, so two reads of the same photo differ only after `?`. */
+const keyOf = (src: string) => src.split('?')[0];
+
+function acquire(src: string): SharedLayer {
+  const key = keyOf(src);
+  const existing = layers.get(key);
+  if (existing) {
+    window.clearTimeout(existing.removal);
+    existing.removal = undefined;
+    return existing;
+  }
+  const root = document.createElement('div');
+  root.setAttribute('aria-hidden', 'true');
+  root.className = 'pointer-events-none fixed inset-0 overflow-hidden';
+  root.style.zIndex = '-30';
+  root.dataset.wallpaperLayer = 'away';
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = '';
+  img.className = 'absolute inset-0 h-full w-full object-cover object-top';
+  img.decoding = 'async';
+  img.setAttribute('fetchpriority', 'high');
+  // Fully the page's own colour from two thirds down: the presets are drawn dark at the bottom,
+  // and in light mode an 80% veil over that came out a muddy grey.
+  const veil = document.createElement('div');
+  veil.className = 'absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/35 via-35% to-surface to-65%';
+  // The further down the page, the stronger the veil: content is read over a quiet background.
+  const dim = document.createElement('div');
+  dim.className = 'absolute inset-0 bg-surface';
+  dim.style.opacity = '0';
+  const cover = document.createElement('div');
+  cover.className = 'absolute inset-0 bg-surface';
+  root.append(img, veil, dim, cover);
+  document.body.append(root);
+
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    dim.style.opacity = String(Math.min(0.7, Math.max(0, window.scrollY) / 700));
+  };
+  const onScroll = () => {
+    if (!frame) frame = requestAnimationFrame(update);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  const layer: SharedLayer = {
+    key,
+    root,
+    dim,
+    cover,
+    owners: new Map(),
+    stopScroll: () => {
       window.removeEventListener('scroll', onScroll);
       if (frame) cancelAnimationFrame(frame);
-    };
-  }, [onScreen]);
+    },
+  };
+  layers.set(key, layer);
+  return layer;
+}
 
-  return (
-    <>
-      <span ref={host} hidden />
-      {/* Always mounted and always painted (owner, 2026-11-29 and 2026-12-01). While this tab is
-          away the picture is *covered* by the page's own colour, never hidden: iOS drops the decoded
-          pixels of a hidden image, and decoding a full-screen photo again took about half a second
-          on coming back, with the page showing on a bare background meanwhile. Away layers also sit
-          below the one on screen, so Home's and a portal's wallpapers never cover each other. */}
-      {mounted &&
-        createPortal(
-          <div ref={layer} aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden" style={{ zIndex: onScreen ? -20 : -30 }} data-wallpaper-layer={onScreen ? 'on' : 'away'}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link; next/image would cache it. */}
-            <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover object-top" decoding="async" fetchPriority="high" />
-            {/* Fully the page's own colour from two thirds down: the presets are drawn dark at
-                the bottom, and in light mode an 80% veil over that came out a muddy grey. */}
-            <div className="absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/35 via-35% to-surface to-65%" />
-            <div ref={dim} className="absolute inset-0 bg-surface" style={{ opacity: 0 }} />
-            <div ref={cover} className="absolute inset-0 bg-surface" style={{ display: onScreen ? 'none' : 'block' }} />
-          </div>,
-          document.body,
-        )}
-    </>
-  );
+function show(layer: SharedLayer, token: symbol, visible: boolean) {
+  layer.owners.set(token, visible);
+  refresh(layer);
+}
+
+function refresh(layer: SharedLayer) {
+  const on = [...layer.owners.values()].some(Boolean);
+  layer.root.style.zIndex = on ? '-20' : '-30';
+  layer.root.dataset.wallpaperLayer = on ? 'on' : 'away';
+  layer.cover.style.display = on ? 'none' : 'block';
+  if (on) layer.dim.style.opacity = String(Math.min(0.7, Math.max(0, window.scrollY) / 700));
+}
+
+function release(layer: SharedLayer, token: symbol) {
+  layer.owners.delete(token);
+  refresh(layer);
+  if (layer.owners.size > 0) return;
+  // Not at once: on every navigation each screen lets go and takes hold again in the same commit,
+  // and a new layer would have to be decoded and drawn again (the very delay this avoids).
+  window.clearTimeout(layer.removal);
+  layer.removal = window.setTimeout(() => {
+    if (layer.owners.size > 0 || layers.get(layer.key) !== layer) return;
+    layer.stopScroll();
+    layer.root.remove();
+    layers.delete(layer.key);
+  }, 2000);
+}
+
+/** Your own wallpaper behind a tab (Home, Messages, Search): one read, shared with the tab bar. */
+export function OwnWallpaper({ enabled }: { enabled: boolean }) {
+  const me = useSocialApi<SocialProfile>(enabled ? '/social/me?preview=normal' : null);
+  const wallpaper = me.data?.wallpaper;
+  return wallpaper ? <PortalWallpaperLayer wallpaper={wallpaper} variant="band" /> : null;
 }
 
 /** The average colour of a picture's top edge, or nothing when it cannot be read. */

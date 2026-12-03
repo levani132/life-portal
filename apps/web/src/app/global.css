@@ -1025,6 +1025,29 @@ html[data-wallpaper='on'] .portal-post {
   border-radius: 1rem;
 }
 
+/*
+ * Owner, 2026-12-02: your wallpaper is behind Messages and Search too. A screen's content that is
+ * not a card already reads over it on the same glass as a portal's posts, only while the wallpaper
+ * is on screen; without one it is the plain page.
+ */
+html[data-wallpaper] .wallpaper-glass {
+  background-color: rgb(var(--surface-raised) / 0.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  backdrop-filter: blur(24px) saturate(1.3);
+  border: 1px solid rgb(var(--border) / 0.6);
+  border-radius: 1rem;
+  /* Tight (owner, 2026-12-02): the rows inside bring their own spacing. The friends row scrolls
+     edge to edge inside the panel, so it is clipped by it. */
+  padding: 0.25rem 0.5rem;
+  overflow: hidden;
+}
+@media (max-width: 639px) {
+  /* On a phone the panel reaches closer to the screen's edges than the page's own gutter. */
+  html[data-wallpaper] .wallpaper-glass {
+    margin-inline: calc(var(--page-gutter, 1rem) * -0.5);
+  }
+}
+
 @media (max-width: 639px) {
   /* On a phone the feed runs edge to edge; over a wallpaper the cards line up with the widgets. */
   html[data-wallpaper='on'] .portal-post {

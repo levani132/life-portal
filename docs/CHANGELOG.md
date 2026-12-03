@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-02: Your wallpaper is behind every tab
+
+- Messages and Search now show your wallpaper too, like Home and your portal, with the Messages
+  list on glass so it stays readable. Switching between tabs no longer shows the page without its
+  picture for a moment: all the tabs share one picture that stays drawn.
+
 ## 2026-12-02: A portal's widgets open their folder and stay there
 
 - Tapping a widget on a portal opened its folder, then about six seconds later jumped to that
