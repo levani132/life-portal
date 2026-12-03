@@ -94,11 +94,12 @@ export function Inbox() {
       {/* Your wallpaper, behind every tab (owner, 2026-12-02): one picture shared with Home, so
           moving between tabs never has to draw it again. */}
       <OwnWallpaper enabled />
+      {/* The friends row sits on the picture itself; the list starts the glass (owner, 2026-12-02). */}
+      <FriendBalloons
+        people={friends.data?.people}
+        loading={!friends.data && !friends.error}
+      />
       <div className="wallpaper-glass">
-        <FriendBalloons
-          people={friends.data?.people}
-          loading={!friends.data && !friends.error}
-        />
         <AiChatRow />
         {inbox.isLoading ? (
           <Spinner />
@@ -223,8 +224,12 @@ function FriendBalloons({
                   disabled={!!opening}
                   onClick={() => void open(person)}
                 >
-                  <Avatar name={person.displayName} url={person.avatarUrl} size={64} />
-                  <span className="w-full truncate text-center text-xs text-ink-muted">
+                  {/* Solid behind the initials' tint, so a balloon reads over a wallpaper too (owner,
+                      2026-12-02); the name gets a solid pill for the same reason. */}
+                  <span className="rounded-full bg-surface-raised shadow-sm ring-1 ring-border/60">
+                    <Avatar name={person.displayName} url={person.avatarUrl} size={64} />
+                  </span>
+                  <span className="max-w-full truncate rounded-full bg-surface-raised/90 px-1.5 text-center text-xs font-medium text-ink">
                     {person.displayName.split(/\s+/)[0]}
                   </span>
                 </button>
