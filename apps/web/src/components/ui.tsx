@@ -344,7 +344,7 @@ export function Modal({
   // On <body>, never inside the page: a glass card (backdrop-filter) or a transformed tab would
   // otherwise become the box a `fixed` dialog is placed in, and trap it inside that card.
   return createPortal(
-    <div className="fixed inset-0 z-[65] flex items-start justify-center overflow-y-auto p-4 pt-[10vh]" data-no-tab-swipe>
+    <div className="fixed inset-0 z-[65] flex items-start justify-center overflow-y-auto p-4 pt-[10vh]" data-no-tab-swipe data-modal-scroll>
       {/* Backdrop click closes; the dialog stops propagation so inner clicks do not. */}
       <div
         className={clsx('fixed inset-0 bg-surface/50 backdrop-blur-xl transition-opacity duration-300', shown ? 'opacity-100' : 'opacity-0')}

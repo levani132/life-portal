@@ -12,6 +12,15 @@
  * that `lib/theme-runtime.ts` writes, in the same three places: light, explicit dark, and a dark
  * system without an explicit light choice.
  */
+/* The keyboard's height while it is up, in the apps (lib/keyboard-reveal.ts): room to scroll a
+   covered field above it, on the page and inside dialogs. */
+html[data-native] body {
+  padding-bottom: var(--kb-inset, 0px);
+}
+html[data-native] [data-modal-scroll] {
+  padding-bottom: calc(1rem + var(--kb-inset, 0px));
+}
+
 /* LP-152: the phone's text size (lib/text-scale.ts); 1 outside the apps and iPhone Safari. */
 html {
   font-size: calc(100% * var(--text-scale, 1));

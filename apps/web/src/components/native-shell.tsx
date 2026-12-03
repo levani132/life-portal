@@ -7,6 +7,7 @@ import { nativePlatform } from '../lib/native';
 import { NATIVE_BUILD, SITE_URL } from '../lib/native-build';
 import { startLiveUpdates } from '../lib/live-update';
 import { startTextScale } from '../lib/text-scale';
+import { startKeyboardReveal } from '../lib/keyboard-reveal';
 
 /**
  * LP-70: inside the native app, marks the page (`<html data-native="ios|android">`, for styles;
@@ -45,6 +46,8 @@ export function NativeShell() {
 
   // LP-152: the phone's text size, on iPhone (app and Safari) and in the Android app.
   useEffect(() => startTextScale(), []);
+  // In the apps, a field the keyboard would cover is scrolled above it.
+  useEffect(() => (nativePlatform() ? startKeyboardReveal() : undefined), []);
 
   useEffect(() => {
     // LP-148: Android (app or browser) draws glass over a wallpaper differently (global.css).

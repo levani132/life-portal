@@ -509,6 +509,7 @@ export function PostComposer({
   return (
     <div
       ref={root}
+      data-kb-frame
       className="fixed inset-x-0 top-0 z-50 flex flex-col overflow-hidden bg-surface"
       style={{ height: viewport.height, transform: `translateY(${viewport.offsetTop}px)` }}
       role="dialog"

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Typing above the keyboard
+
+- In the iPhone and Android apps, a field the keyboard would cover (a comment reply, the password
+  on the sign-in page, a field low in a dialog) now scrolls up above it as you start typing.
+
 ## 2026-12-03: A faster server
 
 - Your profile, friends, feeds and likes load several times faster: the server now asks the

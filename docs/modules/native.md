@@ -226,6 +226,15 @@ stayed is behaviour: predictive back. `android:enableOnBackInvokedCallback` is o
 (`App.toggleBackButtonHandler`), so Android shows its back-to-home preview there; everywhere else
 back works as before (LP-140).
 
+### A field the keyboard covers
+
+The web view is not resized for the keyboard (`Keyboard.resize: 'none'`), so the chat and the post
+composer can follow it themselves (`data-kb-frame`, LP-110/111). Everywhere else
+`lib/keyboard-reveal.ts` (started by `NativeShell`, in the apps only) gives the page and dialogs
+room at the bottom while the keyboard is up (`--kb-inset`; `body` and `[data-modal-scroll]` in
+`global.css`) and scrolls the focused field just above the keyboard (`revealBy`, tested). A new
+screen that follows the keyboard itself marks its frame `data-kb-frame`.
+
 ### Text size (LP-152)
 
 The app follows the phone's text size by scaling the root font size (`--text-scale`,
