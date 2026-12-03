@@ -10,7 +10,9 @@ it('opens our own links in the app, and nothing else', () => {
   expect(inAppPath('not a url', site)).toBeNull();
 });
 
-it('serves valid files that claim nothing until the app ids are known', () => {
-  expect(assetLinks()).toEqual([]);
+it('names the app and its signing certificates for Android, and claims nothing on iOS until the team is known', () => {
+  const [link] = assetLinks();
+  expect(link?.target.package_name).toBe('one.lifeportal.app');
+  for (const print of link?.target.sha256_cert_fingerprints ?? []) expect(print).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
   expect(appleAppSiteAssociation()).toEqual({ applinks: { details: [] }, webcredentials: { apps: [] } });
 });

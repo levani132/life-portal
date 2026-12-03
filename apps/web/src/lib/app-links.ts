@@ -11,7 +11,11 @@
  * lists serve valid files that claim nothing.
  */
 export const ANDROID_PACKAGE = 'one.lifeportal.app';
-export const ANDROID_CERT_SHA256: string[] = [];
+export const ANDROID_CERT_SHA256: string[] = [
+  // Play's app signing key (2026-12-03): the classical and the post-quantum certificate.
+  'CB:41:45:D7:51:BE:53:2F:C8:E8:0A:16:1E:5E:8D:EC:EA:8B:4B:FD:31:A1:3C:EB:28:C3:E8:24:63:3D:A2:1C',
+  'C6:D4:1E:56:42:10:96:63:B3:F9:F8:88:98:3B:F8:67:74:70:F3:A6:6E:F4:06:68:58:8E:75:B6:49:F3:43:94',
+];
 export const APPLE_APP_IDS: string[] = [];
 
 /** The paths a link opens in the app. Anything else (the API, legal pages) stays in the browser. */
