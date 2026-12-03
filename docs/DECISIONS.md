@@ -3717,4 +3717,10 @@ start-up reads arrived together on the small server. The fix is fewer queries wh
 not used (`?widgets=none` for the tab photo, the wallpaper and the Messages friends row), building
 a feed page's cards together instead of in turn, and checking access to a post without building it
 for its counts. A caller that shows widgets still asks for them.
+Second step, same day: the steady load was polling. Every social read refreshed every 15 s, in
+all five tabs at once (they stay mounted). Now `useApi` pauses the reads of tabs out of sight
+(SWR `isPaused`, `lib/refresh-scope.ts`); a tab reads everything when first opened (so tabs not
+yet opened no longer load at start: 22 start-up calls became 14) and again when it comes back
+after more than 30 s; and social reads refresh every 30 s. The ceiling that remains is the free
+Atlas tier (M0), which allows about 100 database operations a second for the whole cluster.
 

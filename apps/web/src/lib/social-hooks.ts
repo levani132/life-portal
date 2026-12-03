@@ -4,7 +4,8 @@ import { mealContextNow } from './local-day';
 import { useApi } from './hooks';
 export const SOCIAL_REFRESH = {
   revalidateOnFocus: true,
-  refreshInterval: 15000,
+  // LP-156: 30 s, and only for the tab on screen (`useApi`); each read is many queries.
+  refreshInterval: 30000,
   dedupingInterval: 1000,
 };
 export function useSocialApi<T>(path: string | null) {

@@ -6,7 +6,7 @@ import type { Currency, UserSettings } from '@life-portal/shared-types';
 import { ApiError, NetworkError } from './api';
 import { getWithOfflineCopy, offlineReadKey } from './offline/reads';
 import { loadErrorKind, retriesOnItsOwn, retryDelayMs } from './load-error';
-import { markStale, onScreen, RefreshScope, registerRefreshKey } from './refresh-scope';
+import { isRefreshScopeActive, markStale, onScreen, RefreshScope, registerRefreshKey } from './refresh-scope';
 import { nativePlatform } from './native';
 import { seenReadKey } from './offline/seen-reads';
 import { waitForOfflineCache } from './offline/runtime';
@@ -27,6 +27,9 @@ export function useApi<T>(path: string | null, config?: SWRConfiguration<T>) {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
     ...config,
+    // LP-156: a tab out of sight stays mounted; its reads do not refresh on their own (the server
+    // was answering five tabs' polling at once). It reads again when it opens (`tab-host.tsx`).
+    isPaused: () => !isRefreshScopeActive(scope) || (config?.isPaused?.() ?? false),
   });
   // LP-137: in the app, a screen seen before draws its kept copy at once while the fresh answer is
   // on its way (and is replaced when it arrives), instead of a spinner.

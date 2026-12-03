@@ -16,13 +16,39 @@ let active: string | null = null;
 /** Keys a pull skipped because they were out of sight; refetched when their tab opens. */
 const stale = new Set<string>();
 
-/** Returns the keys of the newly opened tab that a pull skipped, to refetch them now. */
-export function setActiveRefreshScope(scope: string | null): string[] {
+/** LP-156: when each tab was last left, so one long out of sight is refreshed on return. */
+const leftAt = new Map<string, number>();
+/** A tab away longer than this reads again when it opens (its reads do not refresh while hidden). */
+export const STALE_AFTER_MS = 30_000;
+
+/** The tab on screen; reads of other tabs do not refresh on their own (`useApi`). */
+export function isRefreshScopeActive(scope: string | null): boolean {
+  // Until the tab host has said which tab is shown, the first screen's reads go ahead.
+  return !started || scope === null || scope === active;
+}
+let started = false;
+
+/**
+ * Returns the keys of the newly opened tab to refetch now: all of them the first time it opens or
+ * when it was out of sight long enough to have missed a refresh; else those a pull skipped.
+ */
+export function setActiveRefreshScope(scope: string | null, now = Date.now()): string[] {
   if (scope === active) return [];
+  // The first tab shown at start has already read (nothing was paused yet).
+  if (!started) {
+    started = true;
+    active = scope;
+    if (scope) leftAt.set(scope, now);
+    return [];
+  }
+  if (active !== null) leftAt.set(active, now);
   active = scope;
   const keys = scope ? mounted.get(scope) : undefined;
-  if (!keys) return [];
-  const due = [...stale].filter((key) => keys.has(key));
+  if (!scope || !keys) return [];
+  // Opened for the first time (its reads waited, paused, while it was out of sight), or back after
+  // long enough to have missed a refresh.
+  const away = !leftAt.has(scope) || now - (leftAt.get(scope) ?? now) > STALE_AFTER_MS;
+  const due = away ? [...keys.keys()] : [...stale].filter((key) => keys.has(key));
   for (const key of due) stale.delete(key);
   return due;
 }
@@ -63,5 +89,7 @@ export function onScreen(key: string): boolean {
 export function resetRefreshScopes() {
   mounted.clear();
   stale.clear();
+  leftAt.clear();
   active = null;
+  started = false;
 }

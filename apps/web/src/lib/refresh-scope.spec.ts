@@ -1,4 +1,4 @@
-import { markStale, onScreen, registerRefreshKey, resetRefreshScopes, setActiveRefreshScope } from './refresh-scope';
+import { isRefreshScopeActive, markStale, onScreen, registerRefreshKey, resetRefreshScopes, setActiveRefreshScope } from './refresh-scope';
 
 afterEach(resetRefreshScopes);
 
@@ -22,5 +22,19 @@ it('stops counting a reader once it unmounts, and hands skipped keys to the tab 
   expect(onScreen('/training/summary')).toBe(false);
   markStale('/training/summary');
   expect(setActiveRefreshScope('/profile')).toEqual(['/training/summary']);
-  expect(setActiveRefreshScope('/')).toEqual([]);
+});
+
+it('reads a tab again when it opens after being out of sight a while, and pauses it meanwhile', () => {
+  setActiveRefreshScope('/', 0);
+  registerRefreshKey('/messages', '/messages/conversations');
+  // Opened the first time: its reads waited while it was hidden.
+  expect(setActiveRefreshScope('/messages', 1_000)).toEqual(['/messages/conversations']);
+  setActiveRefreshScope('/', 2_000);
+  expect(isRefreshScopeActive('/messages')).toBe(false);
+  expect(isRefreshScopeActive(null)).toBe(true);
+  // Back after five seconds: nothing missed.
+  expect(setActiveRefreshScope('/messages', 7_000)).toEqual([]);
+  setActiveRefreshScope('/', 8_000);
+  // Back after a minute: read again.
+  expect(setActiveRefreshScope('/messages', 68_000)).toEqual(['/messages/conversations']);
 });
