@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import Capacitor
 import MediaPlayer
 import UIKit
