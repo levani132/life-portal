@@ -12,9 +12,12 @@
  */
 export const ANDROID_PACKAGE = 'one.lifeportal.app';
 export const ANDROID_CERT_SHA256: string[] = [
-  // Play's app signing key (2026-12-03): the classical and the post-quantum certificate.
+  // Play's current app signing key, post-quantum certificate (2026-12-03).
   'CB:41:45:D7:51:BE:53:2F:C8:E8:0A:16:1E:5E:8D:EC:EA:8B:4B:FD:31:A1:3C:EB:28:C3:E8:24:63:3D:A2:1C',
+  // The upload key: builds installed outside Play.
   'C6:D4:1E:56:42:10:96:63:B3:F9:F8:88:98:3B:F8:67:74:70:F3:A6:6E:F4:06:68:58:8E:75:B6:49:F3:43:94',
+  // Play's previous app signing key (first used 2026-12-03): builds already installed from Play.
+  'BB:E8:D3:73:4C:13:65:C4:9B:64:D5:8A:FF:97:22:AD:C1:5D:29:8C:ED:9C:A4:E2:C8:6B:73:54:0D:CC:F7:4F',
 ];
 export const APPLE_APP_IDS: string[] = [];
 
