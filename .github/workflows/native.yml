@@ -51,6 +51,53 @@ jobs:
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
+  # LP-145: the signed bundle for Google Play, by hand (Actions → native → Run workflow) once the
+  # upload key is in the repository's secrets (docs/modules/native.md). Upload the artifact to a
+  # Play testing track; automatic upload comes later.
+  android-release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NX_NO_CLOUD: 'true'
+      LP_BUILD_NUMBER: ${{ github.run_number }}
+      LP_APP_VERSION: ${{ vars.LP_APP_VERSION || '1.0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: npm ci --no-audit --no-fund
+      - run: node apps/web/scripts/build-native-bundle.mjs --mobile
+      - run: npx cap sync android
+        working-directory: apps/mobile
+      - name: Write the upload key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "::error::ANDROID_UPLOAD_KEYSTORE is not set (docs/modules/native.md)"; exit 1; fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "LP_UPLOAD_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - run: ./gradlew bundleRelease --no-daemon
+        working-directory: apps/mobile/android
+        env:
+          LP_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          LP_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          LP_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+      - run: rm -f "$RUNNER_TEMP/upload.jks"
+        if: always()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LifePortal-android-release-${{ github.run_number }}
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
   ios:
     runs-on: macos-latest
     timeout-minutes: 40

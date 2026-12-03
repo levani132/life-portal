@@ -112,8 +112,17 @@ installs on any Android phone with "install unknown apps" allowed), and an unsig
 build on macOS (to catch a broken project; macOS minutes cost ten times Linux ones). The Android
 `versionCode` is `LP_BUILD_NUMBER` (the run number); `versionName` is `LP_APP_VERSION`.
 
-Still to come with the store accounts: signing (keys as CI secrets, never in the repository),
-TestFlight and Play internal testing on every push to a release branch, crash reports.
+**Signed Android bundle (Google Play).** The owner made an upload key once
+(`keytool -genkeypair -v -keystore lifeportal-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`)
+and stored it as repository secrets: `ANDROID_UPLOAD_KEYSTORE` (the file, base64),
+`ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD`.
+Running the `native` workflow by hand adds the `android-release` job: `bundleRelease` signed with
+it, uploaded as the artifact `LifePortal-android-release-<n>`; its build number is the run number
+and its version `vars.LP_APP_VERSION` (default 1.0). Upload it to a Play testing track. Play App
+Signing re-signs it with Google's key, so a lost upload key can be reset by Google. The key is
+written to the runner's temp folder only for the build and deleted after.
+
+Still to come: automatic upload to Play and TestFlight, iOS signing, crash reports.
 The sandbox Claude works in cannot reach Google's Android repositories, so Android is built only
 in CI.
 

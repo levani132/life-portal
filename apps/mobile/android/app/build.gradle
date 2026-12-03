@@ -17,8 +17,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // LP-145: the upload key, only in CI (GitHub secrets, never in the repository). Play re-signs
+    // the app with its own key (Play App Signing); this one only proves an upload is ours.
+    signingConfigs {
+        if (System.getenv("LP_UPLOAD_KEYSTORE_PATH")) {
+            upload {
+                storeFile file(System.getenv("LP_UPLOAD_KEYSTORE_PATH"))
+                storePassword System.getenv("LP_UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("LP_UPLOAD_KEY_ALIAS")
+                keyPassword System.getenv("LP_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv("LP_UPLOAD_KEYSTORE_PATH")) signingConfig signingConfigs.upload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
