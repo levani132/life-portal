@@ -197,6 +197,11 @@ Settings → This app, and the event `liveWorkoutAction` `{action, sessionId}`.
   update whose first step this phone already logged is ignored until the page catches up. With no
   key (offline, a workout started offline) or a failed post, the press goes to the page as `setDone`
   and is queued through the outbox. A set's ids come from `stepIds()`, stable on the page.
+- **What it shows:** the app's icon, the workout, the exercise, "Set 3 of 4" and what Set done will
+  log ("60 kg × 10", in the person's unit; numbers typed into the row and not ticked come first,
+  from the workout's drafts), a bar emptying through the rest, and the brand colours: green while
+  working, blue resting, amber paused (iOS `LiveWorkout/Assets.xcassets/LpMark`; Android the
+  launcher icon and `setColor`).
 - **+30 s** only while a rest runs; the phone lengthens it on screen at once and the page adds the
   same 30 s to its own rest.
 - **The open workout is fetched every 10 s while the page is visible**, so a set logged on another

@@ -60,6 +60,10 @@ export class MessagesController {
   @Put('online') online(@CurrentUser('actorId') actorId: string, @CurrentUser('userId') userId: string, @Body() dto: OnlineSettingDto) {
     return this.messages.setShowOnline(actorId ?? userId, dto.show);
   }
+  @AsPerson()
+  @Put('typing') typing(@CurrentUser('actorId') actorId: string, @CurrentUser('userId') userId: string, @Body() dto: OnlineSettingDto) {
+    return this.messages.setShowTyping(actorId ?? userId, dto.show);
+  }
   @Get('unread') async unread(@CurrentUser('userId') userId: string) {
     return { count: await this.messages.unreadCount(userId) };
   }

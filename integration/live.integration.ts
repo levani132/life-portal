@@ -94,21 +94,26 @@ it('shows who is online and typing only between people who chat and both show it
   const ona = await connect(a.accessToken);
   const bono = await connect(b.accessToken);
   expect(await until(() => ona.events.some((e) => e['type'] === 'presence' && e['userId'] === b.id && e['online'] === true))).toBe(true);
-  expect((await api.call<{ show: boolean; online: string[] }>(a, 'GET', '/messages/presence')).body).toEqual({ show: true, online: [b.id] });
+  expect((await api.call<{ show: boolean; online: string[] }>(a, 'GET', '/messages/presence')).body).toEqual({ show: true, showTyping: true, online: [b.id] });
 
   bono.socket.send(JSON.stringify({ type: 'typing', conversationId: conversation }));
   expect(await until(() => ona.events.some((e) => e['type'] === 'typing' && e['conversationId'] === conversation))).toBe(true);
 
-  // Bono hides it: he shows offline at once, sees no one, and his typing is not passed on.
-  ona.events.length = 0;
-  expect((await api.call<{ show: boolean; online: string[] }>(b, 'PUT', '/messages/online', { show: false })).body).toEqual({ show: false, online: [] });
-  expect(await until(() => ona.events.some((e) => e['type'] === 'presence' && e['userId'] === b.id && e['online'] === false))).toBe(true);
-  expect((await api.call<{ online: string[] }>(a, 'GET', '/messages/presence')).body.online).toEqual([]);
+  // Typing is its own setting: Bono hides it, stays online, and his typing is not passed on.
+  await api.call(b, 'PUT', '/messages/typing', { show: false });
   await new Promise((r) => setTimeout(r, 2100));
   ona.events.length = 0;
   bono.socket.send(JSON.stringify({ type: 'typing', conversationId: conversation }));
   await new Promise((r) => setTimeout(r, 300));
   expect(ona.events.filter((e) => e['type'] === 'typing')).toEqual([]);
+  expect((await api.call<{ online: string[] }>(a, 'GET', '/messages/presence')).body.online).toEqual([b.id]);
+  await api.call(b, 'PUT', '/messages/typing', { show: true });
+
+  // Bono hides being online: he shows offline at once and sees no one.
+  ona.events.length = 0;
+  expect((await api.call<{ show: boolean; online: string[] }>(b, 'PUT', '/messages/online', { show: false })).body).toEqual({ show: false, showTyping: true, online: [] });
+  expect(await until(() => ona.events.some((e) => e['type'] === 'presence' && e['userId'] === b.id && e['online'] === false))).toBe(true);
+  expect((await api.call<{ online: string[] }>(a, 'GET', '/messages/presence')).body.online).toEqual([]);
 
   // A stranger hears nothing about either.
   const c = await api.account('cid');

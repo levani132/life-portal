@@ -18,6 +18,10 @@ public struct LiveWorkoutAttributes: ActivityAttributes {
         /// Paused: the clock stands still at `elapsedSeconds` (optional, so older states still decode).
         public var paused: Bool?
         public var elapsedSeconds: Int?
+        /// What the next set will log, as the person reads it: "60 kg × 10".
+        public var setDetail: String?
+        /// When the running rest began, for its progress bar.
+        public var restStartedAt: Date?
 
         public func resting(at now: Date = Date()) -> Bool {
             guard let end = restEndsAt else { return false }
@@ -124,6 +128,7 @@ public enum LiveWorkoutBridge {
                 sessionId: sessionId,
                 exercise: exercise,
                 setLabel: after["setLabel"] as? String,
+                setDetail: after["setDetail"] as? String,
                 restEndsAt: restEnd,
                 canLogSet: !lock.steps.isEmpty
             )
@@ -188,12 +193,14 @@ public enum LiveWorkoutActivities {
     }
 
     /// A set logged from the lock screen: show what comes next straight away.
-    static func afterSet(sessionId: String, exercise: String?, setLabel: String?, restEndsAt: Date?, canLogSet: Bool) async {
+    static func afterSet(sessionId: String, exercise: String?, setLabel: String?, setDetail: String?, restEndsAt: Date?, canLogSet: Bool) async {
         guard let activity = find(sessionId) else { return }
         var state = activity.content.state
         state.exercise = exercise
         state.setLabel = setLabel
+        state.setDetail = setDetail
         state.restEndsAt = restEndsAt
+        state.restStartedAt = restEndsAt == nil ? nil : Date()
         state.canLogSet = canLogSet
         await activity.update(ActivityContent(state: state, staleDate: nil))
     }

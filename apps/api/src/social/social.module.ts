@@ -115,6 +115,8 @@ class SocialProfile {
    * online nor typing, and see neither of anyone else (`MessagesService.presence`).
    */
   @Prop() hideOnline?: boolean;
+  /** Live presence: true when "Show when I'm typing" is off: shows and sees no typing (owner, 2026-12-03). */
+  @Prop() hideTyping?: boolean;
 }
 const ProfileSchema = SchemaFactory.createForClass(SocialProfile);
 export class ProfileUpdateDto implements SocialProfileUpdate {
@@ -326,6 +328,19 @@ export class SocialService implements OnModuleInit {
       .select('userId')
       .lean();
     return new Set(rows.map((row) => row.userId));
+  }
+  /** Of these people (never pages), those who show when they are typing. */
+  async showingTyping(userIds: string[]): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    const rows = await this.profiles
+      .find({ userId: { $in: userIds }, hideTyping: { $ne: true }, kind: { $ne: 'page' } })
+      .select('userId')
+      .lean();
+    return new Set(rows.map((row) => row.userId));
+  }
+  async setHideTyping(userId: string, hide: boolean): Promise<void> {
+    await this.own(userId);
+    await this.profiles.updateOne({ userId }, hide ? { $set: { hideTyping: true } } : { $unset: { hideTyping: 1 } });
   }
   async setHideOnline(userId: string, hide: boolean): Promise<void> {
     await this.own(userId);

@@ -1,4 +1,5 @@
-import type { SessionDetail, SessionExercise, WorkoutSet } from '@life-portal/shared-types';
+import type { SessionDetail, SessionExercise, WeightUnit, WorkoutSet } from '@life-portal/shared-types';
+import { describeSet } from '../../lib/training';
 import { newObjectId } from '../../lib/offline/planned-row-id';
 import { sessionFocus, setGoal } from '../../lib/training-workout';
 import type { LiveWorkoutStep } from '../../lib/live-workout';
@@ -24,13 +25,14 @@ export function lockScreenSteps(
   defaultRestSeconds: number,
   ids: (exerciseId: string, position: number) => { id: string; requestId: string },
   limit = LOCK_SCREEN_STEPS,
+  unit: WeightUnit = 'kg',
 ): LiveWorkoutStep[] {
   const steps: LiveWorkoutStep[] = [];
   let sim = session;
   for (let i = 0; i < limit; i += 1) {
     const current = sessionFocus(sim, [], defaultRestSeconds).current;
     if (!current) break;
-    const value = nextPlannedSet(current);
+    const value = nextPlannedSet(current, unit);
     if (!value) break;
     const { id, requestId } = ids(current.id, current.sets.length);
     // Only the order matters here: each pretend set is a second after the one before.
@@ -42,11 +44,13 @@ export function lockScreenSteps(
       exercises: sim.exercises.map((exercise) => (exercise.id === current.id ? { ...exercise, sets: [...exercise.sets, set] } : exercise)),
     };
     const after = sessionFocus(sim, [], defaultRestSeconds);
+    const following = after.current ? nextPlannedSet(after.current, unit) : undefined;
     steps.push({
       workoutExerciseId: current.id,
       body: { requestId, id, ...value },
       after: {
         ...(after.current ? { exercise: after.current.snapshot.name, setLabel: setLabel(after.current) } : {}),
+        ...(after.current && following ? { setDetail: describeSet(following, after.current.snapshot.measure, unit) } : {}),
         restSeconds: after.restSeconds,
       },
     });

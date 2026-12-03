@@ -9,7 +9,7 @@ import type { SessionDetail } from '@life-portal/shared-types';
 import { API_URL, api } from '../../lib/api';
 import { CURRENT_KEY } from '../../lib/training';
 import { revalidate } from '../../lib/hooks';
-import { formatDuration, useTrainingProfile } from '../../lib/training';
+import { describeSet, formatDuration, useTrainingProfile } from '../../lib/training';
 import { useCurrentSession } from '../../lib/training-offline';
 import {
   OPEN_WORKOUT_EVENT,
@@ -94,7 +94,7 @@ function LiveWorkoutSync({ session }: { session: SessionDetail }) {
   const focus = sessionFocus(session, [], profile.defaultRestSeconds);
   const controls = useRestControls(session.lastSetAt);
   const current = focus.current;
-  const next = current ? nextPlannedSet(current) : undefined;
+  const next = current ? nextPlannedSet(current, profile.weightUnit) : undefined;
   // The phone logs Set done itself with this workout's key (the page sleeps while it is locked).
   const [key, setKey] = useState<{ sessionId: string; key: string } | null>(null);
   const [keyTry, retryKey] = useState(0);
@@ -115,11 +115,16 @@ function LiveWorkoutSync({ session }: { session: SessionDetail }) {
     };
   }, [available, session.id, keyTry]);
   const lockKey = key?.sessionId === session.id ? key.key : undefined;
-  const steps = available && lockKey ? lockScreenSteps(session, profile.defaultRestSeconds, stepIds(session.id)) : [];
+  const steps = available && lockKey ? lockScreenSteps(session, profile.defaultRestSeconds, stepIds(session.id), undefined, profile.weightUnit) : [];
   const state = {
     ...liveWorkoutState({
       session,
-      current: current && { name: current.snapshot.name, done: current.sets.length, goal: setGoal(current) },
+      current: current && {
+        name: current.snapshot.name,
+        done: current.sets.length,
+        goal: setGoal(current),
+        ...(next ? { detail: describeSet(next, current.snapshot.measure, profile.weightUnit) } : {}),
+      },
       restSeconds: focus.restSeconds,
       rest: controls,
       canLogSet: next !== undefined,

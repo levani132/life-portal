@@ -481,16 +481,25 @@ export class MessagesService implements OnModuleInit {
    * Who of the people this person chats with is online now. Only between two people who both show
    * it: someone who hides it is never shown and sees no one (owner, 2026-12-03). Never pages.
    */
-  async presence(userId: string): Promise<{ show: boolean; online: string[] }> {
-    const show = (await this.social.showingOnline([userId])).has(userId);
-    if (!show || !this.live) return { show, online: [] };
+  async presence(userId: string): Promise<{ show: boolean; showTyping: boolean; online: string[] }> {
+    const [show, showTyping] = await Promise.all([
+      this.social.showingOnline([userId]).then((set) => set.has(userId)),
+      this.social.showingTyping([userId]).then((set) => set.has(userId)),
+    ]);
+    if (!show || !this.live) return { show, showTyping, online: [] };
     const live = this.live;
     const candidates = (await this.partners(userId)).filter((id) => live.isOnline(id));
     const visible = await this.social.showingOnline(candidates);
-    return { show, online: candidates.filter((id) => visible.has(id)) };
+    return { show, showTyping, online: candidates.filter((id) => visible.has(id)) };
   }
 
-  async setShowOnline(userId: string, show: boolean): Promise<{ show: boolean; online: string[] }> {
+  /** "Show when I'm typing", separate from online (owner, 2026-12-03); off shows and sees none. */
+  async setShowTyping(userId: string, show: boolean) {
+    await this.social.setHideTyping(userId, !show);
+    return this.presence(userId);
+  }
+
+  async setShowOnline(userId: string, show: boolean) {
     const before = (await this.social.showingOnline([userId])).has(userId);
     await this.social.setHideOnline(userId, !show);
     // Hiding is at once: they stop showing as online for everyone; showing again, the reverse.
@@ -521,7 +530,8 @@ export class MessagesService implements OnModuleInit {
     const row = await this.conversations.findOne({ _id: conversationId, memberIds: userId }).select('memberIds').lean<{ memberIds: string[] }>();
     const other = row?.memberIds.find((id) => id !== userId);
     if (!other) return;
-    const visible = await this.social.showingOnline([userId, other]);
+    // Typing is its own setting, and both must show it.
+    const visible = await this.social.showingTyping([userId, other]);
     if (visible.has(userId) && visible.has(other)) this.live.publish([other], { type: 'typing', conversationId });
   }
 

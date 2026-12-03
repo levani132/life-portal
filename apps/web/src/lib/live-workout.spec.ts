@@ -13,6 +13,7 @@ it('shows the workout, the exercise and set, and when the rest ends', () => {
     exercise: 'Bench press',
     setLabel: 'Set 3 of 4',
     restEndsAt: '2026-12-03T10:22:00.000Z',
+    restStartedAt: '2026-12-03T10:20:00.000Z',
     canLogSet: true,
   });
 });

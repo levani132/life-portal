@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
-import type { Measure, PlanTarget, SessionExercise, SetValues, WorkoutSet } from '@life-portal/shared-types';
+import type { Measure, PlanTarget, SessionExercise, SetValues, WeightUnit, WorkoutSet } from '@life-portal/shared-types';
 import { formatDay, formatWeight, setFieldsFor, startingRowCount, startingSet } from '@life-portal/shared-domain';
 import { Modal } from '../ui';
 import { ApiError } from '../../lib/api';
@@ -69,15 +69,20 @@ function valuesOf(set: SetValues): SetValues {
 }
 
 /**
- * LP-135/136: the next set of an exercise "as planned", for the lock screen's Set done: what its
- * next row starts with before anything is typed (the same rules as the rows below: last time's set
- * at that position, else the plan's target, else the set above carried down). Numbers typed into a
- * row but not ticked are not reachable from outside the page. `undefined` when there is nothing to
- * log (no numbers at all, or numbers the set would refuse).
+ * LP-135/136: the next set of an exercise, for the lock screen's Set done: what its next row holds.
+ * Numbers typed into that row and not ticked yet come first (they are kept on the device as the
+ * workout's drafts, in the person's unit); else what the row starts with (last time's set at that
+ * position, else the plan's target, else the set above carried down). `undefined` when there is
+ * nothing to log (no numbers at all, or numbers the set would refuse).
  */
-export function nextPlannedSet(exercise: SessionExercise): SetFormValue | undefined {
+export function nextPlannedSet(exercise: SessionExercise, unit: WeightUnit = 'kg'): SetFormValue | undefined {
   const measure = exercise.snapshot.measure;
   const position = exercise.sets.length;
+  const typed = draftNow<SetFields>(exercise.sessionId, exercise.id)?.edits[position];
+  if (typed) {
+    const value = readFields(measure, typed, unit);
+    return setIssue(measure, value) ? undefined : value;
+  }
   const previous = exercise.previous?.sets;
   const target = exercise.planned?.targets?.[position];
   const lastLogged: SetValues | undefined = exercise.sets[position - 1];

@@ -88,7 +88,9 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
                 restEndsAt: restEndsAt,
                 canLogSet: call.getBool("canLogSet") ?? false,
                 paused: call.getBool("paused"),
-                elapsedSeconds: call.getInt("elapsedSeconds")
+                elapsedSeconds: call.getInt("elapsedSeconds"),
+                setDetail: call.getString("setDetail"),
+                restStartedAt: Self.date(call.getString("restStartedAt"))
             )
         }()
         Task { @MainActor in

@@ -19,8 +19,12 @@ export interface LiveWorkoutState {
   exercise?: string;
   /** "Set 3 of 4". */
   setLabel?: string;
+  /** What that set will log, as the person reads it: "60 kg × 10". */
+  setDetail?: string;
   /** When the rest after the last set ends, while one runs. */
   restEndsAt?: string;
+  /** When that rest began (the last set), for the lock screen's rest bar. */
+  restStartedAt?: string;
   /** Whether Set done can log the next set as planned. */
   canLogSet: boolean;
   /** Paused: the clock stands still at `elapsedSeconds`. */
@@ -39,7 +43,7 @@ export interface LiveWorkoutStep {
   /** The set, as `POST /training/live-workout/sets` takes it; the phone adds `loggedAt`. */
   body: Record<string, unknown> & { requestId: string; id: string };
   /** What the lock screen shows once it is logged. */
-  after: { exercise?: string; setLabel?: string; restSeconds: number };
+  after: { exercise?: string; setLabel?: string; setDetail?: string; restSeconds: number };
 }
 
 /**
@@ -82,7 +86,7 @@ export const LOCK_SCREEN_EXTRA_REST = 30;
  */
 export function liveWorkoutState(input: {
   session: Pick<SessionDetail, 'id' | 'startedAt' | 'lastSetAt' | 'plan' | 'pauses'>;
-  current?: { name: string; done: number; goal: number };
+  current?: { name: string; done: number; goal: number; detail?: string };
   restSeconds: number;
   rest: { skipped: boolean; addSeconds: number };
   canLogSet: boolean;
@@ -103,9 +107,15 @@ export function liveWorkoutState(input: {
     startedAt: new Date(effectiveStart).toISOString(),
     ...(open ? { paused: true, elapsedSeconds: Math.max(0, Math.floor((Date.parse(open.at) - effectiveStart) / 1000)) } : {}),
     ...(current
-      ? { exercise: current.name, setLabel: current.goal > 0 ? `Set ${Math.min(current.done + 1, current.goal)} of ${current.goal}` : `Set ${current.done + 1}` }
+      ? {
+          exercise: current.name,
+          setLabel: current.goal > 0 ? `Set ${Math.min(current.done + 1, current.goal)} of ${current.goal}` : `Set ${current.done + 1}`,
+          ...(current.detail ? { setDetail: current.detail } : {}),
+        }
       : {}),
-    ...(!open && restEnd !== null && restEnd > input.now ? { restEndsAt: new Date(restEnd).toISOString() } : {}),
+    ...(!open && restEnd !== null && restEnd > input.now && session.lastSetAt
+      ? { restEndsAt: new Date(restEnd).toISOString(), restStartedAt: session.lastSetAt }
+      : {}),
     canLogSet: input.canLogSet,
   };
 }

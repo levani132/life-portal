@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AE7F60718293A4B5C6D7E8F1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */; };
 		9E6F50718293A4B5C6D7E8F1 /* LpOutboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */; };
 		8D5E4F6071829304B5C6D7E1 /* LpLiveWorkoutPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7E2 /* LpLiveWorkoutPlugin.swift */; };
 		8D5E4F6071829304B5C6D7E3 /* LiveWorkoutShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */; };
@@ -53,6 +54,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpOutboxPlugin.swift; sourceTree = "<group>"; };
 		8D5E4F6071829304B5C6D7E2 /* LpLiveWorkoutPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpLiveWorkoutPlugin.swift; sourceTree = "<group>"; };
 		8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutShared.swift; sourceTree = "<group>"; };
@@ -143,6 +145,7 @@
 			isa = PBXGroup;
 			children = (
 				8D5E4F6071829304B5C6D7E7 /* LiveWorkoutWidget.swift */,
+				AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */,
 				8D5E4F6071829304B5C6D7E8 /* Info.plist */,
 			);
 			path = LiveWorkout;
@@ -250,6 +253,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AE7F60718293A4B5C6D7E8F1 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -163,6 +163,24 @@ class LpLiveWorkoutPlugin : Plugin() {
             )
         }
 
+        private var icon: android.graphics.Bitmap? = null
+
+        /** The launcher icon as a bitmap, for the notification's large icon (made once). */
+        fun appIcon(context: Context): android.graphics.Bitmap? {
+            icon?.let { return it }
+            return try {
+                val drawable = context.packageManager.getApplicationIcon(context.packageName)
+                val size = (64 * context.resources.displayMetrics.density).toInt()
+                val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bitmap)
+                drawable.setBounds(0, 0, size, size)
+                drawable.draw(canvas)
+                bitmap.also { icon = it }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         fun canNotify(context: Context): Boolean =
             Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
@@ -180,12 +198,16 @@ class LpLiveWorkoutPlugin : Plugin() {
             val title = state.getString("title") ?: "Workout"
             val exercise = state.getString("exercise")
             val setLabel = state.getString("setLabel")
+            val setDetail = state.getString("setDetail")
             val restEnd = time(state.getString("restEndsAt"))
             val started = time(state.getString("startedAt")) ?: System.currentTimeMillis()
             val paused = state.optBoolean("paused", false)
             val resting = !paused && restEnd != null && restEnd > System.currentTimeMillis()
             val builder = NotificationCompat.Builder(context, CHANNEL_WORKOUT)
                 .setSmallIcon(R.mipmap.ic_launcher_monochrome)
+                // The app's own colours and icon: green while working, blue while resting, amber paused.
+                .setColor(if (paused) 0xFFFBBF24.toInt() else if (resting) 0xFF3BBBF8.toInt() else 0xFF37D69B.toInt())
+                .setLargeIcon(appIcon(context))
                 .setContentTitle(
                     when {
                         paused -> "Paused · ${exercise ?: title}"
@@ -198,7 +220,7 @@ class LpLiveWorkoutPlugin : Plugin() {
                         val seconds = state.optInt("elapsedSeconds", 0)
                         "%d:%02d:%02d".format(seconds / 3600, (seconds % 3600) / 60, seconds % 60) + " · $title"
                     } else {
-                        listOfNotNull(setLabel, title).joinToString(" · ")
+                        listOfNotNull(setLabel, setDetail, title).joinToString(" · ")
                     },
                 )
                 .setOngoing(true)
@@ -213,7 +235,7 @@ class LpLiveWorkoutPlugin : Plugin() {
                 .setShowWhen(!paused)
                 .setWhen(if (resting) restEnd!! else started)
                 .setChronometerCountDown(resting)
-            if (state.optBoolean("canLogSet", false) && !paused) builder.addAction(0, "Set done", actionIntent(context, "setDone", sessionId, 1))
+            if (state.optBoolean("canLogSet", false) && !paused) builder.addAction(0, setDetail?.let { "Done · $it" } ?: "Set done", actionIntent(context, "setDone", sessionId, 1))
             if (resting) builder.addAction(0, "+30 s", actionIntent(context, "addRest", sessionId, 2))
             builder.addAction(0, "Open", openIntent(context, sessionId))
             val notification = builder.build()
@@ -305,7 +327,8 @@ class LpLiveWorkoutPlugin : Plugin() {
             logged.add(requestId)
             val after = step.optJSONObject("after") ?: JSONObject()
             val next = JSObject(state.toString())
-            listOf("exercise", "setLabel", "restEndsAt").forEach { next.remove(it) }
+            listOf("exercise", "setLabel", "setDetail", "restEndsAt").forEach { next.remove(it) }
+            if (after.has("setDetail")) next.put("setDetail", after.optString("setDetail"))
             if (after.has("exercise")) next.put("exercise", after.optString("exercise"))
             if (after.has("setLabel")) next.put("setLabel", after.optString("setLabel"))
             val rest = after.optInt("restSeconds", 0)

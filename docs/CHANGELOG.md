@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: A better lock screen workout
+
+- The lock screen shows what Set done will log ("60 kg × 10"), uses the numbers you typed into the
+  row even if you did not tick it, and has the app's icon, its colours and a bar for the rest.
+- "Show when I'm typing" is now its own setting, next to "Show when I'm online".
+
 ## 2026-12-03: Online and typing in chats
 
 - In Messages, a green dot shows who you chat with is online, and a chat says "Online" or

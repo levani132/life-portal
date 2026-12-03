@@ -27,9 +27,11 @@ still applies and nothing private is on the socket. A page's events reach its ma
   `{type: 'presence', userId, online}` to the partners who are online and show it.
   `GET /messages/presence` answers `{show, online: [ids]}` for the person (as the person, never as a
   page); `PUT /messages/online {show}` changes the setting and announces it at once.
-- **Typing:** the app sends `{type: 'typing', conversationId}` on the socket as the person types (at
-  most every 2.5 s; the server passes on one in 2 s), only for a conversation they are in, to the
-  other member, when both show it. The app shows "typing…" for 5 s, or until their message arrives.
+- **Typing** is its own setting (`social_profiles.hideTyping`, "Show when I'm typing", owner
+  2026-12-03), with the same both-ways rule; `PUT /messages/typing {show}`, and `presence` answers
+  `showTyping` too. The app sends `{type: 'typing', conversationId}` on the socket as the person
+  types (at most every 2.5 s; the server passes on one in 2 s), only for a conversation they are in,
+  to the other member, when both show typing. The app shows "typing…" for 5 s, or until their message arrives.
 - The web keeps it in memory only (`lib/presence.ts`); sign-out clears it.
 
 ## Connection
