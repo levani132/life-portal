@@ -9,8 +9,9 @@ export class UserIdentity {
   @Prop({ required: true })
   userId!: string;
 
-  @Prop({ required: true, enum: ['google'] })
-  provider!: 'google';
+  /** LP-139: Sign in with Apple uses the same table. */
+  @Prop({ required: true, enum: ['google', 'apple'] })
+  provider!: SignInProvider;
 
   @Prop({ required: true })
   subject!: string;
@@ -24,17 +25,41 @@ export class UserIdentity {
 
   @Prop()
   lastUsedAt?: Date;
+
+  /**
+   * Apple only (LP-139): which of our Apple client ids signed in (the app's bundle id or the
+   * website's Services ID) and Apple's refresh token for it, sealed with `sealSecret()`. Kept only
+   * so deleting the account can revoke the link, as Apple requires. Never selected by default and
+   * never returned.
+   */
+  @Prop()
+  clientId?: string;
+
+  @Prop({ select: false })
+  refreshToken?: string;
 }
 export const UserIdentitySchema = SchemaFactory.createForClass(UserIdentity);
 UserIdentitySchema.index({ provider: 1, subject: 1 }, { unique: true });
 UserIdentitySchema.index({ userId: 1, provider: 1 }, { unique: true });
 
 /** What a finished Google round trip decided, waiting for the browser that started it. */
+export type SignInProvider = 'google' | 'apple';
+
+/** Apple's part of a link: which client id signed in and its sealed refresh token (LP-139). */
+export interface ProviderGrant {
+  clientId?: string;
+  refreshToken?: string;
+}
+
+/**
+ * What a finished Google (or, LP-139, Apple) round trip decided. `provider` is absent for Google,
+ * so rows written before Apple existed read the same.
+ */
 export type GoogleOutcome =
   | { kind: 'signin'; userId: string }
   | { kind: 'linked'; userId: string }
-  | { kind: 'needs_password'; userId: string; subject: string; email: string }
-  | { kind: 'needs_invite'; subject: string; email: string; name: string }
+  | { kind: 'needs_password'; userId: string; subject: string; email: string; provider?: 'apple'; grant?: ProviderGrant }
+  | { kind: 'needs_invite'; subject: string; email: string; name: string; provider?: 'apple'; grant?: ProviderGrant }
   | { kind: 'error'; code: GoogleErrorCode };
 
 export type { GoogleErrorCode } from '@life-portal/shared-types';
@@ -69,6 +94,10 @@ export class OAuthFlow {
   @Prop() userId?: string;
   @Prop() returnTo?: string;
   @Prop({ type: Object }) outcome?: GoogleOutcome;
+  /** LP-139: `apple` for Sign in with Apple; absent for Google. */
+  @Prop({ enum: ['apple'] }) provider?: 'apple';
+  /** LP-139: started from the native app, so the result goes back to it, not to the website. */
+  @Prop() app?: boolean;
 
   @Prop({ required: true, expires: 0 })
   expiresAt!: Date;

@@ -38,6 +38,11 @@ export type SecurityEventType =
   | 'google_linked'
   | 'google_unlinked'
   | 'google_failed'
+  /** LP-139: Sign in with Apple, the same four. */
+  | 'apple_signin'
+  | 'apple_linked'
+  | 'apple_unlinked'
+  | 'apple_failed'
   /** Spec 038. Recorded with no account: the account is gone. */
   | 'account_deleted'
   /** Spec 039. */

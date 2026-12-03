@@ -3586,3 +3586,15 @@ policy name the same operator (`LEGAL_OPERATOR`), at the same address the owner 
 owner represents the IE. Her registration number is left off the pages on purpose; add it only if
 a store or a regulator asks for it.
 
+## 2026-12-03: Apple goes through Google's code, and native sign-in through the system browser (LP-139)
+
+Sign in with Apple reuses `GoogleAuthService` (decide, finish, the one-time code, the binding
+secret, the password-before-link rule) with a `provider` on the flow and the outcome, instead of a
+second copy of the same rules: the rule that matters (never link by email alone) then has one
+home. In the app, Google runs in the system's secure browser rather than a native Google SDK: no
+SDK, no second OAuth client, and the same one-time code and binding secret as the website, so the
+custom return address (`one.lifeportal.app://auth/…`) carries nothing another app could use.
+Apple's refresh token is the one provider secret we keep, sealed, only because Apple requires the
+link to be revoked when an account is deleted. Apple tokens are checked with Node's crypto, not a
+JWT library, to add no dependency to the sign-in path.
+

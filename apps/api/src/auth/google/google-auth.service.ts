@@ -18,7 +18,10 @@ import { RATE_RULES } from '../security/rate-limit-rules';
 import { SecurityService, type RequestContext } from '../security/security.service';
 import { GoogleOidc, GoogleTokenError } from './google-oidc';
 import { codeChallenge, isBindingHash, safeReturnTo, secret, sha256 } from './google-rules';
-import { OAuthFlow, UserIdentity, type GoogleErrorCode, type GoogleOutcome } from './google.schemas';
+import { OAuthFlow, UserIdentity, type GoogleErrorCode, type GoogleOutcome, type ProviderGrant, type SignInProvider } from './google.schemas';
+
+/** LP-139: the native app's own address scheme; a round trip started in the app ends there. */
+export const APP_RETURN_URL = 'one.lifeportal.app://auth/google';
 
 const MIN = 60_000;
 const START_TTL = 10 * MIN;
@@ -64,7 +67,7 @@ export class GoogleAuthService {
 
   /** Returns where to send the browser: Google, or straight back to the web app with an error. */
   async start(
-    input: { binding?: unknown; intent?: unknown; ticket?: unknown; returnTo?: unknown },
+    input: { binding?: unknown; intent?: unknown; ticket?: unknown; returnTo?: unknown; app?: unknown },
     ctx: RequestContext,
   ): Promise<string> {
     this.requireEnabled();
@@ -91,6 +94,7 @@ export class GoogleAuthService {
       intent,
       userId,
       returnTo: safeReturnTo(input.returnTo),
+      app: input.app === '1' || undefined,
       expiresAt: new Date(Date.now() + START_TTL),
     });
     return this.oidc.authorizationUrl({ state, nonce, codeChallenge: codeChallenge(codeVerifier) });
@@ -119,21 +123,30 @@ export class GoogleAuthService {
         }
       }
       if (outcome.kind === 'error') await this.security.record('google_failed', ctx, flow.userId, outcome.code);
-
-      const code = secret();
-      await this.flows.create({
-        kind: 'result',
-        keyHash: sha256(code),
-        bindingHash: flow.bindingHash,
-        outcome,
-        returnTo: flow.returnTo,
-        expiresAt: new Date(Date.now() + RESULT_TTL),
-      });
-      return `${this.config.webBaseUrl}/auth/google#code=${code}`;
+      return await this.finish(flow, outcome);
     } catch (error) {
       this.logger.error(`Google callback failed: ${(error as Error).name}`);
       return this.webError('failed');
     }
+  }
+
+  /**
+   * The end of every round trip, Google's or Apple's (LP-139): keeps the outcome under a one-time
+   * code bound to the starting browser, and says where to send the browser with it: back to the
+   * native app when it started there, else to the website.
+   */
+  async finish(flow: { bindingHash?: string; returnTo?: string; provider?: 'apple'; app?: boolean }, outcome: GoogleOutcome): Promise<string> {
+    const code = secret();
+    await this.flows.create({
+      kind: 'result',
+      keyHash: sha256(code),
+      bindingHash: flow.bindingHash,
+      outcome,
+      returnTo: flow.returnTo,
+      provider: flow.provider,
+      expiresAt: new Date(Date.now() + RESULT_TTL),
+    });
+    return `${flow.app ? APP_RETURN_URL : `${this.config.webBaseUrl}/auth/google`}#code=${code}`;
   }
 
   /** The web app trades the one-time code, plus the binding secret, for what happened. */
@@ -145,14 +158,15 @@ export class GoogleAuthService {
     if (!row?.outcome) throw expired();
     const outcome = row.outcome;
     const returnTo = row.returnTo ?? '/';
+    const provider: SignInProvider = row.provider ?? 'google';
 
     switch (outcome.kind) {
       case 'signin': {
-        await this.security.record('google_signin', ctx, outcome.userId);
+        await this.security.record(`${provider}_signin`, ctx, outcome.userId);
         return { kind: 'session', session: await this.auth.startSession(outcome.userId, device), returnTo };
       }
       case 'linked':
-        await this.security.record('google_linked', ctx, outcome.userId);
+        await this.security.record(`${provider}_linked`, ctx, outcome.userId);
         return { kind: 'linked', returnTo };
       case 'needs_password':
       case 'needs_invite': {
@@ -164,6 +178,7 @@ export class GoogleAuthService {
           bindingHash: row.bindingHash,
           outcome,
           returnTo,
+          provider: row.provider,
           expiresAt: new Date(Date.now() + RESULT_TTL),
         });
         return { kind: outcome.kind, email: outcome.email, ticket };
@@ -188,8 +203,9 @@ export class GoogleAuthService {
     if (String(user._id) !== outcome.userId) throw expired();
     if (!(await this.flows.findOneAndDelete(filter))) throw expired();
 
-    await this.link(outcome.userId, outcome.subject, outcome.email);
-    await this.security.record('google_linked', ctx, outcome.userId, 'password');
+    const provider: SignInProvider = outcome.provider ?? 'google';
+    await this.link(outcome.userId, outcome.subject, outcome.email, provider, outcome.grant);
+    await this.security.record(`${provider}_linked`, ctx, outcome.userId, 'password');
     return { kind: 'session', session: await this.auth.startSession(outcome.userId, device), returnTo: pending.returnTo ?? '/' };
   }
 
@@ -203,19 +219,21 @@ export class GoogleAuthService {
     if (!this.auth.inviteAccepted(input.inviteCode)) throw new ForbiddenException('A valid invite code is required to register.');
     if (!(await this.flows.findOneAndDelete(filter))) throw expired();
 
-    const session = await this.createAccount(outcome.subject, outcome.email, outcome.name, device, ctx);
+    const session = await this.createAccount(outcome.subject, outcome.email, outcome.name, device, ctx, outcome.provider ?? 'google', outcome.grant);
     return { kind: 'session', session, returnTo: pending.returnTo ?? '/' };
   }
 
   async methods(userId: string): Promise<SignInMethods> {
-    const [user, google] = await Promise.all([
+    const [user, google, apple] = await Promise.all([
       this.users.findById(userId).select('+passwordHash').lean<{ passwordHash?: string }>(),
       this.identities.findOne({ userId, provider: 'google' }).lean(),
+      this.identities.findOne({ userId, provider: 'apple' }).lean(),
     ]);
     return {
       password: Boolean(user?.passwordHash),
       google: google ? { email: google.email ?? '', linkedAt: google.linkedAt.toISOString() } : null,
       googleAvailable: this.enabled,
+      apple: apple ? { email: apple.email ?? '', linkedAt: apple.linkedAt.toISOString() } : null,
     };
   }
 
@@ -223,7 +241,7 @@ export class GoogleAuthService {
   async unlink(userId: string, ctx: RequestContext): Promise<SignInMethods> {
     const methods = await this.methods(userId);
     if (!methods.google) throw new NotFoundException('Google is not linked to this account.');
-    if (!methods.password) {
+    if (!methods.password && !methods.apple) {
       throw new ConflictException({
         code: 'LAST_SIGN_IN_METHOD',
         message: 'Google is the only way into this account. Add a password first ("Forgot password" on the sign-in page), then unlink Google.',
@@ -234,15 +252,37 @@ export class GoogleAuthService {
     return { ...methods, google: null };
   }
 
-  private async decide(claims: { sub: string; email: string; emailVerified: boolean; name?: string }, intent: 'signin' | 'link', userId?: string): Promise<GoogleOutcome> {
+  /**
+   * What a verified sign-in means for this server: the same rules for Google and Apple (LP-139).
+   * An identity already linked signs in; an email that already has an account needs that
+   * account's password first (never linked by email alone); a new email makes an account.
+   * Apple sends no email after the first time, so an unknown Apple subject with no email fails.
+   */
+  async decide(
+    claims: { sub: string; email?: string; emailVerified: boolean; name?: string },
+    intent: 'signin' | 'link',
+    userId?: string,
+    provider: SignInProvider = 'google',
+    grant?: ProviderGrant,
+  ): Promise<GoogleOutcome> {
+    const identity = await this.identities.findOne({ provider, subject: claims.sub }).lean();
+    if (provider === 'apple' && identity && intent === 'signin') {
+      await this.identities.updateOne(
+        { _id: identity._id },
+        { $set: { lastUsedAt: new Date(), ...(claims.email ? { email: claims.email } : {}), ...(grant?.refreshToken ? { refreshToken: grant.refreshToken, clientId: grant.clientId } : {}) } },
+      );
+      return { kind: 'signin', userId: identity.userId };
+    }
+    if (!claims.email) return { kind: 'error', code: 'failed' };
     if (!claims.emailVerified) return { kind: 'error', code: 'email_unverified' };
-    const identity = await this.identities.findOne({ provider: 'google', subject: claims.sub }).lean();
+    const email = claims.email;
+    const extra = provider === 'apple' ? { provider: 'apple' as const, grant } : {};
 
     if (intent === 'link' && userId) {
       if (identity && identity.userId !== userId) return { kind: 'error', code: 'already_linked_elsewhere' };
       if (identity) return { kind: 'linked', userId };
       try {
-        await this.link(userId, claims.sub, claims.email);
+        await this.link(userId, claims.sub, email, provider, grant);
       } catch (error) {
         if (error instanceof ConflictException) return { kind: 'error', code: errorCode(error) };
         throw error;
@@ -251,36 +291,53 @@ export class GoogleAuthService {
     }
 
     if (identity) {
-      await this.identities.updateOne({ _id: identity._id }, { $set: { lastUsedAt: new Date(), email: claims.email } });
+      await this.identities.updateOne({ _id: identity._id }, { $set: { lastUsedAt: new Date(), email } });
       return { kind: 'signin', userId: identity.userId };
     }
-    const existing = await this.users.findOne({ email: claims.email }).select('_id').lean<{ _id: unknown }>();
-    if (existing) return { kind: 'needs_password', userId: String(existing._id), subject: claims.sub, email: claims.email };
-    const name = claims.name ?? claims.email.split('@')[0] ?? 'Friend';
-    if (this.auth.inviteRequired) return { kind: 'needs_invite', subject: claims.sub, email: claims.email, name };
+    const existing = await this.users.findOne({ email }).select('_id').lean<{ _id: unknown }>();
+    if (existing) return { kind: 'needs_password', userId: String(existing._id), subject: claims.sub, email, ...extra };
+    const name = claims.name?.trim() || email.split('@')[0] || 'Friend';
+    if (this.auth.inviteRequired) return { kind: 'needs_invite', subject: claims.sub, email, name, ...extra };
 
     // Created here, at the callback, so a fresh browser exchange finds a ready account.
-    const created = await this.auth.createPasswordless({ email: claims.email, name, emailVerifiedAt: new Date() }, {});
-    await this.link(String(created._id), claims.sub, claims.email);
+    const created = await this.auth.createPasswordless({ email, name, emailVerifiedAt: new Date() }, {});
+    await this.link(String(created._id), claims.sub, email, provider, grant);
     return { kind: 'signin', userId: String(created._id) };
   }
 
-  private async createAccount(subject: string, email: string, name: string, device: string, ctx: RequestContext): Promise<AuthSession> {
+  private async createAccount(
+    subject: string,
+    email: string,
+    name: string,
+    device: string,
+    ctx: RequestContext,
+    provider: SignInProvider = 'google',
+    grant?: ProviderGrant,
+  ): Promise<AuthSession> {
     if (await this.users.exists({ email })) {
-      throw new ConflictException({ code: 'EMAIL_TAKEN', message: 'An account with this email was just created. Start again to link Google to it.' });
+      throw new ConflictException({ code: 'EMAIL_TAKEN', message: `An account with this email was just created. Start again to link ${provider === 'apple' ? 'Apple' : 'Google'} to it.` });
     }
     const created = await this.auth.createPasswordless({ email, name, emailVerifiedAt: new Date() }, ctx);
-    await this.link(String(created._id), subject, email);
-    await this.security.record('google_signin', ctx, String(created._id), 'signup');
+    await this.link(String(created._id), subject, email, provider, grant);
+    await this.security.record(`${provider}_signin`, ctx, String(created._id), 'signup');
     return this.auth.startSession(String(created._id), device);
   }
 
-  private async link(userId: string, subject: string, email: string): Promise<void> {
-    const taken = await this.identities.findOne({ userId, provider: 'google' }).lean();
+  private async link(userId: string, subject: string, email: string, provider: SignInProvider = 'google', grant?: ProviderGrant): Promise<void> {
+    const taken = await this.identities.findOne({ userId, provider }).lean();
     if (taken && taken.subject !== subject) throw conflict('account_has_google');
     if (taken) return;
     try {
-      await this.identities.create({ userId, provider: 'google', subject, email, linkedAt: new Date(), lastUsedAt: new Date() });
+      await this.identities.create({
+        userId,
+        provider,
+        subject,
+        email,
+        linkedAt: new Date(),
+        lastUsedAt: new Date(),
+        ...(grant?.clientId ? { clientId: grant.clientId } : {}),
+        ...(grant?.refreshToken ? { refreshToken: grant.refreshToken } : {}),
+      });
     } catch (error) {
       if (isDuplicate(error)) throw conflict('already_linked_elsewhere');
       throw error;

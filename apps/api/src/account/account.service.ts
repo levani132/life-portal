@@ -11,6 +11,7 @@ import { RATE_RULES } from '../auth/security/rate-limit-rules';
 import { SecurityService, type RequestContext } from '../auth/security/security.service';
 import { StorageService } from '../storage/storage.module';
 import { ACCOUNT_PLAN, FILE_COLLECTIONS } from './account-plan';
+import { revokeAppleIdentity } from '../auth/apple/apple-auth.service';
 
 type Row = Record<string, unknown>;
 type Filter = Record<string, unknown>;
@@ -134,6 +135,10 @@ export class AccountService {
     const name = String(user['name'] ?? '');
     await this.confirm(user, dto, email);
     await this.billing?.cancelForDeletion(userId);
+    // LP-139: Apple requires the Sign in with Apple link to be revoked when the account goes.
+    // Best effort: a refusal from Apple never keeps an account someone asked to delete.
+    const [appleLink] = await this.store.find('user_identities', { userId, provider: 'apple' }, 1);
+    await revokeAppleIdentity(this.config, appleLink as { clientId?: string; refreshToken?: string } | undefined);
 
     // Spec 040: the pages only this person manages go first, each erased like an account.
     const pages = await this.store.find('users', { kind: 'page', managers: userId });

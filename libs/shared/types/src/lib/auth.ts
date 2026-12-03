@@ -65,6 +65,11 @@ export interface AuthCapabilities {
   emailVerification: boolean;
   /** Continue with Google is configured (issue #28). */
   google: boolean;
+  /**
+   * LP-139: Sign in with Apple. `native` works in the iPhone app; `web` (the website and the
+   * Android app, through Apple's page) needs the Services ID too. Absent on older servers.
+   */
+  apple?: { native: boolean; web: boolean };
   /** Creating an account needs an invite code on this server. Absent on older servers: treat as no. */
   inviteRequired?: boolean;
 }
@@ -99,6 +104,8 @@ export interface SignInMethods {
   google: { email: string; linkedAt: string } | null;
   /** Whether this server offers Google at all. */
   googleAvailable: boolean;
+  /** LP-139: Sign in with Apple, when linked. Absent on older servers. */
+  apple?: { email: string; linkedAt: string } | null;
 }
 
 /** One signed-in device, as `GET /auth/sessions` lists it. */

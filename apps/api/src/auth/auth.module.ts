@@ -17,6 +17,8 @@ import { PasswordResetService } from './password-reset.service';
 import { EmailVerificationService } from './email-verification.service';
 import { MailModule } from '../mail/mail.module';
 import { GoogleController } from './google/google.controller';
+import { AppleController } from './apple/apple.controller';
+import { AppleAuthService } from './apple/apple-auth.service';
 import { GoogleAuthService } from './google/google-auth.service';
 import { GoogleOidc } from './google/google-oidc';
 import { OAuthFlow, OAuthFlowSchema, UserIdentity, UserIdentitySchema } from './google/google.schemas';
@@ -37,8 +39,8 @@ import { OAuthFlow, OAuthFlowSchema, UserIdentity, UserIdentitySchema } from './
     PassportModule,
     JwtModule.register({}),
   ],
-  controllers: [AuthController, GoogleController],
-  providers: [AuthService, JwtStrategy, SessionsService, SecurityService, EmailTokensService, PasswordResetService, EmailVerificationService, GoogleOidc, GoogleAuthService],
+  controllers: [AuthController, GoogleController, AppleController],
+  providers: [AuthService, JwtStrategy, SessionsService, SecurityService, EmailTokensService, PasswordResetService, EmailVerificationService, GoogleOidc, GoogleAuthService, AppleAuthService],
   exports: [AuthService, SessionsService, SecurityService, EmailVerificationService],
 })
 export class AuthModule {}

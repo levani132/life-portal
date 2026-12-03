@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Google in the app, and Sign in with Apple
+
+- Continue with Google now works in the iPhone and Android app: Google opens in the phone's secure
+  browser and comes straight back.
+- Sign in with Apple, including Hide My Email, on the iPhone app (and on the website and Android
+  once it is set up). Deleting your account also ends the link at Apple. (LP-139)
+
 ## 2026-12-03: App lock
 
 - In the iPhone and Android app, your sign-in is kept in the phone's secure storage (Keychain or

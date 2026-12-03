@@ -1,4 +1,4 @@
-import { googleConfig, mailConfig, imageCheckConfig, storageConfig, webBaseUrl } from './configuration';
+import { appleConfig, googleConfig, mailConfig, imageCheckConfig, storageConfig, webBaseUrl } from './configuration';
 
 describe('storageConfig', () => {
   const full = {
@@ -88,5 +88,24 @@ describe('googleConfig (issue #28)', () => {
     expect(imageCheckConfig({ IMAGE_CHECK_PROVIDER: 'OpenAI', OPENAI_API_KEY: ' k ' })).toEqual({ provider: 'openai', apiKey: 'k' });
     expect(() => imageCheckConfig({ IMAGE_CHECK_PROVIDER: 'openai' })).toThrow('OPENAI_API_KEY');
     expect(() => imageCheckConfig({ IMAGE_CHECK_PROVIDER: 'other', OPENAI_API_KEY: 'k' })).toThrow('must be "openai"');
+  });
+});
+
+describe('appleConfig (LP-139)', () => {
+  const key = '-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----';
+  const web = 'https://lifeportal.one';
+
+  it('is off with nothing set, and needs all three key settings', () => {
+    expect(appleConfig({}, web)).toBeUndefined();
+    expect(() => appleConfig({ APPLE_TEAM_ID: 'T' }, web)).toThrow('APPLE_KEY_ID, APPLE_PRIVATE_KEY');
+  });
+
+  it('is native-only without a Services ID, and adds the web return address with one', () => {
+    const native = appleConfig({ APPLE_TEAM_ID: 'T', APPLE_KEY_ID: 'K', APPLE_PRIVATE_KEY: key }, web);
+    expect(native).toMatchObject({ teamId: 'T', keyId: 'K', bundleId: 'one.lifeportal.app' });
+    expect(native?.privateKey).toContain('\nabc\n');
+    expect(native?.web).toBeUndefined();
+    const both = appleConfig({ APPLE_TEAM_ID: 'T', APPLE_KEY_ID: 'K', APPLE_PRIVATE_KEY: key, APPLE_SERVICES_ID: 'one.lifeportal.web', API_PUBLIC_URL: 'https://api.example.com' }, web);
+    expect(both?.web).toEqual({ servicesId: 'one.lifeportal.web', redirectUri: 'https://api.example.com/api/auth/apple/callback' });
   });
 });

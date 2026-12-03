@@ -135,3 +135,38 @@ export class SuspendDto {
 export class AdminPasswordDto {
   @IsString() @MinLength(1) @MaxLength(128) password!: string;
 }
+
+/** LP-139: the iPhone app asks for a one-time nonce before Sign in with Apple. */
+export class AppleNativeStartDto {
+  /** SHA-256 hex of the binding secret the web view keeps, as for Google. */
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/)
+  binding!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  returnTo?: string;
+}
+
+/** LP-139: what the iPhone's Sign in with Apple sheet answered. */
+export class AppleNativeDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{20,200}$/)
+  nonce!: string;
+
+  @IsString()
+  @MaxLength(8000)
+  identityToken!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  authorizationCode?: string;
+
+  /** Apple sends the name only the first time, and only to the app: it is the person's own. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  name?: string;
+}

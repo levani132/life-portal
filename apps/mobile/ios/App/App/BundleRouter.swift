@@ -60,4 +60,9 @@ class MainViewController: CAPBridgeViewController {
         super.viewDidLoad()
         webView?.allowsBackForwardNavigationGestures = true
     }
+
+    /// LP-139: the app's own plugins (sign-in sheets), beside the ones `cap sync` lists.
+    override open func capacitorDidLoad() {
+        bridge?.registerPluginInstance(LpAuthPlugin())
+    }
 }

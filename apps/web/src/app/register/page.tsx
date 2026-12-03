@@ -6,9 +6,10 @@ import { nextPath } from '../../lib/next-path';
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
-import { authCapabilities } from '../../lib/auth-capabilities';
+import { appleOffered, authCapabilities } from '../../lib/auth-capabilities';
 import { ErrorNote, Field, Input } from '../../components/ui';
 import { GoogleButton, OrDivider } from '../../components/google-button';
+import { AppleButton } from '../../components/apple-button';
 import { LegalAgreement } from '../../components/legal-page';
 import { APP_WORDMARK } from '../../lib/brand';
 
@@ -19,6 +20,7 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [canGoogle, setCanGoogle] = useState(false);
+  const [canApple, setCanApple] = useState(false);
   const [needsInvite, setNeedsInvite] = useState(false);
   const [agreed, setAgreed] = useState(false);
   /** LP-48: the address a code was sent to; the form then asks for the code. */
@@ -29,6 +31,7 @@ export default function RegisterPage() {
   useEffect(() => {
     void authCapabilities().then((caps) => {
       setCanGoogle(caps.google);
+      setCanApple(appleOffered(caps));
       setNeedsInvite(caps.inviteRequired === true);
     });
   }, []);
@@ -159,10 +162,11 @@ export default function RegisterPage() {
               training, to show it back to me and to the people I choose.
             </span>
           </label>
-          {canGoogle && (
+          {(canGoogle || canApple) && (
             <>
-              <div className={agreed ? undefined : 'pointer-events-none opacity-50'} aria-disabled={!agreed}>
-                <GoogleButton label="Sign up with Google" />
+              <div className={agreed ? 'space-y-3' : 'pointer-events-none space-y-3 opacity-50'} aria-disabled={!agreed}>
+                {canApple && <AppleButton label="Sign up with Apple" />}
+                {canGoogle && <GoogleButton label="Sign up with Google" />}
               </div>
               <OrDivider />
             </>

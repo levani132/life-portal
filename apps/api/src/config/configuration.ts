@@ -98,6 +98,14 @@ export interface AppConfig {
    */
   google?: GoogleConfig;
   /**
+   * Sign in with Apple (LP-139). Needs `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`
+   * (the .p8 key with Sign in with Apple enabled: it signs the client secret that exchanges and
+   * revokes Apple's tokens, which Apple requires on account deletion). `APPLE_BUNDLE_ID` defaults to
+   * the app's. `APPLE_SERVICES_ID` adds Apple's web page (website and Android), with
+   * `API_PUBLIC_URL` and `WEB_BASE_URL`. All or none; absent hides the button.
+   */
+  apple?: AppleConfig;
+  /**
    * The automatic photo check (spec 039): `IMAGE_CHECK_PROVIDER=openai` with `OPENAI_API_KEY`,
    * both or neither. Absent means photos are not checked automatically; reports still work.
    */
@@ -198,6 +206,17 @@ export interface GoogleConfig {
   /** `${API_PUBLIC_URL}/api/auth/google/callback`: what Google's console must list exactly. */
   redirectUri: string;
   endpoints?: { auth: string; token: string; certs: string };
+}
+
+export interface AppleConfig {
+  teamId: string;
+  keyId: string;
+  /** PEM of the .p8 key; `\n` escapes are turned back into new lines. */
+  privateKey: string;
+  /** The iPhone app's bundle id: the audience of a native sign-in. */
+  bundleId: string;
+  /** The website's Services ID and its return address; absent means native only. */
+  web?: { servicesId: string; redirectUri: string };
 }
 
 export type MailConfig = { provider: 'resend'; apiKey: string; from: string } | { provider: 'dev'; from: string };
@@ -319,6 +338,25 @@ export function googleConfig(env: NodeJS.ProcessEnv, web: string | undefined): G
   return config;
 }
 
+/** See `AppConfig.apple`. Exported for its unit test. */
+export function appleConfig(env: NodeJS.ProcessEnv, web: string | undefined): AppleConfig | undefined {
+  const teamId = env['APPLE_TEAM_ID']?.trim() || '';
+  const keyId = env['APPLE_KEY_ID']?.trim() || '';
+  const privateKey = (env['APPLE_PRIVATE_KEY'] ?? '').replace(/\\n/g, '\n').trim();
+  if (!teamId && !keyId && !privateKey) return undefined;
+  const missing = [!teamId && 'APPLE_TEAM_ID', !keyId && 'APPLE_KEY_ID', !privateKey && 'APPLE_PRIVATE_KEY'].filter(Boolean);
+  if (missing.length) throw new Error(`Sign in with Apple needs ${missing.join(', ')}.`);
+  if (!privateKey.includes('BEGIN PRIVATE KEY')) throw new Error('APPLE_PRIVATE_KEY must be the whole .p8 file, BEGIN and END lines included.');
+  const config: AppleConfig = { teamId, keyId, privateKey, bundleId: env['APPLE_BUNDLE_ID']?.trim() || 'one.lifeportal.app' };
+  const servicesId = env['APPLE_SERVICES_ID']?.trim();
+  if (servicesId) {
+    const apiUrl = env['API_PUBLIC_URL']?.trim();
+    if (!apiUrl || !web) throw new Error('APPLE_SERVICES_ID needs API_PUBLIC_URL and WEB_BASE_URL.');
+    config.web = { servicesId, redirectUri: `${new URL(apiUrl).origin}/api/auth/apple/callback` };
+  }
+  return config;
+}
+
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
 /** See `AppConfig.push`. Exported for its unit test. */
@@ -432,6 +470,7 @@ export function loadConfig(): AppConfig {
     webBaseUrl: web,
     mail: mailConfig(process.env, web),
     google: googleConfig(process.env, web),
+    apple: appleConfig(process.env, web),
     imageCheck: imageCheckConfig(process.env),
     stripe: stripeConfig(process.env),
     ...paddleConfigs(process.env),

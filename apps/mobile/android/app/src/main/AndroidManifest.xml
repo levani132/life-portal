@@ -22,6 +22,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- LP-139: Google and Apple sign-in come back here from the browser tab. A code that
+                 arrives here is useless without the secret the web view kept, so another app
+                 claiming the same address learns nothing. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="one.lifeportal.app" android:host="auth" />
+            </intent-filter>
+
         </activity>
 
         <provider

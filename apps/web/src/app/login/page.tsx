@@ -4,10 +4,11 @@ import { useRouter } from 'next/navigation';
 import { nextPath } from '../../lib/next-path';
 import { useEffect, useState } from 'react';
 import { ApiError, SIGNED_OUT_REASON_KEY } from '../../lib/api';
-import { authCapabilities } from '../../lib/auth-capabilities';
+import { appleOffered, authCapabilities } from '../../lib/auth-capabilities';
 import { useAuth } from '../../lib/auth-context';
 import { ErrorNote, Field, Input } from '../../components/ui';
 import { GoogleButton, OrDivider } from '../../components/google-button';
+import { AppleButton } from '../../components/apple-button';
 import { LegalAgreement } from '../../components/legal-page';
 import { LandingFooter, LandingIntro, PublicHeader } from '../../components/landing';
 
@@ -22,12 +23,14 @@ export default function LoginPage() {
   const [resetDone, setResetDone] = useState(false);
   const [canReset, setCanReset] = useState(false);
   const [canGoogle, setCanGoogle] = useState(false);
+  const [canApple, setCanApple] = useState(false);
 
   useEffect(() => {
     setResetDone(new URLSearchParams(window.location.search).get('reset') === 'done');
     void authCapabilities().then((caps) => {
       setCanReset(caps.passwordReset);
       setCanGoogle(caps.google);
+      setCanApple(appleOffered(caps));
     });
   }, []);
 
@@ -86,9 +89,10 @@ export default function LoginPage() {
         )}
 
         <form onSubmit={submit} className="card space-y-4 p-5">
-          {canGoogle && (
+          {(canGoogle || canApple) && (
             <>
-              <GoogleButton />
+              {canApple && <AppleButton />}
+              {canGoogle && <GoogleButton />}
               <OrDivider />
             </>
           )}

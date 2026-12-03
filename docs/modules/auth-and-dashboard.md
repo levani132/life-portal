@@ -330,10 +330,10 @@ adds a password through forgot-password, which sets one whether or not one exist
 app in the Google account only stops future Google sign-ins; sessions already issued end the
 usual ways (#27).
 
-**Schemas.** `user_identities` {userId, provider: 'google', subject, email, linkedAt,
-lastUsedAt}, unique on (provider, subject) and on (userId, provider). `oauth_flows` {kind:
+**Schemas.** `user_identities` {userId, provider: 'google' | 'apple', subject, email, linkedAt,
+lastUsedAt, clientId?, refreshToken? (Apple, sealed, never selected)}, unique on (provider, subject) and on (userId, provider). `oauth_flows` {kind:
 start | result | link_ticket, keyHash (unique), bindingHash, codeVerifier, nonce, intent,
-userId, returnTo, outcome, expiresAt (TTL)}: every secret is stored as a SHA-256.
+userId, returnTo, outcome, provider?: 'apple', app?, expiresAt (TTL)}: every secret is stored as a SHA-256.
 `users.passwordHash` is optional.
 
 **Logged** in `security_events` (no emails, no tokens): `google_signin`, `google_linked`,
@@ -341,6 +341,50 @@ userId, returnTo, outcome, expiresAt (TTL)}: every secret is stored as a SHA-256
 per IP (`googleByIp`).
 
 `returnTo` is a path on the web app or nothing (`/`); the web checks it again before navigating.
+
+### In the native app (LP-139)
+
+Google refuses web views, so the app opens Google's page in the system's secure browser
+(`lib/native-auth.ts`): on iPhone an `ASWebAuthenticationSession` (`LpAuthPlugin.swift`, the app's
+own plugin, registered in `MainViewController`), on Android a Custom Tab (`@capacitor/browser`).
+`start` takes `app=1`, and the flow row keeps `app: true`, so `finish()` sends the browser to
+`one.lifeportal.app://auth/google#code=…` instead of the website. The app turns that into its own
+`/auth/google#code=…` page, which trades the code with the web view's binding secret as on the
+website. Another app claiming the same address gets a code it cannot use. An older app build
+without the plugins hides the button (`nativeAuthAvailable()`).
+
+## Sign in with Apple (LP-139)
+
+App Store rule 4.8: an app offering Google must offer Apple. Same rules as Google, through the same
+code: `GoogleAuthService.decide()` (with `provider: 'apple'`), `finish()`, `exchange`,
+`link-with-password` and `complete-signup`, and the same `/auth/google` return page. An email that
+already has an account is never linked by email alone.
+
+- **iPhone app:** `POST /auth/apple/native/start` {binding hash} → a one-time `nonce` (an
+  `oauth_flows` start row, provider apple). Apple's sheet signs a token over its SHA-256.
+  `POST /auth/apple/native` {nonce, identityToken, authorizationCode, name} checks the token
+  (audience = the bundle id) and answers `{code}`, traded at `/auth/google/exchange`.
+- **Website and Android app:** `GET /auth/apple/start` → Apple's page (`response_mode=form_post`,
+  audience = the Services ID); Apple posts to `POST /auth/apple/callback`, which ends like Google's
+  callback (back to the app with `app=1`).
+- **Tokens** are checked with Node's crypto (`apple-client.ts`): Apple's RS256 keys
+  (`/auth/keys`, cached an hour, refetched for an unknown key id), issuer, audience, expiry and the
+  nonce (plain or SHA-256). Apple sends the email only the first time it matters and the name only
+  once: an unknown Apple subject without an email fails rather than guessing.
+- **Hide My Email**: the account's email is Apple's relay. Our mail reaches it only once the
+  sending domain is registered in Apple's "Sign in with Apple for Email Communication"
+  (`docs/runbooks/apple-sign-in.md`).
+- **Revocation**: the authorization code is traded for Apple's refresh token
+  (`appleRefreshToken()`, client secret = an ES256 JWT from the .p8 key), stored sealed
+  (`sealSecret()`, AES-256-GCM from `JWT_SECRET`) in `user_identities.refreshToken`
+  (`select: false`; the account export drops it by name). Deleting the account (`AccountService`)
+  and `DELETE /auth/apple` revoke it at Apple, best effort.
+- `GET /auth/capabilities` answers `apple: {native, web}`; the web offers the button where its kind
+  works (`appleOffered()`). Logged as `apple_signin`, `apple_linked`, `apple_unlinked`,
+  `apple_failed`.
+- Config: `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, optional `APPLE_BUNDLE_ID`, and
+  `APPLE_SERVICES_ID` for the web page. The iPhone app needs the Sign in with Apple capability,
+  which only a paid Apple Developer team can add.
 
 ## Web: Sign-in & security (issue #27 S4)
 

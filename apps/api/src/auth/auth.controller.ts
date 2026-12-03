@@ -25,6 +25,7 @@ import { SessionsService } from './sessions.service';
 import { SecurityService } from './security/security.service';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from './acting';
+import { AppleAuthService } from './apple/apple-auth.service';
 
 @AsPerson()
 @Controller('auth')
@@ -36,6 +37,7 @@ export class AuthController {
     private readonly resets: PasswordResetService,
     private readonly verification: EmailVerificationService,
     private readonly google: GoogleAuthService,
+    private readonly apple: AppleAuthService,
     private readonly access: AccessService,
     @Inject(CONFIG) config: AppConfig,
   ) {
@@ -53,6 +55,7 @@ export class AuthController {
       passwordReset: this.resets.available,
       emailVerification: this.verification.available,
       google: this.google.enabled,
+      apple: this.apple.capabilities,
       inviteRequired: this.auth.inviteRequired,
     };
   }

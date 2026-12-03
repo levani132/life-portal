@@ -2,7 +2,7 @@
 
 import { useSWRConfig } from 'swr';
 import { AppShell, PageHeader } from '../../../components/app-shell';
-import { ChangePasswordPanel, DevicesPanel, EmailPanel, GooglePanel } from '../../../components/account-security';
+import { ApplePanel, ChangePasswordPanel, DevicesPanel, EmailPanel, GooglePanel } from '../../../components/account-security';
 
 export default function SecurityPage() {
   return (
@@ -22,6 +22,7 @@ function Security() {
         <DevicesPanel />
         <EmailPanel />
         <GooglePanel />
+        <ApplePanel />
       </div>
     </>
   );

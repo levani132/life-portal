@@ -52,10 +52,17 @@ export function ChangePasswordPanel({ onChanged }: { onChanged?: () => void }) {
   // Issue #28: an account made with Google has no password to change.
   if (methods.data && !methods.data.password) {
     return (
-      <Panel title="Password" description="This account signs in with Google.">
+      <Panel title="Password" description={`This account signs in with ${methods.data.apple && !methods.data.google ? 'Apple' : 'Google'}.`}>
         <p className="text-sm text-ink-muted">
           It has no password yet. To add one, sign out and use “Forgot password?” on the sign-in page with{' '}
-          {methods.data.google ? <span className="break-all text-ink">{methods.data.google.email}</span> : 'your email'}.
+          {methods.data.google ? (
+            <span className="break-all text-ink">{methods.data.google.email}</span>
+          ) : methods.data.apple?.email ? (
+            <span className="break-all text-ink">{methods.data.apple.email}</span>
+          ) : (
+            'your email'
+          )}
+          .
         </p>
       </Panel>
     );
@@ -138,7 +145,7 @@ export function GooglePanel() {
             Linked to <span className="break-all font-medium">{data.google.email}</span>
             <span className="block text-xs text-ink-faint">since {when(data.google.linkedAt)}</span>
           </p>
-          {data.password ? (
+          {data.password || data.apple ? (
             <button type="button" className="btn-danger" disabled={pending} onClick={() => void unlink()}>
               {pending ? 'Unlinking…' : 'Unlink Google'}
             </button>
@@ -157,6 +164,50 @@ export function GooglePanel() {
           </div>
         </div>
       )}
+      {error && <ErrorNote message={error} />}
+    </Panel>
+  );
+}
+
+/**
+ * Sign in with Apple (LP-139), shown once linked: by signing in with Apple on an iPhone, or on
+ * Apple's page. Unlinking revokes it at Apple too, and is refused while it is the only way in.
+ */
+export function ApplePanel() {
+  const methods = useSignInMethods();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const data = methods.data;
+  if (!data?.apple) return null;
+  const apple = data.apple;
+
+  async function unlink() {
+    setPending(true);
+    setError(null);
+    try {
+      await methods.mutate(await api.delete<SignInMethods>('/auth/apple'), { revalidate: false });
+    } catch (caught) {
+      setError(caught instanceof ApiError && caught.code === 'LAST_SIGN_IN_METHOD' ? 'Add a password before unlinking Apple, or you could not sign in.' : message(caught));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Panel title="Apple" description="Sign in with your Apple ID instead of typing a password.">
+      <div className="space-y-3">
+        <p className="text-sm">
+          Linked{apple.email ? <> to <span className="break-all font-medium">{apple.email}</span></> : null}
+          <span className="block text-xs text-ink-faint">since {when(apple.linkedAt)}</span>
+        </p>
+        {data.password || data.google ? (
+          <button type="button" className="btn-danger" disabled={pending} onClick={() => void unlink()}>
+            {pending ? 'Unlinking…' : 'Unlink Apple'}
+          </button>
+        ) : (
+          <p className="text-xs text-ink-faint">Apple is how you sign in, so it can’t be unlinked until the account has a password.</p>
+        )}
+      </div>
       {error && <ErrorNote message={error} />}
     </Panel>
   );

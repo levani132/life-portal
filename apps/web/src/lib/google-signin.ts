@@ -1,6 +1,8 @@
 import { APP_NAME } from './brand';
 import type { GoogleErrorCode } from '@life-portal/shared-types';
 import { API_URL } from './api';
+import { isNativeApp } from './native';
+import { inAppReturnPath, openAuthSession } from './native-auth';
 
 /**
  * Continue with Google (issue #28). The browser keeps a random binding secret and the API only
@@ -29,19 +31,38 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** Where to send the browser to begin, after keeping a fresh binding secret. */
-export async function googleStartUrl(options: GoogleStart = {}, storage: Storage = window.localStorage): Promise<string> {
+/**
+ * Keeps a fresh binding secret and answers its SHA-256, the only part the API sees. Google and
+ * Apple (LP-139) share it: one round trip at a time.
+ */
+export async function newBinding(storage: Storage = window.localStorage): Promise<string> {
   const binding = base64url(crypto.getRandomValues(new Uint8Array(32)));
   storage.setItem(GOOGLE_BINDING_KEY, binding);
-  const query = new URLSearchParams({ binding: await sha256Hex(binding) });
+  return sha256Hex(binding);
+}
+
+/** Where to send the browser to begin, after keeping a fresh binding secret. */
+export async function googleStartUrl(options: GoogleStart = {}, storage: Storage = window.localStorage, app = false): Promise<string> {
+  const query = new URLSearchParams({ binding: await newBinding(storage) });
   if (options.returnTo) query.set('returnTo', options.returnTo);
   if (options.intent) query.set('intent', options.intent);
   if (options.ticket) query.set('ticket', options.ticket);
+  // LP-139: from the app, the API sends the result to the app's own address.
+  if (app) query.set('app', '1');
   return `${API_URL}/auth/google/start?${query}`;
 }
 
+/**
+ * On the website, a full-page trip to Google. In the app (LP-139), Google opens in the system's
+ * secure browser and the result comes back to the in-app return page.
+ */
 export async function startGoogle(options: GoogleStart = {}): Promise<void> {
-  window.location.assign(await googleStartUrl(options));
+  if (!isNativeApp()) {
+    window.location.assign(await googleStartUrl(options));
+    return;
+  }
+  const returned = await openAuthSession(await googleStartUrl(options, window.localStorage, true));
+  window.location.assign(inAppReturnPath(returned));
 }
 
 /** The secret this browser kept. It stays until the round trip is finished or abandoned. */
