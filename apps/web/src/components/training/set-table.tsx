@@ -68,6 +68,31 @@ function valuesOf(set: SetValues): SetValues {
   return values;
 }
 
+/**
+ * LP-135/136: the next set of an exercise "as planned", for the lock screen's Set done: what its
+ * next row starts with before anything is typed (the same rules as the rows below: last time's set
+ * at that position, else the plan's target, else the set above carried down). Numbers typed into a
+ * row but not ticked are not reachable from outside the page. `undefined` when there is nothing to
+ * log (no numbers at all, or numbers the set would refuse).
+ */
+export function nextPlannedSet(exercise: SessionExercise): SetFormValue | undefined {
+  const measure = exercise.snapshot.measure;
+  const position = exercise.sets.length;
+  const previous = exercise.previous?.sets;
+  const target = exercise.planned?.targets?.[position];
+  const lastLogged: SetValues | undefined = exercise.sets[position - 1];
+  let value: SetFormValue | undefined;
+  if (previous?.length) {
+    const before = startingSet(measure, position, previous, target);
+    if (before) value = { type: before.type, ...before.values };
+  } else if (target) {
+    value = suggestionValue(exercise, target, position, lastLogged).value;
+  }
+  value ??= lastLogged ? { type: 'working', ...valuesOf(lastLogged) } : undefined;
+  if (!value || setIssue(measure, value)) return undefined;
+  return value;
+}
+
 const INPUT = 'px-1 text-center font-semibold tabular-nums';
 
 /**

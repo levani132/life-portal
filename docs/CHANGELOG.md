@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Your workout on the lock screen
+
+- In the app, an open workout shows on the lock screen: on iPhone as a Live Activity (also in the
+  Dynamic Island), on Android as a notification that stays. It shows the exercise, the set and a
+  clock that counts your rest down, with Set done and +30 s buttons (iPhone: iOS 17 or newer). When a
+  rest ends, the phone tells you, also when locked. (LP-135, LP-136)
+
 ## 2026-12-03: Health Connect on Android
 
 - The Android app connects to Health Connect, as the iPhone app does to Apple Health: steps and

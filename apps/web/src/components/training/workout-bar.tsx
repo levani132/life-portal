@@ -12,10 +12,14 @@ import {
   OPEN_WORKOUT_EVENT,
   restLeft,
   sessionFocus,
+  setGoal,
   useRestControls,
   useWorkoutOnScreen,
 } from '../../lib/training-workout';
 import { useDraftsVersion } from '../../lib/training-drafts';
+import { trainingWrites } from '../../lib/training-offline';
+import { LOCK_SCREEN_EXTRA_REST, LpLiveWorkout, liveWorkoutAvailable, liveWorkoutState } from '../../lib/live-workout';
+import { nextPlannedSet } from './set-table';
 
 /**
  * Spec 025: a slim bar under the app header while a workout is open, on every page: how long it
@@ -35,6 +39,7 @@ export function WorkoutBar({ enabled, push = false }: { enabled: boolean; push?:
   return (
     <>
       {push && <RestAlarmSync session={open} />}
+      <LiveWorkoutSync session={open} />
       {!onScreen && <Bar session={open} />}
     </>
   );
@@ -66,6 +71,77 @@ function RestAlarmSync({ session }: { session: SessionDetail }) {
         sent.current = undefined;
       });
   }, [due, session.id]);
+  return null;
+}
+
+/**
+ * LP-135/136: the open workout on the lock screen (a Live Activity on an iPhone, an ongoing
+ * notification on Android), kept in step with what the bar shows, and its buttons: Set done logs
+ * the next set as planned through the offline outbox, +30 s lengthens this rest (the same control
+ * as the timer's), Open opens the workout. Ends when the workout closes. Nothing without the plugin.
+ */
+function LiveWorkoutSync({ session }: { session: SessionDetail }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const profile = useTrainingProfile();
+  useDraftsVersion();
+  const [available] = useState(liveWorkoutAvailable);
+  const [, wake] = useState(0);
+  const focus = sessionFocus(session, [], profile.defaultRestSeconds);
+  const controls = useRestControls(session.lastSetAt);
+  const current = focus.current;
+  const next = current ? nextPlannedSet(current) : undefined;
+  const state = liveWorkoutState({
+    session,
+    current: current && { name: current.snapshot.name, done: current.sets.length, goal: setGoal(current) },
+    restSeconds: focus.restSeconds,
+    rest: controls,
+    canLogSet: next !== undefined,
+    now: Date.now(),
+  });
+  const message = JSON.stringify(state);
+
+  useEffect(() => {
+    if (!available) return;
+    void LpLiveWorkout.update(JSON.parse(message)).catch(() => undefined);
+    // When the rest ends, draw again so the countdown gives way to the exercise.
+    const ends = state.restEndsAt ? Date.parse(state.restEndsAt) - Date.now() : -1;
+    if (ends <= 0) return;
+    const timer = setTimeout(() => wake((n) => n + 1), ends + 250);
+    return () => clearTimeout(timer);
+    // `message` holds everything `state` says.
+  }, [available, message]);
+
+  // The workout closed (finished, discarded, or signed out): the lock screen says so briefly.
+  const startedAt = session.startedAt;
+  useEffect(() => {
+    if (!available) return;
+    return () => {
+      const minutes = Math.max(1, Math.round((Date.now() - Date.parse(startedAt)) / 60_000));
+      void LpLiveWorkout.end({ summary: `Workout done · ${minutes} min` }).catch(() => undefined);
+    };
+  }, [available, session.id, startedAt]);
+
+  // The buttons, with what is current at the moment they are pressed.
+  const latest = useRef({ current, next, controls, session, state });
+  latest.current = { current, next, controls, session, state };
+  useEffect(() => {
+    if (!available) return;
+    const handle = LpLiveWorkout.addListener('liveWorkoutAction', ({ action, sessionId }) => {
+      const now = latest.current;
+      if (sessionId && sessionId !== now.session.id) return;
+      // +30 s only lengthens a rest that is still running, as on the lock screen.
+      if (action === 'addRest') {
+        if (now.state.restEndsAt && Date.parse(now.state.restEndsAt) > Date.now()) now.controls.adjust(LOCK_SCREEN_EXTRA_REST);
+      }
+      else if (action === 'setDone' && now.current && now.next) void trainingWrites.logSet(now.session.id, now.current, now.next).catch(() => undefined);
+      else if (action === 'open') {
+        if (pathname === '/training') window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));
+        else router.push('/training');
+      }
+    });
+    return () => void handle.then((h) => h.remove()).catch(() => undefined);
+  }, [available, pathname, router]);
   return null;
 }
 

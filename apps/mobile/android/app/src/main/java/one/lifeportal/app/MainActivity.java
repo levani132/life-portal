@@ -14,16 +14,27 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // The app's own plugins (LP-133: Health Connect), before Capacitor starts.
         registerPlugin(LpHealthPlugin.class);
+        registerPlugin(LpLiveWorkoutPlugin.class);
         super.onCreate(savedInstanceState);
         // LP-130: serve the bundled web app by address (BundleWebViewClient).
         bridge.setWebViewClient(new BundleWebViewClient(bridge));
         showPrivacyIfAsked(getIntent());
+        forwardLiveWorkoutAction(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         showPrivacyIfAsked(intent);
+        forwardLiveWorkoutAction(intent);
+    }
+
+    /** LP-136: the workout notification's tap or button, handed to the web app. */
+    private void forwardLiveWorkoutAction(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_ACTION);
+        LpLiveWorkoutPlugin plugin = LpLiveWorkoutPlugin.Companion.getInstance();
+        if (action != null && plugin != null) plugin.emit(action, intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_SESSION));
     }
 
     private void showPrivacyIfAsked(Intent intent) {

@@ -174,6 +174,33 @@ app as"). So tabs, names, icons and badges change with a web update; only drawin
   (`window.confirm`) were already native: Capacitor shows them as iOS alerts. Dialogs holding web
   content (forms, pickers) stay web: a native sheet cannot hold web content.
 
+### Workout on the lock screen (LP-135, LP-136)
+
+An open workout shows outside the app: a Live Activity on iPhone (lock screen and Dynamic Island),
+an ongoing notification on Android (a Live Update chip on Android 16). One JS plugin,
+`LpLiveWorkout` (`lib/live-workout.ts`): `update(state)` on every change, `end({summary})` when the
+workout closes, and the event `liveWorkoutAction` `{action, sessionId}` for the buttons.
+
+- **The web app decides what it says.** `liveWorkoutState()` (pure, tested) builds the exercise,
+  "Set 3 of 4", the start time and the rest's end; `LiveWorkoutSync` in `workout-bar.tsx` sends it.
+  The phone ticks the clocks itself (counting up from the start, or down to the rest's end), so
+  nothing is sent every second.
+- **Buttons:** Set done (logs the next set as planned, through `trainingWrites.logSet`, so it is
+  queued offline like any other set; only when `nextPlannedSet()` has one), +30 s (only while a
+  rest runs) and Open. A press whose `sessionId` is not the open workout is ignored.
+- **iOS:** `LpLiveWorkoutPlugin.swift` and `LiveWorkoutShared.swift` (the attributes and the
+  `LiveActivityIntent`, compiled into both the app and the `LiveWorkout` widget extension, which
+  only draws). Buttons need iOS 17; the activity itself iOS 16.2. A press runs in the app's process:
+  +30 s updates the activity at once, and the press is handed to the page with a few seconds of
+  background time; one that arrives before the page has loaded waits in `LiveWorkoutBridge.pending`.
+  "Rest over" is a local notification (permission asked the first time a rest runs).
+  `NSSupportsLiveActivities` is on in `Info.plist`. The extension is its own bundle id
+  (`one.lifeportal.app.LiveWorkout`) and needs the team picked under Signing in Xcode.
+- **Android:** `LpLiveWorkoutPlugin.kt` posts the notification (channel "Workout in progress", low,
+  silent) with a chronometer and the buttons through `LpLiveWorkoutReceiver`; the tap and Open go
+  through `MainActivity`. "Rest over" is an alarm (exact where the phone allows it) that posts on the
+  "Rest over" channel. `POST_NOTIFICATIONS` is asked the first time a workout is open.
+
 ### Camera (LP-131)
 
 The cameras stay the web's (`getUserMedia`): Capacitor's web view grants the page the camera and

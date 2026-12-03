@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		8D5E4F6071829304B5C6D7E1 /* LpLiveWorkoutPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7E2 /* LpLiveWorkoutPlugin.swift */; };
+		8D5E4F6071829304B5C6D7E3 /* LiveWorkoutShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */; };
+		8D5E4F6071829304B5C6D7E5 /* LiveWorkoutShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */; };
+		8D5E4F6071829304B5C6D7E6 /* LiveWorkoutWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7E7 /* LiveWorkoutWidget.swift */; };
+		8D5E4F6071829304B5C6D7EB /* LiveWorkout.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7EA /* LiveWorkout.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		4F1A0B3C2D5E6F7081920A1B /* BundleRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F1A0B3C2D5E6F7081920A1C /* BundleRouter.swift */; };
@@ -22,7 +27,36 @@
 		7C4D3E5F6071829304B5C6D1 /* LpHealthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C4D3E5F6071829304B5C6D2 /* LpHealthPlugin.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		8D5E4F6071829304B5C6D7F5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8D5E4F6071829304B5C6D7EC;
+			remoteInfo = LiveWorkout;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		8D5E4F6071829304B5C6D7F3 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				8D5E4F6071829304B5C6D7EB /* LiveWorkout.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		8D5E4F6071829304B5C6D7E2 /* LpLiveWorkoutPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpLiveWorkoutPlugin.swift; sourceTree = "<group>"; };
+		8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutShared.swift; sourceTree = "<group>"; };
+		8D5E4F6071829304B5C6D7E7 /* LiveWorkoutWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutWidget.swift; sourceTree = "<group>"; };
+		8D5E4F6071829304B5C6D7E8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		8D5E4F6071829304B5C6D7EA /* LiveWorkout.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiveWorkout.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		4F1A0B3C2D5E6F7081920A1C /* BundleRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleRouter.swift; sourceTree = "<group>"; };
 		4F1A0B3C2D5E6F7081920A2C /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -50,6 +84,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		8D5E4F6071829304B5C6D7EE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -58,6 +99,7 @@
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				8D5E4F6071829304B5C6D7E9 /* LiveWorkout */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -66,6 +108,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				8D5E4F6071829304B5C6D7EA /* LiveWorkout.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -81,6 +124,8 @@
 				5A2B1C3D4E5F60718293A4B2 /* LpAuthPlugin.swift */,
 				6B3C2D4E5F6071829304B5C2 /* NativeChromePlugin.swift */,
 				7C4D3E5F6071829304B5C6D2 /* LpHealthPlugin.swift */,
+				8D5E4F6071829304B5C6D7E2 /* LpLiveWorkoutPlugin.swift */,
+				8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -89,6 +134,15 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		8D5E4F6071829304B5C6D7E9 /* LiveWorkout */ = {
+			isa = PBXGroup;
+			children = (
+				8D5E4F6071829304B5C6D7E7 /* LiveWorkoutWidget.swift */,
+				8D5E4F6071829304B5C6D7E8 /* Info.plist */,
+			);
+			path = LiveWorkout;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -101,10 +155,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				8D5E4F6071829304B5C6D7F3 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				8D5E4F6071829304B5C6D7F4 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -113,6 +169,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		8D5E4F6071829304B5C6D7EC /* LiveWorkout */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8D5E4F6071829304B5C6D7F0 /* Build configuration list for PBXNativeTarget "LiveWorkout" */;
+			buildPhases = (
+				8D5E4F6071829304B5C6D7ED /* Sources */,
+				8D5E4F6071829304B5C6D7EE /* Frameworks */,
+				8D5E4F6071829304B5C6D7EF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LiveWorkout;
+			productName = LiveWorkout;
+			productReference = 8D5E4F6071829304B5C6D7EA /* LiveWorkout.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -126,6 +199,10 @@
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
+						ProvisioningStyle = Automatic;
+					};
+					8D5E4F6071829304B5C6D7EC = {
+						CreatedOnToolsVersion = 16.0;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -147,6 +224,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				8D5E4F6071829304B5C6D7EC /* LiveWorkout */,
 			);
 		};
 /* End PBXProject section */
@@ -165,6 +243,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		8D5E4F6071829304B5C6D7EF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -178,10 +263,29 @@
 				5A2B1C3D4E5F60718293A4B1 /* LpAuthPlugin.swift in Sources */,
 				6B3C2D4E5F6071829304B5C1 /* NativeChromePlugin.swift in Sources */,
 				7C4D3E5F6071829304B5C6D1 /* LpHealthPlugin.swift in Sources */,
+				8D5E4F6071829304B5C6D7E1 /* LpLiveWorkoutPlugin.swift in Sources */,
+				8D5E4F6071829304B5C6D7E3 /* LiveWorkoutShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8D5E4F6071829304B5C6D7ED /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8D5E4F6071829304B5C6D7E6 /* LiveWorkoutWidget.swift in Sources */,
+				8D5E4F6071829304B5C6D7E5 /* LiveWorkoutShared.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8D5E4F6071829304B5C6D7F4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8D5E4F6071829304B5C6D7EC /* LiveWorkout */;
+			targetProxy = 8D5E4F6071829304B5C6D7F5 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -360,6 +464,58 @@
 			};
 			name = Release;
 		};
+		8D5E4F6071829304B5C6D7F1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LiveWorkout/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = one.lifeportal.app.LiveWorkout;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		8D5E4F6071829304B5C6D7F2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LiveWorkout/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = one.lifeportal.app.LiveWorkout;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -377,6 +533,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8D5E4F6071829304B5C6D7F0 /* Build configuration list for PBXNativeTarget "LiveWorkout" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8D5E4F6071829304B5C6D7F1 /* Debug */,
+				8D5E4F6071829304B5C6D7F2 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

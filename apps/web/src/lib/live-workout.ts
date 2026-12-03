@@ -1,0 +1,70 @@
+'use client';
+
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { SessionDetail } from '@life-portal/shared-types';
+import { nativePluginAvailable } from './native';
+
+/**
+ * LP-135/136: the open workout on the lock screen. On an iPhone a Live Activity (lock screen and
+ * Dynamic Island), on Android an ongoing notification (a Live Update on Android 16). The web app
+ * decides what it says (`liveWorkoutState`) and sends it on every change; the phone draws it and
+ * ticks the clocks itself (elapsed time, the rest countdown), and sends the buttons back:
+ * `setDone`, `addRest` (+30 s) and `open`.
+ */
+export interface LiveWorkoutState {
+  sessionId: string;
+  title: string;
+  startedAt: string;
+  /** The exercise to do now; absent once every exercise is done. */
+  exercise?: string;
+  /** "Set 3 of 4". */
+  setLabel?: string;
+  /** When the rest after the last set ends, while one runs. */
+  restEndsAt?: string;
+  /** Whether Set done can log the next set as planned. */
+  canLogSet: boolean;
+}
+
+export type LiveWorkoutAction = 'setDone' | 'addRest' | 'open';
+
+interface LpLiveWorkoutPlugin {
+  update(state: LiveWorkoutState): Promise<void>;
+  end(options: { summary?: string }): Promise<void>;
+  addListener(event: 'liveWorkoutAction', listener: (data: { action: LiveWorkoutAction; sessionId?: string }) => void): Promise<PluginListenerHandle>;
+}
+
+export const LpLiveWorkout = registerPlugin<LpLiveWorkoutPlugin>('LpLiveWorkout');
+
+export function liveWorkoutAvailable(): boolean {
+  return nativePluginAvailable('LpLiveWorkout');
+}
+
+/** Seconds of rest added by the lock screen's button. */
+export const LOCK_SCREEN_EXTRA_REST = 30;
+
+/**
+ * What the lock screen shows for an open workout. Pure: the rest's end is when the last set was
+ * logged plus its rest (with the ±15 s and +30 s already chosen), and only while still ahead.
+ */
+export function liveWorkoutState(input: {
+  session: Pick<SessionDetail, 'id' | 'startedAt' | 'lastSetAt' | 'plan'>;
+  current?: { name: string; done: number; goal: number };
+  restSeconds: number;
+  rest: { skipped: boolean; addSeconds: number };
+  canLogSet: boolean;
+  now: number;
+}): LiveWorkoutState {
+  const { session, current, rest } = input;
+  const total = input.restSeconds + rest.addSeconds;
+  const restEnd = session.lastSetAt && !rest.skipped && total > 0 ? Date.parse(session.lastSetAt) + total * 1000 : null;
+  return {
+    sessionId: session.id,
+    title: session.plan?.workoutName ?? 'Workout',
+    startedAt: session.startedAt,
+    ...(current
+      ? { exercise: current.name, setLabel: current.goal > 0 ? `Set ${Math.min(current.done + 1, current.goal)} of ${current.goal}` : `Set ${current.done + 1}` }
+      : {}),
+    ...(restEnd !== null && restEnd > input.now ? { restEndsAt: new Date(restEnd).toISOString() } : {}),
+    canLogSet: input.canLogSet,
+  };
+}
