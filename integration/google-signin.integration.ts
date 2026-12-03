@@ -124,12 +124,13 @@ async function location(path: string): Promise<URL> {
  */
 async function roundTrip(
   person: Person,
-  options: { intent?: 'link'; ticket?: string; returnTo?: string; tamper?: Tamper; error?: string } = {},
+  options: { intent?: 'link'; ticket?: string; returnTo?: string; tamper?: Tamper; error?: string; app?: boolean } = {},
 ) {
   const binding = randomBytes(32).toString('base64url');
   const query = new URLSearchParams({ binding: sha(binding), returnTo: options.returnTo ?? '/training' });
   if (options.intent) query.set('intent', options.intent);
   if (options.ticket) query.set('ticket', options.ticket);
+  if (options.app) query.set('app', '1');
   const toGoogle = await location(`/auth/google/start?${query}`);
   const fragment = (url: URL) => new URLSearchParams(url.hash.slice(1));
   if (!toGoogle.href.startsWith(fakeBase)) return { binding, fragment: fragment(toGoogle), toGoogle };
@@ -152,7 +153,9 @@ async function roundTrip(
     callback.set('code', code);
   }
   const back = await location(`/auth/google/callback?${callback}`);
-  expect(back.origin + back.pathname).toBe('http://localhost:4200/auth/google');
+  // LP-139: started in the native app, the result goes to the app's own address.
+  if (options.app) expect(back.href.split('#')[0]).toBe('one.lifeportal.app://auth/google');
+  else expect(back.origin + back.pathname).toBe('http://localhost:4200/auth/google');
   return { binding, fragment: fragment(back), state, toGoogle };
 }
 
@@ -176,6 +179,11 @@ async function passwordAccount() {
   const registered = await api.signUp<AuthSession>({ email, password, name: 'Pat' }, ip());
   return { email, password, session: registered.body };
 }
+
+it('sends a sign-in started in the native app back to the app, where the same binding trades it (LP-139)', async () => {
+  const { result } = await signInWithGoogle(googler(), { app: true });
+  expect(result.kind).toBe('session');
+});
 
 it('says Google is available', async () => {
   expect((await api.call(null, 'GET', '/auth/capabilities')).body).toMatchObject({ google: true });

@@ -36,7 +36,8 @@ export class GoogleController {
     @Res() res: Response,
   ): Promise<void> {
     const target = await this.google.start(
-      { binding: query['binding'], intent: query['intent'], ticket: query['ticket'], returnTo: query['returnTo'] },
+      // LP-139: `app=1` from the native app sends the result back to the app, not the website.
+      { binding: query['binding'], intent: query['intent'], ticket: query['ticket'], returnTo: query['returnTo'], app: query['app'] },
       { ip },
     );
     redirect(res, target);
