@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: "Offline" only when offline
+
+- The "Offline · last updated" bar no longer stays up while the app is online. One dropped
+  request (on iPhone, the app going to the background cuts requests off) left it showing until
+  that screen happened to load again. Now any answer from the server clears it and reloads the
+  screens that were showing saved copies.
+
 ## 2026-12-04: No more broken-image icons
 
 - A photo that cannot be loaded (an expired link, a deleted photo, no connection) shows a soft

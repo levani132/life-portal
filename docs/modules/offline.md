@@ -372,3 +372,11 @@ operation with a time limit (4 s; 8 s to open). Past it, or on a lost connection
 (`InvalidStateError`/`UnknownError`), the connection is replaced once and the operation tried
 again; a second silence is `StorageNotAnswering`, shown to the person. Every store operation is a
 put, get, delete, count or a cache sweep, so trying one again is safe.
+
+## The offline bar (LP-137, LP-171)
+
+`OfflineCopyBar` shows "Offline · last updated …" while a read on screen was answered from the
+device (`device-copies.ts`). A read falls back only when its request got no answer at all, which
+on iOS also happens when the app is backgrounded mid-request. So `api.ts` calls
+`serverAnswered()` on every answer of any status: the marks are cleared and those reads are
+fetched again (each at most every 30 s, so a read that keeps failing on its own does not loop).

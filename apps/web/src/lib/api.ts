@@ -1,6 +1,7 @@
 import type { AuthSession, AuthTokens, RegisterResult } from '@life-portal/shared-types';
 import { ACTING_ENDED_CODES, actingHeaders, actingPageId, stopActing } from './identity';
 import { VAULT_KEYS, vaultGet, vaultOpen, vaultRemove, vaultSet } from './token-vault';
+import { serverAnswered } from './offline/device-copies';
 
 /**
  * Browser API client.
@@ -294,6 +295,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   } catch {
     throw new NetworkError();
   }
+  // LP-171: an answer of any kind means the app is online again.
+  serverAnswered();
 
   if (response.status === 401 && !anonymous && !isRetry) {
     refreshPromise ??= refreshSession().finally(() => {
