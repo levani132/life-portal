@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import useSWR, { mutate as globalMutate, type SWRConfiguration } from 'swr';
 import type { Currency, UserSettings } from '@life-portal/shared-types';
 import { ApiError, NetworkError } from './api';
 import { getWithOfflineCopy } from './offline/reads';
 import { loadErrorKind, retriesOnItsOwn, retryDelayMs } from './load-error';
+import { markStale, onScreen, RefreshScope, registerRefreshKey } from './refresh-scope';
 
 /**
  * SWR bound to the API client.
@@ -15,6 +16,9 @@ import { loadErrorKind, retriesOnItsOwn, retryDelayMs } from './load-error';
  * rate limit for no benefit.
  */
 export function useApi<T>(path: string | null, config?: SWRConfiguration<T>) {
+  // Which tab reads it, so pull-to-refresh leaves the tabs out of sight alone.
+  const scope = useContext(RefreshScope);
+  useEffect(() => (path ? registerRefreshKey(scope, path) : undefined), [scope, path]);
   // Spec 028: the reads offline screens need are kept on the device (`offline/reads.ts`).
   return useSWR<T>(path, (key: string) => getWithOfflineCopy<T>(key), {
     revalidateOnFocus: false,
@@ -55,13 +59,19 @@ export function useDefaultCurrency(): Currency {
 }
 
 /**
- * Refetches every query in the cache — the pull-to-refresh gesture's one job.
+ * Refetches what is on screen — the pull-to-refresh gesture's one job.
  *
  * Broader than `revalidateLinked` on purpose: the gesture is the owner saying "show me what is
  * true now" about the whole page, spending and settings included, not about a write's ripple.
+ * But only the page in front of them: the other tabs stay mounted out of sight, and refetching
+ * them too made every pull wait for the slowest read in the app. They refresh when opened.
  */
 export function refreshAll(): Promise<unknown> {
-  return globalMutate(() => true);
+  return globalMutate((key) => {
+    if (typeof key !== 'string' || onScreen(key)) return true;
+    markStale(key);
+    return false;
+  });
 }
 
 /** Refetches every query whose key starts with `prefix`. */

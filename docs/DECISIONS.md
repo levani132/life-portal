@@ -3667,3 +3667,13 @@ session token: it can only add a set to that open workout, dies with it, and nee
 `ACCOUNT_PLAN` entry. Giving the phone the session's tokens instead would have meant a second
 refresher racing the page's refresh rotation.
 
+## 2026-12-03: Pull-to-refresh refetches the tab on screen, and preflights are cached
+
+The five tab roots never unmount, so "refetch everything in the cache" refetched every tab, and
+the gesture waited for the slowest read in the app. `useApi` now registers each key under its tab
+(`lib/refresh-scope.ts`); a pull refetches keys read on screen or by the shell, and a key read
+only by hidden tabs is marked stale and refetched when its tab opens. Separately, the API's CORS
+answer now carries `maxAge` (2 h; Safari keeps it 10 min): in the app every request is
+cross-origin, and without it each one was preceded by an OPTIONS round trip, which Render's
+counts showed as thousands of 204s an hour.
+

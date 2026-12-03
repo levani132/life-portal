@@ -1,6 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { mutate } from 'swr';
+import { RefreshScope, setActiveRefreshScope } from '../lib/refresh-scope';
 import {
   useEffect,
   useLayoutEffect,
@@ -91,6 +93,12 @@ export function TabHost({
   const live = useRef({ tabs, active, onSwipeStart });
   live.current = { tabs, active, onSwipeStart };
   const shown = useRef<string | null>(null);
+
+  // Pull-to-refresh refetches only the tab on screen; a tab it skipped catches up when opened.
+  useEffect(() => {
+    const due = setActiveRefreshScope(active);
+    if (due.length) void mutate((key) => typeof key === 'string' && due.includes(key));
+  }, [active]);
 
   useEffect(() => {
     setTouch(window.matchMedia?.('(pointer: coarse)').matches === true);
@@ -360,7 +368,9 @@ export function TabHost({
             }
           >
             <div className={tab.mainClass}>
-              <Content />
+              <RefreshScope.Provider value={tab.href}>
+                <Content />
+              </RefreshScope.Provider>
             </div>
           </section>
         );

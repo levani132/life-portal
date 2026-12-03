@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Faster refresh
+
+- Pulling down to refresh reloads only the screen you are on (other tabs catch up when you open
+  them), and the app no longer asks the server for permission before every request, so loading is
+  quicker everywhere, most of all in the iPhone and Android apps.
+
 ## 2026-12-03: Your workout on the lock screen
 
 - In the app, an open workout shows on the lock screen: on iPhone as a Live Activity (also in the
