@@ -86,7 +86,7 @@ Inside the iPhone and Android apps (`nativePlatform()`), more is kept than on th
 owner's decision of 2026-12-03 (`docs/DECISIONS.md`):
 
 - **Every read of Training, Food and Social** that goes through `useApi` / `getWithOfflineCopy`
-  is kept under `<module>:seen:<path>` (`offline/seen-reads.ts`, pure and tested): other people's
+  is kept under `<module>:read:<path>` (`offline/seen-reads.ts`, pure and tested): other people's
   posts, profiles, comments, notifications and chats included. Searches are never kept; money,
   banking, investments, work, settings, admin, `/portal` and `/dashboard` match nothing there. A
   kept answer loses a top-level `widgets` (a shared widget can show money). Without an answer the

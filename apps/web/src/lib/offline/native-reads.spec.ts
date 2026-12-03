@@ -30,7 +30,7 @@ describe('LP-137: in the app, what was seen opens offline', () => {
     get.mockResolvedValueOnce({ id: 'p1', isOwner: false, text: 'Theirs' });
     await getWithOfflineCopy('/posts/p1');
     await flush();
-    expect(store.get('social:seen:/posts/p1')).toMatchObject({ text: 'Theirs' });
+    expect(store.get('social:read:/posts/p1')).toMatchObject({ text: 'Theirs' });
     get.mockRejectedValueOnce(new NetworkError());
     await expect(getWithOfflineCopy('/posts/p1')).resolves.toMatchObject({ text: 'Theirs' });
     expect(oldestDeviceCopy()).toBe(1_000);
@@ -41,7 +41,7 @@ describe('LP-137: in the app, what was seen opens offline', () => {
     await getWithOfflineCopy('/loans');
     await flush();
     expect(store.size).toBe(0);
-    store.set('social:seen:/posts/p2', { id: 'p2' });
+    store.set('social:read:/posts/p2', { id: 'p2' });
     get.mockRejectedValueOnce(new ApiError('Gone', 404));
     await expect(getWithOfflineCopy('/posts/p2')).rejects.toBeInstanceOf(ApiError);
   });

@@ -18,7 +18,7 @@ const NEVER = /[?&](q|query|search)=|^\/training\/live-workout|^\/ai\/chat\/.*\/
 
 export function seenReadKey(path: string): string | undefined {
   if (NEVER.test(path)) return undefined;
-  for (const [pattern, module] of MODULE_OF) if (pattern.test(path)) return `${module}:seen:${path}`;
+  for (const [pattern, module] of MODULE_OF) if (pattern.test(path)) return `${module}:read:${path}`;
   return undefined;
 }
 
@@ -27,9 +27,10 @@ export function seenReadKey(path: string): string | undefined {
  * which never stays on a device.
  */
 export function keptSeen<T>(data: T): T {
-  if (data && typeof data === 'object' && !Array.isArray(data) && 'widgets' in (data as Record<string, unknown>)) {
-    const { widgets: _widgets, ...rest } = data as Record<string, unknown>;
-    return rest as T;
+  // Emptied, not removed: a kept copy is drawn by the same screens as the fresh answer, and a
+  // missing list crashed the profile (2026-12-03).
+  if (data && typeof data === 'object' && !Array.isArray(data) && Array.isArray((data as Record<string, unknown>)['widgets'])) {
+    return { ...(data as Record<string, unknown>), widgets: [] } as T;
   }
   return data;
 }
