@@ -2,7 +2,8 @@
 
 import clsx from 'clsx';
 import { MACRO_COLORS } from '../lib/macro-colors';
-import type { MouseEvent } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
+import { haptic } from '../lib/haptics';
 import Link from 'next/link';
 import {
   MoreHorizontal,
@@ -197,7 +198,8 @@ export function HomeWidget({
   nutrition?: NutritionSummary;
   state: SortableState;
   onMenu?: () => void;
-  onQuickAction?: () => void;
+  /** May return a promise: the button shows it is working until it settles. */
+  onQuickAction?: () => void | Promise<unknown>;
   /**
    * Spec 046: on a portal. The same card, showing only: no links, no buttons. Whoever holds it
    * (the portal grid) opens it or arranges it.
@@ -290,24 +292,17 @@ export function HomeWidget({
         <div className="flex shrink-0 items-center gap-1">
           {readOnly && audience && <span className="shrink-0 text-[10px] text-ink-faint">{audience}</span>}
           {!readOnly && onQuickAction && (
-            <button
-              type="button"
-              data-widget-action
-              aria-label={card.quickAction?.label ?? 'Log food'}
-              title={card.quickAction?.label ?? 'Log food'}
-              className={clsx(
-                'widget-action flex h-8 w-8 items-center justify-center rounded-xl',
-                hue.tile,
-                hue.hover,
-              )}
-              onClick={onQuickAction}
+            <QuickActionButton
+              label={card.quickAction?.label ?? 'Log food'}
+              className={clsx(hue.tile, hue.hover)}
+              onPress={onQuickAction}
             >
               {card.quickAction?.kind === 'log-food' || !card.quickAction ? (
                 <Plus size={19} aria-hidden />
               ) : (
                 <Play size={17} aria-hidden />
               )}
-            </button>
+            </QuickActionButton>
           )}
           {!readOnly && (
           <button
@@ -404,5 +399,64 @@ export function HomeWidget({
         </Link>
       )}
     </article>
+  );
+}
+
+/**
+ * LP-168: a widget's one quick action, with the feel of a native button: a light tap from the
+ * phone and a press-in the moment the finger lands (not on release), a spring back when it lifts,
+ * and a spinner while what it started is still working, so a tap never looks ignored.
+ */
+function QuickActionButton({
+  label,
+  className,
+  onPress,
+  children,
+}: {
+  label: string;
+  className: string;
+  onPress: () => void | Promise<unknown>;
+  children: ReactNode;
+}) {
+  const [pressed, setPressed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const release = () => setPressed(false);
+  return (
+    <button
+      type="button"
+      data-widget-action
+      aria-label={label}
+      title={label}
+      aria-busy={busy || undefined}
+      disabled={busy}
+      className={clsx(
+        'widget-action relative flex h-8 w-8 select-none items-center justify-center rounded-xl [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none',
+        pressed ? 'scale-[0.86] brightness-90 transition-transform duration-75 ease-out' : 'scale-100 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
+        className,
+      )}
+      onPointerDown={() => {
+        setPressed(true);
+        haptic('select');
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onPointerLeave={release}
+      onClick={() => {
+        if (busy) return;
+        const result = onPress();
+        if (result && typeof (result as Promise<unknown>).then === 'function') {
+          setBusy(true);
+          void (result as Promise<unknown>).finally(() => setBusy(false));
+        }
+      }}
+    >
+      <span className={clsx('flex transition-opacity', busy && 'opacity-0')}>{children}</span>
+      {busy && (
+        <span
+          className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+          aria-hidden
+        />
+      )}
+    </button>
   );
 }

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Widget buttons feel like buttons
+
+- Home's widget buttons (log food, start or resume a workout) press in as your finger lands,
+  give a light tap on the phone, spring back, and show a spinner while the workout starts.
+
 ## 2026-12-04: Workout photo in a post, camera button
 
 - In the app, a workout's photo can be added to its post again.

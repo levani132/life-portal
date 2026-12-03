@@ -237,7 +237,7 @@ export function Dashboard() {
                 card.quickAction?.kind === 'log-food'
                   ? () => setLogging(mealContextNow().slot)
                   : card.quickAction?.kind === 'start-workout'
-                    ? () => void startWorkout(card.quickAction?.plan)
+                    ? () => startWorkout(card.quickAction?.plan)
                     : card.quickAction?.kind === 'resume-workout'
                       ? () => router.push('/training')
                       : undefined
