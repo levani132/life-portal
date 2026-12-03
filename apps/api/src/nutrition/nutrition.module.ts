@@ -5,6 +5,7 @@ import {
   HealthConnection,
   HealthConnectionSchema,
   HealthController,
+  HealthKeyGuard,
   HealthService,
 } from './health.service';
 import { NutritionPublicationService } from './nutrition-publication.service';
@@ -412,6 +413,7 @@ export class NutritionController {
   ],
   providers: [
     HealthService,
+    HealthKeyGuard,
     NutritionService,
     BrandsService,
     OpenFoodFactsProvider,

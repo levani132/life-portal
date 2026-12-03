@@ -1,4 +1,20 @@
-import { BadRequestException, Body, Controller, Delete, forwardRef, Get, Inject, Injectable, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  CanActivate,
+  Controller,
+  Delete,
+  ExecutionContext,
+  forwardRef,
+  Get,
+  Inject,
+  Injectable,
+  Post,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
+import { createHash, randomBytes } from 'node:crypto';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import {
@@ -17,8 +33,8 @@ import {
 import { Type } from 'class-transformer';
 import { addDays } from '@life-portal/shared-domain';
 import type { HealthSample } from '@life-portal/shared-types';
-import { CurrentUser } from '../auth/current-user.decorator';
-import { RequireModule } from '../access/access.module';
+import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
+import { AccessService, RequireModule } from '../access/access.module';
 import { NutritionService } from './nutrition.service';
 /**
  * One Health connection per account (LP-132: the iPhone app reading Apple Health; until then a
@@ -32,6 +48,13 @@ export class HealthConnection {
   @Prop() lastSync?: string;
   @Prop() lastUploadAt?: string;
   @Prop() lastReceivedCount?: number;
+  /**
+   * LP-132: upload keys for the iPhone's background weigh-ins (a scale's reading arrives while
+   * the app is closed, with no session to use). SHA-256 only, newest last, at most
+   * `MAX_DEVICE_KEYS`; each can only send Health readings for this account. Disconnecting deletes them.
+   */
+  @Prop({ type: [{ hash: String, createdAt: String }], default: undefined })
+  deviceKeys?: { hash: string; createdAt: string }[];
 }
 @Schema({ collection: 'nutrition_health_days' })
 export class HealthDay {
@@ -57,6 +80,9 @@ class WeightDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/) day!: string;
   @Type(() => Number) @IsInt() @Min(20_000) @Max(400_000) weightGrams!: number;
 }
+
+export const MAX_DEVICE_KEYS = 5;
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** At most a month of hours for both kinds, and a year of daily weights. */
 export const HEALTH_MAX_HOURS = 2 * 24 * 31;
@@ -116,6 +142,27 @@ export class HealthService {
     await this.model.deleteOne({ userId });
     await this.days.deleteMany({ userId });
     return { paired: false };
+  }
+
+  /**
+   * LP-132: a key for this phone's background uploads. Returned once; only its hash is kept. The
+   * oldest goes when there are more than `MAX_DEVICE_KEYS` (phones replaced, the app reinstalled).
+   */
+  async deviceKey(userId: string): Promise<{ key: string }> {
+    const key = randomBytes(32).toString('base64url');
+    await this.model.updateOne(
+      { userId },
+      { $set: { paired: true }, $push: { deviceKeys: { $each: [{ hash: sha256(key), createdAt: new Date().toISOString() }], $slice: -MAX_DEVICE_KEYS } } },
+      { upsert: true },
+    );
+    return { key };
+  }
+
+  /** The account a background upload key belongs to, or nothing. */
+  async ownerOfKey(key: unknown): Promise<string | null> {
+    if (typeof key !== 'string' || key.length < 20 || key.length > 100) return null;
+    const row = await this.model.findOne({ paired: true, 'deviceKeys.hash': sha256(key) }).select('userId').lean();
+    return row?.userId ?? null;
   }
 
   /** Stores the hours the app read. Connecting is implicit: the first upload pairs. */
@@ -183,6 +230,24 @@ export class HealthService {
   }
 }
 
+/** LP-132: lets a background upload in with its key (`x-health-key`), never with a session. */
+@Injectable()
+export class HealthKeyGuard implements CanActivate {
+  constructor(
+    private readonly health: HealthService,
+    private readonly access: AccessService,
+  ) {}
+
+  async canActivate(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest<{ headers: Record<string, string | undefined>; healthUserId?: string }>();
+    const userId = await this.health.ownerOfKey(req.headers['x-health-key']);
+    if (!userId) throw new UnauthorizedException('This Health upload key is not valid. Open LifePortal to renew it.');
+    await this.access.require(userId, 'nutrition');
+    req.healthUserId = userId;
+    return true;
+  }
+}
+
 @RequireModule('nutrition')
 @Controller('nutrition/health')
 export class HealthController {
@@ -199,10 +264,31 @@ export class HealthController {
     return this.health.revoke(userId);
   }
 
+  /** LP-132: a key for this phone's background weigh-ins. */
+  @Post('device-key')
+  deviceKey(@CurrentUser('userId') userId: string) {
+    return this.health.deviceKey(userId);
+  }
+
+  /**
+   * LP-132: what the iPhone sends from the background (a scale's weigh-in), with its key instead
+   * of a session: `@TokenAuth()`, never `@Public()`. Same body and rules as `native`.
+   */
+  @TokenAuth()
+  @UseGuards(HealthKeyGuard)
+  @Post('device-upload')
+  async deviceUpload(@Req() req: { healthUserId: string }, @Body() dto: NativeHealthUploadDto) {
+    return this.store(req.healthUserId, dto);
+  }
+
   /** LP-132: what the iPhone app read from Apple Health since its last upload. */
   @Post('native')
-  async native(@CurrentUser('userId') userId: string, @Body() dto: NativeHealthUploadDto) {
-    const { received } = await this.health.storeHours(userId, dto.hours);
+  native(@CurrentUser('userId') userId: string, @Body() dto: NativeHealthUploadDto) {
+    return this.store(userId, dto);
+  }
+
+  private async store(userId: string, dto: NativeHealthUploadDto) {
+    const { received } = dto.hours.length ? await this.health.storeHours(userId, dto.hours) : { received: 0 };
     const weighIns = dto.weights?.length ? await this.nutrition.importWeighIns(userId, 'appleHealth', dto.weights) : 0;
     return { received, weighIns };
   }

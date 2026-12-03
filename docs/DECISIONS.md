@@ -3638,3 +3638,14 @@ idempotent. Health weights become weigh-ins but never replace a person's own, an
 an imported day theirs (`weigh_ins.source`). The bank-message Shortcut (spending) is unrelated
 and stays.
 
+## 2026-12-03: Background weigh-ins use a narrow upload key, not the session (LP-132)
+
+A scale's reading can wake the app while it is closed, when the web app may not be running. The
+native side cannot use the person's session: the access token is short-lived, and refreshing it
+from the background would rotate the refresh token under the web app, whose next refresh would
+then be seen as a replay and end the session. So each phone gets its own key, made from a signed-in
+request, kept in the Keychain, stored on the server only as a hash, able to send Health readings
+for that one account and nothing else (`@TokenAuth()` + `HealthKeyGuard`), and revoked by
+Disconnect. Writing to Health reads what the server already returns instead of hooking every
+place that logs (offline queue included), and is idempotent by Health's own sync identifiers.
+

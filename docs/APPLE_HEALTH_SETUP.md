@@ -25,9 +25,29 @@ website too.** Only the owner used it, and a Shortcut is not acceptable for prod
 - The app needs the **HealthKit capability** (Xcode → App target → Signing & Capabilities →
   + Capability → HealthKit). Without it the plugin answers `unavailable` and the app says so.
 
-Still to do (LP-132 step 2): writing our workouts, weigh-ins and nutrition to Health, workouts
-from other apps, and background delivery (`HKObserverQuery`) so a scale's weigh-in arrives
-without opening the app.
+## Step 2: writing, and weigh-ins in the background
+
+- **Writing** (Settings → Apple Health → Save to Apple Health; each kind its own switch and its own
+  permission, asked when switched on; `lp.health.write:<userId>` on the phone). After each sync,
+  `writeToHealth()` writes what the server has: finished workouts of the last 30 days (strength
+  training), weigh-ins typed in LifePortal (never one with `source`, so nothing echoes), and the
+  meals of today and yesterday (energy, protein, carbs, fat). Workouts and weigh-ins carry
+  `HKMetadataKeySyncIdentifier` `lifeportal:<kind>:<id>` and a version, so Health replaces them on
+  a rewrite; a day's meals replace everything LifePortal wrote for that day, so a deleted meal goes
+  too. Reading skips samples LifePortal wrote itself (by bundle id).
+- **Background weigh-ins**: `LpHealthBackground` (started in `AppDelegate` at every launch) keeps
+  an `HKObserverQuery` on body mass with background delivery, reads what is new with an
+  `HKAnchoredObjectQuery` (the anchor moves only after a delivered upload) and posts the day's
+  latest weights to `POST /nutrition/health/device-upload` with the phone's **upload key**
+  (`x-health-key`), never the person's session: refreshing the session from the background would
+  race the web app's own and sign the person out. The key comes from `POST
+  /nutrition/health/device-key` once per phone and account, is kept in the Keychain (after first
+  unlock, this device only), can only send Health readings for that account, and is stored on the
+  server as a SHA-256 (`nutrition_health.deviceKeys`, newest five). Disconnect deletes the
+  connection and so every key; sign-out deletes the phone's copy. Needs the "HealthKit Background
+  Delivery" capability; without it the scale's weigh-ins arrive when the app opens.
+
+Still to do: workouts from other apps (shown in Training, not counted as ours).
 
 ## Model and coverage policy
 

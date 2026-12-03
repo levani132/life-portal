@@ -69,3 +69,27 @@ it('disconnecting deletes the imported samples, and keeps weigh-ins', async () =
   expect(await api.db.collection('nutrition_health_days').countDocuments({ userId: ana.id })).toBe(0);
   expect((await api.call<WeighIn[]>(ana, 'GET', '/nutrition/weigh-ins')).body).toHaveLength(1);
 });
+
+it('takes background weigh-ins with a device key, for that account only, until Disconnect', async () => {
+  const ana = await api.account('ana');
+  const { key } = (await api.call<{ key: string }>(ana, 'POST', '/nutrition/health/device-key')).body;
+  const send = (headers: Record<string, string>) =>
+    fetch(`${api.url}/nutrition/health/device-upload`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ hours: [], weights: [{ day: day(0), weightGrams: 72_300 }] }),
+    });
+  expect((await send({ 'x-health-key': 'not-a-real-key-not-a-real-key' })).status).toBe(401);
+  expect((await send({})).status).toBe(401);
+  const sent = await send({ 'x-health-key': key });
+  expect(sent.status).toBe(201);
+  expect(await sent.json()).toMatchObject({ weighIns: 1 });
+  expect((await api.call<WeighIn[]>(ana, 'GET', '/nutrition/weigh-ins')).body).toEqual([
+    expect.objectContaining({ day: day(0), weightGrams: 72_300, source: 'appleHealth' }),
+  ]);
+  // The key is not a session: it opens nothing else.
+  const other = await fetch(`${api.url}/nutrition/weigh-ins`, { headers: { 'x-health-key': key } });
+  expect(other.status).toBe(401);
+  await api.call(ana, 'DELETE', '/nutrition/health');
+  expect((await send({ 'x-health-key': key })).status).toBe(401);
+});

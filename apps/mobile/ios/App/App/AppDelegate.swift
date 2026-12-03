@@ -7,7 +7,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // LP-132: a scale's weigh-in can wake the app in the background. HealthKit needs the observer
+        // set up at every launch, before anything else, to deliver it.
+        LpHealthBackground.shared.start()
         return true
     }
 

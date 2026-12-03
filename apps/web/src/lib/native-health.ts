@@ -1,7 +1,9 @@
 'use client';
 
 import { registerPlugin } from '@capacitor/core';
-import { api } from './api';
+import type { MealEntry, NutritionOverview, SessionPage, WeighIn } from '@life-portal/shared-types';
+import { api, API_URL } from './api';
+import { todayLocal } from './local-day';
 import { nativePluginAvailable } from './native';
 
 /**
@@ -23,8 +25,16 @@ interface WeightReading {
   grams: number;
   source?: string;
 }
+export type WriteKind = 'workouts' | 'weight' | 'nutrition';
 interface LpHealth {
   isAvailable(): Promise<{ available: boolean }>;
+  requestWriteAuthorization(options: { kinds: WriteKind[] }): Promise<Partial<Record<WriteKind, boolean>>>;
+  writeStatus(options: { kinds: WriteKind[] }): Promise<Partial<Record<WriteKind, boolean>>>;
+  writeWorkouts(options: { workouts: { id: string; version: number; start: string; end: string }[] }): Promise<{ saved: number }>;
+  writeWeights(options: { weights: { id: string; version: number; at: string; grams: number }[] }): Promise<{ saved: number }>;
+  writeMeals(options: { start: string; end: string; meals: { id: string; at: string; kcal: number; proteinG: number; carbG: number; fatG: number }[] }): Promise<{ saved: number }>;
+  setBackgroundUpload(options: { url: string; key: string }): Promise<void>;
+  clearBackgroundUpload(): Promise<void>;
   requestAuthorization(): Promise<{ granted: boolean }>;
   readActivity(options: { since: string }): Promise<{ hours: ActivityHour[] }>;
   readWeights(options: { since: string }): Promise<{ weights: WeightReading[] }>;
@@ -57,12 +67,139 @@ export function healthConnectedHere(userId: string): boolean {
   }
 }
 
-/** Forgets that this phone syncs Health for this account (Disconnect, sign-out). */
+/** Forgets that this phone syncs Health for this account (Disconnect, sign-out), and its upload key. */
 export function forgetHealthHere(userId: string): void {
   try {
     localStorage.removeItem(syncedKey(userId));
+    localStorage.removeItem(writeKey(userId));
+    localStorage.removeItem(backgroundKey(userId));
   } catch {
     /* nothing kept */
+  }
+  if (healthAvailable()) void LpHealth.clearBackgroundUpload().catch(() => undefined);
+}
+
+// ------------------------------------------------------------------ writing (LP-132 step 2)
+
+const writeKey = (userId: string) => `lp.health.write:${userId}`;
+const backgroundKey = (userId: string) => `lp.health.background:${userId}`;
+
+/** Which kinds this phone saves to Apple Health for this account (each switched on in Settings). */
+export function writeChoices(userId: string): Record<WriteKind, boolean> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(writeKey(userId)) ?? '{}') as Partial<Record<WriteKind, boolean>>;
+    return { workouts: kept.workouts === true, weight: kept.weight === true, nutrition: kept.nutrition === true };
+  } catch {
+    return { workouts: false, weight: false, nutrition: false };
+  }
+}
+
+/**
+ * Switches one kind on or off. On asks iOS first (the system sheet, for that kind only) and stays
+ * off if iOS says no; then writes what there is.
+ */
+export async function setWriting(userId: string, kind: WriteKind, on: boolean): Promise<boolean> {
+  const choices = writeChoices(userId);
+  if (on) {
+    const status = await LpHealth.requestWriteAuthorization({ kinds: [kind] });
+    on = status[kind] === true;
+  }
+  choices[kind] = on;
+  try {
+    localStorage.setItem(writeKey(userId), JSON.stringify(choices));
+  } catch {
+    /* kept for this session only */
+  }
+  if (on) await writeToHealth(userId).catch(() => undefined);
+  return on;
+}
+
+/** `yyyy-mm-dd` in the phone's own calendar. */
+const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+/** When a meal goes into Health: when it was logged, if that was on its day; else the slot's usual hour. */
+export function mealTime(entry: Pick<MealEntry, 'day' | 'slot' | 'createdAt'>): Date {
+  const logged = entry.createdAt ? new Date(entry.createdAt) : null;
+  if (logged && localDay(logged) === entry.day) return logged;
+  const [y, m, d] = entry.day.split('-').map(Number);
+  const hour = { breakfast: 8, lunch: 13, dinner: 19, snack: 16 }[entry.slot as string] ?? 12;
+  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1, hour);
+}
+
+/**
+ * Writes to Apple Health what the server has, for the kinds switched on: finished workouts and
+ * weigh-ins typed in LifePortal from the last 30 days, and the meals of today and yesterday. Each
+ * carries its id, so writing it again replaces it; a day's meals replace that day's earlier ones,
+ * so a deleted meal goes too. A weigh-in that came from Health is never written back.
+ */
+export async function writeToHealth(userId: string): Promise<void> {
+  if (!healthAvailable()) return;
+  const choices = writeChoices(userId);
+  const since = Date.now() - 30 * 86_400_000;
+  if (choices.workouts) {
+    const page = await api.get<SessionPage>('/training/sessions');
+    const workouts = page.sessions
+      .filter((session) => session.status === 'finished' && session.endedAt && Date.parse(session.endedAt) >= since)
+      .map((session) => ({
+        id: `workout:${session.id}`,
+        // A changed end time is a new version, so Health replaces the old one.
+        version: Math.floor(Date.parse(session.endedAt as string) / 1000),
+        start: session.startedAt,
+        end: session.endedAt as string,
+      }));
+    if (workouts.length) await LpHealth.writeWorkouts({ workouts });
+  }
+  if (choices.weight) {
+    const rows = await api.get<WeighIn[]>('/nutrition/weigh-ins');
+    const weights = rows
+      .filter((row) => !row.source && Date.parse(`${row.day}T12:00:00`) >= since)
+      .map((row) => {
+        const [y, m, d] = row.day.split('-').map(Number);
+        return { id: `weighin:${row.id}`, version: row.version ?? 0, at: new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1, 8).toISOString(), grams: row.weightGrams };
+      });
+    if (weights.length) await LpHealth.writeWeights({ weights });
+  }
+  if (choices.nutrition) {
+    const today = todayLocal();
+    const [ty, tm, td] = today.split('-').map(Number);
+    for (const back of [0, 1]) {
+      const date = new Date(ty ?? 1970, (tm ?? 1) - 1, (td ?? 1) - back);
+      const day = localDay(date);
+      const overview = await api.get<NutritionOverview>(`/nutrition?today=${today}&day=${day}`);
+      const entries = overview.dayTotals.slots.flatMap((slot) => slot.entries);
+      const end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+      await LpHealth.writeMeals({
+        start: date.toISOString(),
+        end: end.toISOString(),
+        meals: entries.map((entry) => ({
+          id: `meal:${entry.id}`,
+          at: mealTime(entry).toISOString(),
+          kcal: entry.totals.energyKcal,
+          proteinG: entry.totals.proteinMg / 1000,
+          carbG: entry.totals.carbMg / 1000,
+          fatG: entry.totals.fatMg / 1000,
+        })),
+      });
+    }
+  }
+}
+
+/**
+ * Once per phone and account: a key for background weigh-ins (a scale's reading arrives while the
+ * app is closed). The key can only send Health readings; Disconnect revokes it, sign-out deletes it.
+ */
+async function ensureBackgroundUpload(userId: string): Promise<void> {
+  try {
+    if (localStorage.getItem(backgroundKey(userId))) return;
+  } catch {
+    return;
+  }
+  const { key } = await api.post<{ key: string }>('/nutrition/health/device-key');
+  await LpHealth.setBackgroundUpload({ url: `${API_URL}/nutrition/health/device-upload`, key });
+  try {
+    localStorage.setItem(backgroundKey(userId), '1');
+  } catch {
+    /* asked again next time */
   }
 }
 
@@ -132,6 +269,9 @@ export async function syncHealth(userId: string, { ask = false } = {}): Promise<
       } catch {
         /* the next sync rereads a little more */
       }
+      // Step 2: what LifePortal has goes to Health, and the scale may report while the app is closed.
+      await writeToHealth(userId).catch(() => undefined);
+      await ensureBackgroundUpload(userId).catch(() => undefined);
       return { hours: hours.length, weighIns };
     } finally {
       running = null;

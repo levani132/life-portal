@@ -19,6 +19,7 @@ import { endsSession } from './load-error';
 import { openVault } from './token-vault';
 import { forgetAppLock } from './app-lock';
 import { forgetWallpaper } from './wallpaper-cache';
+import { forgetHealthHere } from './native-health';
 import { forgetUser, rememberedUser, rememberUser } from './offline/account';
 import { deleteOfflineData, endOffline, outbox, startOffline } from './offline/runtime';
 import { PendingLogout } from '../components/pending-logout';
@@ -157,6 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forgetUser();
     forgetAppLock();
     void forgetWallpaper();
+    if (user) forgetHealthHere(user.id);
     setOfflineSession(false);
     setUser(null);
     await mutate(() => true, undefined, { revalidate: false });

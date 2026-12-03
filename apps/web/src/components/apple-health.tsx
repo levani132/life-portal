@@ -6,7 +6,16 @@ import type { ActivityAdjustment } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
-import { forgetHealthHere, healthAvailable, healthConnectedHere, syncHealth, SYNC_EVERY_MS } from '../lib/native-health';
+import {
+  forgetHealthHere,
+  healthAvailable,
+  healthConnectedHere,
+  setWriting,
+  syncHealth,
+  SYNC_EVERY_MS,
+  writeChoices,
+  type WriteKind,
+} from '../lib/native-health';
 import { ErrorNote, Panel } from './ui';
 import { HealthActivityChart } from './health-activity-chart';
 
@@ -205,6 +214,7 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
             </button>
           )}
         </div>
+        {inApp && here && user && <SaveToHealth userId={user.id} />}
         {paired && (
           <button type="button" className="text-xs text-danger underline" disabled={busy} onClick={() => void disconnect()}>
             Disconnect &amp; delete imported activity
@@ -212,5 +222,54 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
         )}
       </div>
     </Panel>
+  );
+}
+
+const WRITE_KINDS: { kind: WriteKind; label: string; hint: string }[] = [
+  { kind: 'workouts', label: 'Workouts', hint: 'Each finished workout, as strength training.' },
+  { kind: 'weight', label: 'Weigh-ins', hint: 'The ones you enter here; never one that came from Health.' },
+  { kind: 'nutrition', label: 'Meals', hint: 'Calories, protein, carbs and fat of what you log.' },
+];
+
+/** LP-132 step 2: what this phone saves to Apple Health, each its own switch and its own permission. */
+function SaveToHealth({ userId }: { userId: string }) {
+  const [choices, setChoices] = useState(() => writeChoices(userId));
+  const [busy, setBusy] = useState<WriteKind | null>(null);
+  const [refused, setRefused] = useState<WriteKind | null>(null);
+  return (
+    <fieldset className="space-y-2 rounded-xl border border-border p-3">
+      <legend className="px-1 text-xs font-medium text-ink-muted">Save to Apple Health</legend>
+      {WRITE_KINDS.map(({ kind, label, hint }) => (
+        <label key={kind} className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-accent-solid"
+            checked={choices[kind]}
+            disabled={busy !== null}
+            onChange={(event) => {
+              const on = event.target.checked;
+              setBusy(kind);
+              setRefused(null);
+              void setWriting(userId, kind, on)
+                .then((now) => {
+                  setChoices(writeChoices(userId));
+                  if (on && !now) setRefused(kind);
+                })
+                .catch(() => setRefused(kind))
+                .finally(() => setBusy(null));
+            }}
+          />
+          <span className="text-sm">
+            {label}
+            <span className="block text-xs text-ink-muted">{hint}</span>
+            {refused === kind && (
+              <span className="block text-xs text-warning">
+                Not allowed. Turn it on in the Health app → Sharing → Apps → LifePortal, then try again.
+              </span>
+            )}
+          </span>
+        </label>
+      ))}
+    </fieldset>
   );
 }

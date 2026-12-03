@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Saving to Apple Health, and weigh-ins in the background
+
+- Settings → Apple Health → Save to Apple Health: your workouts, the weigh-ins you enter and your
+  meals can go into Apple Health, each its own switch.
+- A smart scale's weigh-in now reaches LifePortal even while the app is closed. (LP-132)
+
 ## 2026-12-03: Apple Health without a Shortcut
 
 - The iPhone app connects to Apple Health itself: Settings → Apple Health → Connect. Steps and

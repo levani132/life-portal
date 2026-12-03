@@ -466,7 +466,11 @@ disconnect, POST `/native` with `{hours, weights}`: hourly totals of steps and a
 (each stored as one sample with id `type:start`, so an hour sent again replaces itself; at most
 `HEALTH_MAX_HOURS` per request) and one weight per day, imported as weigh-ins with
 `source: 'appleHealth'` only where the person has none of their own (`importWeighIns`; an edit in
-the app clears `source`). `weigh_ins.source` is the one schema addition.
+the app clears `source`). `weigh_ins.source` is one schema addition; the other is
+`nutrition_health.deviceKeys` (SHA-256 of each phone's background upload key, newest five):
+`POST /device-key` makes one, `POST /device-upload` takes the same body with `x-health-key`
+instead of a session (`@TokenAuth()`, `HealthKeyGuard`). Writing to Health is the phone's own
+work, from what these APIs already return (see the Apple Health doc).
 
 Food retains calories/protein/carbs/fat and adds a distinct Activity adjustment without a ring.
 Main calorie denominator is already adjusted. Macro targets remain the starting model's goals.
