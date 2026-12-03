@@ -129,6 +129,17 @@ hides the launch screen. Inside the app:
   from a 16px root, so a larger root would scale whole layouts, not only text; it needs a pass
   per screen first.
 
+### Camera (LP-131)
+
+The cameras stay the web's (`getUserMedia`): Capacitor's web view grants the page the camera and
+microphone itself once the system has said yes (iOS: `requestMediaCapturePermissionFor`; Android:
+`onPermissionRequest` → the runtime permission), so the system asks once and remembers. That is
+why `lib/camera-stream.ts` stops the camera the moment it is put away in the app (the indicator
+goes off), while the website keeps it paused for 10 minutes to spare iOS Safari's prompt. The
+permission texts are in `Info.plist` (camera, microphone, adding to Photos) and the Android
+manifest (`CAMERA`, `RECORD_AUDIO`). Still the web's: barcode reading (zxing WebAssembly) and
+the photo size the browser gives; a native capture and Vision / ML Kit barcodes are a later step.
+
 ### Session and app lock (LP-142)
 
 - **Tokens in the Keychain / Keystore**: `lib/token-vault.ts`, through

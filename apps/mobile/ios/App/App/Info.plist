@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>LifePortal uses the camera to photograph meals, scan barcodes and take photos and videos for your posts and workouts.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>LifePortal records sound only while you film a video for a post.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>LifePortal saves the share images you make to your photos when you ask it to.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>LifePortal uses Face ID to unlock the app when you turn on App lock.</string>
     <key>CAPACITOR_DEBUG</key>

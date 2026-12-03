@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: The camera in the app
+
+- In the iPhone and Android app the camera asks for permission once, and turns off (with its
+  indicator) as soon as you close it; it opens again without asking. (LP-131)
+
 ## 2026-12-03: Google in the app, and Sign in with Apple
 
 - Continue with Google now works in the iPhone and Android app: Google opens in the phone's secure
