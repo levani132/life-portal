@@ -25,6 +25,26 @@ const topDialog = (): Element | null => {
 };
 const dark = () => document.documentElement.dataset['theme'] === 'dark';
 
+/** Whether at least half of the button is inside the screen and every container that clips it. */
+function mostlyShown(el: HTMLElement, rect: DOMRect): boolean {
+  let top = Math.max(rect.top, 0);
+  let left = Math.max(rect.left, 0);
+  let bottom = Math.min(rect.bottom, window.innerHeight);
+  let right = Math.min(rect.right, window.innerWidth);
+  for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') return false;
+    if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+    const box = parent.getBoundingClientRect();
+    top = Math.max(top, box.top);
+    left = Math.max(left, box.left);
+    bottom = Math.min(bottom, box.bottom);
+    right = Math.min(right, box.right);
+    if (bottom <= top || right <= left) return false;
+  }
+  return (bottom - top) * (right - left) >= (rect.width * rect.height) / 2;
+}
+
 /** How long after a scroll, touch or resize the buttons keep being measured (the header settles). */
 const FOLLOW_MS = 700;
 let followUntil = 0;
@@ -39,8 +59,9 @@ function tick() {
   for (const { spec, el } of entries.values()) {
     if (top && !top.contains(el)) continue;
     const rect = el.getBoundingClientRect();
-    // A button scrolled or slid out of sight (the header hidden) is left out.
-    if (rect.width === 0 || rect.bottom <= 0) continue;
+    // A button scrolled or slid out of sight (the header hidden), or clipped away by its container
+    // (the new post page's camera, folded to nothing), is left out (LP-167).
+    if (rect.width === 0 || rect.bottom <= 0 || !mostlyShown(el, rect)) continue;
     buttons.push({ ...spec, x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) });
   }
   const message = JSON.stringify({ buttons, hidden: false, dark: dark() });

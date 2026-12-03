@@ -120,7 +120,7 @@ export function CameraView({
     }
   }
 
-  useHardwareShutter(!recording, () => void takePhoto());
+  useHardwareShutter(active && !recording, () => void takePhoto());
 
   async function startRecording() {
     const type = recorderType();

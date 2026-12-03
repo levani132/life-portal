@@ -58,6 +58,7 @@ import { PublishedFoodMacros, PublishedNutritionSummary } from './published-nutr
 import { ErrorNote, Spinner } from './ui';
 import { requestNotificationOffer } from './notifications';
 import { NativeGlassButton } from './native-glass-button';
+import { fetchStoredFile } from '../lib/stored-file';
 
 const audiences = {
   private: { label: 'Only me', icon: Lock },
@@ -949,12 +950,9 @@ function WorkoutPhotoOffer({ sessionId, hidden, onAdd }: { sessionId: string; hi
         disabled={state === 'adding'}
         onClick={() => {
           setState('adding');
-          fetch(url, { mode: 'cors', cache: 'no-store' })
-            .then((response) => {
-              if (!response.ok) throw new Error(String(response.status));
-              return response.blob();
-            })
+          fetchStoredFile(url)
             .then((blob) => {
+              if (!blob) throw new Error('unreadable');
               onAdd(new File([blob], 'workout.jpg', { type: blob.type || 'image/jpeg' }));
               setState('added');
             })

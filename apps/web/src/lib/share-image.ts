@@ -4,6 +4,7 @@ import { macroShares, ringArcs } from '@life-portal/shared-domain';
 import { MACRO_HEX } from './macro-colors';
 import type { FoodPost } from '@life-portal/shared-types';
 import { shareFile } from './share';
+import { fetchStoredFile } from './stored-file';
 
 /**
  * The post as a 1080×1920 Story image (spec 017), drawn in the browser from what the viewer
@@ -26,9 +27,8 @@ const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Georgian
  */
 async function loadImage(url: string): Promise<ImageBitmap | null> {
   try {
-    const response = await fetch(url, { mode: 'cors', cache: 'no-store' });
-    if (!response.ok) return null;
-    return await createImageBitmap(await response.blob());
+    const blob = await fetchStoredFile(url);
+    return blob ? await createImageBitmap(blob) : null;
   } catch {
     return null;
   }

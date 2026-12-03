@@ -14,6 +14,7 @@ import { useSocialApi } from '../lib/social-hooks';
 import { THEME_APPLIED_EVENT } from '../lib/theme-runtime';
 import { keepWallpaper, keptWallpaper } from '../lib/wallpaper-cache';
 import { ErrorNote, Modal } from './ui';
+import { fetchStoredFile } from '../lib/stored-file';
 
 /** Where a wallpaper's picture is: a preset ships with the app, an own photo is a signed link. */
 export function wallpaperSrc(wallpaper: PortalWallpaper): string {
@@ -224,9 +225,9 @@ export function OwnWallpaper({ enabled }: { enabled: boolean }) {
 /** The average colour of a picture's top edge, or nothing when it cannot be read. */
 async function topColour(url: string): Promise<string | undefined> {
   try {
-    const response = await fetch(url, { mode: 'cors', cache: 'no-store' });
-    if (!response.ok) return undefined;
-    const bitmap = await createImageBitmap(await response.blob());
+    const blob = await fetchStoredFile(url);
+    if (!blob) return undefined;
+    const bitmap = await createImageBitmap(blob);
     const canvas = document.createElement('canvas');
     canvas.width = 32;
     canvas.height = 2;

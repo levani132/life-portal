@@ -310,6 +310,18 @@ Control is asked for with `AVCaptureEventInteraction` (iOS 17.2+), but iOS deliv
 app running its own capture session, and the web view's camera is not one, so it may not fire;
 that would need a native camera screen. Presses within 400 ms are one.
 
+### Stored photos read by the app (LP-167)
+
+A page that needs a stored photo's bytes (the workout photo added to a post, the share image, the
+wallpaper's top colour) reads it with `fetchStoredFile()` (`lib/stored-file.ts`): a CORS fetch in
+a browser, `CapacitorHttp` in the app, whose page origin the bucket's CORS rule may not list. The
+link is the same signed, expiring one. Uploads still go from the page, so the bucket's CORS rule
+must list the app origins (`docs/modules/posts.md`).
+
+Native glass buttons are drawn only when at least half of the button is on screen and inside
+every container that clips it, so a button in a folded panel (the new post page's camera) is not
+drawn over the page.
+
 ## Builds (LP-145)
 
 `.github/workflows/native.yml` builds the bundle into `www` first, and runs when `apps/mobile/**`,

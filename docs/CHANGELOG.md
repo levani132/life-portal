@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Workout photo in a post, camera button
+
+- In the app, a workout's photo can be added to its post again.
+- The camera's switch button no longer floats over the new post page once the camera is folded
+  away, and the volume buttons take a photo only while the camera is open.
+
 ## 2026-12-04: Starting a workout no longer hangs
 
 - In the iPhone app, starting a workout (or any saved-on-the-phone action) could stay on
