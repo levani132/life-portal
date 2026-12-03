@@ -116,9 +116,14 @@ build on macOS (to catch a broken project; macOS minutes cost ten times Linux on
 (`keytool -genkeypair -v -keystore lifeportal-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`)
 and stored it as repository secrets: `ANDROID_UPLOAD_KEYSTORE` (the file, base64),
 `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD`.
-Running the `native` workflow by hand adds the `android-release` job: `bundleRelease` signed with
-it, uploaded as the artifact `LifePortal-android-release-<n>`; its build number is the run number
-and its version `vars.LP_APP_VERSION` (default 1.0). Upload it to a Play testing track. Play App
+**A store release** is the `android-release` job, started by hand (Actions → native → Run
+workflow, optionally with a version like `1.2.0`; empty takes the last `android-v*` tag and adds 1
+to its last number) or by pushing a tag `android-v<x.y.z>`. It builds `bundleRelease` signed with
+that key, keeps it as the artifact `LifePortal-android-<version>-build-<n>` (the build number is
+the run number), and, when run by hand, tags the commit `android-v<version>`. A tag made with the
+workflow's own token starts no run, so this cannot loop; a version whose tag exists is refused. The
+check builds (debug APK, iOS simulator) run only on pushes to `main` that change the native project.
+Upload it to a Play testing track. Play App
 Signing re-signs it with Google's key, so a lost upload key can be reset by Google. The key is
 written to the runner's temp folder only for the build and deleted after.
 

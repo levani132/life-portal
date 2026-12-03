@@ -2,8 +2,8 @@
 # caught without a Mac at hand. Each carries the web app's bundle as of that commit (LP-130; later
 # changes reach installed apps as live updates). Android gives a debug APK as an artifact,
 # installable on a phone straight away; iOS builds for the simulator, unsigned. Signed TestFlight and Play builds come
-# with the store accounts (LP-145). macOS minutes cost ten times Linux ones, so this runs only
-# when the native project changes, or by hand.
+# with the store accounts (LP-145). macOS minutes cost ten times Linux ones, so the check builds run
+# only when the native project changes; running the workflow by hand is a store release.
 name: native
 
 on:
@@ -14,14 +14,24 @@ on:
       - 'apps/web/scripts/build-native-bundle.mjs'
       - 'apps/web/next.config.js'
       - '.github/workflows/native.yml'
+    # A release tag pushed by hand builds that version (see android-release).
+    tags: ['android-v*']
+  # Running it by hand is a store release: it builds, then tags the commit android-v<version>.
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Store version, e.g. 1.1.0 (empty: the last android-v tag with its last number + 1)'
+        required: false
+        default: ''
 
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # The check builds: only for pushes to main that change the native project.
   android:
+    if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -51,19 +61,46 @@ jobs:
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
-  # LP-145: the signed bundle for Google Play, by hand (Actions → native → Run workflow) once the
-  # upload key is in the repository's secrets (docs/modules/native.md). Upload the artifact to a
-  # Play testing track; automatic upload comes later.
+  # LP-145: a store release. Run by hand (Actions → native → Run workflow, optionally with a
+  # version) or by pushing a tag android-v<x.y.z>: the signed bundle for Google Play, then the
+  # commit is tagged (unless a tag started it). Upload the artifact to a Play testing track;
+  # automatic upload comes with the Play service account.
   android-release:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      # To push the release tag.
+      contents: write
     env:
       NX_NO_CLOUD: 'true'
       LP_BUILD_NUMBER: ${{ github.run_number }}
-      LP_APP_VERSION: ${{ vars.LP_APP_VERSION || '1.0' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The version: from the tag that started the run, or the one asked for, or the last one + 1.
+      # A version whose tag already exists is never built again by hand.
+      - name: Decide the version
+        env:
+          ASKED: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#android-v}"; TAGGED=1
+          else
+            LAST=$(git tag -l 'android-v*' --sort=-v:refname | head -1)
+            if [ -n "$ASKED" ]; then VERSION="$ASKED"
+            elif [ -n "$LAST" ]; then V="${LAST#android-v}"; VERSION="${V%.*}.$(( ${V##*.} + 1 ))"
+            else VERSION="1.0.1"; fi
+            TAGGED=0
+            if git rev-parse -q --verify "refs/tags/android-v$VERSION" >/dev/null; then
+              echo "::error::android-v$VERSION was already released. Give a newer version."; exit 1
+            fi
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::'$VERSION' is not a version like 1.2.3"; exit 1; fi
+          echo "LP_APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "LP_TAGGED=$TAGGED" >> "$GITHUB_ENV"
+          echo "### Android $VERSION (build $LP_BUILD_NUMBER)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -94,11 +131,19 @@ jobs:
         if: always()
       - uses: actions/upload-artifact@v4
         with:
-          name: LifePortal-android-release-${{ github.run_number }}
+          name: LifePortal-android-${{ env.LP_APP_VERSION }}-build-${{ github.run_number }}
           path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
+      # A tag made with the workflow's own token never starts another run, so this cannot loop.
+      - name: Tag the release
+        if: env.LP_TAGGED == '0'
+        run: |
+          git tag "android-v$LP_APP_VERSION" "$GITHUB_SHA"
+          git push origin "android-v$LP_APP_VERSION"
+          echo "Tagged android-v$LP_APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
 
   ios:
+    if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: macos-latest
     timeout-minutes: 40
     env:
