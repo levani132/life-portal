@@ -186,4 +186,7 @@ is on in the frame after a tab switch. Nothing about the picture differs between
 2026-12-03): the veil is fixed (no dimming with scroll, since each tab keeps its own scroll), and a
 tab sliding in during a swipe has no background of its own (`html[data-wallpaper] [data-tab-panel]`),
 so only content moves over a still picture. In the native apps LP-78 draws it natively instead.
+On Android (app or browser, `html[data-os='android']`, set by `NativeShell`) the glass panels over
+a wallpaper have no backdrop blur but a dense surface: Android's Chromium tore the blurred edges
+into fragments of text while scrolling (LP-148).
 

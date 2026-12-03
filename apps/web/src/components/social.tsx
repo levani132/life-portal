@@ -455,7 +455,7 @@ export function ProfileView({ userId }: { userId?: string }) {
   return (
     <div className="mx-auto max-w-3xl">
       {wallpaper && <PortalWallpaperLayer wallpaper={wallpaper} />}
-      <section className={wallpaper ? 'relative rounded-xl border border-border/60 bg-surface-raised/55 backdrop-blur-xl' : 'card relative'}>
+      <section className={wallpaper ? 'portal-glass relative rounded-xl border border-border/60 bg-surface-raised/55 backdrop-blur-xl' : 'card relative'}>
         {/* Without a wallpaper, the coloured band runs behind the name and username and ends above
             the photo's bottom edge (owner, 2026-11-28); the photo sits on it. It is drawn behind
             the content, so the space it takes in the layout stays just the buttons' row. */}

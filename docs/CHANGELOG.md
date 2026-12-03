@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: No torn fragments around posts on Android
+
+- On Android, posts and panels over a portal's wallpaper showed broken pieces of text around them
+  while scrolling. There they are now a solid, slightly see-through surface instead of a blur. (LP-148)
+
 ## 2026-12-03: The wallpaper stays perfectly still between tabs
 
 - Swiping or tapping between Home, Messages, Search and your portal no longer moves the

@@ -51,3 +51,29 @@ test('one wallpaper sits behind every tab and is already showing when a tab open
   await expect(page.locator('[data-wallpaper-layer]')).toHaveCount(1);
   await expect(page.locator('[data-wallpaper-layer] img')).toHaveAttribute('data-kept', 'yes');
 });
+
+// LP-148: Android draws a backdrop blur over the fixed wallpaper wrongly while scrolling (torn
+// fragments around the cards), so there the glass over a wallpaper is a dense surface instead.
+test('on Android, the panels over a wallpaper have no backdrop blur', async ({ browser }) => {
+  const ana = await account('Ana');
+  await call(ana, 'GET', '/social/me');
+  await call(ana, 'PUT', '/social/me/wallpaper', { preset: 'dusk' });
+  await call(ana, 'POST', '/posts', { requestId: crypto.randomUUID(), title: '', caption: 'A post over the wallpaper.', audience: 'public' });
+  const context = await browser.newContext({
+    viewport: { width: 412, height: 915 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+  });
+  const page = await context.newPage();
+  await signIn(page, ana);
+  await page.goto('http://localhost:4200/profile');
+  await expect(page.locator('html')).toHaveAttribute('data-os', 'android');
+  await expect(page.locator('html')).toHaveAttribute('data-wallpaper', 'on');
+  const post = page.locator('.portal-post').filter({ visible: true }).first();
+  await expect(post).toBeVisible();
+  expect(await post.evaluate((node) => getComputedStyle(node).backdropFilter)).toBe('none');
+  await snap(page, '15-android-portal');
+  await context.close();
+});

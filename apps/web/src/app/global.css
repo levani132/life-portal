@@ -1039,6 +1039,17 @@ html[data-wallpaper] [data-tab-panel] {
   background-color: transparent;
 }
 
+/*
+ * LP-148: Android's Chromium draws a backdrop blur over the fixed wallpaper wrongly while the page
+ * scrolls (torn fragments of text and shapes around the cards; iOS is fine). Over a wallpaper on
+ * Android the glass panels are a dense, slightly see-through surface instead of a blur.
+ */
+html[data-os='android'][data-wallpaper] :is(.portal-post, .wallpaper-glass, .portal-glass, .home-widget, .glass) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: rgb(var(--surface-raised) / 0.88) !important;
+}
+
 html[data-wallpaper] .wallpaper-glass {
   background-color: rgb(var(--surface-raised) / 0.6);
   -webkit-backdrop-filter: blur(24px) saturate(1.3);
