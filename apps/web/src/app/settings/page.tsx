@@ -5,6 +5,7 @@ import { HealthConnectionSettings } from '../../components/apple-health';
 import { HealthShortcutAdminSetting } from '../../components/health-shortcut-admin-setting';
 import { ThemePreferenceControl } from '../../components/theme-preference';
 import { AppLockSettings } from '../../components/app-lock';
+import { NativeAppInfo } from '../../components/native-app-info';
 import { OfflineDataSettings } from '../../components/offline-data-settings';
 import { ForYouSettings, hasForYou } from '../../components/for-you-preferences';
 import type {
@@ -81,6 +82,9 @@ function Settings() {
         <div className="mb-4 empty:hidden">
           <AppLockSettings />
         </div>
+        <div className="mb-4 empty:hidden">
+          <NativeAppInfo />
+        </div>
         {portal.data.cohort === 'developer' && <HealthShortcutAdminSetting />}
         {portal.data.access.nutrition && (
           <div className="mb-4">
@@ -141,6 +145,7 @@ function Settings() {
         <ThemePreferenceControl />
         <OfflineDataSettings />
         <AppLockSettings />
+        <NativeAppInfo />
         {portal.data.access.nutrition && <HealthConnectionSettings />}
         {portal.data.cohort === 'developer' && <HealthShortcutAdminSetting />}
         <ForYouSettings portal={portal.data} />
