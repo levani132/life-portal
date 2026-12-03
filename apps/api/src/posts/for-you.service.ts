@@ -284,10 +284,16 @@ export class ForYouService {
       const eligible = new Map(
         (await this.feed.forYouEligible(userId, rows, filter)).map((row) => [String(row._id), row]),
       );
-      for (const entry of chunk) {
+      // LP-156: built together (each is several queries), then taken in the ranked order.
+      const cards = await Promise.all(
+        chunk.map((entry) => {
+          const row = eligible.get(entry.postId);
+          return row ? this.feed.forYouCard(userId, row) : Promise.resolve(null);
+        }),
+      );
+      for (const [at, entry] of chunk.entries()) {
         index += 1;
-        const row = eligible.get(entry.postId);
-        const card = row && (await this.feed.forYouCard(userId, row));
+        const card = cards[at];
         if (!card) continue;
         posts.push({ ...card, reasons: this.reasons(entry, card, interests) });
         if (posts.length === pageSize) break;

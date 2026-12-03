@@ -87,6 +87,9 @@ const LINK_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 /** The most people one link-only post is opened to. */
 export const LINK_VIEWERS_MAX = 200;
 
+/** LP-156: posts of a list page built together at once. */
+const CARD_BATCH = 12;
+
 @Injectable()
 export class PostsService {
   constructor(
@@ -621,26 +624,32 @@ export class PostsService {
         .sort({ createdAt: -1, _id: -1 })
         .limit(25)
         .lean();
-      for (const row of rows) {
-        scanned++;
-        last = row;
-        if (String(row._id) === pinnedId) continue;
-        if (
+      const wanted = (row: PostRow) =>
+        String(row._id) !== pinnedId &&
+        !(
           query.authorId === userId &&
           query.preview !== 'normal' &&
           !(
             row.audience === 'public' ||
             (row.audience === 'friends' && query.preview === 'friend')
           )
-        )
-          continue;
-        const card = await this.card(userId, row, shown);
-        if (!card) continue;
-        if (visible.length === 10)
-          return { posts: visible, nextCursor: this.encode(visibleCursor!) };
-        visible.push(card);
-        shown.add(card.id);
-        visibleCursor = row;
+        );
+      // LP-156: each card is several queries; they are built a batch at a time, together, then
+      // taken in order with the same rules (one card per post, ten a page).
+      for (let start = 0; start < rows.length; start += CARD_BATCH) {
+        const batch = rows.slice(start, start + CARD_BATCH);
+        const cards = await Promise.all(batch.map((row) => (wanted(row) ? this.card(userId, row, shown) : Promise.resolve(null))));
+        for (const [at, row] of batch.entries()) {
+          scanned++;
+          last = row;
+          const card = cards[at];
+          if (!card || shown.has(card.id)) continue;
+          if (visible.length === 10)
+            return { posts: visible, nextCursor: this.encode(visibleCursor!) };
+          visible.push(card);
+          shown.add(card.id);
+          visibleCursor = row;
+        }
       }
       if (rows.length < 25) return { posts: visible };
       cursor = this.cursor(this.encode(last!));
@@ -689,15 +698,18 @@ export class PostsService {
       const discoverable = await this.social.discoverableIds([
         ...new Set(rows.map((row) => row.userId)),
       ]);
-      for (const row of rows) {
+      // LP-156: who may read each row is decided together (several queries each), then the rows
+      // are taken in order with the same rules.
+      const authors = await Promise.all(
+        rows.map((row) => (discoverable.has(row.userId) && !notInterested.has(String(row._id)) ? this.readable(userId, row) : Promise.resolve(null))),
+      );
+      for (const [at, row] of rows.entries()) {
         scanned++;
         last = row;
-        if (!discoverable.has(row.userId)) continue;
-        if (notInterested.has(String(row._id))) continue;
+        const author = authors[at];
+        if (!author) continue;
         const count = perAuthor.get(row.userId) ?? 0;
         if (count >= FOR_YOU_AUTHOR_CAP) continue;
-        const author = await this.readable(userId, row);
-        if (!author) continue;
         if (visible.length === PAGE_SIZE && visibleCursor)
           return {
             posts: visible,

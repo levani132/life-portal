@@ -107,7 +107,7 @@ function Portal({ children }: { children: ReactNode }) {
   const [captureMode, setCaptureMode] = useState<'food' | 'post'>('food');
   useEffect(() => setCaptureMode(lastCaptureMode()), [pathname]);
   // The same read as the profile screen, so the tab's photo costs no extra request.
-  const me = useSocialApi<SocialProfile>(user && portal.data?.access.social ? '/social/me?preview=normal' : null);
+  const me = useSocialApi<SocialProfile>(user && portal.data?.access.social ? '/social/me?preview=normal&widgets=none' : null);
   useBadgeCheckOnStart(!!portal.data && !isPage, !!portal.data?.access.nutrition);
   const needsSetup =
     !!portal.data && !portal.data.setupCompleted && !portal.data.setupDismissed;

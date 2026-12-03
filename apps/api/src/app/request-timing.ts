@@ -57,6 +57,8 @@ export function requestTiming(log: (line: string) => void = (line) => Logger.log
  */
 export async function logDatabaseDistance(connection: mongoose.Connection, log: (line: string) => void = (line) => Logger.log(line, 'Timing')) {
   try {
+    // At start the connection is still opening.
+    await connection.asPromise();
     const admin = connection.db?.admin();
     if (!admin) return;
     const times: number[] = [];

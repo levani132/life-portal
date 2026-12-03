@@ -42,8 +42,7 @@ import {
   MaxLength,
   Min,
   MinLength,
-  ValidateIf,
-} from 'class-validator';
+  ValidateIf, IsOptional } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { Response } from 'express';
 import {
@@ -151,12 +150,16 @@ class ListDto extends DatedQuery {
   @IsIn(['friends', 'incoming', 'outgoing', 'blocked']) kind: ConnectionList =
     'friends';
   @Type(() => Number) @IsInt() @Min(0) @Max(10000) skip = 0;
+  /** LP-156: `none` for a caller that shows no widgets (they cost most of the answer). */
+  @IsOptional() @IsIn(['none']) widgets?: 'none';
 }
 class PreviewDto extends DatedQuery {
   @IsIn(['normal', 'friend', 'stranger']) preview:
     | 'normal'
     | 'friend'
     | 'stranger' = 'normal';
+  /** LP-156: `none` for a caller that shows no widgets (the tab's photo, the wallpaper). */
+  @IsOptional() @IsIn(['none']) widgets?: 'none';
 }
 class DiaryQueryDto extends PreviewDto {
   @ValidateIf((_, value: unknown) => value !== undefined)
@@ -562,6 +565,7 @@ export class SocialService implements OnModuleInit {
     targetId: string,
     today: string,
     preview: PreviewDto['preview'] = 'normal',
+    withWidgets = true,
   ): Promise<ProfileDto> {
     this.oid(targetId);
     const self = viewerId === targetId;
@@ -600,12 +604,14 @@ export class SocialService implements OnModuleInit {
       ...(profile.kind !== 'page' && !self && this.follows && (await this.profiles.exists({ userId: viewerId, kind: 'page' }))
         ? { following: await this.follows.isFollowing(viewerId, targetId) }
         : {}),
-      widgets: await this.shared.forViewer(
-        targetId,
-        viewer.access,
-        friends,
-        today,
-      ),
+      widgets: withWidgets
+        ? await this.shared.forViewer(
+            targetId,
+            viewer.access,
+            friends,
+            today,
+          )
+        : [],
     };
   }
   async foodDiary(
@@ -711,7 +717,7 @@ export class SocialService implements OnModuleInit {
             relationshipFor(row, userId, targetId),
             row.mutedBy.includes(userId),
           )),
-          ...(query.kind === 'friends'
+          ...(query.kind === 'friends' && query.widgets !== 'none'
             ? {
                 widgets: await this.shared.forViewer(
                   targetId,
@@ -783,7 +789,7 @@ export class SocialController {
     @Today() today: string,
     @Query() query: PreviewDto,
   ) {
-    return this.social.profile(userId, userId, today, query.preview);
+    return this.social.profile(userId, userId, today, query.preview, query.widgets !== 'none');
   }
   @Put('me') update(
     @CurrentUser('userId') userId: string,

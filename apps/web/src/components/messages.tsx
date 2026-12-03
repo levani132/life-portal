@@ -80,7 +80,8 @@ export { Avatar };
 
 // ------------------------------------------------------------------ Inbox
 
-export const FRIENDS_KEY = '/social/connections?kind=friends&skip=0';
+// LP-156: names and photos only; a friend's widgets cost most of the answer.
+export const FRIENDS_KEY = '/social/connections?kind=friends&skip=0&widgets=none';
 
 export function Inbox() {
   const inbox = useApi<InboxEntry[]>('/messages/conversations', {
