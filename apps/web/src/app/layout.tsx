@@ -11,6 +11,7 @@ import { AuthProvider } from '../lib/auth-context';
 import { PortalShell } from '../components/app-shell';
 import { ServiceWorkerRegistration } from '../components/service-worker';
 import { NativeShell } from '../components/native-shell';
+import { AppLockScreen } from '../components/app-lock';
 import { NATIVE_BUILD } from '../lib/native-build';
 import { NavigationWatch, VersionGuard } from '../components/version-guard';
 
@@ -88,6 +89,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </AuthProvider>
         <ServiceWorkerRegistration />
         <NativeShell />
+        <AppLockScreen />
         <VersionGuard />
         <NavigationWatch />
       </body>

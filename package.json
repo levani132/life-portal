@@ -88,6 +88,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
+    "@aparajita/capacitor-biometric-auth": "10.0.0",
+    "@aparajita/capacitor-secure-storage": "8.0.1",
     "@capacitor/android": "8.3.7",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.3.7",

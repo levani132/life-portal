@@ -1,5 +1,6 @@
 import type { AuthSession, AuthTokens, RegisterResult } from '@life-portal/shared-types';
 import { ACTING_ENDED_CODES, actingHeaders, actingPageId, stopActing } from './identity';
+import { VAULT_KEYS, vaultGet, vaultOpen, vaultRemove, vaultSet } from './token-vault';
 
 /**
  * Browser API client.
@@ -55,10 +56,12 @@ export function subjectOf(token: string | null | undefined): string | undefined 
   }
 }
 
+const isVaultKey = (key: string) => vaultOpen() && (VAULT_KEYS as readonly string[]).includes(key);
+/** LP-142: in the native app the tokens themselves go to the Keychain / Keystore (`token-vault.ts`). */
 const storage = {
-  get: (key: string) => (typeof window === 'undefined' ? null : window.localStorage.getItem(key)),
-  set: (key: string, value: string) => window.localStorage.setItem(key, value),
-  remove: (key: string) => window.localStorage.removeItem(key),
+  get: (key: string) => (isVaultKey(key) ? vaultGet(key) : typeof window === 'undefined' ? null : window.localStorage.getItem(key)),
+  set: (key: string, value: string) => (isVaultKey(key) ? vaultSet(key, value) : window.localStorage.setItem(key, value)),
+  remove: (key: string) => (isVaultKey(key) ? vaultRemove(key) : window.localStorage.removeItem(key)),
 };
 
 export class ApiError extends Error {

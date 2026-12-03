@@ -16,6 +16,8 @@ import type { AuthSession, SignupPending, User } from '@life-portal/shared-types
 import { api, ApiError, NetworkError, tokens } from './api';
 import { unregisterThisDevice } from './push';
 import { endsSession } from './load-error';
+import { openVault } from './token-vault';
+import { forgetAppLock } from './app-lock';
 import { forgetUser, rememberedUser, rememberUser } from './offline/account';
 import { deleteOfflineData, endOffline, outbox, startOffline } from './offline/runtime';
 import { PendingLogout } from '../components/pending-logout';
@@ -67,6 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     async function restore() {
+      // LP-142: the native app's tokens come from the Keychain / Keystore first.
+      await openVault();
       if (!tokens.present) {
         if (!cancelled) setLoading(false);
         return;
@@ -150,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) await deleteOfflineData(user.id);
     forgetDraftsInMemory();
     forgetUser();
+    forgetAppLock();
     setOfflineSession(false);
     setUser(null);
     await mutate(() => true, undefined, { revalidate: false });

@@ -1,0 +1,69 @@
+import { openVault, resetVaultForTests, vaultGet, vaultOpen, vaultRemove, vaultSet, vaultSettled } from './token-vault';
+
+function fakeStore(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    getItem: async (key: string) => data.get(key) ?? null,
+    setItem: async (key: string, value: string) => void data.set(key, value),
+    removeItem: async (key: string) => void data.delete(key),
+  };
+}
+
+const asNative = (on: boolean) => {
+  (window as unknown as { Capacitor?: unknown }).Capacitor = on ? { isNativePlatform: () => true, getPlatform: () => 'ios' } : undefined;
+};
+
+afterEach(() => {
+  asNative(false);
+  localStorage.clear();
+  resetVaultForTests();
+});
+
+it('stays closed in a browser', async () => {
+  resetVaultForTests(fakeStore());
+  await openVault();
+  expect(vaultOpen()).toBe(false);
+});
+
+it('moves tokens a previous version left in web storage into the vault, and deletes them there', async () => {
+  asNative(true);
+  const store = fakeStore();
+  resetVaultForTests(store);
+  localStorage.setItem('lp.accessToken', 'a1');
+  localStorage.setItem('lp.refreshToken', 'r1');
+  await openVault();
+  expect(vaultOpen()).toBe(true);
+  expect(vaultGet('lp.refreshToken')).toBe('r1');
+  expect(store.data.get('lp.accessToken')).toBe('a1');
+  expect(localStorage.getItem('lp.accessToken')).toBeNull();
+  expect(localStorage.getItem('lp.refreshToken')).toBeNull();
+});
+
+it('prefers the vault, and writes changes back in order', async () => {
+  asNative(true);
+  const store = fakeStore({ 'lp.refreshToken': 'kept' });
+  resetVaultForTests(store);
+  await openVault();
+  expect(vaultGet('lp.refreshToken')).toBe('kept');
+  vaultSet('lp.refreshToken', 'new');
+  vaultRemove('lp.refreshToken');
+  expect(vaultGet('lp.refreshToken')).toBeNull();
+  await vaultSettled();
+  expect(store.data.has('lp.refreshToken')).toBe(false);
+});
+
+it('keeps web storage when the secure store cannot be read (an old app build)', async () => {
+  asNative(true);
+  resetVaultForTests({
+    getItem: async () => {
+      throw new Error('not implemented');
+    },
+    setItem: async () => undefined,
+    removeItem: async () => undefined,
+  });
+  localStorage.setItem('lp.refreshToken', 'r1');
+  await openVault();
+  expect(vaultOpen()).toBe(false);
+  expect(localStorage.getItem('lp.refreshToken')).toBe('r1');
+});

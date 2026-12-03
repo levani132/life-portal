@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: App lock
+
+- In the iPhone and Android app, your sign-in is kept in the phone's secure storage (Keychain or
+  Keystore) instead of the app's ordinary storage.
+- Settings → App lock: ask for Face ID, Touch ID or a fingerprint to open the app, every time or
+  after 1, 5 or 15 minutes away. While the app is in the background its screen is hidden. (LP-142)
+
 ## 2026-12-03: The app feels more like an app
 
 - The iPhone and Android app tap back when you tick a set, a rest ends, a workout is confirmed,

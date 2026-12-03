@@ -129,6 +129,23 @@ hides the launch screen. Inside the app:
   from a 16px root, so a larger root would scale whole layouts, not only text; it needs a pass
   per screen first.
 
+### Session and app lock (LP-142)
+
+- **Tokens in the Keychain / Keystore**: `lib/token-vault.ts`, through
+  `@aparajita/capacitor-secure-storage`. `AuthProvider` awaits `openVault()` before restoring the
+  session; from then on `api.ts`'s `storage` sends `lp.accessToken` / `lp.refreshToken` to the
+  vault (in memory, written through in order). Tokens from an earlier version move in on the first
+  start and are deleted from web storage. If the plugin is missing (an older app build running a
+  newer bundle), the tokens stay in web storage rather than signing the person out.
+- **App lock** (Settings → App lock, only in the app on a phone with a lock):
+  `@aparajita/capacitor-biometric-auth`, Face ID / Touch ID / fingerprint with the passcode as
+  fallback. Device-only (`lp.appLock` in web storage: `{on, after}`), never sent to the server,
+  forgotten on sign-out. `AppLockScreen` covers the app at start, on return after `after` seconds
+  (`lockOnReturn()`), and while the app is in the background (best effort for the app switcher:
+  the cover is a web layer). Turning it on asks once first, so nobody locks themselves out.
+- Not done: a lock for only some modules (money, health, progress photos). Money stays
+  online-only whatever the lock says (constitution; `docs/modules/offline.md`).
+
 ## Builds (LP-145)
 
 `.github/workflows/native.yml` builds the bundle into `www` first, and runs when `apps/mobile/**`,
