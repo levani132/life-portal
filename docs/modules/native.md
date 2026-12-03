@@ -26,6 +26,11 @@ pulling changes to the web app or the native plugins.
 - **Capacitor 8.3.7**, not 9: 9.0.0 came out on 2026-11-30, its CLI needs Node 24 (this repo is
   pinned to 22 for Atlas, see `package.json`) and plugins (RevenueCat, health) have not caught up.
   Upgrade once they have. iOS uses Swift Package Manager (`ios/App/CapApp-SPM`), no CocoaPods.
+- **iOS starts with a window scene** (`SceneDelegate.swift`, `UIApplicationSceneManifest` in
+  `Info.plist`): Apple's current SDK refuses to launch an app without the scene life cycle, which
+  Capacitor 8's template predates ("UIScene life cycle is required", first run on an iPhone,
+  2026-12-03). The storyboard still builds the window; links that open the app are handed to
+  Capacitor from the scene.
 - **App id `one.lifeportal.app`**, name LifePortal, iOS 15+, Android 7+ (minSdk 24), targetSdk 36.
 - **It carries its own copy of the web app** (LP-130, below), so it opens without the network.
   `LP_APP_URL` at `cap sync` instead opens a running website, for trying a change from a laptop;
