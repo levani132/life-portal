@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { PluginListenerHandle } from '@capacitor/core';
 import { NativeChrome } from '../lib/native-chrome';
 import { THEME_APPLIED_EVENT } from '../lib/theme-runtime';
+import { TAB_SWIPE_EVENT } from './tab-host';
 import { nativePluginAvailable } from '../lib/native';
 
 /**
@@ -133,6 +134,32 @@ export function NativeTabBar({
   useEffect(() => {
     if (!enabled) return;
     return () => void NativeChrome.setTabBar({ items: [], hidden: true, compact: false, dark: false }).catch(() => undefined);
+  }, [enabled]);
+
+  // A swipe between tabs moves the native pill with the finger, as `--tab-swipe` moves the web one.
+  // One message per frame at most: the latest progress wins.
+  useEffect(() => {
+    if (!enabled) return;
+    let frame = 0;
+    let pending: { progress: number | null; ms: number } | null = null;
+    const send = () => {
+      frame = 0;
+      if (!pending) return;
+      const { progress, ms } = pending;
+      pending = null;
+      void NativeChrome.setTabSwipe(progress === null ? {} : { progress, ...(ms ? { duration: ms / 1000 } : {}) }).catch(() => undefined);
+    };
+    const onSwipe = (event: Event) => {
+      pending = (event as CustomEvent<{ progress: number | null; ms: number }>).detail;
+      // The end of a swipe and a settling go out at once; finger moves wait for the next frame.
+      if (pending.progress === null || pending.ms) send();
+      else if (!frame) frame = requestAnimationFrame(send);
+    };
+    window.addEventListener(TAB_SWIPE_EVENT, onSwipe);
+    return () => {
+      window.removeEventListener(TAB_SWIPE_EVENT, onSwipe);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [enabled]);
 
   useEffect(() => {

@@ -62,6 +62,15 @@ const BROWSER_EDGE = 24;
  */
 /** Set on the root element during a tab swipe, for the tab bar's pill (`.glass-bar-pill`). */
 const SWIPE_PROGRESS = '--tab-swipe';
+/**
+ * LP-73: the same progress as an event, for the native tab bar (`native-tab-bar.tsx`): `progress`
+ * -1 to 1, or null when the swipe is over; `ms` when it eases there (settling) rather than follows
+ * the finger.
+ */
+export const TAB_SWIPE_EVENT = 'lp-tab-swipe';
+function emitSwipe(progress: number | null, ms = 0) {
+  window.dispatchEvent(new CustomEvent(TAB_SWIPE_EVENT, { detail: { progress, ms } }));
+}
 const SWIPING = 'data-tab-swiping';
 
 export function TabHost({
@@ -127,6 +136,7 @@ export function TabHost({
     // The pill's swipe offset ends in the same frame its tab changes, so it never jumps back.
     document.documentElement.style.removeProperty(SWIPE_PROGRESS);
     document.documentElement.removeAttribute(SWIPING);
+    emitSwipe(null);
     shown.current = active;
     window.scrollTo(0, active ? (scrolls.current.get(active) ?? 0) : 0);
   }, [active]);
@@ -165,6 +175,7 @@ export function TabHost({
       // previous one (-1), and whether a finger is driving it (then it must not ease).
       root.style.setProperty(SWIPE_PROGRESS, g.width ? String(-offset / g.width) : '0');
       root.toggleAttribute(SWIPING, ms === 0);
+      emitSwipe(g.width ? -offset / g.width : 0, ms);
       for (const [el, side] of layers()) {
         if (!el) continue;
         el.style.transition = ms
@@ -183,6 +194,7 @@ export function TabHost({
       }
       root.style.removeProperty(SWIPE_PROGRESS);
       root.removeAttribute(SWIPING);
+      emitSwipe(null);
       g.settling = false;
     };
 

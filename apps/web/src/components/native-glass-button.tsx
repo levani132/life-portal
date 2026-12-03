@@ -1,0 +1,113 @@
+'use client';
+
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { nativePluginAvailable } from '../lib/native';
+import { NativeChrome, type NativeButtonSpec } from '../lib/native-chrome';
+
+/**
+ * LP-73: a header button drawn by iOS as a glass button (the back arrow, the bell). The web keeps
+ * deciding everything: where it sits (an invisible stand-in of the same size holds its place in
+ * the header, and its position is sent again as the header slides), its symbol, its label, its
+ * badge and what a tap does. Without the plugin (the website, Android, older builds) the web
+ * button itself is shown.
+ */
+type Entry = { spec: Omit<NativeButtonSpec, 'x' | 'y' | 'width' | 'height'>; el: HTMLElement; onTap: () => void };
+const entries = new Map<string, Entry>();
+let frame = 0;
+let lastSent = '';
+let listening = false;
+
+const dialogOpen = () => document.body.querySelector('[aria-modal="true"]') !== null;
+const dark = () => document.documentElement.dataset['theme'] === 'dark';
+
+/** How long after a scroll, touch or resize the buttons keep being measured (the header settles). */
+const FOLLOW_MS = 700;
+let followUntil = 0;
+
+/** Measures every button and sends the set when anything changed, every frame for a moment after
+ * something that can move them; idle otherwise, so it costs nothing while the page is still. */
+function tick() {
+  frame = 0;
+  if (!entries.size) return;
+  const buttons: NativeButtonSpec[] = [];
+  for (const { spec, el } of entries.values()) {
+    const rect = el.getBoundingClientRect();
+    // A button scrolled or slid out of sight (the header hidden) is left out.
+    if (rect.width === 0 || rect.bottom <= 0) continue;
+    buttons.push({ ...spec, x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) });
+  }
+  const message = JSON.stringify({ buttons, hidden: dialogOpen(), dark: dark() });
+  if (message !== lastSent) {
+    lastSent = message;
+    void NativeChrome.setButtons(JSON.parse(message)).catch(() => undefined);
+  }
+  if (performance.now() < followUntil) frame = requestAnimationFrame(tick);
+}
+
+/** Something may have moved the buttons: follow them for a moment. */
+function kick() {
+  followUntil = performance.now() + FOLLOW_MS;
+  if (!frame && entries.size) frame = requestAnimationFrame(tick);
+}
+
+function start() {
+  if (!listening) {
+    listening = true;
+    void NativeChrome.addListener('buttonTap', ({ id }) => entries.get(id)?.onTap()).catch(() => undefined);
+    for (const event of ['scroll', 'resize', 'touchend', 'touchmove', 'orientationchange']) {
+      window.addEventListener(event, kick, { passive: true, capture: true });
+    }
+    // A dialog opening or closing hides or shows them; a theme change recolours them.
+    new MutationObserver(kick).observe(document.body, { childList: true });
+    new MutationObserver(kick).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
+  }
+  kick();
+}
+
+function stopIfEmpty() {
+  if (entries.size) return;
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  lastSent = '';
+  void NativeChrome.setButtons({ buttons: [], hidden: true, dark: dark() }).catch(() => undefined);
+}
+
+export function NativeGlassButton({
+  id,
+  symbol,
+  label,
+  badge,
+  onTap,
+  size = 40,
+  children,
+}: {
+  id: string;
+  symbol: string;
+  label: string;
+  badge?: string;
+  onTap: () => void;
+  /** The stand-in's side, in CSS pixels. */
+  size?: number;
+  /** The web button, used where the plugin is not. */
+  children: ReactNode;
+}) {
+  const [native, setNative] = useState(false);
+  useEffect(() => setNative(nativePluginAvailable('NativeChrome')), []);
+  const place = useRef<HTMLSpanElement>(null);
+  const tap = useRef(onTap);
+  tap.current = onTap;
+
+  useEffect(() => {
+    const el = place.current;
+    if (!native || !el) return;
+    entries.set(id, { spec: { id, symbol, label, ...(badge ? { badge } : {}) }, el, onTap: () => tap.current() });
+    start();
+    return () => {
+      entries.delete(id);
+      stopIfEmpty();
+    };
+  }, [native, id, symbol, label, badge]);
+
+  if (!native) return <>{children}</>;
+  return <span ref={place} aria-hidden className="inline-block shrink-0" style={{ width: size, height: size }} />;
+}

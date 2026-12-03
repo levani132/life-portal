@@ -16,7 +16,52 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "setTabBar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "builtInBundle", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setTabSwipe", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setButtons", returnType: CAPPluginReturnPromise),
     ]
+
+    private var buttons: LpButtonLayer?
+
+    /// Glass buttons over the web page (the header's back arrow and bell): each at the place the
+    /// web gives (`x`, `y`, `width`, `height` in the web view's points, sent again as the header
+    /// slides), with an SF Symbol, a label for VoiceOver and an optional badge. A tap comes back as
+    /// `buttonTap`. An empty list removes them.
+    @objc func setButtons(_ call: CAPPluginCall) {
+        let specs = (call.getArray("buttons", JSObject.self) ?? []).compactMap(LpButtonSpec.init)
+        let hidden = call.getBool("hidden") ?? false
+        let dark = call.getBool("dark")
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let host = self.bridge?.viewController?.view else {
+                call.resolve()
+                return
+            }
+            let layer = self.buttons ?? self.makeButtons(in: host)
+            layer.update(specs, hidden: hidden, dark: dark)
+            call.resolve()
+        }
+    }
+
+    private func makeButtons(in host: UIView) -> LpButtonLayer {
+        let layer = LpButtonLayer(frame: host.bounds)
+        layer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        layer.onTap = { [weak self] id in self?.notifyListeners("buttonTap", data: ["id": id]) }
+        // Under the tab bar, if there is one, above the page.
+        if let bar = self.bar { host.insertSubview(layer, belowSubview: bar) } else { host.addSubview(layer) }
+        self.buttons = layer
+        return layer
+    }
+
+    /// A swipe between tabs in progress: `progress` from -1 (the previous tab) to 1 (the next),
+    /// absent when it ends. With `duration` the pill eases there (the swipe settling); without,
+    /// it follows the finger. The same numbers move the web bar's pill (`--tab-swipe`).
+    @objc func setTabSwipe(_ call: CAPPluginCall) {
+        let progress = call.getDouble("progress")
+        let duration = call.getDouble("duration") ?? 0
+        DispatchQueue.main.async { [weak self] in
+            self?.bar?.swipe(progress.map { CGFloat($0) }, duration: duration)
+            call.resolve()
+        }
+    }
 
     /// The id of the web-app copy built into this app (`public/lp-bundle.json`, written by
     /// `build-native-bundle.mjs`). A copy downloaded before this build is older than it: the web
@@ -173,6 +218,7 @@ final class LpTabBar: UIView {
     private var hiddenByWeb = false
     private var hiddenByKeyboard = false
     private var lastTap: (id: String, at: Date)?
+    private var swipeProgress: CGFloat?
 
 
     override init(frame: CGRect) {
@@ -262,7 +308,10 @@ final class LpTabBar: UIView {
             }
         }
         let firstShow = self.items.isEmpty
+        let wasOpen = self.items.firstIndex(where: { $0.selected && $0.kind == "tab" })
         self.items = items
+        // Another tab is open now: a swipe that led here is over.
+        if items.firstIndex(where: { $0.selected && $0.kind == "tab" }) != wasOpen { swipeProgress = nil }
         if let pillColor = style.pillColor { pill.backgroundColor = pillColor }
 
         let height = compact ? style.compactHeight : style.height
@@ -284,6 +333,36 @@ final class LpTabBar: UIView {
         }
     }
 
+    func swipe(_ progress: CGFloat?, duration: Double) {
+        // The end of a swipe moves nothing: the pill is already where it belongs (back at 0, or on
+        // the next tab, which `update` is about to make the open one, in whichever order the two
+        // messages arrive).
+        guard let progress = progress else {
+            swipeProgress = nil
+            return
+        }
+        swipeProgress = max(-1, min(1, progress))
+        if duration > 0 {
+            // The swipe settling: the web eases with cubic-bezier(0.2, 0.8, 0.2, 1).
+            UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction]) {
+                self.placePill(animated: false)
+            }
+        } else {
+            placePill(animated: false)
+        }
+    }
+
+    /// The open tab's cell, and the tab cells either side of it (the centre button is skipped, so
+    /// the pill travels two cells over it, as on the web bar).
+    private func neighbours(of index: Int, step: Int) -> Int? {
+        var other = index + step
+        while other >= 0 && other < items.count {
+            if items[other].kind == "tab" { return other }
+            other += step
+        }
+        return nil
+    }
+
     private func placePill(animated: Bool) {
         guard let index = items.firstIndex(where: { $0.selected && $0.kind == "tab" }), index < cells.count else {
             pill.alpha = 0
@@ -291,7 +370,22 @@ final class LpTabBar: UIView {
         }
         let cell = cells[index]
         stack.layoutIfNeeded()
-        let frame = cell.convert(cell.bounds, to: capsule.contentView)
+        var frame = cell.convert(cell.bounds, to: capsule.contentView)
+        if let progress = swipeProgress, progress != 0,
+           let target = neighbours(of: index, step: progress > 0 ? 1 : -1), target < cells.count {
+            let to = cells[target].convert(cells[target].bounds, to: capsule.contentView)
+            let amount = abs(progress)
+            // Like a drop being moved: a little longer and flatter half-way, its shape again on arrival.
+            let bump = 4 * amount * (1 - amount)
+            let longer = frame.width * 0.12 * bump
+            let flatter = 3 * bump
+            frame = CGRect(
+                x: frame.minX + (to.minX - frame.minX) * amount - longer / 2,
+                y: frame.minY + flatter,
+                width: frame.width + longer,
+                height: frame.height - 2 * flatter
+            )
+        }
         let change = {
             self.pill.alpha = 1
             self.pill.frame = frame
@@ -498,5 +592,114 @@ final class LpTabCell: UIControl {
                 if self?.imageAddress == key { self?.icon.image = image }
             }
         }.resume()
+    }
+}
+
+
+/// One glass button, as the web places it.
+struct LpButtonSpec {
+    let id: String
+    let symbol: String
+    let label: String
+    let frame: CGRect
+    let badge: String?
+
+    init?(_ object: JSObject) {
+        func number(_ key: String) -> CGFloat? {
+            if let value = object[key] as? NSNumber { return CGFloat(truncating: value) }
+            return nil
+        }
+        guard let id = object["id"] as? String, let symbol = object["symbol"] as? String,
+              let x = number("x"), let y = number("y"), let width = number("width"), let height = number("height") else { return nil }
+        self.id = id
+        self.symbol = symbol
+        self.label = object["label"] as? String ?? id
+        self.frame = CGRect(x: x, y: y, width: width, height: height)
+        let badge = object["badge"] as? String
+        self.badge = (badge?.isEmpty ?? true) ? nil : badge
+    }
+}
+
+/// A see-through layer over the page holding the glass buttons; touches anywhere else pass through.
+final class LpButtonLayer: UIView {
+    var onTap: ((String) -> Void)?
+    private var views: [String: (button: UIButton, badge: UILabel)] = [:]
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard !isHidden, alpha > 0.01 else { return nil }
+        for (button, _) in views.values where !button.isHidden && button.frame.contains(point) {
+            return button
+        }
+        return nil
+    }
+
+    func update(_ specs: [LpButtonSpec], hidden: Bool, dark: Bool?) {
+        if let dark = dark { overrideUserInterfaceStyle = dark ? .dark : .light }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) {
+            self.alpha = hidden ? 0 : 1
+        }
+        let wanted = Set(specs.map(\.id))
+        for (id, view) in views where !wanted.contains(id) {
+            view.button.removeFromSuperview()
+            views[id] = nil
+        }
+        for spec in specs {
+            let view = views[spec.id] ?? make(spec.id)
+            // A square of the smaller side, centred where the web put it: always round.
+            let side = min(spec.frame.width, spec.frame.height)
+            view.button.frame = CGRect(x: spec.frame.midX - side / 2, y: spec.frame.midY - side / 2, width: side, height: side)
+            var config = view.button.configuration ?? Self.baseConfiguration()
+            config.image = UIImage(systemName: spec.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
+            view.button.configuration = config
+            view.button.accessibilityLabel = spec.badge.map { "\(spec.label), \($0) new" } ?? spec.label
+            view.badge.text = spec.badge.map { " \($0) " }
+            view.badge.isHidden = spec.badge == nil
+            view.badge.sizeToFit()
+            let badgeWidth = max(18, view.badge.bounds.width)
+            view.badge.frame = CGRect(x: side - badgeWidth + 4, y: -4, width: badgeWidth, height: 18)
+        }
+    }
+
+    private static func baseConfiguration() -> UIButton.Configuration {
+        var config: UIButton.Configuration
+        if #available(iOS 26.0, *) {
+            config = .glass()
+        } else {
+            config = .gray()
+        }
+        config.cornerStyle = .capsule
+        config.baseForegroundColor = .label
+        return config
+    }
+
+    private func make(_ id: String) -> (button: UIButton, badge: UILabel) {
+        let button = UIButton(configuration: Self.baseConfiguration())
+        button.addAction(UIAction { [weak self] _ in
+            UISelectionFeedbackGenerator().selectionChanged()
+            self?.onTap?(id)
+        }, for: .touchUpInside)
+        let badge = UILabel()
+        badge.font = .systemFont(ofSize: 10, weight: .semibold)
+        badge.textColor = .white
+        badge.backgroundColor = .systemBlue
+        badge.textAlignment = .center
+        badge.layer.cornerRadius = 9
+        badge.clipsToBounds = true
+        badge.isHidden = true
+        button.addSubview(badge)
+        button.clipsToBounds = false
+        addSubview(button)
+        let view = (button: button, badge: badge)
+        views[id] = view
+        return view
     }
 }

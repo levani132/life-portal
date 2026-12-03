@@ -26,6 +26,8 @@ import {
 import { badgeEarnedText } from '@life-portal/shared-domain';
 import { postTimeLabel } from '../lib/post-time';
 import { EmptyState, ErrorNote, Modal, Panel, Spinner } from './ui';
+import { NativeGlassButton } from './native-glass-button';
+import { useRouter } from 'next/navigation';
 
 const OFFER_EVENT = 'lp:notification-offer';
 const UNSEEN_KEY = '/notifications/activity/unseen';
@@ -35,7 +37,9 @@ const UNSEEN_KEY = '/notifications/activity/unseen';
  * request, a first post, a comment). It shows only if notifications are available, not yet on,
  * and the member has not dismissed the offer in the last 14 days.
  */
-export function requestNotificationOffer(reason: 'friend' | 'post' | 'comment') {
+export function requestNotificationOffer(
+  reason: 'friend' | 'post' | 'comment',
+) {
   window.dispatchEvent(new CustomEvent(OFFER_EVENT, { detail: reason }));
 }
 
@@ -59,9 +63,15 @@ function useSupport(): { support: PushSupport; granted: boolean } | null {
  * Mounted once by the app shell: keeps this device's subscription current, keeps the icon
  * badge in step with Activity, and shows the offer when another component asks for it.
  */
-export function NotificationsBridge({ access }: { access: PortalState['access'] }) {
+export function NotificationsBridge({
+  access,
+}: {
+  access: PortalState['access'];
+}) {
   const enabled = pushAccess(access);
-  const config = useApi<NotificationsConfig>(enabled ? '/notifications/config' : null);
+  const config = useApi<NotificationsConfig>(
+    enabled ? '/notifications/config' : null,
+  );
   const available = !!config.data?.available;
   const unseen = useApi<{ count: number }>(available ? UNSEEN_KEY : null, {
     revalidateOnFocus: true,
@@ -88,7 +98,11 @@ function NotificationOffer() {
     const onOffer = () => {
       const data = prefs.data;
       if (!data || !support || support.support === 'unsupported') return;
-      if (data.offerHiddenUntil && Date.parse(data.offerHiddenUntil) > Date.now()) return;
+      if (
+        data.offerHiddenUntil &&
+        Date.parse(data.offerHiddenUntil) > Date.now()
+      )
+        return;
       if (data.enabled && support.granted) return;
       if (permission() === 'denied') return;
       setOpen(true);
@@ -127,16 +141,22 @@ function AddToHomeScreen() {
   return (
     <div className="space-y-3 text-sm">
       <p>
-        On iPhone, notifications only work from the {APP_NAME} app on your Home Screen.
+        On iPhone, notifications only work from the {APP_NAME} app on your Home
+        Screen.
       </p>
       <ol className="space-y-2 text-ink-muted">
         <li className="flex items-center gap-2">
-          <span>1.</span> Tap <Share size={16} aria-label="Share" /> in Safari’s toolbar.
+          <span>1.</span> Tap <Share size={16} aria-label="Share" /> in Safari’s
+          toolbar.
         </li>
         <li className="flex items-center gap-2">
-          <span>2.</span> Choose <SquarePlus size={16} aria-hidden /> Add to Home Screen.
+          <span>2.</span> Choose <SquarePlus size={16} aria-hidden /> Add to
+          Home Screen.
         </li>
-        <li>3. Open {APP_NAME} from your Home Screen and turn notifications on there.</li>
+        <li>
+          3. Open {APP_NAME} from your Home Screen and turn notifications on
+          there.
+        </li>
       </ol>
     </div>
   );
@@ -144,12 +164,15 @@ function AddToHomeScreen() {
 
 /** The only place the permission prompt can appear, and only from this button's tap. */
 function EnableButton({ onDone }: { onDone: () => void }) {
-  const [state, setState] = useState<'idle' | 'pending' | 'denied' | 'error'>('idle');
+  const [state, setState] = useState<'idle' | 'pending' | 'denied' | 'error'>(
+    'idle',
+  );
   return (
     <div className="space-y-3 text-sm">
       <p>
-        Hear about friend requests, comments and likes on your posts. Notifications show
-        names and what happened — never your food, weight or money.
+        Hear about friend requests, comments and likes on your posts.
+        Notifications show names and what happened — never your food, weight or
+        money.
       </p>
       {state === 'denied' && <BlockedHelp />}
       {state === 'error' && (
@@ -179,36 +202,50 @@ function EnableButton({ onDone }: { onDone: () => void }) {
 function BlockedHelp() {
   return (
     <p className="rounded-lg border border-warning-solid/40 bg-warning-solid/10 px-3 py-2 text-xs text-warning">
-      Notifications are blocked for {APP_NAME} on this device. Allow them in your device’s
-      settings (on iPhone: Settings › Notifications › {APP_NAME}), then come back here.
+      Notifications are blocked for {APP_NAME} on this device. Allow them in
+      your device’s settings (on iPhone: Settings › Notifications › {APP_NAME}),
+      then come back here.
     </p>
   );
 }
 
 /** Header bell with the unseen Activity count. */
 export function ActivityBell({ access }: { access: PortalState['access'] }) {
+  const router = useRouter();
   const config = useApi<NotificationsConfig>(
     pushAccess(access) ? '/notifications/config' : null,
   );
-  const unseen = useApi<{ count: number }>(config.data?.available ? UNSEEN_KEY : null, {
-    revalidateOnFocus: true,
-    refreshInterval: 60000,
-  });
+  const unseen = useApi<{ count: number }>(
+    config.data?.available ? UNSEEN_KEY : null,
+    {
+      revalidateOnFocus: true,
+      refreshInterval: 60000,
+    },
+  );
   if (!config.data?.available) return null;
   const count = unseen.data?.count ?? 0;
   return (
-    <Link
-      href="/activity"
-      className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:text-ink"
-      aria-label={count ? `Activity, ${count} new` : 'Activity'}
+    // LP-73: an iOS glass button in the iPhone app, the link everywhere else.
+    <NativeGlassButton
+      id="activity"
+      symbol="bell"
+      label="Activity"
+      badge={count ? (count > 99 ? '99+' : String(count)) : undefined}
+      onTap={() => router.push('/activity')}
     >
-      <Bell size={20} aria-hidden />
-      {count > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-info-solid px-1 text-center text-[10px] font-semibold leading-[18px] text-white">
-          {count > 99 ? '99+' : count}
-        </span>
-      )}
-    </Link>
+      <Link
+        href="/activity"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:text-ink"
+        aria-label={count ? `Activity, ${count} new` : 'Activity'}
+      >
+        <Bell size={20} aria-hidden />
+        {count > 0 && (
+          <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-info-solid px-1 text-center text-[10px] font-semibold leading-[18px] text-white">
+            {count > 99 ? '99+' : count}
+          </span>
+        )}
+      </Link>
+    </NativeGlassButton>
   );
 }
 
@@ -227,8 +264,16 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
   },
   { type: 'postComment', label: 'Comments', hint: 'On your posts' },
   { type: 'commentReply', label: 'Replies', hint: 'To your comments' },
-  { type: 'commentLike', label: 'Comment likes', hint: 'On your comments and replies, grouped' },
-  { type: 'pageInvite', label: 'Page invitations', hint: 'Someone asks you to help run a page' },
+  {
+    type: 'commentLike',
+    label: 'Comment likes',
+    hint: 'On your comments and replies, grouped',
+  },
+  {
+    type: 'pageInvite',
+    label: 'Page invitations',
+    hint: 'Someone asks you to help run a page',
+  },
   {
     type: 'postLike',
     label: 'Likes',
@@ -245,11 +290,31 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
     hint: 'From friends, unless you muted that conversation',
   },
   { type: 'badgeEarned', label: 'Badges', hint: 'When you earn a new badge' },
-  { type: 'restOver', label: 'Rest timer', hint: 'When your rest between sets is over' },
-  { type: 'aiUsage', label: 'AI this month', hint: 'When you are on pace to run out of this month’s AI' },
-  { type: 'tournamentEnrollmentOpen', label: 'Tournaments open', hint: 'When next month’s tournaments open, if you have joined one before' },
-  { type: 'tournamentGroupAssigned', label: 'Tournament groups', hint: 'When the groups you entered are set' },
-  { type: 'tournamentResultsReady', label: 'Tournament results', hint: 'When results are final' },
+  {
+    type: 'restOver',
+    label: 'Rest timer',
+    hint: 'When your rest between sets is over',
+  },
+  {
+    type: 'aiUsage',
+    label: 'AI this month',
+    hint: 'When you are on pace to run out of this month’s AI',
+  },
+  {
+    type: 'tournamentEnrollmentOpen',
+    label: 'Tournaments open',
+    hint: 'When next month’s tournaments open, if you have joined one before',
+  },
+  {
+    type: 'tournamentGroupAssigned',
+    label: 'Tournament groups',
+    hint: 'When the groups you entered are set',
+  },
+  {
+    type: 'tournamentResultsReady',
+    label: 'Tournament results',
+    hint: 'When results are final',
+  },
 ];
 
 function Toggle({
@@ -276,7 +341,9 @@ function Toggle({
       />
       <span>
         <span className="block font-medium">{label}</span>
-        {hint && <span className="mt-1 block text-xs text-ink-muted">{hint}</span>}
+        {hint && (
+          <span className="mt-1 block text-xs text-ink-muted">{hint}</span>
+        )}
       </span>
     </label>
   );
@@ -289,22 +356,34 @@ export function NotificationSettings() {
   const training = !!portal.data?.access.training;
   const tournaments = !!portal.data?.access.tournaments;
   const available = !!config.data?.available;
-  const prefs = useApi<NotificationPreferences>(available ? '/notifications/preferences' : null);
-  const devices = useApi<PushDeviceSummary[]>(available ? '/notifications/devices' : null);
+  const prefs = useApi<NotificationPreferences>(
+    available ? '/notifications/preferences' : null,
+  );
+  const devices = useApi<PushDeviceSummary[]>(
+    available ? '/notifications/devices' : null,
+  );
   const support = useSupport();
   const [error, setError] = useState<string | null>(null);
 
-  if (config.isLoading || (available && prefs.isLoading) || !support) return <Spinner />;
+  if (config.isLoading || (available && prefs.isLoading) || !support)
+    return <Spinner />;
   if (!available)
-    return <EmptyState message="Notifications aren’t available for your account yet." />;
+    return (
+      <EmptyState message="Notifications aren’t available for your account yet." />
+    );
   if (prefs.error || !prefs.data)
-    return <ErrorNote message="Your notification settings could not be loaded." />;
+    return (
+      <ErrorNote message="Your notification settings could not be loaded." />
+    );
   const data = prefs.data;
   const update = async (patch: Partial<NotificationPreferences>) => {
     setError(null);
     try {
       await prefs.mutate(
-        await api.put<NotificationPreferences>('/notifications/preferences', patch),
+        await api.put<NotificationPreferences>(
+          '/notifications/preferences',
+          patch,
+        ),
         { revalidate: false },
       );
     } catch (caught) {
@@ -313,25 +392,32 @@ export function NotificationSettings() {
   };
   const blocked = permission() === 'denied';
   const thisDevice = thisDeviceId();
-  const onThisDevice = !!devices.data?.some((d) => d.id === thisDevice) && support.granted;
+  const onThisDevice =
+    !!devices.data?.some((d) => d.id === thisDevice) && support.granted;
 
   return (
     <div className="space-y-4">
       {error && <ErrorNote message={error} />}
       <Panel title="This device">
         {support.support === 'native' ? (
-          <p className="text-sm text-ink-muted">Notifications on this phone come with an update of the app. Until then they arrive in the browser or Home Screen app where you turned them on.</p>
+          <p className="text-sm text-ink-muted">
+            Notifications on this phone come with an update of the app. Until
+            then they arrive in the browser or Home Screen app where you turned
+            them on.
+          </p>
         ) : support.support === 'ios-tab' ? (
           <AddToHomeScreen />
         ) : support.support === 'unsupported' ? (
           <p className="text-sm text-ink-muted">
-            This browser can’t receive notifications. Try Chrome, Edge, Firefox or Safari, or
-            the {APP_NAME} app on your Home Screen.
+            This browser can’t receive notifications. Try Chrome, Edge, Firefox
+            or Safari, or the {APP_NAME} app on your Home Screen.
           </p>
         ) : blocked ? (
           <BlockedHelp />
         ) : onThisDevice ? (
-          <p className="text-sm text-ink-muted">This device receives your notifications.</p>
+          <p className="text-sm text-ink-muted">
+            This device receives your notifications.
+          </p>
         ) : (
           <EnableButton
             onDone={() => {
@@ -350,7 +436,12 @@ export function NotificationSettings() {
             checked={data.enabled}
             onChange={(enabled) => void update({ enabled })}
           />
-          {TYPE_LABELS.filter(({ type }) => (type !== 'message' || messaging) && (type !== 'restOver' || training) && (!type.startsWith('tournament') || tournaments)).map(({ type, label, hint }) => (
+          {TYPE_LABELS.filter(
+            ({ type }) =>
+              (type !== 'message' || messaging) &&
+              (type !== 'restOver' || training) &&
+              (!type.startsWith('tournament') || tournaments),
+          ).map(({ type, label, hint }) => (
             <Toggle
               key={type}
               label={label}
@@ -358,7 +449,9 @@ export function NotificationSettings() {
               checked={data.types[type]}
               disabled={!data.enabled}
               onChange={(value) =>
-                void update({ types: { [type]: value } as NotificationPreferences['types'] })
+                void update({
+                  types: { [type]: value } as NotificationPreferences['types'],
+                })
               }
             />
           ))}
@@ -367,7 +460,9 @@ export function NotificationSettings() {
             hint="Adds the start of a comment to the notification. It can appear on your lock screen."
             checked={data.showCommentPreviews}
             disabled={!data.enabled}
-            onChange={(showCommentPreviews) => void update({ showCommentPreviews })}
+            onChange={(showCommentPreviews) =>
+              void update({ showCommentPreviews })
+            }
           />
           {messaging && (
             <Toggle
@@ -375,24 +470,34 @@ export function NotificationSettings() {
               hint="Adds the start of a message to the notification. It can appear on your lock screen."
               checked={data.showMessagePreviews}
               disabled={!data.enabled}
-              onChange={(showMessagePreviews) => void update({ showMessagePreviews })}
+              onChange={(showMessagePreviews) =>
+                void update({ showMessagePreviews })
+              }
             />
           )}
         </div>
       </Panel>
 
-      <Panel title="Devices" description="Each signed-in device you turned notifications on for.">
+      <Panel
+        title="Devices"
+        description="Each signed-in device you turned notifications on for."
+      >
         {!devices.data?.length ? (
           <p className="text-sm text-ink-muted">No devices yet.</p>
         ) : (
           <ul className="divide-y divide-border">
             {devices.data.map((device) => (
-              <li key={device.id} className="flex items-center justify-between gap-3 py-3">
+              <li
+                key={device.id}
+                className="flex items-center justify-between gap-3 py-3"
+              >
                 <span className="min-w-0">
                   <span className="block truncate font-medium">
                     {device.label}
                     {device.id === thisDevice && (
-                      <span className="ml-2 text-xs text-ink-faint">This device</span>
+                      <span className="ml-2 text-xs text-ink-faint">
+                        This device
+                      </span>
                     )}
                   </span>
                   <span className="text-xs text-ink-faint">
@@ -498,7 +603,9 @@ export function ActivityList() {
   );
   const next = pages[pages.length - 1]?.nextBefore;
   if (!items.length)
-    return <EmptyState message="Nothing yet. Friend requests, comments and likes show up here." />;
+    return (
+      <EmptyState message="Nothing yet. Friend requests, comments and likes show up here." />
+    );
   return (
     <div className="space-y-2">
       {error && <ErrorNote message={error} />}
@@ -519,7 +626,9 @@ export function ActivityList() {
               />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm">{activityText(item)}</span>
-                <span className="text-xs text-ink-faint">{postTimeLabel(item.createdAt)}</span>
+                <span className="text-xs text-ink-faint">
+                  {postTimeLabel(item.createdAt)}
+                </span>
               </span>
             </Link>
           </li>
@@ -531,7 +640,9 @@ export function ActivityList() {
           className="btn-ghost w-full justify-center"
           onClick={() =>
             void api
-              .get<ActivityPage>(`/notifications/activity?before=${encodeURIComponent(next)}`)
+              .get<ActivityPage>(
+                `/notifications/activity?before=${encodeURIComponent(next)}`,
+              )
               .then((page) => setPages((current) => [...current, page]))
               .catch(() => setError('Older activity could not be loaded.'))
           }

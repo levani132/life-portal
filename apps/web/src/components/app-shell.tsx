@@ -50,6 +50,7 @@ import { WorkoutBar } from './training/workout-bar';
 import { LoadProblem } from './load-problem';
 import { haptic } from '../lib/haptics';
 import { NativeTabBar, TAB_SYMBOLS, useNativeTabBar, type NativeTabItem } from './native-tab-bar';
+import { NativeGlassButton } from './native-glass-button';
 
 /** Routes that render without the portal: signing in and creating an account. */
 const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules', '/pricing', '/refunds', '/delete-account'];
@@ -176,14 +177,17 @@ function Portal({ children }: { children: ReactNode }) {
             {/* Off the tabs, the way back: screens carry no title bar of their own (see CLAUDE.md). */}
             <div className="flex h-10 items-center gap-1 pl-1">
               {current < 0 && pathname !== '/setup' && (
-                <button
-                  type="button"
-                  aria-label="Back"
-                  onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))}
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink"
-                >
-                  <ChevronLeft size={22} />
-                </button>
+                // LP-73: an iOS glass button in the iPhone app, this one everywhere else.
+                <NativeGlassButton id="back" symbol="chevron.left" label="Back" onTap={() => (window.history.length > 1 ? router.back() : router.push('/'))}>
+                  <button
+                    type="button"
+                    aria-label="Back"
+                    onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))}
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink"
+                  >
+                    <ChevronLeft size={22} />
+                  </button>
+                </NativeGlassButton>
               )}
               <SyncStatus />
             </div>
