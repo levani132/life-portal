@@ -110,6 +110,11 @@ class SocialProfile {
    * shows is decided on read: it also needs Plus today.
    */
   @Prop() verified?: boolean;
+  /**
+   * Live presence: true when the person turned off "Show when I'm online". They then show neither
+   * online nor typing, and see neither of anyone else (`MessagesService.presence`).
+   */
+  @Prop() hideOnline?: boolean;
 }
 const ProfileSchema = SchemaFactory.createForClass(SocialProfile);
 export class ProfileUpdateDto implements SocialProfileUpdate {
@@ -312,6 +317,19 @@ export class SocialService implements OnModuleInit {
   async allPageIds(): Promise<string[]> {
     const rows = await this.profiles.find({ kind: 'page' }).select('userId').limit(5000).lean();
     return rows.map((row) => row.userId);
+  }
+  /** Live presence: of these people (never pages), those who show when they are online. */
+  async showingOnline(userIds: string[]): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    const rows = await this.profiles
+      .find({ userId: { $in: userIds }, hideOnline: { $ne: true }, kind: { $ne: 'page' } })
+      .select('userId')
+      .lean();
+    return new Set(rows.map((row) => row.userId));
+  }
+  async setHideOnline(userId: string, hide: boolean): Promise<void> {
+    await this.own(userId);
+    await this.profiles.updateOne({ userId }, hide ? { $set: { hideOnline: true } } : { $unset: { hideOnline: 1 } });
   }
   /** Which of these accounts are pages. */
   async pagesAmong(userIds: string[]): Promise<Set<string>> {

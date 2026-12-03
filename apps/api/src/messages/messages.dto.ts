@@ -59,3 +59,9 @@ export class ShareScanDto {
   @IsUUID() requestId!: string;
   @IsMongoId() scanId!: string;
 }
+
+/** "Show when I'm online" (live presence and typing). */
+export class OnlineSettingDto {
+  @IsBoolean() show!: boolean;
+}
+

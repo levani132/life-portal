@@ -16,6 +16,22 @@ Only "this changed", never content:
 The app then reads through the normal routes (`sync`, the inbox, the bell), so every access rule
 still applies and nothing private is on the socket. A page's events reach its managers.
 
+## Online and typing
+
+- **Who sees it:** only people who have a conversation together, and only when both show it
+  (`social_profiles.hideOnline` unset; Settings → Privacy → "Show when I'm online", on by
+  default). Hiding it means showing neither online nor typing, and seeing neither of anyone
+  (owner, 2026-12-03). Never pages, never on a portal, no "last seen", nothing stored.
+- **Online** = at least one live socket (the app open and visible). The hub reports an account's
+  first socket opening and last one closing; `MessagesService.announce()` sends
+  `{type: 'presence', userId, online}` to the partners who are online and show it.
+  `GET /messages/presence` answers `{show, online: [ids]}` for the person (as the person, never as a
+  page); `PUT /messages/online {show}` changes the setting and announces it at once.
+- **Typing:** the app sends `{type: 'typing', conversationId}` on the socket as the person types (at
+  most every 2.5 s; the server passes on one in 2 s), only for a conversation they are in, to the
+  other member, when both show it. The app shows "typing…" for 5 s, or until their message arrives.
+- The web keeps it in memory only (`lib/presence.ts`); sign-out clears it.
+
 ## Connection
 
 - `wss://<API host>/api/live`, in the apps and on the website alike: the website reaches the API

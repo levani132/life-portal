@@ -33,6 +33,7 @@ import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../
 import { useApi } from '../lib/hooks';
 import { getWithOfflineCopy } from '../lib/offline/reads';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
+import { typingIn, useIsOnline, useIsTyping } from '../lib/presence';
 import { OwnWallpaper } from './portal-wallpaper';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
@@ -142,7 +143,10 @@ export function Inbox() {
                   href={`/messages/${entry.id}`}
                   className="flex items-center gap-3 rounded-xl px-2 py-2 active:bg-surface-raised hover:bg-surface-raised"
                 >
-                  <Avatar name={entry.other.displayName} url={entry.other.avatarUrl} size={52} />
+                  <span className="relative shrink-0">
+                    <Avatar name={entry.other.displayName} url={entry.other.avatarUrl} size={52} />
+                    <OnlineDot userId={entry.other.userId} />
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span
                       className={clsx(
@@ -525,10 +529,13 @@ export function Conversation({ id }: { id: string }) {
         <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
         <Link
           href={other.userId ? `/people/${other.userId}` : '/messages'}
-          className="min-w-0 flex-1 truncate font-semibold"
+          className="min-w-0 flex-1"
         >
-          {other.displayName}
-          {other.isPage && <PageMark className="ml-1.5" ai={other.aiManaged} />}
+          <span className="block truncate font-semibold">
+            {other.displayName}
+            {other.isPage && <PageMark className="ml-1.5" ai={other.aiManaged} />}
+          </span>
+          <ChatPresence conversationId={id} userId={other.userId} />
         </Link>
         <button
           type="button"
@@ -602,6 +609,7 @@ export function Conversation({ id }: { id: string }) {
       <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {canSend ? (
           <AttachingComposer
+            onTyping={() => typingIn(id)}
             onSend={(text, media) =>
               void send({
                 requestId: crypto.randomUUID(),
@@ -818,8 +826,11 @@ export function Composer({
   maxLength = MAX_MESSAGE_LENGTH,
   disabled = false,
   canSendEmpty = false,
+  onTyping,
 }: {
   onSend: (text: string) => void;
+  /** Called as the person types (live "typing…"; throttled by the caller). */
+  onTyping?: () => void;
   /** A draft to start from (LP-61: "Ask in chat" from the meal guess). */
   initial?: string;
   placeholder?: string;
@@ -861,7 +872,10 @@ export function Composer({
         aria-label="Message"
         maxLength={maxLength}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          if (event.target.value.trim()) onTyping?.();
+        }}
         // LP-112: a tap on the box focuses it without letting iOS scroll the page to reveal it.
         // The box sits where the keyboard will be, so iOS would scroll the page behind the chat
         // up (animated), and the header jumped with it. The post composer never jumped because
@@ -981,7 +995,7 @@ async function videoDuration(file: File): Promise<number> {
  * The composer with a button for photos and short videos (LP-84). Photos are re-drawn on the
  * phone like a post's (which drops their location); a video may be up to 30 seconds and 60 MB.
  */
-function AttachingComposer({ onSend }: { onSend: (text: string, media: PreparedMedia[]) => void }) {
+function AttachingComposer({ onSend, onTyping }: { onSend: (text: string, media: PreparedMedia[]) => void; onTyping?: () => void }) {
   const [media, setMedia] = useState<PreparedMedia[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -1054,6 +1068,7 @@ function AttachingComposer({ onSend }: { onSend: (text: string, media: PreparedM
           <Composer
             canSendEmpty={media.length > 0}
             disabled={busy}
+            onTyping={onTyping}
             onSend={(text) => {
               onSend(text, media);
               setMedia([]);
@@ -1129,5 +1144,23 @@ export function ChooseChat({
         </ul>
       )}
     </Modal>
+  );
+}
+
+/** A green dot on the avatar of someone online now (live presence). */
+function OnlineDot({ userId }: { userId?: string }) {
+  if (!useIsOnline(userId)) return null;
+  return <span aria-label="Online" className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface bg-success-solid" />;
+}
+
+/** Under the name in a chat: "typing…", or "Online" (live presence). */
+function ChatPresence({ conversationId, userId }: { conversationId: string; userId?: string }) {
+  const typing = useIsTyping(conversationId);
+  const online = useIsOnline(userId);
+  if (!typing && !online) return null;
+  return (
+    <span role="status" className={clsx('block truncate text-xs', typing ? 'text-accent' : 'text-ink-muted')}>
+      {typing ? 'typing…' : 'Online'}
+    </span>
   );
 }

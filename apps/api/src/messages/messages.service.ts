@@ -84,6 +84,11 @@ export class MessagesService implements OnModuleInit {
 
   /** The `message` notification type and the unread badge (docs/modules/notifications.md). */
   onModuleInit() {
+    // Live presence: people you chat with hear when you come online or go away, and when you type.
+    this.live?.onPresence((userId, online) => void this.announce(userId, online).catch(() => undefined));
+    this.live?.onMessage((userId, message) => {
+      if (message['type'] === 'typing' && typeof message['conversationId'] === 'string') void this.typing(userId, message['conversationId']).catch(() => undefined);
+    });
     this.notifications.register({
       type: 'message',
       requires: ['messages'],
@@ -462,6 +467,62 @@ export class MessagesService implements OnModuleInit {
     const row = await this.mine(userId, id);
     this.live?.publish(row.memberIds ?? [userId, this.other(row, userId)], { type: 'chat', conversationId: id });
     return { success: true };
+  }
+
+  // ------------------------------------------------------------------ presence
+
+  /** The people this account has a conversation with (two-member conversations). */
+  private async partners(userId: string): Promise<string[]> {
+    const rows = await this.conversations.find({ memberIds: userId }).select('memberIds').limit(500).lean<{ memberIds: string[] }[]>();
+    return [...new Set(rows.flatMap((row) => row.memberIds).filter((id) => id !== userId))];
+  }
+
+  /**
+   * Who of the people this person chats with is online now. Only between two people who both show
+   * it: someone who hides it is never shown and sees no one (owner, 2026-12-03). Never pages.
+   */
+  async presence(userId: string): Promise<{ show: boolean; online: string[] }> {
+    const show = (await this.social.showingOnline([userId])).has(userId);
+    if (!show || !this.live) return { show, online: [] };
+    const live = this.live;
+    const candidates = (await this.partners(userId)).filter((id) => live.isOnline(id));
+    const visible = await this.social.showingOnline(candidates);
+    return { show, online: candidates.filter((id) => visible.has(id)) };
+  }
+
+  async setShowOnline(userId: string, show: boolean): Promise<{ show: boolean; online: string[] }> {
+    const before = (await this.social.showingOnline([userId])).has(userId);
+    await this.social.setHideOnline(userId, !show);
+    // Hiding is at once: they stop showing as online for everyone; showing again, the reverse.
+    if (before !== show && this.live?.isOnline(userId)) await this.announce(userId, show, true);
+    return this.presence(userId);
+  }
+
+  private async announce(userId: string, online: boolean, force = false) {
+    const live = this.live;
+    if (!live) return;
+    if (!force && !(await this.social.showingOnline([userId])).has(userId)) return;
+    const listening = (await this.partners(userId)).filter((id) => live.isOnline(id));
+    const visible = await this.social.showingOnline(listening);
+    const to = listening.filter((id) => visible.has(id));
+    if (to.length) live.publish(to, { type: 'presence', userId, online });
+  }
+
+  /** When each person last said they were typing in each conversation, to pass on one in 2 s. */
+  private readonly typingAt = new Map<string, number>();
+
+  private async typing(userId: string, conversationId: string) {
+    if (!this.live || !isValidObjectId(conversationId)) return;
+    const key = `${userId}:${conversationId}`;
+    const now = Date.now();
+    if (now - (this.typingAt.get(key) ?? 0) < 2000) return;
+    if (this.typingAt.size > 10_000) this.typingAt.clear();
+    this.typingAt.set(key, now);
+    const row = await this.conversations.findOne({ _id: conversationId, memberIds: userId }).select('memberIds').lean<{ memberIds: string[] }>();
+    const other = row?.memberIds.find((id) => id !== userId);
+    if (!other) return;
+    const visible = await this.social.showingOnline([userId, other]);
+    if (visible.has(userId) && visible.has(other)) this.live.publish([other], { type: 'typing', conversationId });
   }
 
   // ------------------------------------------------------------------ inbox

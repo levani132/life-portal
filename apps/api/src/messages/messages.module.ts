@@ -25,8 +25,7 @@ import {
   SendMessageDto,
   ForwardMessageDto,
   ShareScanDto,
-  SyncDto,
-} from './messages.dto';
+  SyncDto, OnlineSettingDto } from './messages.dto';
 import {
   Conversation,
   ConversationSchema,
@@ -34,7 +33,7 @@ import {
   MessageSchema,
 } from './messages.schemas';
 import { MessagesService } from './messages.service';
-import { ForPages } from '../auth/acting';
+import { AsPerson, ForPages } from '../auth/acting';
 import type { AuthenticatedUser } from '../auth/jwt.strategy';
 
 /** Every route needs `messages`; every response is private and uncached (spec FR-025). */
@@ -48,6 +47,18 @@ export class MessagesController {
 
   @Get('conversations') inbox(@CurrentUser('userId') userId: string) {
     return this.messages.inbox(userId);
+  }
+  /**
+   * Live presence: whether the caller shows when they are online, and which of the people they
+   * chat with are online now (both showing it). Always as the person, never as a page.
+   */
+  @AsPerson()
+  @Get('presence') presence(@CurrentUser('actorId') actorId: string, @CurrentUser('userId') userId: string) {
+    return this.messages.presence(actorId ?? userId);
+  }
+  @AsPerson()
+  @Put('online') online(@CurrentUser('actorId') actorId: string, @CurrentUser('userId') userId: string, @Body() dto: OnlineSettingDto) {
+    return this.messages.setShowOnline(actorId ?? userId, dto.show);
   }
   @Get('unread') async unread(@CurrentUser('userId') userId: string) {
     return { count: await this.messages.unreadCount(userId) };

@@ -16,6 +16,10 @@ import { api, externalApiUrl, tokens } from './api';
 export type LiveEvent =
   | { type: 'chat'; conversationId: string }
   | { type: 'activity' }
+  /** Someone you chat with came online or went away (both of you show it). */
+  | { type: 'presence'; userId: string; online: boolean }
+  /** The other member is typing in this conversation. */
+  | { type: 'typing'; conversationId: string }
   /** (Re)connected: whatever happened while it was down, screens read again once. */
   | { type: 'resync' };
 
@@ -77,8 +81,13 @@ async function open() {
       for (const listener of listeners) listener({ type: 'resync' });
       return;
     }
-    if (event.type === 'chat' && typeof event.conversationId === 'string') for (const listener of listeners) listener({ type: 'chat', conversationId: event.conversationId });
-    else if (event.type === 'activity') for (const listener of listeners) listener({ type: 'activity' });
+    const data = event as { type?: string; conversationId?: string; userId?: string; online?: boolean };
+    let out: LiveEvent | undefined;
+    if (data.type === 'chat' && typeof data.conversationId === 'string') out = { type: 'chat', conversationId: data.conversationId };
+    else if (data.type === 'activity') out = { type: 'activity' };
+    else if (data.type === 'presence' && typeof data.userId === 'string') out = { type: 'presence', userId: data.userId, online: data.online === true };
+    else if (data.type === 'typing' && typeof data.conversationId === 'string') out = { type: 'typing', conversationId: data.conversationId };
+    if (out) for (const listener of listeners) listener(out);
   };
   ws.onclose = () => {
     if (socket === ws) socket = null;
@@ -107,6 +116,11 @@ const onVisibility = () => {
     void open();
   } else close();
 };
+
+/** Sends a small message on the socket when it is up (`typing`); nothing otherwise. */
+export function sendLive(message: { type: 'typing'; conversationId: string }): void {
+  if (status === 'live' && socket?.readyState === 1) socket.send(JSON.stringify(message));
+}
 
 /** Mounted once by the shell for the signed-in account; ends on sign-out. */
 export function startLive(userId: string): () => void {

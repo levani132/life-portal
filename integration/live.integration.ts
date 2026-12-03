@@ -82,3 +82,39 @@ it('closes a socket that is not signed in, or holds the phone’s background tok
   await api.call(ana, 'POST', '/auth/logout');
   await expect(connect(ana.accessToken)).rejects.toThrow('closed');
 });
+
+it('shows who is online and typing only between people who chat and both show it', async () => {
+  const [a, b] = await Promise.all([api.account('ona'), api.account('bono')]);
+  await api.call(a, 'GET', '/social/me');
+  await api.call(b, 'GET', '/social/me');
+  await api.call(a, 'PUT', `/social/connections/${b.id}`, { action: 'request' });
+  await api.call(b, 'PUT', `/social/connections/${a.id}`, { action: 'accept' });
+  const conversation = (await api.call<{ id: string }>(a, 'POST', '/messages/conversations', { userId: b.id })).body.id;
+
+  const ona = await connect(a.accessToken);
+  const bono = await connect(b.accessToken);
+  expect(await until(() => ona.events.some((e) => e['type'] === 'presence' && e['userId'] === b.id && e['online'] === true))).toBe(true);
+  expect((await api.call<{ show: boolean; online: string[] }>(a, 'GET', '/messages/presence')).body).toEqual({ show: true, online: [b.id] });
+
+  bono.socket.send(JSON.stringify({ type: 'typing', conversationId: conversation }));
+  expect(await until(() => ona.events.some((e) => e['type'] === 'typing' && e['conversationId'] === conversation))).toBe(true);
+
+  // Bono hides it: he shows offline at once, sees no one, and his typing is not passed on.
+  ona.events.length = 0;
+  expect((await api.call<{ show: boolean; online: string[] }>(b, 'PUT', '/messages/online', { show: false })).body).toEqual({ show: false, online: [] });
+  expect(await until(() => ona.events.some((e) => e['type'] === 'presence' && e['userId'] === b.id && e['online'] === false))).toBe(true);
+  expect((await api.call<{ online: string[] }>(a, 'GET', '/messages/presence')).body.online).toEqual([]);
+  await new Promise((r) => setTimeout(r, 2100));
+  ona.events.length = 0;
+  bono.socket.send(JSON.stringify({ type: 'typing', conversationId: conversation }));
+  await new Promise((r) => setTimeout(r, 300));
+  expect(ona.events.filter((e) => e['type'] === 'typing')).toEqual([]);
+
+  // A stranger hears nothing about either.
+  const c = await api.account('cid');
+  const stranger = await connect(c.accessToken);
+  await api.call(b, 'PUT', '/messages/online', { show: true });
+  await new Promise((r) => setTimeout(r, 300));
+  expect(stranger.events.filter((e) => e['type'] === 'presence')).toEqual([]);
+  for (const one of [ona, bono, stranger]) one.socket.close();
+});

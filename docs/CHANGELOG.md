@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Online and typing in chats
+
+- In Messages, a green dot shows who you chat with is online, and a chat says "Online" or
+  "typing…" under their name. Only people you have a chat with see yours. Turn it off in Settings →
+  Privacy ("Show when I'm online"); then you don't see theirs either.
+
 ## 2026-12-03: Pause a workout
 
 - A workout can be paused and resumed (the button beside Finish). Paused time does not count

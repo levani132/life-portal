@@ -23,7 +23,16 @@ import { SessionsService } from '../auth/sessions.service';
  * its sign-in still live (re-checked every few minutes), never the phone's background-sync token.
  * One server, so the fan-out is in memory; several would need Redis (docs/modules/live.md).
  */
-export type LiveEvent = { type: 'chat'; conversationId: string } | { type: 'activity' };
+export type LiveEvent =
+  | { type: 'chat'; conversationId: string }
+  | { type: 'activity' }
+  /** Someone you chat with came online or went away (only between people who both show it). */
+  | { type: 'presence'; userId: string; online: boolean }
+  /** The other member is typing in this conversation (same rule). */
+  | { type: 'typing'; conversationId: string };
+
+type PresenceListener = (userId: string, online: boolean) => void;
+type MessageListener = (userId: string, message: Record<string, unknown>) => void;
 
 const AUTH_WITHIN_MS = 5_000;
 const PING_EVERY_MS = 30_000;
@@ -42,6 +51,8 @@ export class LiveHub implements OnModuleDestroy {
   private readonly sockets = new Map<string, Set<WebSocket>>();
   private readonly state = new WeakMap<WebSocket, Live>();
   private readonly heartbeat: NodeJS.Timeout;
+  private readonly presenceListeners = new Set<PresenceListener>();
+  private readonly messageListeners = new Set<MessageListener>();
   private readonly recheck: NodeJS.Timeout;
 
   constructor(
@@ -79,11 +90,50 @@ export class LiveHub implements OnModuleDestroy {
     }
   }
 
+  /** Whether the account has the app open somewhere now. */
+  isOnline(userId: string): boolean {
+    return (this.sockets.get(userId)?.size ?? 0) > 0;
+  }
+
+  /** Told when an account's first socket opens and when its last one closes. */
+  onPresence(listener: PresenceListener): () => void {
+    this.presenceListeners.add(listener);
+    return () => this.presenceListeners.delete(listener);
+  }
+
+  /** Told of each message a proven socket sends (`typing`, …), with whose socket it is. */
+  onMessage(listener: MessageListener): () => void {
+    this.messageListeners.add(listener);
+    return () => this.messageListeners.delete(listener);
+  }
+
+  received(userId: string, message: Record<string, unknown>) {
+    for (const listener of this.messageListeners) {
+      try {
+        listener(userId, message);
+      } catch {
+        /* a listener never breaks the socket */
+      }
+    }
+  }
+
+  private presenceChanged(userId: string, online: boolean) {
+    for (const listener of this.presenceListeners) {
+      try {
+        listener(userId, online);
+      } catch {
+        /* never breaks the socket */
+      }
+    }
+  }
+
   add(socket: WebSocket, who: { userId: string; sessionId: string }): boolean {
     const set = this.sockets.get(who.userId) ?? new Set<WebSocket>();
     if (set.size >= SOCKETS_PER_ACCOUNT) return false;
+    const first = set.size === 0;
     set.add(socket);
     this.sockets.set(who.userId, set);
+    if (first) this.presenceChanged(who.userId, true);
     this.state.set(socket, { ...who, alive: true });
     socket.on('pong', () => {
       const live = this.state.get(socket);
@@ -97,8 +147,11 @@ export class LiveHub implements OnModuleDestroy {
     const live = this.state.get(socket);
     if (!live) return;
     const set = this.sockets.get(live.userId);
-    set?.delete(socket);
-    if (set && !set.size) this.sockets.delete(live.userId);
+    if (!set?.delete(socket)) return;
+    if (!set.size) {
+      this.sockets.delete(live.userId);
+      this.presenceChanged(live.userId, false);
+    }
   }
 
   /**
@@ -163,13 +216,17 @@ export class LiveGateway implements OnGatewayConnection {
     }
     const timer = setTimeout(() => socket.close(4001, 'auth'), AUTH_WITHIN_MS);
     let proven = false;
+    let account: string | null = null;
     socket.on('message', (raw) => {
-      if (proven) return;
       let message: { type?: unknown; token?: unknown } = {};
       try {
         message = JSON.parse(String(raw)) as typeof message;
       } catch {
         /* not ours */
+      }
+      if (proven) {
+        if (account && message && typeof message === 'object') this.hub.received(account, message as Record<string, unknown>);
+        return;
       }
       if (message.type !== 'auth') return;
       void this.hub.verify(message.token).then((who) => {
@@ -177,6 +234,7 @@ export class LiveGateway implements OnGatewayConnection {
         if (!who) return socket.close(4001, 'auth');
         if (!this.hub.add(socket, who)) return socket.close(4008, 'too many');
         proven = true;
+        account = who.userId;
         socket.send(JSON.stringify({ type: 'ready' }));
       });
     });

@@ -47,6 +47,7 @@ import { OfflineCopyBar } from './offline-copy-bar';
 import { startMediaCache } from '../lib/media-cache';
 import { useNativeOutbox } from '../lib/native-outbox';
 import { startLive, useLiveEvents } from '../lib/live';
+import { usePresenceBridge } from '../lib/presence';
 import { requestRefresh } from './pull-to-refresh';
 import { ProfileView } from './social';
 import { useBadgeCheckOnStart } from '../lib/badges';
@@ -125,9 +126,11 @@ function Portal({ children }: { children: ReactNode }) {
   // refresh the moment something happens.
   useEffect(() => (userId ? startLive(userId) : undefined), [userId]);
   useLiveEvents((event) => {
-    if (event.type !== 'activity') void revalidateLive('/messages');
-    if (event.type !== 'chat') void revalidateLive('/notifications');
+    if (event.type === 'chat' || event.type === 'resync') void revalidateLive('/messages');
+    if (event.type === 'activity' || event.type === 'resync') void revalidateLive('/notifications');
   });
+  // Who you chat with is online, and typing (both of you showing it).
+  usePresenceBridge(!!portal.data?.access.messages && !portal.data?.page);
   const [scrolledDown, revealChrome, revealedCount] = useScrolledDown(pathname);
   // Long-pressing the profile tab opens "Using the app as" here.
   // The tab's place on screen: the chooser grows out of it, like a portal widget's folder.
