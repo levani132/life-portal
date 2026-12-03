@@ -1,6 +1,9 @@
 'use client';
 import { APP_NAME } from '../lib/brand';
 import { useOfflineCopy } from '../lib/offline/use-offline-copy';
+import { offlineCache } from '../lib/offline/runtime';
+import { nativePlatform } from '../lib/native';
+import { REFRESH_EVENT } from './pull-to-refresh';
 import { keptFeedPage } from '../lib/offline/startup';
 import { PostsSkeleton } from './skeletons';
 import { Avatar } from './avatar';
@@ -151,8 +154,38 @@ export function PostsList({
   // LP-147: Home's feeds (not a profile's) open with the posts kept from the last start, and the
   // fresh page replaces them when it arrives. The kept copy has no next page.
   const home = !authorId;
-  const kept = useOfflineCopy(home ? `social:feed:${feed}` : 'social:feed:none', live, home ? { startup: true, keep: keptFeedPage } : {});
+  // LP-137: in the app the copy is everything loaded since the last refresh, written below.
+  const inApp = !!nativePlatform();
+  const feedKey = home ? `social:feed:${feed}` : 'social:feed:none';
+  const kept = useOfflineCopy(feedKey, live, home ? { startup: true, keep: keptFeedPage, write: !inApp } : {});
   const result = { ...live, data: home ? kept.data : live.data, isLoading: live.isLoading && !(home && kept.data) };
+  // A refresh (pulled, or Home double-tapped) starts again from the first page.
+  useEffect(() => {
+    const restart = () => {
+      setMore([]);
+      setNext(undefined);
+      setMoreError('');
+    };
+    window.addEventListener(REFRESH_EVENT, restart);
+    return () => window.removeEventListener(REFRESH_EVENT, restart);
+  }, []);
+  // What the reader has loaded, first page and the pages below it, each post once.
+  const loaded = useMemo(() => {
+    if (!result.data) return undefined;
+    const seen = new Set<string>();
+    return [...result.data.posts, ...more].filter((post) => {
+      const key = post.repost?.id ?? post.id;
+      return !seen.has(key) && !!seen.add(key);
+    });
+  }, [result.data, more]);
+  // LP-137: the app keeps every post loaded since the last refresh, for reading offline.
+  const freshFirst = live.data;
+  useEffect(() => {
+    if (!inApp || !home || !freshFirst || !loaded) return;
+    void offlineCache()
+      ?.put(feedKey, { posts: loaded } satisfies PostPage)
+      .catch(() => undefined);
+  }, [inApp, home, freshFirst, loaded, feedKey]);
   // For You measurement (#11): only when the API says it is on and not opted out.
   const metrics = useApi<FeedMetricsStatus>(
     feed === 'forYou' ? METRICS_KEY : null,
@@ -228,11 +261,7 @@ export function PostsList({
       </div>
     );
   // One list, each post once: a post that moved between pages while reading is not repeated.
-  const shownKeys = new Set<string>();
-  const posts = [...result.data.posts, ...more].filter((post) => {
-    const key = post.repost?.id ?? post.id;
-    return !shownKeys.has(key) && !!shownKeys.add(key);
-  });
+  const posts = loaded ?? [];
   return (
     <FeedMetricsContext.Provider value={tracker}>
     <div className="space-y-5">

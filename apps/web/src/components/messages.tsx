@@ -31,6 +31,7 @@ import { seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { useApi } from '../lib/hooks';
+import { getWithOfflineCopy } from '../lib/offline/reads';
 import { OwnWallpaper } from './portal-wallpaper';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
@@ -318,8 +319,8 @@ export function Conversation({ id }: { id: string }) {
   // First page, newest 30.
   useEffect(() => {
     let cancelled = false;
-    api
-      .get<MessagesPage>(`/messages/conversations/${id}/messages`)
+    // LP-137: through the kept copy, so a chat opened before opens offline in the app.
+    getWithOfflineCopy<MessagesPage>(`/messages/conversations/${id}/messages`)
       .then((page) => {
         if (cancelled) return;
         setMessages(page.messages);

@@ -43,6 +43,9 @@ import { PortalLoader } from './portal-loader';
 import { PullToRefresh } from './pull-to-refresh';
 import { useOfflineCopy } from '../lib/offline/use-offline-copy';
 import { SyncStatus } from './sync-status';
+import { OfflineCopyBar } from './offline-copy-bar';
+import { startMediaCache } from '../lib/media-cache';
+import { requestRefresh } from './pull-to-refresh';
 import { ProfileView } from './social';
 import { useBadgeCheckOnStart } from '../lib/badges';
 import { TabHost, type HostTab } from './tab-host';
@@ -111,6 +114,9 @@ function Portal({ children }: { children: ReactNode }) {
     if (!loading && !user) router.replace('/login');
     else if (needsSetup && pathname !== '/setup') router.replace('/setup');
   }, [loading, user, needsSetup, pathname, router]);
+  // LP-137: in the app, photos already seen are kept for reading offline.
+  const userId = user?.id;
+  useEffect(() => (userId ? startMediaCache(userId) : undefined), [userId]);
   const [scrolledDown, revealChrome, revealedCount] = useScrolledDown(pathname);
   // Long-pressing the profile tab opens "Using the app as" here.
   // The tab's place on screen: the chooser grows out of it, like a portal widget's folder.
@@ -217,6 +223,7 @@ function Portal({ children }: { children: ReactNode }) {
           conversation owns its scroll, so pull-to-refresh is off there. */}
       <PullToRefresh enabled={!inChat}>
         <main>
+          <OfflineCopyBar />
           <TabHost
             key={user.id}
             tabs={tabs}
@@ -287,6 +294,12 @@ function Portal({ children }: { children: ReactNode }) {
           else router.push(id, { scroll: false });
         }}
         onDoubleTap={(id) => {
+          // LP-137: Home double-tapped goes to the top and refreshes, as if pulled.
+          if (id === '/' && pathname === '/') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            requestRefresh();
+            return;
+          }
           if (id !== LAST_TAB_HREF.profile) return;
           void switchToOtherIdentity(user.id).then((problem) => {
             if (problem) window.alert(problem);
@@ -334,6 +347,16 @@ function Portal({ children }: { children: ReactNode }) {
               pathname={pathname}
               // The tab a swipe is heading for: its name appears as the open one's fades.
               swipe={swipeTarget(bar, barIndex, 1) === tab ? 'next' : swipeTarget(bar, barIndex, -1) === tab ? 'prev' : undefined}
+              {...(tab.href === '/'
+                ? {
+                    // LP-137: two quick taps on Home go to the top and refresh, as if pulled.
+                    onDoubleTap: () => {
+                      if (pathname !== '/') return;
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      requestRefresh();
+                    },
+                  }
+                : {})}
               {...(tab.href === LAST_TAB_HREF.profile
                 ? {
                     // The identity in use is the photo on this tab; two quick taps switch to the other one.

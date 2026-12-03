@@ -4,6 +4,9 @@ import { api, ApiError, NetworkError } from '../api';
 import { keptOwnPage, keptOwnPost, keptOwnProfile } from './own-posts';
 import { capFoods, emptyDayFrom } from './nutrition-overlay';
 import { waitForOfflineCache } from './runtime';
+import { keptSeen, seenReadKey } from './seen-reads';
+import { nativePlatform } from '../native';
+import { setFromDevice } from './device-copies';
 
 /**
  * Which reads are kept on the device for offline use (specs 028 and 029), and under what cache
@@ -83,9 +86,7 @@ export function offlineReadKey(path: string): string | undefined {
   return undefined;
 }
 
-/** Paths answered from the device on the last read, so the UI can say so. */
-const fromDevice = new Set<string>();
-export const isDeviceCopy = (path: string) => fromDevice.has(path);
+export { isDeviceCopy, oldestDeviceCopy, onDeviceCopies, forgetDeviceCopies } from './device-copies';
 
 /**
  * GET with a kept copy: every answer to a listed path is kept, and when the request gets no
@@ -93,11 +94,20 @@ export const isDeviceCopy = (path: string) => fromDevice.has(path);
  * never hidden behind an old copy.
  */
 export async function getWithOfflineCopy<T>(path: string): Promise<T> {
-  const filtered = filteredRead(path);
-  const key = offlineReadKey(path) ?? filtered?.key;
+  // LP-137: inside the app, everything seen in Training, Food and Social is kept; on the website
+  // only the listed reads, and posts only the person's own.
+  const seen = nativePlatform() ? seenReadKey(path) : undefined;
+  const filtered = offlineReadKey(path) || seen ? undefined : filteredRead(path);
+  const key = offlineReadKey(path) ?? seen ?? filtered?.key;
   try {
     const data = await api.get<T>(path);
-    fromDevice.delete(path);
+    setFromDevice(path, undefined);
+    if (seen && !offlineReadKey(path)) {
+      void waitForOfflineCache()
+        .then((cache) => cache?.put(seen, keptSeen(data ?? null)))
+        .catch(() => undefined);
+      return data;
+    }
     if (filtered) {
       const kept = filtered.keep(data);
       void waitForOfflineCache()
@@ -122,16 +132,21 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
         .catch(() => undefined);
     if (!key || !(error instanceof NetworkError)) throw error;
     const cache = await waitForOfflineCache();
-    let kept = await cache?.get<T>(key).catch(() => undefined);
+    const entry = await cache?.getEntry<T>(key).catch(() => undefined);
+    let kept = entry?.value;
+    let savedAt = entry?.savedAt;
     const day = path.match(NUTRITION_DAY);
     if (kept === undefined && day) {
       // A day never opened on this device (a new day, say): the latest copy's foods, meals and
       // targets with nothing eaten yet, so food can still be logged.
-      const latest = await cache?.get<NutritionOverview>(LATEST_NUTRITION).catch(() => undefined);
-      if (latest) kept = emptyDayFrom(latest, day[2]) as Awaited<T>;
+      const latest = await cache?.getEntry<NutritionOverview>(LATEST_NUTRITION).catch(() => undefined);
+      if (latest) {
+        kept = emptyDayFrom(latest.value, day[2]) as Awaited<T>;
+        savedAt = latest.savedAt;
+      }
     }
     if (kept === undefined) throw error;
-    fromDevice.add(path);
+    setFromDevice(path, savedAt ?? Date.now());
     return kept as T;
   }
 }

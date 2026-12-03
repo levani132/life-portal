@@ -5,6 +5,7 @@ const store = new Map<string, unknown>();
 const cache = {
   put: jest.fn(async (key: string, value: unknown) => void store.set(key, value)),
   get: jest.fn(async (key: string) => store.get(key)),
+  getEntry: jest.fn(async (key: string) => (store.has(key) ? { value: store.get(key), savedAt: 1 } : undefined)),
   remove: jest.fn(async (key: string) => void store.delete(key)),
 };
 const get = jest.fn();

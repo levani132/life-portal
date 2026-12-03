@@ -32,7 +32,8 @@ its shape.
 
 Storage is the browser's IndexedDB, database `lp-offline:<userId>` (stores `outbox`, keyPath
 `id`; `cache`, keyPath `key`, index `touchedAt`). It is **not encrypted at rest** by the app.
-Settings says so, and says iOS may evict it.
+Settings says so, and says iOS may evict it. Inside the iPhone and Android apps the database
+lives in the app's own storage, which the phone encrypts and does not evict (LP-137).
 
 ## Outbox (`lib/offline/outbox.ts`)
 
@@ -77,6 +78,32 @@ Home's two feeds' first page (`social:feed:forYou`, `social:feed:wall`: eight po
 other people's posts included by the owner's decision of 2026-12-03, in the privacy policy).
 Profiles' post lists are not kept this way. Home shows skeletons (`components/skeletons.tsx`) where
 nothing is kept yet.
+
+## Everything seen, in the app (LP-137)
+
+Inside the iPhone and Android apps (`nativePlatform()`), more is kept than on the website, by the
+owner's decision of 2026-12-03 (`docs/DECISIONS.md`):
+
+- **Every read of Training, Food and Social** that goes through `useApi` / `getWithOfflineCopy`
+  is kept under `<module>:seen:<path>` (`offline/seen-reads.ts`, pure and tested): other people's
+  posts, profiles, comments, notifications and chats included. Searches are never kept; money,
+  banking, investments, work, settings, admin, `/portal` and `/dashboard` match nothing there. A
+  kept answer loses a top-level `widgets` (a shared widget can show money). Without an answer the
+  copy is returned and `device-copies.ts` notes when it was fetched (`CacheEntry.savedAt`).
+- **"Offline · last updated …"** (`components/offline-copy-bar.tsx`) shows above the screen
+  while anything on it came from the phone, with the oldest copy's time.
+- **Feeds** (Home's For You and Wall) keep every post loaded since the last refresh, written by
+  `components/posts.tsx`; a refresh (pull, or Home double-tapped: `REQUEST_REFRESH_EVENT`) starts
+  again from the first page and the copy shrinks to it. The website still keeps eight posts.
+- **Chats:** the list, and a conversation's first page (newest 30) as last opened.
+- **Photos** seen on screen are kept as files in the app's data folder (`lib/media-cache.ts`),
+  known by their address without the signature, and drawn from the file when the network cannot
+  load them. At most 500 per account, least recently shown first. Videos are never kept.
+- **Limits:** at most 800 kept reads per account (`CACHE_MAX_ENTRIES`, least recently used go
+  first) besides the 30-day expiry.
+- **Encryption at rest** is the phone's: iOS data protection and Android's file-based encryption
+  cover the app's own storage, which no other app can read.
+- Signing out and "Delete offline data" remove the database and the photos (`forgetMedia`).
 
 ## Accounts and sign-in (`lib/auth-context.tsx`, `lib/offline/account.ts`)
 

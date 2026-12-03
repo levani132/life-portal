@@ -1,5 +1,7 @@
 'use client';
 
+import { forgetMedia } from '../media-cache';
+import { forgetDeviceCopies } from './device-copies';
 import { useSyncExternalStore } from 'react';
 import { clearMeta, lostWrites, otherAccountsPending, readMeta, writeMeta } from './device-meta';
 import { OfflineCache } from './cache';
@@ -178,6 +180,9 @@ export async function deleteOfflineData(userId: string): Promise<void> {
   await deleteIdb(userId);
   const storage = localStore();
   if (storage) clearMeta(userId, storage);
+  // LP-137: the photos the app kept for this account go with it.
+  await forgetMedia(userId);
+  forgetDeviceCopies();
 }
 
 async function ready(): Promise<Session> {

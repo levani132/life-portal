@@ -72,6 +72,8 @@ export interface CacheEntry<V = unknown> {
   touchedAt: number;
   /** Spec 034: the value's shape version; another one is dropped and fetched again. Missing = 1. */
   schema?: number;
+  /** LP-137: epoch ms the value was fetched, for "last updated" (missing on older entries). */
+  savedAt?: number;
 }
 
 export interface CacheStore {
@@ -80,6 +82,8 @@ export interface CacheStore {
   remove(key: string): Promise<void>;
   /** Removes entries untouched since `before`; returns how many. */
   prune(before: number): Promise<number>;
+  /** LP-137: removes the least recently touched entries beyond `max`; returns how many. */
+  trim(max: number): Promise<number>;
   count(): Promise<number>;
 }
 

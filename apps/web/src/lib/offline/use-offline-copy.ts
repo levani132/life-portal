@@ -21,19 +21,22 @@ export function useOfflineCopy<T>(
     startup?: boolean;
     /** What of an answer may be kept (a cut-down copy); `undefined` keeps nothing. */
     keep?: (data: T) => T | undefined;
+    /** LP-137: false when the caller writes the copy itself (a feed keeps every page it loaded). */
+    write?: boolean;
   } = {},
 ): { data?: T; offlineCopy: boolean; looking: boolean; startupCopy: boolean } {
   const account = useOfflineAccount();
   const [copy, setCopy] = useState<{ account: string; value: T } | undefined>();
   const [looked, setLooked] = useState<string | null>(null);
   const keep = options.keep;
+  const write = options.write ?? true;
 
   useEffect(() => {
     const cache = offlineCache();
-    if (!account || !cache || result.data === undefined) return;
+    if (!write || !account || !cache || result.data === undefined) return;
     const kept = keep ? keep(result.data) : result.data;
     void (kept === undefined ? cache.remove(key) : cache.put(key, kept)).catch(() => undefined);
-  }, [account, key, result.data, keep]);
+  }, [account, key, result.data, keep, write]);
 
   const unreachable = result.error instanceof NetworkError;
   const waiting = !!options.startup && result.data === undefined && !result.error;

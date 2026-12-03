@@ -16,6 +16,15 @@ const HOLD_AT = 52;
 const INTENT = 8;
 const RING_CIRCUMFERENCE = 2 * Math.PI * 9;
 
+/** Sent when a refresh starts, by the gesture or by double-tapping Home (LP-137). */
+export const REFRESH_EVENT = 'lp:refresh';
+/** Asks for a refresh as if pulled: the Home tab's double tap. */
+export const REQUEST_REFRESH_EVENT = 'lp:refresh-request';
+
+export function requestRefresh() {
+  window.dispatchEvent(new Event(REQUEST_REFRESH_EVENT));
+}
+
 /**
  * Pull-to-refresh requires a fresh downward drag that starts at the top, followed by release
  * beyond the threshold. Scrolling or momentum reaching the top never starts a refresh.
@@ -56,6 +65,9 @@ export function PullToRefresh({
     const g = gesture.current;
 
     const beginRefresh = () => {
+      if (refreshingRef.current) return;
+      // LP-137: a feed starts again from its first page (and keeps only that on the phone).
+      window.dispatchEvent(new Event(REFRESH_EVENT));
       refreshingRef.current = true;
       setRefreshing(true);
       setPull(HOLD_AT);
@@ -154,7 +166,9 @@ export function PullToRefresh({
     window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd);
     window.addEventListener('touchcancel', cancelGesture);
+    window.addEventListener(REQUEST_REFRESH_EVENT, beginRefresh);
     return () => {
+      window.removeEventListener(REQUEST_REFRESH_EVENT, beginRefresh);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);

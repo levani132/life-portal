@@ -3,6 +3,11 @@ import { CACHE_SHELL_KEYS, offlineModuleOf, type CacheStore } from './types';
 
 /** Unused cached reads are dropped after this (decision 2026-11-14): the refresh-token lifetime. */
 export const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * LP-137: at most this many kept reads per account. The app keeps every screen seen in Training,
+ * Food and Social, so the least recently used go first once there are more.
+ */
+export const CACHE_MAX_ENTRIES = 800;
 
 /**
  * Cached reads for offline use (spec 027). Keys are `<module>:<what>`, and only the modules in
@@ -21,6 +26,11 @@ export class OfflineCache {
   }
 
   async get<V>(key: string): Promise<V | undefined> {
+    return (await this.getEntry<V>(key))?.value;
+  }
+
+  /** The kept value and when it was fetched (LP-137: "last updated"). */
+  async getEntry<V>(key: string): Promise<{ value: V; savedAt: number } | undefined> {
     this.check(key);
     const entry = await this.store.get(key);
     if (!entry) return undefined;
@@ -30,12 +40,13 @@ export class OfflineCache {
       return undefined;
     }
     await this.store.put({ ...entry, touchedAt: this.now() });
-    return entry.value as V;
+    return { value: entry.value as V, savedAt: entry.savedAt ?? entry.touchedAt };
   }
 
   async put<V>(key: string, value: V): Promise<void> {
     this.check(key);
-    await this.store.put({ key, value, touchedAt: this.now(), schema: CACHE_SCHEMA });
+    const now = this.now();
+    await this.store.put({ key, value, touchedAt: now, schema: CACHE_SCHEMA, savedAt: now });
   }
 
   remove(key: string): Promise<void> {
@@ -43,8 +54,9 @@ export class OfflineCache {
     return this.store.remove(key);
   }
 
-  prune(): Promise<number> {
-    return this.store.prune(this.now() - CACHE_TTL_MS);
+  async prune(): Promise<number> {
+    const old = await this.store.prune(this.now() - CACHE_TTL_MS);
+    return old + (await this.store.trim(CACHE_MAX_ENTRIES));
   }
 
   count(): Promise<number> {

@@ -25,6 +25,12 @@ export function memoryDb(): OfflineDb & { outboxRows: Map<string, OutboxItem>; c
       }
       return removed;
     },
+    trim: async (max) => {
+      const oldest = [...cacheRows.values()].sort((a, b) => a.touchedAt - b.touchedAt);
+      const extra = oldest.slice(0, Math.max(0, oldest.length - max));
+      for (const entry of extra) cacheRows.delete(entry.key);
+      return extra.length;
+    },
     count: async () => cacheRows.size,
   };
   return { outbox, cache, close: () => undefined, outboxRows, cacheRows };

@@ -3677,3 +3677,15 @@ answer now carries `maxAge` (2 h; Safari keeps it 10 min): in the app every requ
 cross-origin, and without it each one was preceded by an OPTIONS round trip, which Render's
 counts showed as thousands of 204s an hour.
 
+## 2026-12-03: The app keeps what was seen, other people's included (LP-137)
+
+Owner's decision: in the iPhone and Android apps, the Training, Food and Social screens already
+visited open offline, including other people's posts, profiles, comments and chats and the photos
+in them. Bounded on purpose: a feed only as far as the person scrolled since the last refresh (a
+refresh starts it over), a chat's first page as last opened, at most 800 reads and 500 photos per
+account. It lives in the app's own storage, encrypted by the phone, and goes on sign-out. Money,
+banking, investments, work, settings and admin stay online-only (owner, 2026-12-02), and a
+profile's widgets are never kept since a shared widget can show money. The website keeps the
+narrower rules of specs 027 to 033: its storage is the browser's, which other code on the device
+and the browser itself handle less predictably.
+

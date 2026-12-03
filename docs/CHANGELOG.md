@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: What you have seen, offline in the app
+
+- In the iPhone and Android apps, the Training, Food and social screens you have already opened
+  now open without a connection: posts and profiles (other people's too), comments,
+  notifications, your chats as last opened, and the photos in them. Your feed is kept as far as
+  you scrolled; refreshing starts it over. A line at the top says "Offline · last updated …" when
+  what you see came from your phone. (LP-137)
+- Two quick taps on Home go back to the top and refresh it.
+
 ## 2026-12-03: A tidier Menu
 
 - Menu is grouped into Social, Your app, AI, and Privacy and account. Team and admin screens sit

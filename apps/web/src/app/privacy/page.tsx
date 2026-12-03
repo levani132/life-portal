@@ -42,8 +42,13 @@ export default function PrivacyPage() {
           posts, so it works without a connection, and, so that it opens at once, the Home you saw last: your Food and
           Training widgets and the newest posts of your feed, which can include posts by friends and pages that you could
           already see. That copy is replaced by the fresh one every time the app opens. In the iPhone and Android
-          app it also keeps your own portal wallpaper, if you uploaded one, so it is there from the first moment; never
-          anyone else&apos;s photos. Signing out or deleting your account removes all of it.
+          app it keeps more, so that what you have already seen opens without a connection: the Training, Food and
+          social screens you visited, including posts, profiles, comments and chats of other people that you could
+          already see, and the photos in them (your feed only as far as you scrolled since you last refreshed it). It
+          also keeps your own portal wallpaper, if you uploaded one. This stays inside the app&apos;s own storage on your
+          phone, which the phone itself encrypts, at most about 800 screens and 500 photos, the least recently seen
+          going first; nothing about money, work or your settings is kept. Signing out or deleting your account
+          removes all of it.
         </p>
         <p>
           Our error log and usage counters hold no person: a scrubbed error message, the kind of page, and a count.

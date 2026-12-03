@@ -77,6 +77,29 @@ export async function openIdb(userId: string): Promise<OfflineDb> {
       await finished(tx);
       return removed;
     },
+    trim: async (max) => {
+      const total = (await run('cache', 'readonly', (s) => s.count())) as number;
+      let extra = total - max;
+      if (extra <= 0) return 0;
+      const tx = db.transaction('cache', 'readwrite');
+      const index = tx.objectStore('cache').index('touchedAt');
+      let removed = 0;
+      await new Promise<void>((resolve, reject) => {
+        // Oldest first.
+        const cursor = index.openCursor();
+        cursor.onsuccess = () => {
+          const at = cursor.result;
+          if (!at || extra <= 0) return resolve();
+          at.delete();
+          removed++;
+          extra--;
+          at.continue();
+        };
+        cursor.onerror = () => reject(cursor.error);
+      });
+      await finished(tx);
+      return removed;
+    },
     count: async () => run('cache', 'readonly', (s) => s.count()),
   };
 
