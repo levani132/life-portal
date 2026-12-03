@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { workoutElapsedSeconds } from '@life-portal/shared-domain';
 import { ChevronRight, Dumbbell, Timer } from 'lucide-react';
 import type { SessionDetail } from '@life-portal/shared-types';
 import { API_URL, api } from '../../lib/api';
@@ -186,7 +187,8 @@ function Bar({ session }: { session: SessionDetail }) {
   const controls = useRestControls(session.lastSetAt);
   const left = restLeft(session.lastSetAt, focus.restSeconds, controls, now);
   const resting = left !== undefined && left > 0;
-  const elapsed = Math.max(0, Math.floor((now - Date.parse(session.startedAt)) / 1000));
+  // Paused time does not count; the clock stands still while paused.
+  const elapsed = workoutElapsedSeconds(session, now);
 
   const openWorkout = () => {
     if (pathname === '/training') window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));

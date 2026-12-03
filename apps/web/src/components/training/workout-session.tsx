@@ -20,6 +20,7 @@ import {
   Timer,
   Trash2,
   Unlink,
+  Pause,
 } from 'lucide-react';
 import type {
   ExerciseListItem,
@@ -33,6 +34,8 @@ import {
   setFieldsFor,
   unlinkFromNext,
   type SupersetPlace,
+  isPaused,
+  workoutElapsedSeconds,
 } from '@life-portal/shared-domain';
 import { ErrorNote, Modal, Spinner, Textarea } from '../ui';
 import { Collapsible } from '../collapsible';
@@ -270,9 +273,9 @@ export function WorkoutSession({
     });
   };
 
-  const elapsed = open
-    ? Math.max(0, Math.floor((now - Date.parse(session.startedAt)) / 1000))
-    : session.durationSeconds;
+  // Paused time does not count, and the clock stands still while paused.
+  const elapsed = open ? workoutElapsedSeconds(session, now) : session.durationSeconds;
+  const paused = open && isPaused(session.pauses);
 
   // Sets done over sets planned (spec 024): the planned sets are the rows each exercise has
   // (`setGoal`), so a row added is a set planned. Skipped exercises are left out, and sets beyond
@@ -291,7 +294,7 @@ export function WorkoutSession({
           <div className="relative flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80">
-                {open ? 'In progress' : 'Finished'} · {formatDay(session.day)}
+                {open ? (paused ? 'Paused' : 'In progress') : 'Finished'} · {formatDay(session.day)}
               </p>
               <h2 className="truncate text-lg font-bold leading-snug">
                 {session.plan ? session.plan.workoutName : open ? 'Workout' : `Workout · ${formatDay(session.day)}`}
@@ -299,14 +302,25 @@ export function WorkoutSession({
               {session.plan && <p className="truncate text-sm text-white/85">{session.plan.planName}</p>}
             </div>
             {open ? (
-              <button
-                type="button"
-                className="shrink-0 rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-900 shadow transition-colors hover:bg-white/90 disabled:opacity-60"
-                disabled={busy}
-                onClick={() => void finish('now')}
-              >
-                Finish
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white transition-colors hover:bg-white/30"
+                  aria-label={paused ? 'Resume workout' : 'Pause workout'}
+                  title={paused ? 'Resume' : 'Pause'}
+                  onClick={() => void (paused ? trainingWrites.resume(session.id) : trainingWrites.pause(session.id))}
+                >
+                  {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-900 shadow transition-colors hover:bg-white/90 disabled:opacity-60"
+                  disabled={busy}
+                  onClick={() => void finish('now')}
+                >
+                  Finish
+                </button>
+              </div>
             ) : (
               <button
                 type="button"
@@ -319,7 +333,7 @@ export function WorkoutSession({
           </div>
           <div className="relative mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium tabular-nums">
             <span className="flex items-center gap-1.5">
-              <Timer className="h-4 w-4 text-white/80" /> {formatDuration(elapsed)}
+              {paused ? <Pause className="h-4 w-4 text-white/80" /> : <Timer className="h-4 w-4 text-white/80" />} {formatDuration(elapsed)}
             </span>
             <span className="flex items-center gap-1.5">
               <Layers className="h-4 w-4 text-white/80" /> {setCount} {setCount === 1 ? 'set' : 'sets'}
@@ -815,7 +829,7 @@ function finishedCopy(session: SessionDetail, endedAt: string | undefined, elaps
     ...session,
     status: 'finished',
     endedAt: end,
-    durationSeconds: elapsedSeconds ?? Math.max(0, Math.floor((Date.parse(end) - Date.parse(session.startedAt)) / 1000)),
+    durationSeconds: elapsedSeconds ?? workoutElapsedSeconds({ ...session, endedAt: end }, Date.parse(end)),
     // Unlogged planned exercises are dropped on finish, as the server does.
     exercises: session.exercises.filter((exercise) => exercise.sets.length > 0),
   };

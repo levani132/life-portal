@@ -83,6 +83,9 @@ export type TrainingWriteMeta =
    * LP-138: a workout photo or progress photo chosen while offline, sent once the workout is on
    * the server. Nothing in the workout changes on screen.
    */
+  /** A workout paused or resumed (its clock stops; the time does not count). */
+  | { op: 'session.pause'; sessionId: string; at: string }
+  | { op: 'session.resume'; sessionId: string; at: string }
   | { op: 'photo.put'; sessionId: string }
   | { op: 'progress.put'; sessionId: string; day: string };
 
@@ -157,8 +160,17 @@ function settle(session: SessionDetail): SessionDetail {
     ...session,
     exercises,
     ...(lastSetAt ? { lastSetAt } : {}),
-    durationSeconds: sessionDurationSeconds({ startedAt: session.startedAt, endedAt: session.endedAt, lastSetAt }),
+    durationSeconds: sessionDurationSeconds({ startedAt: session.startedAt, endedAt: session.endedAt, lastSetAt, pauses: session.pauses }),
   };
+}
+
+/** The open pause ended at `at` (not before it began), as the server does. */
+function closePause(session: SessionDetail, at: string): SessionDetail {
+  const pauses = session.pauses ?? [];
+  const last = pauses[pauses.length - 1];
+  if (!last || last.until) return session;
+  const until = Date.parse(at) < Date.parse(last.at) ? last.at : at;
+  return { ...session, pauses: [...pauses.slice(0, -1), { ...last, until }] };
 }
 
 const mapExercise = (session: SessionDetail, id: string, fn: (exercise: SessionExercise) => SessionExercise) => ({
@@ -236,7 +248,8 @@ export function applyWrite(session: SessionDetail | null, meta: TrainingWriteMet
     }
     case 'set.add': {
       if (session.exercises.some((exercise) => exercise.sets.some((set) => set.id === meta.setId))) return session;
-      return mapExercise(session, meta.workoutExerciseId, (exercise) => {
+      // A set logged while paused means the workout goes on, as the server does.
+      return closePause(mapExercise(session, meta.workoutExerciseId, (exercise) => {
         const { type, ...values } = meta.value;
         const set: WorkoutSet = {
           ...values,
@@ -248,7 +261,7 @@ export function applyWrite(session: SessionDetail | null, meta: TrainingWriteMet
           loggedAt: meta.loggedAt,
         };
         return { ...exercise, sets: [...exercise.sets, set] };
-      });
+      }), meta.loggedAt);
     }
     case 'set.patch':
       return mapSet(session, meta.setId, (set) => versionAfter(applyPatch(set, meta.patch as Record<string, unknown>), meta.baseVersion));
@@ -256,11 +269,18 @@ export function applyWrite(session: SessionDetail | null, meta: TrainingWriteMet
       return mapSet(session, meta.setId, () => undefined);
     case 'session.patch':
       return versionAfter(applyPatch(session, meta.patch), meta.baseVersion);
+    case 'session.pause': {
+      const last = session.pauses?.[session.pauses.length - 1];
+      if (session.status === 'finished' || (last && !last.until)) return session;
+      return { ...session, pauses: [...(session.pauses ?? []), { at: meta.at }] };
+    }
+    case 'session.resume':
+      return session.status === 'finished' ? session : closePause(session, meta.at);
     case 'session.finish':
       if (session.status === 'finished') return session;
       // Unlogged planned exercises are dropped on finish, as the server does.
       return {
-        ...session,
+        ...closePause(session, meta.endedAt),
         status: 'finished',
         endedAt: meta.endedAt,
         exercises: session.exercises.filter((exercise) => !exercise.planned || exercise.sets.length > 0),

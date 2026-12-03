@@ -1148,3 +1148,19 @@ show "2 +1", never a sum) and keep the portal's week streak going; nothing else 
 portal, a post, ranks, records, levels or badges, and their energy is never added to food targets
 (it is already in Health's active energy).
 
+## Pausing a workout
+
+`workout_sessions.pauses` holds paused stretches (`{at, until?}`; open while `until` is absent).
+Nothing derived is stored: `sessionDurationSeconds` and `workoutElapsedSeconds`
+(`libs/shared/domain`, tested) leave paused time out, everywhere a duration is computed (detail,
+history, levels, the portal, the live clocks).
+
+- `POST /training/sessions/:id/pause` and `/resume`, body `{at?}` (a client time, clamped like the
+  others). Pausing a paused or finished workout, or resuming a running one, changes nothing, so an
+  outbox retry is harmless. Offline they are outbox writes (`session.pause`, `session.resume`,
+  applied by the overlay) and do not hold back the recap.
+- A set logged while paused ends the pause at the set's time; finishing while paused ends it at the
+  finish.
+- The lock screen (LP-135/136) counts from the start moved later by every pause already over, and
+  while paused shows the time standing still with "Paused" and no Set done.
+

@@ -23,6 +23,9 @@ export interface LiveWorkoutState {
   restEndsAt?: string;
   /** Whether Set done can log the next set as planned. */
   canLogSet: boolean;
+  /** Paused: the clock stands still at `elapsedSeconds`. */
+  paused?: boolean;
+  elapsedSeconds?: number;
   /**
    * The phone logs Set done itself (the page is asleep while the phone is locked): where, with
    * this workout's key, and the next sets as planned. Without it, Set done is handed to the page.
@@ -78,7 +81,7 @@ export const LOCK_SCREEN_EXTRA_REST = 30;
  * logged plus its rest (with the ±15 s and +30 s already chosen), and only while still ahead.
  */
 export function liveWorkoutState(input: {
-  session: Pick<SessionDetail, 'id' | 'startedAt' | 'lastSetAt' | 'plan'>;
+  session: Pick<SessionDetail, 'id' | 'startedAt' | 'lastSetAt' | 'plan' | 'pauses'>;
   current?: { name: string; done: number; goal: number };
   restSeconds: number;
   rest: { skipped: boolean; addSeconds: number };
@@ -86,16 +89,23 @@ export function liveWorkoutState(input: {
   now: number;
 }): LiveWorkoutState {
   const { session, current, rest } = input;
+  // The phone counts up from `startedAt`: moved later by every pause already over, so its clock
+  // leaves them out. While paused it shows the time at the pause, standing still.
+  const pauses = session.pauses ?? [];
+  const over = pauses.filter((pause) => pause.until).reduce((sum, pause) => sum + Math.max(0, Date.parse(pause.until!) - Date.parse(pause.at)), 0);
+  const effectiveStart = Date.parse(session.startedAt) + over;
+  const open = pauses.find((pause) => !pause.until);
   const total = input.restSeconds + rest.addSeconds;
   const restEnd = session.lastSetAt && !rest.skipped && total > 0 ? Date.parse(session.lastSetAt) + total * 1000 : null;
   return {
     sessionId: session.id,
     title: session.plan?.workoutName ?? 'Workout',
-    startedAt: session.startedAt,
+    startedAt: new Date(effectiveStart).toISOString(),
+    ...(open ? { paused: true, elapsedSeconds: Math.max(0, Math.floor((Date.parse(open.at) - effectiveStart) / 1000)) } : {}),
     ...(current
       ? { exercise: current.name, setLabel: current.goal > 0 ? `Set ${Math.min(current.done + 1, current.goal)} of ${current.goal}` : `Set ${current.done + 1}` }
       : {}),
-    ...(restEnd !== null && restEnd > input.now ? { restEndsAt: new Date(restEnd).toISOString() } : {}),
+    ...(!open && restEnd !== null && restEnd > input.now ? { restEndsAt: new Date(restEnd).toISOString() } : {}),
     canLogSet: input.canLogSet,
   };
 }

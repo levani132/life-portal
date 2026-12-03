@@ -257,6 +257,9 @@ export class WorkoutSession {
   @Prop({ required: true, enum: ['open', 'finished'], default: 'open' }) status!: string;
   @Prop({ required: true, type: Date }) startedAt!: Date;
   @Prop({ type: Date }) endedAt?: Date;
+  /** Paused stretches (from `at` until `until`; open while `until` is absent). Duration leaves them out. */
+  @Prop({ type: [{ _id: false, at: { type: Date, required: true }, until: { type: Date } }], default: undefined })
+  pauses?: { at: Date; until?: Date }[];
   @Prop({ trim: true, maxlength: 2000 }) notes?: string;
   /** Spec 030: edits so far (missing = 0), for stale-edit checks (`common/row-version.ts`). */
   @Prop({ type: Number, min: 0 }) version?: number;

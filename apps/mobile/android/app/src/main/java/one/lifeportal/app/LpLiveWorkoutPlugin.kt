@@ -182,11 +182,25 @@ class LpLiveWorkoutPlugin : Plugin() {
             val setLabel = state.getString("setLabel")
             val restEnd = time(state.getString("restEndsAt"))
             val started = time(state.getString("startedAt")) ?: System.currentTimeMillis()
-            val resting = restEnd != null && restEnd > System.currentTimeMillis()
+            val paused = state.optBoolean("paused", false)
+            val resting = !paused && restEnd != null && restEnd > System.currentTimeMillis()
             val builder = NotificationCompat.Builder(context, CHANNEL_WORKOUT)
                 .setSmallIcon(R.mipmap.ic_launcher_monochrome)
-                .setContentTitle(if (resting) "Rest · next: ${exercise ?: title}" else (exercise ?: "$title · every exercise done"))
-                .setContentText(listOfNotNull(setLabel, title).joinToString(" · "))
+                .setContentTitle(
+                    when {
+                        paused -> "Paused · ${exercise ?: title}"
+                        resting -> "Rest · next: ${exercise ?: title}"
+                        else -> exercise ?: "$title · every exercise done"
+                    },
+                )
+                .setContentText(
+                    if (paused) {
+                        val seconds = state.optInt("elapsedSeconds", 0)
+                        "%d:%02d:%02d".format(seconds / 3600, (seconds % 3600) / 60, seconds % 60) + " · $title"
+                    } else {
+                        listOfNotNull(setLabel, title).joinToString(" · ")
+                    },
+                )
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
@@ -194,11 +208,12 @@ class LpLiveWorkoutPlugin : Plugin() {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(openIntent(context, sessionId))
                 // The system ticks the clock itself: down to the rest's end, or up from the start.
-                .setUsesChronometer(true)
-                .setShowWhen(true)
+                // Paused, it stands still: no clock, the time so far in the text instead.
+                .setUsesChronometer(!paused)
+                .setShowWhen(!paused)
                 .setWhen(if (resting) restEnd!! else started)
                 .setChronometerCountDown(resting)
-            if (state.optBoolean("canLogSet", false)) builder.addAction(0, "Set done", actionIntent(context, "setDone", sessionId, 1))
+            if (state.optBoolean("canLogSet", false) && !paused) builder.addAction(0, "Set done", actionIntent(context, "setDone", sessionId, 1))
             if (resting) builder.addAction(0, "+30 s", actionIntent(context, "addRest", sessionId, 2))
             builder.addAction(0, "Open", openIntent(context, sessionId))
             val notification = builder.build()

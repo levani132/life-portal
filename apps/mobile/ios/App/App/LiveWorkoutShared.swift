@@ -15,6 +15,9 @@ public struct LiveWorkoutAttributes: ActivityAttributes {
         public var setLabel: String?
         public var restEndsAt: Date?
         public var canLogSet: Bool
+        /// Paused: the clock stands still at `elapsedSeconds` (optional, so older states still decode).
+        public var paused: Bool?
+        public var elapsedSeconds: Int?
 
         public func resting(at now: Date = Date()) -> Bool {
             guard let end = restEndsAt else { return false }

@@ -117,10 +117,51 @@ export function sessionDurationSeconds(input: {
   startedAt: string;
   endedAt?: string;
   lastSetAt?: string;
+  /** Paused stretches are not training time. */
+  pauses?: readonly SessionPause[];
 }): number {
   const start = Date.parse(input.startedAt);
   const end = Date.parse(input.endedAt ?? input.lastSetAt ?? input.startedAt);
-  return Math.max(0, Math.round((end - start) / 1000));
+  return Math.max(0, Math.round((end - start) / 1000) - pausedSeconds(input.pauses, start, end));
+}
+
+/** A paused stretch of a workout: from `at` until `until` (still paused while absent). */
+export interface SessionPause {
+  at: string;
+  until?: string;
+}
+
+/**
+ * Whole seconds of the stretch `startMs`..`endMs` spent paused. A pause still open runs to
+ * `endMs`; a pause outside the stretch counts nothing; overlapping pauses count once.
+ */
+export function pausedSeconds(pauses: readonly SessionPause[] | undefined, startMs: number, endMs: number): number {
+  if (!pauses?.length || endMs <= startMs) return 0;
+  const spans = pauses
+    .map((pause) => [Math.max(startMs, Date.parse(pause.at)), Math.min(endMs, pause.until ? Date.parse(pause.until) : endMs)] as const)
+    .filter(([from, to]) => Number.isFinite(from) && Number.isFinite(to) && to > from)
+    .sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let reached = startMs;
+  for (const [from, to] of spans) {
+    const begin = Math.max(from, reached);
+    if (to > begin) total += to - begin;
+    reached = Math.max(reached, to);
+  }
+  return Math.round(total / 1000);
+}
+
+/** Whether the workout is paused now: its last pause has not ended. */
+export function isPaused(pauses: readonly SessionPause[] | undefined): boolean {
+  const last = pauses?.[pauses.length - 1];
+  return !!last && !last.until;
+}
+
+/** The workout's clock as of `nowMs`: time since it started, less every pause (an open one to now). */
+export function workoutElapsedSeconds(input: { startedAt: string; endedAt?: string; pauses?: readonly SessionPause[] }, nowMs: number): number {
+  const start = Date.parse(input.startedAt);
+  const end = input.endedAt ? Date.parse(input.endedAt) : nowMs;
+  return Math.max(0, Math.floor((end - start) / 1000) - pausedSeconds(input.pauses, start, end));
 }
 
 export function isStaleSession(

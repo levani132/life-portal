@@ -1,3 +1,4 @@
+import { pausesOf } from './sessions.service';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -6,7 +7,7 @@ import { sessionDurationSeconds, trainingLevel, type LevelSession } from '@life-
 import { AccessService } from '../access/access.module';
 import { WorkoutSession, WorkoutSet } from './training.schemas';
 
-type SessionRow = Pick<WorkoutSession, 'day' | 'status' | 'startedAt' | 'endedAt'> & { _id: unknown };
+type SessionRow = Pick<WorkoutSession, 'day' | 'status' | 'startedAt' | 'endedAt' | 'pauses'> & { _id: unknown };
 
 /**
  * The member's training level (issue #5a). Computed on every read from their own finished
@@ -44,7 +45,7 @@ export class TrainingLevelService {
   private async levelSessions(userId: string, today: string): Promise<LevelSession[]> {
     const rows = await this.sessions
       .find({ userId, status: 'finished', day: { $lte: today } })
-      .select('day status startedAt endedAt')
+      .select('day status startedAt endedAt pauses')
       .lean<SessionRow[]>();
     if (!rows.length) return [];
     // One grouped count over the person's sets ({userId, sessionId} index), not a read per session.
@@ -61,6 +62,7 @@ export class TrainingLevelService {
       durationSeconds: sessionDurationSeconds({
         startedAt: row.startedAt.toISOString(),
         endedAt: row.endedAt?.toISOString(),
+        pauses: pausesOf(row),
       }),
       workingSets: working.get(String(row._id)) ?? 0,
     }));

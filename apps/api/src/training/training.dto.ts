@@ -78,6 +78,11 @@ export class RestAlarmDto {
   @ValidateIf((_, value) => value !== null) @IsISO8601({ strict: true }) at!: string | null;
 }
 
+/** A workout paused or resumed; `at` when it really happened (offline), clamped like other client times. */
+export class PauseSessionDto {
+  @IsOptional() @IsISO8601({ strict: true }) at?: string;
+}
+
 export class FinishSessionDto {
   @IsOptional() @IsIn(['now', 'lastSet']) at?: 'now' | 'lastSet';
   @IsOptional() @IsISO8601({ strict: true }) endedAt?: string;

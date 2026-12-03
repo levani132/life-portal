@@ -30,8 +30,7 @@ import {
   isValidRpe,
   openTargets,
   sessionDurationSeconds,
-  validateSetValues,
-} from '@life-portal/shared-domain';
+  validateSetValues, isPaused, type SessionPause } from '@life-portal/shared-domain';
 import { CatalogueService } from './catalogue.service';
 import { WorkoutPhotosService } from './workout-photos';
 import { PlansService, toTarget } from './plans.service';
@@ -73,6 +72,11 @@ export function clientTimeTooOld(recordedAt: string) {
  * Spec 028: a time the client reports (a workout or set done offline, sent later), clamped so it
  * is never in the future and never before `floorMs`. Absent or unreadable → now.
  */
+/** Stored pauses as the shared shape (ISO). */
+export function pausesOf(row: { pauses?: { at: Date; until?: Date }[] }): SessionPause[] | undefined {
+  return row.pauses?.length ? row.pauses.map((pause) => ({ at: pause.at.toISOString(), ...(pause.until ? { until: pause.until.toISOString() } : {}) })) : undefined;
+}
+
 export function clientTime(iso: string | undefined, floorMs: number, nowMs: number): Date {
   const parsed = iso ? Date.parse(iso) : NaN;
   if (!Number.isFinite(parsed)) return new Date(nowMs);
@@ -261,6 +265,7 @@ export class SessionsService {
           startedAt: row.startedAt.toISOString(),
           endedAt: row.endedAt?.toISOString(),
           lastSetAt,
+          pauses: pausesOf(row),
         }),
         exerciseNames: exercises
           .filter((exercise) => exercise.sessionId === id)
@@ -347,7 +352,40 @@ export class SessionsService {
       { _id: session._id, userId, status: 'open' },
       { $set: { status: 'finished', endedAt } },
     );
+    // Finished while paused: the pause ends with the workout.
+    await this.closePause(session, endedAt);
     return this.detail(userId, id, nowMs);
+  }
+
+  /**
+   * A workout paused: its clock stops and the time does not count. Pausing a paused workout, or a
+   * finished one, changes nothing (a retry from the outbox is harmless).
+   */
+  async pause(userId: string, id: string, atIso?: string, nowMs = Date.now()): Promise<SessionDetail> {
+    const session = await this.ownedSession(userId, id);
+    if (session.status !== 'open' || isPaused(pausesOf(session))) return this.detailOf(userId, session, nowMs);
+    const last = session.pauses?.[session.pauses.length - 1]?.until?.getTime() ?? 0;
+    const at = clientTime(atIso, Math.max(session.startedAt.getTime(), last), nowMs);
+    await this.sessions.updateOne({ _id: session._id, userId, status: 'open' }, { $push: { pauses: { at } } });
+    return this.detail(userId, id, nowMs);
+  }
+
+  /** The paused workout goes on. Resuming one that is not paused changes nothing. */
+  async resume(userId: string, id: string, atIso?: string, nowMs = Date.now()): Promise<SessionDetail> {
+    const session = await this.ownedSession(userId, id);
+    const open = session.pauses?.[session.pauses.length - 1];
+    if (session.status !== 'open' || !open || open.until) return this.detailOf(userId, session, nowMs);
+    await this.closePause(session, clientTime(atIso, open.at.getTime(), nowMs));
+    return this.detail(userId, id, nowMs);
+  }
+
+  /** Ends the open pause, if there is one, at `until` (never before it began). */
+  private async closePause(session: SessionRow, until: Date) {
+    const index = (session.pauses?.length ?? 0) - 1;
+    const open = session.pauses?.[index];
+    if (!open || open.until) return;
+    const end = new Date(Math.max(until.getTime(), open.at.getTime()));
+    await this.sessions.updateOne({ _id: session._id, [`pauses.${index}.until`]: { $exists: false } }, { $set: { [`pauses.${index}.until`]: end } });
   }
 
   /** Spec 030: deleting a workout already gone (from another device) counts as done. */
@@ -591,6 +629,9 @@ export class SessionsService {
         ...(input.restSeconds != null ? { restSeconds: input.restSeconds } : {}),
         loggedAt,
       });
+      // A set logged while paused means the workout goes on.
+      const session = await this.sessions.findOne({ _id: sessionId, userId }).lean<SessionRow>();
+      if (session) await this.closePause(session, loggedAt);
       return this.withRecords(userId, parent, created.toObject() as SetRow);
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
@@ -817,7 +858,8 @@ export class SessionsService {
       endedAt: session.endedAt?.toISOString(),
       notes: session.notes,
       ...(session.version ? { version: session.version } : {}),
-      durationSeconds: sessionDurationSeconds({ startedAt, endedAt: session.endedAt?.toISOString(), lastSetAt }),
+      durationSeconds: sessionDurationSeconds({ startedAt, endedAt: session.endedAt?.toISOString(), lastSetAt, pauses: pausesOf(session) }),
+      ...(session.pauses?.length ? { pauses: pausesOf(session) } : {}),
       isStale: isStaleSession({ status, startedAt, lastSetAt }, nowMs),
       lastSetAt,
       ...(session.plan ? { plan: toSessionPlan(session.plan) } : {}),

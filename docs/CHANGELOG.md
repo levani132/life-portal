@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Pause a workout
+
+- A workout can be paused and resumed (the button beside Finish). Paused time does not count
+  toward its duration; logging a set resumes it, and the lock screen shows it paused.
+
 ## 2026-12-03: Messages arrive instantly
 
 - New messages, "seen", and new likes, comments and requests now show the moment they happen

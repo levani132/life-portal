@@ -135,3 +135,16 @@ describe('client ids (spec 028)', () => {
     expect(newObjectId()).not.toBe(newObjectId());
   });
 });
+
+describe('paused workouts offline', () => {
+  it('pauses and resumes, leaves the pause out of the duration, and a set resumes it', () => {
+    const pause = (minutes: number): TrainingWriteMeta => ({ op: 'session.pause', sessionId: S, at: at(minutes) });
+    const resume = (minutes: number): TrainingWriteMeta => ({ op: 'session.resume', sessionId: S, at: at(minutes) });
+    const resumed = overlayCurrent(null, [start, set('s1', 5), pause(6), resume(16), set('s2', 20)]) as SessionDetail;
+    expect(resumed.pauses).toEqual([{ at: at(6), until: at(16) }]);
+    expect(resumed.durationSeconds).toBe(10 * 60);
+    // Pausing twice changes nothing; a set logged while paused ends the pause at its time.
+    const bySet = overlayCurrent(null, [start, pause(2), pause(3), set('s1', 9)]) as SessionDetail;
+    expect(bySet.pauses).toEqual([{ at: at(2), until: at(9) }]);
+  });
+});

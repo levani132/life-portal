@@ -58,12 +58,20 @@ struct LiveWorkoutWidget: Widget {
 }
 
 private func icon(_ state: LiveWorkoutAttributes.ContentState) -> String {
-    state.resting() ? "timer" : "dumbbell.fill"
+    if state.paused == true { return "pause.fill" }
+    return state.resting() ? "timer" : "dumbbell.fill"
 }
 
 private func heading(_ state: LiveWorkoutAttributes.ContentState) -> String {
+    if state.paused == true { return "Paused · \(state.exercise ?? state.title)" }
     if state.resting() { return "Rest · next: \(state.exercise ?? state.title)" }
     return state.exercise ?? state.title
+}
+
+/// A clock standing still, while paused: h:mm:ss or m:ss.
+private func clock(_ seconds: Int) -> String {
+    let h = seconds / 3600, m = (seconds % 3600) / 60, s = seconds % 60
+    return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
 }
 
 /// Counts down a running rest, otherwise up from the start. iOS ticks it; nothing is sent.
@@ -71,7 +79,9 @@ struct WorkoutClock: View {
     let state: LiveWorkoutAttributes.ContentState
 
     var body: some View {
-        if let end = state.restEndsAt, end > Date() {
+        if state.paused == true {
+            Text(clock(state.elapsedSeconds ?? 0))
+        } else if let end = state.restEndsAt, end > Date() {
             Text(timerInterval: Date()...end, countsDown: true)
         } else {
             Text(state.startedAt, style: .timer)
@@ -111,7 +121,7 @@ struct WorkoutButtons: View {
         if #available(iOS 17.0, *) {
             let id = context.attributes.sessionId
             HStack(spacing: 8) {
-                if context.state.canLogSet {
+                if context.state.canLogSet && context.state.paused != true {
                     Button(intent: LiveWorkoutActionIntent(action: "setDone", sessionId: id)) {
                         Label("Set done", systemImage: "checkmark").frame(maxWidth: .infinity)
                     }

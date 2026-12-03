@@ -51,6 +51,7 @@ import {
   CreatePlanDto,
   CreateSetDto,
   FinishSessionDto,
+  PauseSessionDto,
   PlanDayUpdateDto,
   PlanSaveDto,
   ReorderDto,
@@ -333,6 +334,19 @@ export class TrainingController {
     @Body() dto: UpdateSessionDto,
   ) {
     return this.sessions.update(userId, id, dto);
+  }
+
+  /** A workout paused, or resumed: its clock stops and the time does not count. */
+  @Post('sessions/:id/pause')
+  @HttpCode(200)
+  pause(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: PauseSessionDto) {
+    return this.sessions.pause(userId, id, dto.at);
+  }
+
+  @Post('sessions/:id/resume')
+  @HttpCode(200)
+  resume(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: PauseSessionDto) {
+    return this.sessions.resume(userId, id, dto.at);
   }
 
   @Post('sessions/:id/finish')

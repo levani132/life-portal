@@ -26,8 +26,7 @@ import {
   normaliseSearch,
   sessionDurationSeconds,
   setFieldsFor,
-  validateSetValues,
-} from './training';
+  validateSetValues, isPaused, pausedSeconds, workoutElapsedSeconds } from './training';
 
 describe('setFieldsFor', () => {
   it('requires weight and reps for weighted exercises', () => {
@@ -549,5 +548,31 @@ describe('mergeExternalWorkouts (LP-153)', () => {
   it('measures an open workout by its duration so far', () => {
     const open = [{ id: 'open', startedAt: '2026-12-03T10:00:00Z', durationSeconds: 1800 }];
     expect(mergeExternalWorkouts(open, [{ startedAt: '2026-12-03T10:05:00Z', endedAt: '2026-12-03T10:25:00Z' }]).attached.has('open')).toBe(true);
+  });
+});
+
+describe('paused workouts', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 3, 10, minute)).toISOString();
+  const ms = (minute: number) => Date.parse(at(minute));
+
+  it('leaves paused time out of the duration', () => {
+    expect(sessionDurationSeconds({ startedAt: at(0), endedAt: at(60), pauses: [{ at: at(10), until: at(25) }] })).toBe(45 * 60);
+    // Finished while paused: the pause runs to the end.
+    expect(sessionDurationSeconds({ startedAt: at(0), endedAt: at(60), pauses: [{ at: at(50) }] })).toBe(50 * 60);
+  });
+
+  it('counts overlapping pauses once, and nothing outside the workout', () => {
+    expect(pausedSeconds([{ at: at(10), until: at(20) }, { at: at(15), until: at(30) }], ms(0), ms(60))).toBe(20 * 60);
+    expect(pausedSeconds([{ at: at(70), until: at(80) }], ms(0), ms(60))).toBe(0);
+    expect(pausedSeconds([{ at: at(-5), until: at(5) }], ms(0), ms(60))).toBe(5 * 60);
+  });
+
+  it('runs the live clock to now, frozen while paused', () => {
+    const session = { startedAt: at(0), pauses: [{ at: at(30) }] };
+    expect(workoutElapsedSeconds(session, ms(30))).toBe(30 * 60);
+    expect(workoutElapsedSeconds(session, ms(45))).toBe(30 * 60);
+    expect(isPaused(session.pauses)).toBe(true);
+    expect(isPaused([{ at: at(30), until: at(40) }])).toBe(false);
+    expect(workoutElapsedSeconds({ startedAt: at(0), pauses: [{ at: at(30), until: at(40) }] }, ms(50))).toBe(40 * 60);
   });
 });

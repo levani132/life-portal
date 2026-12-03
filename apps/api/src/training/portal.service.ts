@@ -1,3 +1,4 @@
+import { pausesOf } from './sessions.service';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -58,12 +59,12 @@ export class TrainingPortalService {
       const rows = await this.sessions
         .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today } })
         .sort({ day: -1, startedAt: -1 })
-        .select('day startedAt endedAt plan')
+        .select('day startedAt endedAt plan pauses')
         .lean<SessionRow[]>();
       const timed = rows.map((row) => ({
         day: row.day,
         name: row.plan?.workoutName ?? 'Workout',
-        durationSeconds: sessionDurationSeconds({ startedAt: row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() }),
+        durationSeconds: sessionDurationSeconds({ startedAt: row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString(), pauses: pausesOf(row) }),
       }));
       const [week, history] = await Promise.all([this.summary.summary(userId, today), this.history.list(userId)]);
       out.workouts = {

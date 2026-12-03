@@ -485,6 +485,17 @@ export const trainingWrites = {
   },
 
   /** Finishes at now, or at the last set. The time is this device's, sent with it. */
+  /** The workout paused: its clock stops, and the time does not count. Works offline. */
+  pause(sessionId: string): Promise<void> {
+    const at = new Date().toISOString();
+    return write({ op: 'session.pause', sessionId, at }, { method: 'POST', path: `${base(sessionId)}/pause`, body: { at } }, 'Pause workout');
+  },
+
+  resume(sessionId: string): Promise<void> {
+    const at = new Date().toISOString();
+    return write({ op: 'session.resume', sessionId, at }, { method: 'POST', path: `${base(sessionId)}/resume`, body: { at } }, 'Resume workout');
+  },
+
   finish(session: SessionDetail, at: 'now' | 'lastSet' = 'now'): Promise<void> {
     const endedAt = at === 'lastSet' && session.lastSetAt ? session.lastSetAt : new Date().toISOString();
     return write(
@@ -544,7 +555,9 @@ export const trainingWrites = {
 /** Whether this workout still has writes on the device: its records and ranks are not final. */
 export function hasUnsyncedWrites(writes: readonly TrainingWriteMeta[], sessionId: string): boolean {
   return writes.some(
-    (meta) => meta.sessionId === sessionId && meta.op !== 'plan-update' && meta.op !== 'weighin.put' && meta.op !== 'photo.put' && meta.op !== 'progress.put',
+    (meta) =>
+      meta.sessionId === sessionId &&
+      !['plan-update', 'weighin.put', 'photo.put', 'progress.put', 'session.pause', 'session.resume'].includes(meta.op),
   );
 }
 

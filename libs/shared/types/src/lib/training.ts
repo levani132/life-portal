@@ -368,8 +368,10 @@ export interface SessionDetail {
   notes?: string;
   /** Spec 030: how many times it was edited; sent back as `baseVersion` with an edit. */
   version?: number;
-  /** Derived: to `endedAt`, or to the last activity while open. */
+  /** Derived: to `endedAt`, or to the last activity while open, less paused time. */
   durationSeconds: number;
+  /** Paused stretches (open while `until` is absent); the clock and the duration leave them out. */
+  pauses?: { at: string; until?: string }[];
   /** Derived: open, and nothing happened in it for more than 12 hours. */
   isStale: boolean;
   /** When the last set was logged, if any. */
