@@ -21,7 +21,7 @@ jest.mock('@aparajita/capacitor-secure-storage', () => ({
 import { openVault, resetVaultForTests, vaultGet, vaultOpen } from './token-vault';
 
 it('opens with a plugin that answers `then` like any method', async () => {
-  (window as unknown as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+  (window as unknown as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: () => true };
   resetVaultForTests();
   values.set('lp.refreshToken', 'kept');
   await openVault();

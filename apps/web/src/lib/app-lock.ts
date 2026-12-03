@@ -1,6 +1,6 @@
 'use client';
 
-import { nativePlatform } from './native';
+import { nativePlatform, nativePluginAvailable } from './native';
 
 /**
  * LP-142: the optional app lock. On this device only (it is a fact about the phone, not the
@@ -61,7 +61,7 @@ export type Biometry = 'Face ID' | 'Touch ID' | 'fingerprint' | 'face unlock' | 
 
 /** What this phone can unlock with, or `null` (a browser, or a phone with no lock at all). */
 export async function availableBiometry(): Promise<Biometry | null> {
-  if (!nativePlatform()) return null;
+  if (!nativePlatform() || !nativePluginAvailable('BiometricAuthNative')) return null;
   try {
     const { BiometricAuth, BiometryType } = await import('@aparajita/capacitor-biometric-auth');
     const result = await BiometricAuth.checkBiometry();
@@ -85,6 +85,7 @@ export async function availableBiometry(): Promise<Biometry | null> {
 
 /** Asks the phone. Resolves `true` when the person passed, `false` when they cancelled or failed. */
 export async function unlockWithBiometry(): Promise<boolean> {
+  if (!nativePluginAvailable('BiometricAuthNative')) return false;
   try {
     const { BiometricAuth } = await import('@aparajita/capacitor-biometric-auth');
     await BiometricAuth.authenticate({

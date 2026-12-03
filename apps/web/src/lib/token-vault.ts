@@ -1,6 +1,6 @@
 'use client';
 
-import { nativePlatform } from './native';
+import { nativePlatform, nativePluginAvailable } from './native';
 
 /**
  * LP-142: in the native app the session's tokens live in the iPhone's Keychain or Android's
@@ -73,7 +73,8 @@ export function vaultRemove(key: string): void {
  * the session would be worse than keeping it where it was.
  */
 export function openVault(): Promise<void> {
-  if (!nativePlatform()) return Promise.resolve();
+  // An app build without the plugin keeps the tokens in web storage (see nativePluginAvailable).
+  if (!nativePlatform() || !nativePluginAvailable('SecureStorage')) return Promise.resolve();
   let gaveUp = false;
   opening ??= withTimeout(
     (async () => {

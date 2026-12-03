@@ -3607,3 +3607,12 @@ iPhone app waited on it forever at start. Wrap the methods in a plain object, or
 in a module constant. The vault also gives up after 3 seconds and starts on web storage, so no
 native store can hold the app's start hostage again (`token-vault-plugin.spec.ts`).
 
+## 2026-12-03: Check a native plugin is in the app build before calling it
+
+An app installed before a plugin was added still downloads the newest web app (LP-130), and an
+Xcode build whose Swift packages failed to download has the plugin's JavaScript but not its
+native half. Most plugins then fail cleanly ("not implemented"), but the @aparajita ones
+(`SecureStorage`, `BiometricAuthNative`) hand the call back to themselves forever: the page ran
+out of memory and iOS restarted it in a loop. `nativePluginAvailable()` (its native name) guards
+every call to them; `token-vault-plugin.spec.ts` and `token-vault.spec.ts` pin it.
+

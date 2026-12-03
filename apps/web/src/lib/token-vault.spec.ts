@@ -11,7 +11,7 @@ function fakeStore(initial: Record<string, string> = {}) {
 }
 
 const asNative = (on: boolean) => {
-  (window as unknown as { Capacitor?: unknown }).Capacitor = on ? { isNativePlatform: () => true, getPlatform: () => 'ios' } : undefined;
+  (window as unknown as { Capacitor?: unknown }).Capacitor = on ? { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: () => true } : undefined;
 };
 
 afterEach(() => {
@@ -98,4 +98,15 @@ it('starts the app anyway when the secure store never answers, and ignores a lat
   expect(vaultOpen()).toBe(false);
   expect(localStorage.getItem('lp.refreshToken')).toBe('r1');
   jest.useRealTimers();
+});
+
+it('never touches a secure store this app build does not have (it would loop until the page crashes)', async () => {
+  (window as unknown as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: () => false };
+  const getItem = jest.fn();
+  resetVaultForTests({ getItem, setItem: jest.fn(), removeItem: jest.fn() });
+  localStorage.setItem('lp.refreshToken', 'r1');
+  await openVault();
+  expect(getItem).not.toHaveBeenCalled();
+  expect(vaultOpen()).toBe(false);
+  expect(localStorage.getItem('lp.refreshToken')).toBe('r1');
 });

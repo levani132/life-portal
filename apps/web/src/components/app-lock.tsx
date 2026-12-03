@@ -13,7 +13,7 @@ import {
   type AppLockPreference,
   type Biometry,
 } from '../lib/app-lock';
-import { nativePlatform } from '../lib/native';
+import { nativePluginAvailable } from '../lib/native';
 import { Field, Panel, Select } from './ui';
 
 /**
@@ -37,7 +37,8 @@ export function AppLockScreen() {
   }, []);
 
   useEffect(() => {
-    if (!nativePlatform()) return;
+    // Without the plugin nobody could unlock: no lock at all (an older app build).
+    if (!nativePluginAvailable('BiometricAuthNative')) return;
     if (lockOnReturn(readAppLock(), null, Date.now())) {
       setLocked(true);
       void unlock();

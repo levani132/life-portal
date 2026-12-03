@@ -12,6 +12,7 @@ export type NativePlatform = 'ios' | 'android';
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
+  isPluginAvailable?: (name: string) => boolean;
 }
 
 export const NATIVE_USER_AGENT = 'LifePortalApp';
@@ -26,4 +27,18 @@ export function nativePlatform(): NativePlatform | null {
 
 export function isNativeApp(): boolean {
   return nativePlatform() !== null;
+}
+
+/**
+ * Whether this app build carries the native plugin called `name` (its native name, which is not
+ * always its JavaScript one: `SecureStorage`, `BiometricAuthNative`). An app installed before a
+ * plugin was added still downloads the newest web app (LP-130), so every plugin added later must
+ * be checked first. For some plugins (the @aparajita ones) a call to a missing plugin does not
+ * fail: their JavaScript hands the call back to itself forever, the page runs out of memory and
+ * iOS restarts it in a loop (2026-12-03).
+ */
+export function nativePluginAvailable(name: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const capacitor = (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor;
+  return Boolean(capacitor?.isNativePlatform?.() && capacitor.isPluginAvailable?.(name));
 }
