@@ -34,6 +34,9 @@ test('one wallpaper sits behind every tab and is already showing when a tab open
     await snap(page, `${shot}-dark`);
     await page.emulateMedia({ colorScheme: 'light' });
   }
+  // A tab that slides in during a swipe brings only its content: no sheet of colour over the picture.
+  const sheets = await page.locator('[data-tab-panel]').evaluateAll((panels) => panels.map((panel) => getComputedStyle(panel).backgroundColor));
+  expect(sheets.every((colour) => colour === 'rgba(0, 0, 0, 0)' || colour === 'transparent')).toBe(true);
   // One picture for all of them, never covered while a tab with it is shown.
   await expect(page.locator('[data-wallpaper-layer]')).toHaveCount(1);
   const uncoveredWhenShown = await page.evaluate(async () => {

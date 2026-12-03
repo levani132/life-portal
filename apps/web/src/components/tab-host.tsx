@@ -340,6 +340,7 @@ export function TabHost({
             }}
             aria-hidden={open ? undefined : true}
             inert={!open}
+            data-tab-panel=""
             className={
               open
                 ? undefined

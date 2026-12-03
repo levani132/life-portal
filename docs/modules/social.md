@@ -182,5 +182,8 @@ phone may have stopped drawing (it came back about 0.1 s late). The layer outliv
 when every screen lets go and takes hold again, and is removed two seconds after nothing shows it.
 Content that is not a card already sits on `.wallpaper-glass` (the Messages list), glass only while
 a wallpaper is on screen. `e2e/tests/15-wallpaper-tabs.spec.ts` checks that the very same picture
-is on in the frame after a tab switch. In the native apps LP-78 draws it natively instead.
+is on in the frame after a tab switch. Nothing about the picture differs between tabs (owner,
+2026-12-03): the veil is fixed (no dimming with scroll, since each tab keeps its own scroll), and a
+tab sliding in during a swipe has no background of its own (`html[data-wallpaper] [data-tab-panel]`),
+so only content moves over a still picture. In the native apps LP-78 draws it natively instead.
 

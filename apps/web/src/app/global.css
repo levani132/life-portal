@@ -1030,6 +1030,15 @@ html[data-wallpaper='on'] .portal-post {
  * not a card already reads over it on the same glass as a portal's posts, only while the wallpaper
  * is on screen; without one it is the plain page.
  */
+/*
+ * Owner, 2026-12-03: with a wallpaper, every tab sits over the same still picture, so a tab that
+ * slides in during a swipe brings only its content, never a sheet of the page's colour that would
+ * cover the picture and uncover it again.
+ */
+html[data-wallpaper] [data-tab-panel] {
+  background-color: transparent;
+}
+
 html[data-wallpaper] .wallpaper-glass {
   background-color: rgb(var(--surface-raised) / 0.6);
   -webkit-backdrop-filter: blur(24px) saturate(1.3);

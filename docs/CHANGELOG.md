@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: The wallpaper stays perfectly still between tabs
+
+- Swiping or tapping between Home, Messages, Search and your portal no longer moves the
+  wallpaper: the tab sliding in brings only its content, and the picture no longer dims as you
+  scroll (each tab dimmed it differently).
+
 ## 2026-12-03: A shorter setup
 
 - Choosing your modules, who may see each one and their order on Home is now one screen instead of

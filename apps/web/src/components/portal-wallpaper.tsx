@@ -25,8 +25,8 @@ let chromeOwner: symbol | null = null;
  * While it is on screen the app's header turns see-through (`html[data-wallpaper]`), so on an
  * iPhone it runs under the status bar too; Android cannot draw there, so its status bar takes the
  * picture's top colour instead (`data-wallpaper-top`, read by `ThemeSync`). A veil of the theme's
- * own surface darkens (or, in light mode, lightens) the picture towards the bottom and as the page
- * scrolls, so text over it stays readable whatever the photo.
+ * own surface darkens (or, in light mode, lightens) the picture towards the bottom, the same on every
+ * tab and at every scroll, so the picture never moves when you switch (owner, 2026-12-03).
  *
  * The picture itself is drawn on `<body>`, not where the component sits: pull-to-refresh and tab
  * swipes move the page with a transform, and a transform would carry a `fixed` picture along with
@@ -126,10 +126,8 @@ interface SharedLayer {
   /** Pending removal once no screen uses it (cancelled if one does again). */
   removal?: number;
   root: HTMLDivElement;
-  dim: HTMLDivElement;
   cover: HTMLDivElement;
   owners: Map<symbol, boolean>;
-  stopScroll: () => void;
 }
 
 const layers = new Map<string, SharedLayer>();
@@ -160,35 +158,15 @@ function acquire(src: string): SharedLayer {
   // and in light mode an 80% veil over that came out a muddy grey.
   const veil = document.createElement('div');
   veil.className = 'absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/35 via-35% to-surface to-65%';
-  // The further down the page, the stronger the veil: content is read over a quiet background.
-  const dim = document.createElement('div');
-  dim.className = 'absolute inset-0 bg-surface';
-  dim.style.opacity = '0';
+  // No veil that changes with scrolling (owner, 2026-12-03): each tab keeps its own scroll, so it
+  // dimmed the picture differently per tab and the picture jumped on every switch. Content that is
+  // read over it has its own glass or solid panel instead.
   const cover = document.createElement('div');
   cover.className = 'absolute inset-0 bg-surface';
-  root.append(img, veil, dim, cover);
+  root.append(img, veil, cover);
   document.body.append(root);
 
-  let frame = 0;
-  const update = () => {
-    frame = 0;
-    dim.style.opacity = String(Math.min(0.7, Math.max(0, window.scrollY) / 700));
-  };
-  const onScroll = () => {
-    if (!frame) frame = requestAnimationFrame(update);
-  };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  const layer: SharedLayer = {
-    key,
-    root,
-    dim,
-    cover,
-    owners: new Map(),
-    stopScroll: () => {
-      window.removeEventListener('scroll', onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    },
-  };
+  const layer: SharedLayer = { key, root, cover, owners: new Map() };
   layers.set(key, layer);
   return layer;
 }
@@ -203,7 +181,6 @@ function refresh(layer: SharedLayer) {
   layer.root.style.zIndex = on ? '-20' : '-30';
   layer.root.dataset.wallpaperLayer = on ? 'on' : 'away';
   layer.cover.style.display = on ? 'none' : 'block';
-  if (on) layer.dim.style.opacity = String(Math.min(0.7, Math.max(0, window.scrollY) / 700));
 }
 
 function release(layer: SharedLayer, token: symbol) {
@@ -215,7 +192,6 @@ function release(layer: SharedLayer, token: symbol) {
   window.clearTimeout(layer.removal);
   layer.removal = window.setTimeout(() => {
     if (layer.owners.size > 0 || layers.get(layer.key) !== layer) return;
-    layer.stopScroll();
     layer.root.remove();
     layers.delete(layer.key);
   }, 2000);
