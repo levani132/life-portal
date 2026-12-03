@@ -20,6 +20,11 @@ export interface CspInput {
   apiUrl: string | undefined;
   /** `NEXT_PUBLIC_STORAGE_ORIGIN`, already validated by `originOnly`. */
   storageOrigin: string | undefined;
+  /**
+   * `NEXT_PUBLIC_API_PUBLIC_URL`: the API's own address. The live socket goes there directly
+   * (Vercel's `/api` cannot carry a websocket), so its `wss:` origin is allowed.
+   */
+  liveUrl?: string | undefined;
 }
 
 /**
@@ -62,9 +67,10 @@ function apiOrigin(apiUrl: string | undefined): string | undefined {
 const PADDLE = 'https://*.paddle.com';
 const PADDLE_CHECKOUT = 'https://buy.paddle.com https://sandbox-buy.paddle.com';
 
-export function buildCsp({ nonce, dev, apiUrl, storageOrigin }: CspInput): string {
+export function buildCsp({ nonce, dev, apiUrl, storageOrigin, liveUrl }: CspInput): string {
   const extra = (...values: (string | undefined)[]) => values.filter(Boolean).join(' ');
   const api = apiOrigin(apiUrl);
+  const live = apiOrigin(liveUrl ?? apiUrl)?.replace(/^http/, 'ws');
   const directives: [string, string][] = [
     ['default-src', "'self'"],
     // Spec 051: `'wasm-unsafe-eval'` lets the barcode reader's WebAssembly compile. It allows
@@ -75,7 +81,7 @@ export function buildCsp({ nonce, dev, apiUrl, storageOrigin }: CspInput): strin
     ['media-src', extra("'self'", 'blob:', storageOrigin)],
     ['font-src', "'self' data:"],
     // Development: the dev server's hot reload socket.
-    ['connect-src', extra("'self'", api, storageOrigin, PADDLE, dev ? 'ws:' : undefined)],
+    ['connect-src', extra("'self'", api, live, storageOrigin, PADDLE, dev ? 'ws:' : undefined)],
     // Paddle's checkout opens in its own frame (owner, 2026-12-01: Paddle sells Plus).
     ['frame-src', extra("'self'", PADDLE_CHECKOUT)],
     ['worker-src', "'self'"],

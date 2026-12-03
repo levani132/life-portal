@@ -4,6 +4,8 @@ import type { Request, Response, NextFunction } from 'express';
 import type { AppConfig } from '../config/configuration';
 import { McpOAuthService } from '../mcp/oauth.service';
 import { webProxyMiddleware } from './web-proxy';
+import { NATIVE_APP_ORIGINS } from './native-origins';
+import { WsAdapter } from '@nestjs/platform-ws';
 import { logDatabaseDistance, requestTiming } from './request-timing';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
@@ -46,8 +48,9 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   // before every request; in the app every request is cross-origin, so this halves the round trips.
   app.enableCors({ origin: [...config.corsOrigins, ...NATIVE_APP_ORIGINS], credentials: true, maxAge: 7200 });
   app.enableShutdownHooks();
+  // Live updates (`live/live.ts`): plain websockets on the same server and port.
+  app.useWebSocketAdapter(new WsAdapter(app));
 }
 
-/** LP-130: the origins of the native apps' bundled pages. */
-export const NATIVE_APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
+export { NATIVE_APP_ORIGINS } from './native-origins';
 

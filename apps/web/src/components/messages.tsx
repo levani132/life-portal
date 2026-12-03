@@ -32,6 +32,7 @@ import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { useApi } from '../lib/hooks';
 import { getWithOfflineCopy } from '../lib/offline/reads';
+import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { OwnWallpaper } from './portal-wallpaper';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
@@ -46,6 +47,13 @@ import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome
 /** While a conversation is on screen and the app is visible (research R1). */
 const SYNC_MS = 3000;
 const INBOX_MS = 15000;
+/** While the live socket is up (`lib/live.ts`): a slow check in case an event was missed. */
+const LIVE_SAFETY_MS = 60_000;
+/**
+ * An open chat with the socket up: events bring new messages at once; this keeps "viewing" fresh
+ * (a sync within 15 s, `isViewing`), so no notification is sent for a chat on screen.
+ */
+const LIVE_SYNC_MS = 10_000;
 const UNREAD_KEY = '/messages/unread';
 
 export function messagingAvailable(
@@ -66,11 +74,13 @@ export function errorText(caught: unknown, fallback: string): string {
 
 /** How many conversations have unread messages, for the Messages tab's badge. */
 export function useUnreadMessages(access: PortalState['access']): number {
+  const live = useLiveConnected();
   const unread = useApi<{ count: number }>(
     messagingAvailable(access) ? UNREAD_KEY : null,
     {
       revalidateOnFocus: true,
-      refreshInterval: INBOX_MS,
+      // With the live socket up a new message refreshes it at once; this is only a safety net.
+      refreshInterval: live ? LIVE_SAFETY_MS : INBOX_MS,
     },
   );
   return messagingAvailable(access) ? (unread.data?.count ?? 0) : 0;
@@ -84,9 +94,10 @@ export { Avatar };
 export const FRIENDS_KEY = '/social/connections?kind=friends&skip=0&widgets=none';
 
 export function Inbox() {
+  const live = useLiveConnected();
   const inbox = useApi<InboxEntry[]>('/messages/conversations', {
     revalidateOnFocus: true,
-    refreshInterval: INBOX_MS,
+    refreshInterval: live ? LIVE_SAFETY_MS : INBOX_MS,
   });
   // Spec 040: a page has followers, not friends, so there is nobody to offer.
   const friends = useSocialApi<{ people: SocialPerson[] }>(actingPageId() ? null : FRIENDS_KEY);
@@ -386,11 +397,17 @@ export function Conversation({ id }: { id: string }) {
     }
   }, [id, atBottom]);
 
+  // Live: this chat changed (a message, an unsend, read by the other): sync now.
+  const live = useLiveConnected();
+  useLiveEvents((event) => {
+    if ((event.type === 'chat' && event.conversationId === id) || event.type === 'resync') void sync();
+  });
+
   // Poll only while visible; catch up at once on return (iOS freezes background timers).
   useEffect(() => {
     if (!messages) return;
     void sync();
-    const timer = window.setInterval(() => void sync(), SYNC_MS);
+    const timer = window.setInterval(() => void sync(), live ? LIVE_SYNC_MS : SYNC_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void sync();
     };
@@ -399,8 +416,8 @@ export function Conversation({ id }: { id: string }) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-    // Starts once, when the first page is in.
-  }, [messages === null, sync]);
+    // Starts once, when the first page is in; again when the live socket comes or goes.
+  }, [messages === null, sync, live]);
 
   useLayoutEffect(() => {
     if (stickToBottom.current) toBottom();

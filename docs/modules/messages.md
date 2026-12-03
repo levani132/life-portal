@@ -70,7 +70,8 @@ updates every card (principle IV).
 - **Viewing means** a sync within the last 15 seconds (`isViewing`). This is the presence
   signal the notification `suppress` hook reads, and it works across devices because it is
   stored per member.
-- **Upgrade path**: a WebSocket gateway with Redis fan-out at Tier 1. The `sync` payload stays
+- **Live updates are in** (`docs/modules/live.md`): a websocket tells the app the moment a chat changes, so an open chat syncs at once and polls only every 10 s, the inbox every 60 s. Without it, as before. Redis fan-out only when there is a second server.
+- **Former upgrade path**: a WebSocket gateway with Redis fan-out at Tier 1. The `sync` payload stays
   the contract, so the UI won't need to change.
 
 ## Notifications

@@ -1,9 +1,9 @@
+import { LiveHub } from '../live/live';
 import {
   Injectable,
   Logger,
   NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+  UnauthorizedException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import {
@@ -104,6 +104,8 @@ export class NotificationsService {
     private readonly sender: PushSender,
     private readonly access: AccessService,
     private readonly graph: SocialGraphService,
+    /** Live updates (`live/live.ts`): the bell refreshes at once. */
+    @Optional() private readonly live?: LiveHub,
   ) {}
 
   /** Spec 040: who manages a page, set by the pages module. A page has no devices of its own. */
@@ -292,6 +294,8 @@ export class NotificationsService {
    */
   async notify(event: NotificationEvent): Promise<void> {
     if (this.types.get(event.type)?.personal) return;
+    // Live: the recipient's open apps refresh their bell, whatever push does.
+    if (event.recipientId !== event.actorId) this.live?.publish([event.recipientId], { type: 'activity' });
     try {
       await this.deliver(event);
     } catch (error) {

@@ -37,7 +37,7 @@ describe('buildCsp', () => {
 
   it('adds the API origin only when the API is another site', () => {
     expect(directive(buildCsp({ ...base, apiUrl: 'https://api.example.com/api' }), 'connect-src')).toBe(
-      "'self' https://api.example.com https://*.paddle.com",
+      "'self' https://api.example.com wss://api.example.com https://*.paddle.com",
     );
     expect(directive(buildCsp({ ...base, apiUrl: undefined }), 'connect-src')).toBe("'self' https://*.paddle.com");
   });
@@ -85,4 +85,9 @@ describe('originOnly', () => {
 it('reports only until enforcement is switched on', () => {
   expect(cspHeaderName(false)).toBe('Content-Security-Policy-Report-Only');
   expect(cspHeaderName(true)).toBe('Content-Security-Policy');
+});
+
+it('allows the live socket to the API’s own address', () => {
+  const policy = buildCsp({ nonce: 'n', dev: false, apiUrl: '/api', storageOrigin: undefined, liveUrl: 'https://life-portal.onrender.com/api' });
+  expect(policy).toMatch(/connect-src [^;]*wss:\/\/life-portal\.onrender\.com/);
 });

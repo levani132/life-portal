@@ -16,6 +16,7 @@ export function proxy(request: NextRequest) {
     nonce,
     dev: process.env.NODE_ENV === 'development',
     apiUrl: process.env['NEXT_PUBLIC_API_URL'],
+    liveUrl: process.env['NEXT_PUBLIC_API_PUBLIC_URL'],
     storageOrigin,
   });
   const requestHeaders = new Headers(request.headers);

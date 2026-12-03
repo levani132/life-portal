@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-03: Messages arrive instantly
+
+- New messages, "seen", and new likes, comments and requests now show the moment they happen
+  while the app is open, instead of after a few seconds. The app also asks the server far less
+  often in the meantime.
+
 ## 2026-12-03: Typing above the keyboard
 
 - In the iPhone and Android apps, a field the keyboard would cover (a comment reply, the password

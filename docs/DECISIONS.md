@@ -3724,3 +3724,14 @@ yet opened no longer load at start: 22 start-up calls became 14) and again when 
 after more than 30 s; and social reads refresh every 30 s. The ceiling that remains is the free
 Atlas tier (M0), which allows about 100 database operations a second for the whole cluster.
 
+## 2026-12-03: Websockets for live updates, carrying no content
+
+Owner's call: chats polled every 3 s and the inbox every 15 s, each poll a full request with its
+sign-in and access checks. Now one websocket per open app (`docs/modules/live.md`) says only
+"this changed" and the app reads through the normal routes, so access rules stay in one place and
+the socket holds nothing private. Plain `ws` (Nest `WsAdapter`), not socket.io: the apps' web views
+and browsers speak it natively. The socket goes straight to Render, not through Vercel's `/api`
+rewrite, which cannot carry a websocket; the token is the first message, never in the address.
+Polling stays as a slow safety net, and the open chat's 10 s sync is still the "viewing" signal.
+One server, so the fan-out is in memory; a second one needs Redis or change streams.
+

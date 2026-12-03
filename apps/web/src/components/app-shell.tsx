@@ -32,7 +32,7 @@ import type { MyPlan, PortalState } from '@life-portal/shared-types';
 import { todayLocal } from '../lib/local-day';
 import { moduleForPath } from '@life-portal/shared-domain';
 import { useAuth } from '../lib/auth-context';
-import { RECOVERS, useApi } from '../lib/hooks';
+import { RECOVERS, revalidateLive, useApi } from '../lib/hooks';
 import { Dashboard } from './home-dashboard';
 import { MenuContent } from './menu-content';
 import { Inbox, messagingAvailable, useUnreadMessages } from './messages';
@@ -46,6 +46,7 @@ import { SyncStatus } from './sync-status';
 import { OfflineCopyBar } from './offline-copy-bar';
 import { startMediaCache } from '../lib/media-cache';
 import { useNativeOutbox } from '../lib/native-outbox';
+import { startLive, useLiveEvents } from '../lib/live';
 import { requestRefresh } from './pull-to-refresh';
 import { ProfileView } from './social';
 import { useBadgeCheckOnStart } from '../lib/badges';
@@ -120,6 +121,13 @@ function Portal({ children }: { children: ReactNode }) {
   useEffect(() => (userId ? startMediaCache(userId) : undefined), [userId]);
   // LP-138: in the app, what waits to be sent is sent by the phone even with the app closed.
   useNativeOutbox(userId);
+  // Live updates: one socket while the app is visible; chats, the unread badge and the bell
+  // refresh the moment something happens.
+  useEffect(() => (userId ? startLive(userId) : undefined), [userId]);
+  useLiveEvents((event) => {
+    if (event.type !== 'activity') void revalidateLive('/messages');
+    if (event.type !== 'chat') void revalidateLive('/notifications');
+  });
   const [scrolledDown, revealChrome, revealedCount] = useScrolledDown(pathname);
   // Long-pressing the profile tab opens "Using the app as" here.
   // The tab's place on screen: the chooser grows out of it, like a portal widget's folder.

@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { MediaService } from '../media/media.service';
+import { LiveHub } from '../live/live';
 import { MealScansService } from '../nutrition/meal-scans';
 import type { AttachedMedia } from '../posts/posts.schemas';
 import { InjectModel } from '@nestjs/mongoose';
@@ -77,6 +78,8 @@ export class MessagesService implements OnModuleInit {
     private readonly posts: PostsService,
     private readonly notifications: NotificationsService,
     @Optional() private readonly follows?: FollowsService,
+    /** Live updates (`live/live.ts`); absent in tests that build the service alone. */
+    @Optional() private readonly live?: LiveHub,
   ) {}
 
   /** The `message` notification type and the unread badge (docs/modules/notifications.md). */
@@ -284,10 +287,13 @@ export class MessagesService implements OnModuleInit {
     const row = await this.mine(userId, id);
     const now = this.now();
     const otherId = this.other(row, userId);
+    const readBefore = this.member(row, userId)?.lastReadAt;
     await this.conversations.updateOne(
       { _id: id, 'members.userId': userId },
       { $set: { 'members.$.lastReadAt': now, 'members.$.viewingAt': now } },
     );
+    // Live: the other member sees "read" at once, only when something of theirs was unread.
+    if (this.live && (await this.messages.exists(this.unreadFilter(id, userId, readBefore)))) this.live.publish([otherId], { type: 'chat', conversationId: id });
     const [fresh, unsent, reason] = await Promise.all([
       after
         ? this.messages
@@ -382,6 +388,8 @@ export class MessagesService implements OnModuleInit {
         { _id: id, 'members.userId': userId },
         { $set: { 'members.$.lastReadAt': now, 'members.$.viewingAt': now } },
       );
+      // Live: the other member, and the sender's other devices, read it now.
+      this.live?.publish([otherId, userId], { type: 'chat', conversationId: id });
       const actor = await this.social.own(userId);
       // Not awaited: a failing push service never fails the send.
       void this.notifications.notify({
@@ -451,6 +459,8 @@ export class MessagesService implements OnModuleInit {
     if (!result.matchedCount) throw new NotFoundException('Message not found.');
     // LP-84: an unsent photo is gone for both: its files too.
     await this.mediaFiles.removeForPost(`msg:${messageId}`);
+    const row = await this.mine(userId, id);
+    this.live?.publish(row.memberIds ?? [userId, this.other(row, userId)], { type: 'chat', conversationId: id });
     return { success: true };
   }
 

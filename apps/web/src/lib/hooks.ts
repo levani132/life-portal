@@ -118,6 +118,19 @@ export function refreshAll(): Promise<unknown> {
   });
 }
 
+/**
+ * Live updates: refetches the reads under `prefix` that are on screen now, and marks the rest to
+ * read again when their tab opens (a hidden tab's reads are paused, `useApi`).
+ */
+export function revalidateLive(prefix: string): Promise<unknown> {
+  return globalMutate((key) => {
+    if (typeof key !== 'string' || !key.startsWith(prefix)) return false;
+    if (onScreen(key)) return true;
+    markStale(key);
+    return false;
+  });
+}
+
 /** Refetches every query whose key starts with `prefix`. */
 export function revalidate(prefix: string): Promise<unknown> {
   return globalMutate(

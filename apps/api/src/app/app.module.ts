@@ -45,6 +45,7 @@ import { StocksModule } from '../stocks/stocks.module';
 import { StorageModule } from '../storage/storage.module';
 import { MediaModule } from '../media/media.module';
 import { IdempotencyModule } from '../idempotency/idempotency.module';
+import { LiveModule } from '../live/live';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { IdempotencyModule } from '../idempotency/idempotency.module';
     ImageCheckModule,
     AuthModule,
     IdempotencyModule,
+    LiveModule,
     AccessModule,
     SocialGraphModule,
     FollowsModule,

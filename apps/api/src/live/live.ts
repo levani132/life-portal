@@ -1,0 +1,193 @@
+import type { IncomingMessage } from 'node:http';
+import { Global, Inject, Injectable, Logger, Module, type OnModuleDestroy } from '@nestjs/common';
+import { JwtModule, JwtService } from '@nestjs/jwt';
+import { InjectModel, MongooseModule } from '@nestjs/mongoose';
+import { type OnGatewayConnection, WebSocketGateway } from '@nestjs/websockets';
+import { isValidObjectId, type Model } from 'mongoose';
+import type { WebSocket } from 'ws';
+import type { JwtPayload } from '@life-portal/shared-types';
+import { CONFIG, type AppConfig } from '../config/configuration';
+import { NATIVE_APP_ORIGINS } from '../app/native-origins';
+import { AuthModule } from '../auth/auth.module';
+import { User, UserSchema } from '../auth/schemas/user.schema';
+import { SessionsService } from '../auth/sessions.service';
+
+/**
+ * Live updates: one websocket per open app (`/api/live`). It carries no content, only "this
+ * changed": `{type: 'chat', conversationId}` (a message sent, unsent or read) and
+ * `{type: 'activity'}` (something for the bell). The app then reads through the normal routes, so
+ * every access rule still applies and nothing private travels on the socket.
+ *
+ * A socket proves itself with its first message, `{type: 'auth', token}` (an access token, never
+ * in the address, which would reach logs). It is checked exactly as a request is: an access token,
+ * its sign-in still live (re-checked every few minutes), never the phone's background-sync token.
+ * One server, so the fan-out is in memory; several would need Redis (docs/modules/live.md).
+ */
+export type LiveEvent = { type: 'chat'; conversationId: string } | { type: 'activity' };
+
+const AUTH_WITHIN_MS = 5_000;
+const PING_EVERY_MS = 30_000;
+const RECHECK_EVERY_MS = 5 * 60_000;
+const SOCKETS_PER_ACCOUNT = 10;
+
+interface Live {
+  userId: string;
+  sessionId: string;
+  alive: boolean;
+}
+
+@Injectable()
+export class LiveHub implements OnModuleDestroy {
+  private readonly logger = new Logger('Live');
+  private readonly sockets = new Map<string, Set<WebSocket>>();
+  private readonly state = new WeakMap<WebSocket, Live>();
+  private readonly heartbeat: NodeJS.Timeout;
+  private readonly recheck: NodeJS.Timeout;
+
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly sessions: SessionsService,
+    @Inject(CONFIG) private readonly config: AppConfig,
+    @InjectModel(User.name) private readonly users: Model<User>,
+  ) {
+    this.heartbeat = setInterval(() => this.ping(), PING_EVERY_MS);
+    this.recheck = setInterval(() => void this.recheckSessions(), RECHECK_EVERY_MS);
+    this.heartbeat.unref?.();
+    this.recheck.unref?.();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.heartbeat);
+    clearInterval(this.recheck);
+  }
+
+  /** Who may open a socket: the web app's origins and the apps', or no browser at all. */
+  originAllowed(origin: string | undefined): boolean {
+    return !origin || [...this.config.corsOrigins, ...NATIVE_APP_ORIGINS].includes(origin);
+  }
+
+  /** The token's account and sign-in, or nothing: the same rules as `JwtStrategy`. */
+  async verify(token: unknown): Promise<{ userId: string; sessionId: string } | null> {
+    if (typeof token !== 'string' || token.length > 4096) return null;
+    try {
+      const payload = await this.jwt.verifyAsync<JwtPayload>(token, { secret: this.config.jwtSecret });
+      if (payload.typ !== 'access' || payload.scope || !payload.sid) return null;
+      if (!(await this.sessions.isLive(payload.sub, payload.sid))) return null;
+      return { userId: payload.sub, sessionId: payload.sid };
+    } catch {
+      return null;
+    }
+  }
+
+  add(socket: WebSocket, who: { userId: string; sessionId: string }): boolean {
+    const set = this.sockets.get(who.userId) ?? new Set<WebSocket>();
+    if (set.size >= SOCKETS_PER_ACCOUNT) return false;
+    set.add(socket);
+    this.sockets.set(who.userId, set);
+    this.state.set(socket, { ...who, alive: true });
+    socket.on('pong', () => {
+      const live = this.state.get(socket);
+      if (live) live.alive = true;
+    });
+    socket.on('close', () => this.remove(socket));
+    return true;
+  }
+
+  private remove(socket: WebSocket) {
+    const live = this.state.get(socket);
+    if (!live) return;
+    const set = this.sockets.get(live.userId);
+    set?.delete(socket);
+    if (set && !set.size) this.sockets.delete(live.userId);
+  }
+
+  /**
+   * Tells these accounts something changed. A page's managers hear about the page's. Never
+   * awaited by the change that caused it, and never throws.
+   */
+  publish(accountIds: readonly string[], event: LiveEvent): void {
+    void this.deliver(accountIds, event).catch((error) => this.logger.warn(`Live event not sent: ${error instanceof Error ? error.message : 'unknown'}`));
+  }
+
+  private async deliver(accountIds: readonly string[], event: LiveEvent) {
+    const ids = new Set(accountIds.filter((id) => typeof id === 'string' && id));
+    if (!ids.size || !this.sockets.size) return;
+    const pages = await this.users
+      .find({ _id: { $in: [...ids].filter((id) => isValidObjectId(id)) }, kind: 'page' })
+      .select('managers')
+      .lean<{ managers?: string[] }[]>();
+    for (const page of pages) for (const manager of page.managers ?? []) ids.add(manager);
+    const text = JSON.stringify(event);
+    for (const id of ids) for (const socket of this.sockets.get(id) ?? []) if (socket.readyState === 1) socket.send(text);
+  }
+
+  /** How many are connected (for the slow-call log's neighbours; no one is named). */
+  count(): number {
+    let total = 0;
+    for (const set of this.sockets.values()) total += set.size;
+    return total;
+  }
+
+  private ping() {
+    for (const set of this.sockets.values())
+      for (const socket of set) {
+        const live = this.state.get(socket);
+        if (!live) continue;
+        if (!live.alive) {
+          socket.terminate();
+          continue;
+        }
+        live.alive = false;
+        socket.ping();
+      }
+  }
+
+  /** A sign-in that ended (signed out, everywhere, a new password) closes its sockets. */
+  private async recheckSessions() {
+    for (const set of [...this.sockets.values()])
+      for (const socket of [...set]) {
+        const live = this.state.get(socket);
+        if (live && !(await this.sessions.isLive(live.userId, live.sessionId).catch(() => true))) socket.close(4001, 'signed out');
+      }
+  }
+}
+
+@WebSocketGateway({ path: '/api/live' })
+export class LiveGateway implements OnGatewayConnection {
+  constructor(private readonly hub: LiveHub) {}
+
+  handleConnection(socket: WebSocket, request: IncomingMessage) {
+    if (!this.hub.originAllowed(request.headers.origin)) {
+      socket.close(4003, 'origin');
+      return;
+    }
+    const timer = setTimeout(() => socket.close(4001, 'auth'), AUTH_WITHIN_MS);
+    let proven = false;
+    socket.on('message', (raw) => {
+      if (proven) return;
+      let message: { type?: unknown; token?: unknown } = {};
+      try {
+        message = JSON.parse(String(raw)) as typeof message;
+      } catch {
+        /* not ours */
+      }
+      if (message.type !== 'auth') return;
+      void this.hub.verify(message.token).then((who) => {
+        clearTimeout(timer);
+        if (!who) return socket.close(4001, 'auth');
+        if (!this.hub.add(socket, who)) return socket.close(4008, 'too many');
+        proven = true;
+        socket.send(JSON.stringify({ type: 'ready' }));
+      });
+    });
+    socket.on('close', () => clearTimeout(timer));
+  }
+}
+
+@Global()
+@Module({
+  imports: [AuthModule, JwtModule.register({}), MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
+  providers: [LiveHub, LiveGateway],
+  exports: [LiveHub],
+})
+export class LiveModule {}
