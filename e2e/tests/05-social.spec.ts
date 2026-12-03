@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { account, call, expect, signIn, snap, test, today } from '../support';
+import type { Page } from '@playwright/test';
 
 test('a post, a comment and a reply written under it', async ({ page }) => {
   const ana = await account('Ana');
@@ -80,7 +81,12 @@ test('your portal shows Food as a large widget, and you can arrange it', async (
   await expect(page.getByRole('tab', { name: 'Portal' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: 'Open Food' }).filter({ visible: true }).first()).toBeVisible();
   await snap(page, '05-own-portal');
-  // Opens like a folder, with the week.
+  // LP-165: on your own portal a widget opens the module itself.
+  await page.getByRole('button', { name: 'Open Food' }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/nutrition/);
+  await page.goto('/profile');
+  // What friends see opens like a folder, with the week.
+  await viewAsFriend(page);
   await page.getByRole('button', { name: 'Open Food' }).filter({ visible: true }).first().click();
   const folder = page.getByRole('dialog', { name: 'Food' });
   await expect(folder.getByText('This week', { exact: true })).toBeVisible();
@@ -99,6 +105,7 @@ test('your portal shows Food as a large widget, and you can arrange it', async (
   await snap(page, '05-portal-folder-bar');
   await folder.getByRole('button', { name: 'Close' }).last().click();
   await expect(folder).toHaveCount(0);
+  await page.getByRole('button', { name: 'Done' }).filter({ visible: true }).first().click();
   // Hold to arrange; the size button opens the board of squares.
   const widget = page.getByRole('button', { name: 'Open Food' }).filter({ visible: true }).first();
   const box = await widget.boundingBox();
@@ -142,7 +149,12 @@ test('Training shows on your portal and opens into the week, records and workout
   await expect(page.getByText('New best on squats.').filter({ visible: true }).first()).toBeVisible();
   await page.getByText('New best on squats.').filter({ visible: true }).first().scrollIntoViewIfNeeded();
   await snap(page, '05-portal-posts');
+  // LP-165: your own widget opens Training itself; the folder is what friends see.
   await training.click();
+  await expect(page).toHaveURL(/\/training/);
+  await page.goto('/profile');
+  await viewAsFriend(page);
+  await page.getByRole('button', { name: 'Open Training' }).filter({ visible: true }).first().click();
   const folder = page.getByRole('dialog', { name: 'Training' });
   await expect(folder.getByText('History')).toBeVisible();
   await expect(folder.getByText(/\b\d+ sets?\b/).first()).toBeVisible();
@@ -242,3 +254,9 @@ test('a friend’s portal: the name stays at the middle of the photo, with a lon
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '05-portal-friend');
 });
+
+/** Your own portal as a friend sees it: widgets open into the shared folder there. */
+async function viewAsFriend(page: Page) {
+  await page.getByRole('button', { name: 'View my profile as' }).filter({ visible: true }).first().click();
+  await page.getByRole('menuitemradio', { name: 'A friend' }).click();
+}

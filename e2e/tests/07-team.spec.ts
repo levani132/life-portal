@@ -96,8 +96,11 @@ test('a card is dragged with a finger: hold, then move', async ({ page }) => {
     await touch('touchMove', width - 20, y + 40);
     await page.waitForTimeout(20);
   }
+  // Into the middle of the column: an empty column is short, so a fixed height below the card
+  // could land under it, depending on the layout (it failed on some runs).
   const zone = (await target.boundingBox())!;
-  await touch('touchMove', zone.x + zone.width / 2, y + 60);
+  await touch('touchMove', zone.x + zone.width / 2, zone.y + zone.height / 2 - 6);
+  await touch('touchMove', zone.x + zone.width / 2, zone.y + zone.height / 2);
   await page.waitForTimeout(100);
   await expect(target.locator('[data-drop-gap]')).toBeVisible();
   await snap(page, '07-drag-touch');
