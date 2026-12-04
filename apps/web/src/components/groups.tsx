@@ -170,7 +170,7 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
                     {member.userId === group.adminId && <span className="ml-1.5 text-xs font-normal text-ink-faint">Admin</span>}
                   </span>
                   {manages && member.userId !== user?.id && member.userId !== group.adminId && (
-                    <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={() => void run(() => api.delete(`/messages/groups/${id}/members/${member.userId}`))}>
+                    <button type="button" className="btn-ghost px-3 text-xs text-danger" onClick={() => void run(() => api.delete(`/messages/groups/${id}/members/${member.userId}`))}>
                       Remove
                     </button>
                   )}
@@ -203,7 +203,7 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
             </div>
           ) : (
             manages && group.members.length < GROUP_LIMITS.members && (
-              <button type="button" className="btn-ghost px-0 text-accent" onClick={() => setAdding(true)}>
+              <button type="button" className="btn-ghost text-accent" onClick={() => setAdding(true)}>
                 + Add friends
               </button>
             )
@@ -211,7 +211,7 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
           {/* Spec 057, slice 2. */}
           <GroupChallenges groupId={id} />
           {error && <ErrorNote message={error} />}
-          <button type="button" className="btn-ghost px-0 text-danger" onClick={() => setLeaving(true)}>
+          <button type="button" className="btn-ghost text-danger" onClick={() => setLeaving(true)}>
             Leave the group
           </button>
         </div>

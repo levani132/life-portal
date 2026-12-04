@@ -208,7 +208,7 @@ export function GroupChallenges({ groupId }: { groupId: string }) {
       ) : (
         <p className="mb-2 text-sm text-ink-muted">None yet. Protein, a calorie deficit or surplus, logging days, workouts: pick one and race.</p>
       )}
-      <button type="button" className="btn-ghost px-0 text-accent" onClick={() => setCreating(true)}>
+      <button type="button" className="btn-ghost text-accent" onClick={() => setCreating(true)}>
         + New challenge
       </button>
       {creating && <NewChallengeSheet groupId={groupId} onClose={() => setCreating(false)} onCreated={() => void list.mutate()} />}

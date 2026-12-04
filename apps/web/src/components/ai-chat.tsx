@@ -655,7 +655,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
             </label>
             <button
               type="button"
-              className="btn-ghost mt-2 px-0 text-accent"
+              className="btn-ghost mt-2 text-accent"
               disabled={pending !== null}
               onClick={() => {
                 setMemoriesOpen(false);
