@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: The coach writes meal plan rules
+
+- Ask the AI coach for rules ("at least 1.8 g protein per kg", "snacks under 10 g sugar per
+  100 g", "1,800–2,200 kcal a day"): it proposes them on a meal plan card, or as a plan of rules
+  alone, and can change the rules on a plan you have. Follow the plan and Food shows them.
+
 ## 2026-12-04: See what the coach is doing, and tidier answers
 
 - While the AI coach works on an answer, you see its steps as it goes ("Reading your training",

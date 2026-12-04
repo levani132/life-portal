@@ -164,6 +164,14 @@ person's Training screens show them and nothing of anyone else's.
   `PlansService.create` (its own validation), a meal plan through `MealPlansService.create` after
   database foods are added to the person's foods (`addWorldFood`). The card keeps `planId` /
   `mealPlanId`; a failure puts it back to `proposed`.
+- **Meal plan rules** (LP-199): `propose_meal_plan` takes `rules` (every day) and `days[].rules`,
+  the spec 043 rule shape with numbers in grams (a macro's amount, per kg, per 100 g), kcal or
+  percent; `coachRules()` turns grams into mg and checks each with `planRuleProblem()`, leaving out
+  and naming any the app does not have. A plan may be rules alone (`days: []`). The card lists
+  them with `describePlanRule()`. `get_meal_plans { id }` reads rules back as the sentence plus the
+  fields in the same units, so a change can send them again. On a change, a rules list replaces
+  the plan's (or that day's); left out, they are kept; a change with rules and no days keeps the
+  plan's days as they are.
 - **Progress while waiting** (LP-198): each tool call adds a short label (`stepLabel()`: "Reading
   your training", "Finding bench press, row", "Building Push/Pull") to an in-memory entry for the
   person's turn, removed when the turn ends. `GET /ai/chat/progress` (no-store) returns `{ steps }`;

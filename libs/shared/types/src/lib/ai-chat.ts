@@ -1,6 +1,6 @@
 import type { Id, IsoDate } from './common';
 import type { MealGuessProvider } from './meal-guess';
-import type { MealSlot } from './nutrition';
+import type { MealSlot, PlanRuleInput } from './nutrition';
 import type { PlanTarget } from './training';
 
 /**
@@ -96,7 +96,9 @@ export interface AiMealPlanCard {
     name: string;
     description?: string;
     /** An entry is a food (`ref`) or, LP-197, one of their recipes already in the plan (`savedMealId`). */
-    days: { id?: Id; name: string; entries: (Omit<AiLogItem, 'ref'> & { ref?: AiLogItem['ref']; savedMealId?: Id; slot: MealSlot })[] }[];
+    /** LP-199: rules for every day. Absent on a change: the plan keeps its own. */
+    rules?: PlanRuleInput[];
+    days: { id?: Id; name: string; entries: (Omit<AiLogItem, 'ref'> & { ref?: AiLogItem['ref']; savedMealId?: Id; slot: MealSlot })[]; rules?: PlanRuleInput[] }[];
   };
   /** LP-197: changes to one of their own meal plans instead of a new one. */
   replaces?: { id: Id; name: string };

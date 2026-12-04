@@ -3,11 +3,12 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Brain, Check, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, Check, Scale, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
   type AiChatMessage,
   type AiChatProgress,
+  type PlanRuleInput,
   type AiChatSendResult,
   type AiChatView,
   type AiFoodCard,
@@ -20,7 +21,7 @@ import {
   type PlanDetail,
   type PortalState,
 } from '@life-portal/shared-types';
-import { mgToG } from '@life-portal/shared-domain';
+import { describePlanRule, mgToG } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
@@ -290,6 +291,13 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
       {card.changes && <p className="mt-1 rounded-lg bg-accent-solid/10 px-2 py-1 text-xs text-ink">{card.changes}</p>}
       <p className="mt-1 font-semibold">{card.plan.name}</p>
       {card.plan.description && <p className="mt-0.5 text-xs text-ink-muted">{card.plan.description}</p>}
+      {/* LP-199: a meal plan's rules, as the plan editor words them. */}
+      {card.kind === 'mealPlan' && card.plan.rules?.length ? (
+        <div className="mt-2 border-t border-border pt-1.5">
+          <p className="text-xs font-semibold">{card.replaces ? 'Rules (every day)' : 'Every day'}</p>
+          <PlanRuleList rules={card.plan.rules} />
+        </div>
+      ) : null}
       <div className="mt-2 space-y-2">
         {card.kind === 'trainingPlan'
           ? card.plan.workouts.map((workout, at) => (
@@ -313,6 +321,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
                     {day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0)} kcal · P {mgToG(day.entries.reduce((sum, entry) => sum + entry.proteinMg, 0), 0)} g
                   </span>
                 </p>
+                {day.rules?.length ? <PlanRuleList rules={day.rules} /> : null}
                 <ul className="mt-0.5 space-y-0.5">
                   {day.entries.map((entry, index) => (
                     <li key={index} className="flex justify-between gap-3 text-xs">
@@ -862,5 +871,19 @@ function CoachProgress() {
         {steps.length ? 'Working on it…' : 'Thinking…'}
       </p>
     </div>
+  );
+}
+
+/** LP-199: rules on a coach's meal plan card, one sentence each. */
+function PlanRuleList({ rules }: { rules: PlanRuleInput[] }) {
+  return (
+    <ul className="mt-0.5 space-y-0.5 text-xs text-ink-muted">
+      {rules.map((rule, index) => (
+        <li key={index} className="flex gap-1.5">
+          <Scale size={12} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+          <span className="min-w-0">{describePlanRule(rule)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

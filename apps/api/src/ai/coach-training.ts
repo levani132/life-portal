@@ -4,6 +4,13 @@ import {
   MEAL_PLAN_LIMITS,
   MEAL_SLOTS,
   PLAN_LIMITS,
+  PLAN_RULE_BASES,
+  PLAN_RULE_KINDS,
+  PLAN_RULE_LIMITS,
+  PLAN_RULE_METRICS,
+  PLAN_RULE_SCOPES,
+  type PlanRule,
+  type PlanRuleInput,
   type AiCard,
   type AiLogItem,
   type AiMealPlanCard,
@@ -24,6 +31,7 @@ import { TrainingRankService } from '../training/rank.service';
 import { TrainingProfileService } from '../training/profile.service';
 import { ProgressService } from '../training/progress.service';
 import { TrainingLevelService } from '../training/level.service';
+import { describePlanRule, planRuleProblem } from '@life-portal/shared-domain';
 import type { ChatTool } from './chat-providers';
 
 /**
@@ -32,6 +40,70 @@ import type { ChatTool } from './chat-providers';
  * own Training screens show them, nothing of anyone else's. Proposals are cards: nothing is saved
  * until the person taps Save, and then through the same writes as the plan editors.
  */
+/**
+ * LP-199: rules the coach wrote, checked like the rules editor checks them (`planRuleProblem`).
+ * The coach writes grams; a macro's amount, per-kg and per-100 numbers are stored in mg.
+ * `undefined` when the coach left the list out (a change then keeps the plan's rules).
+ */
+export function coachRules(raw: unknown, max: number, problems: string[]): PlanRuleInput[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const rules: PlanRuleInput[] = [];
+  for (const item of raw.slice(0, max)) {
+    const each = item?.each === true;
+    const rule = {
+      metric: item?.metric,
+      scope: item?.scope,
+      kind: item?.kind,
+      basis: item?.basis,
+      ...(each ? { each: true } : {}),
+    } as PlanRuleInput;
+    const grams = rule.metric !== 'energy' && rule.basis !== 'share';
+    const number = (value: unknown) => {
+      const n = Number(value);
+      return Number.isFinite(n) && n > 0 ? Math.round(grams ? n * 1000 : n) : undefined;
+    };
+    if (rule.kind === 'between') Object.assign(rule, { low: number(item?.low), high: number(item?.high) });
+    else Object.assign(rule, { value: number(item?.value) });
+    if (rule.kind === 'about' && number(item?.tolerancePct) !== undefined) rule.tolerancePct = Math.round(Number(item.tolerancePct));
+    const problem = planRuleProblem(rule);
+    if (problem) problems.push(`a rule (${[item?.metric, item?.scope, item?.kind, item?.basis].join(' ')}): ${problem}`);
+    else rules.push(rule);
+  }
+  return rules;
+}
+
+/** LP-199: a rule as the coach reads it back: the sentence, and the fields to send it again. */
+export function ruleLine(rule: PlanRule | PlanRuleInput): string {
+  const grams = rule.metric !== 'energy' && rule.basis !== 'share';
+  const n = (value?: number) => (value === undefined ? undefined : grams ? value / 1000 : value);
+  const fields = { metric: rule.metric, scope: rule.scope, kind: rule.kind, basis: rule.basis, value: n(rule.value), low: n(rule.low), high: n(rule.high), tolerancePct: rule.tolerancePct, each: rule.each || undefined };
+  return `${describePlanRule(rule)} ${JSON.stringify(fields)}`;
+}
+
+/** LP-199: the shape of a rule the coach writes; numbers in grams, kcal or percent. */
+const ruleList = (description: string) => ({
+  type: 'array',
+  description,
+  items: {
+    type: 'object',
+    properties: {
+      metric: { type: 'string', enum: [...PLAN_RULE_METRICS], description: 'energy (kcal), protein, carb, fat, fibre; sugar and satFat only with each: true.' },
+      scope: { type: 'string', enum: [...PLAN_RULE_SCOPES], description: 'The whole day or one meal.' },
+      kind: { type: 'string', enum: [...PLAN_RULE_KINDS] },
+      basis: { type: 'string', enum: [...PLAN_RULE_BASES], description: 'amount: kcal, or grams of the macro. perKg / perKgTarget: the same per kg of current / target weight. share: whole percent of the calories there from the macro (energy at a meal: of the day\'s calories). per100: per 100 g of a food, only with each: true.' },
+      value: { type: 'number', description: 'For atLeast, atMost, about. Grams for a macro (e.g. 1.8 per kg, 150), kcal for energy, percent for a share. 0 for between.' },
+      low: { type: 'number', description: 'For between, else 0.' },
+      high: { type: 'number', description: 'For between, else 0.' },
+      tolerancePct: { type: 'number', description: 'For about: percent either side (default 10), else 0.' },
+      each: { type: 'boolean', description: 'true: checked on each food at that place rather than the total ("each snack under 10 g sugar per 100 g").' },
+    },
+    required: ['metric', 'scope', 'kind', 'basis', 'value'],
+    additionalProperties: false,
+  },
+});
+const RULES_FOR_EVERY_DAY = ruleList('Rules for every day of the plan (at most 20). When changing a plan: the whole list as it should be, or leave out to keep its rules as they are.');
+const RULES_FOR_ONE_DAY = ruleList('Rules for this day only (at most 10). When changing a plan: the whole list for this day, or leave out to keep them.');
+
 export const TRAINING_TOOLS: ChatTool[] = [
   {
     name: 'get_training',
@@ -128,7 +200,7 @@ export const TRAINING_TOOLS: ChatTool[] = [
     name: 'propose_meal_plan',
     strict: false,
     description:
-      'Show the person a card with a meal plan to save: days of meals, each food a ref from search_foods with grams or ml. Nothing is saved until they tap Save. Aim each day at their targets; prefer their own foods. To CHANGE one of their meal plans instead, read it with get_meal_plans, give its id in replaceMealPlanId and send every day as it should be after the change (keep each day\'s id; a recipe line stays as its "meal:<id>" ref), with what changed in changes.',
+      'Show the person a card with a meal plan to save: days of meals, each food a ref from search_foods with grams or ml, and rules if they help (a plan may be rules alone, with no days: its rules apply every day once they follow it). Nothing is saved until they tap Save. Aim each day at their targets; prefer their own foods. To CHANGE one of their meal plans instead, read it with get_meal_plans, give its id in replaceMealPlanId and send every day as it should be after the change (keep each day\'s id; a recipe line stays as its "meal:<id>" ref), with what changed in changes.',
     parameters: {
       type: 'object',
       properties: {
@@ -136,11 +208,13 @@ export const TRAINING_TOOLS: ChatTool[] = [
         changes: { type: 'string', description: 'When changing a plan: what changed, short. Else empty.' },
         name: { type: 'string' },
         description: { type: 'string', description: 'One or two sentences, or empty.' },
+        rules: RULES_FOR_EVERY_DAY,
         days: {
           type: 'array',
           items: {
             type: 'object',
             properties: {
+              rules: RULES_FOR_ONE_DAY,
               id: { type: 'string', description: 'When changing a plan: the day\'s id from get_meal_plans, or empty.' },
               name: { type: 'string', description: 'e.g. "Day 1" or "Training day".' },
               meals: {
@@ -332,10 +406,12 @@ export class CoachTrainingTools {
     const plan = await this.mealPlans.one(userId, id).catch(() => null);
     if (!plan) return 'No such meal plan.';
     return [
-      `${plan.id} "${plan.name}"${plan.description ? `: ${plan.description.slice(0, 200)}` : ''}${plan.rules?.length ? ' (it has rules: kept as they are)' : ''}`,
+      `${plan.id} "${plan.name}"${plan.description ? `: ${plan.description.slice(0, 200)}` : ''}`,
+      ...(plan.rules?.length ? ['Rules for every day:', ...plan.rules.map((rule) => `- ${ruleLine(rule)}`)] : []),
       ...plan.days.map((day) =>
         [
           `Day ${day.id} "${day.name}" (${day.totals.energyKcal} kcal):`,
+          ...(day.rules?.length ? ['Rules for this day:', ...day.rules.map((rule) => `- ${ruleLine(rule)}`)] : []),
           ...day.entries.map(
             (entry) =>
               `- ${entry.slot}: ${entry.savedMealId ? `meal:${entry.savedMealId}` : `own:${entry.foodId}`} ${entry.name}${entry.amount ? ` ${entry.amount} ${entry.unit ?? 'g'}` : ''}, ${entry.totals.energyKcal} kcal${entry.options?.length ? ' (has other options: kept)' : ''}`,
@@ -461,8 +537,10 @@ export class CoachTrainingTools {
     const own = await this.nutrition.listFoods(userId);
     const worlds = new Map<string, Awaited<ReturnType<WorldFoodsService['get']>> | undefined>();
     const problems: string[] = [];
+    const rules = coachRules(args['rules'], PLAN_RULE_LIMITS.perPlan, problems);
     const days: AiMealPlanCard['plan']['days'] = [];
     for (const day of daysIn) {
+      const dayRules = coachRules(day?.rules, PLAN_RULE_LIMITS.perDay, problems);
       const entries: AiMealPlanCard['plan']['days'][number]['entries'] = [];
       for (const meal of (Array.isArray(day?.meals) ? day.meals : []).slice(0, Math.min(20, MEAL_PLAN_LIMITS.entriesPerDay))) {
         const ref = typeof meal?.ref === 'string' ? meal.ref : '';
@@ -496,18 +574,21 @@ export class CoachTrainingTools {
         entries.push({ ...item, slot });
       }
       const keepId = typeof day?.id === 'string' && current?.days.some((each) => each.id === day.id) ? day.id : undefined;
-      if (entries.length) days.push({ ...(keepId ? { id: keepId } : {}), name: (typeof day?.name === 'string' ? day.name.trim().slice(0, MEAL_PLAN_LIMITS.dayName) : '') || `Day ${days.length + 1}`, entries });
+      if (entries.length || dayRules?.length)
+        days.push({ ...(keepId ? { id: keepId } : {}), name: (typeof day?.name === 'string' ? day.name.trim().slice(0, MEAL_PLAN_LIMITS.dayName) : '') || `Day ${days.length + 1}`, entries, ...(dayRules ? { rules: dayRules } : {}) });
     }
-    if (!days.length) return `No card was made. ${problems.join('; ') || 'Give at least one day with foods.'}`;
+    // A plan of rules alone is a plan (its rules apply every day); a change may also touch only the rules.
+    if (!days.length && !rules?.length && !(current && rules)) return `No card was made. ${problems.join('; ') || 'Give at least one day with foods, or rules.'}`;
     cards.push({
       id: randomUUID(),
       kind: 'mealPlan',
-      plan: { name, ...(description ? { description } : {}), days },
+      plan: { name, ...(description ? { description } : {}), ...(rules ? { rules } : {}), days },
       ...(current ? { replaces: { id: current.id, name: current.name }, ...(changes ? { changes } : {}) } : {}),
       status: 'proposed',
     });
-    const perDay = days.map((day) => `${day.name} ${day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0)} kcal`);
-    return `A card is shown ${current ? `with changes to their meal plan "${current.name}"` : `for the meal plan "${name}"`}: ${perDay.join(', ')}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
+    const perDay = days.map((day) => `${day.name} ${day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0)} kcal${day.rules?.length ? ` (rules: ${day.rules.map(describePlanRule).join('; ')})` : ''}`);
+    const summary = [...(rules?.length ? [`every day: ${rules.map(describePlanRule).join('; ')}`] : []), ...perDay].join(', ') || 'no days';
+    return `A card is shown ${current ? `with changes to their meal plan "${current.name}"` : `for the meal plan "${name}"`}: ${summary}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
   /** The person tapped Save on a training plan card: one of their own plans, like the editor saves. */
@@ -591,13 +672,18 @@ export class CoachTrainingTools {
           ...(was?.options?.length ? { options: was.options.map((option) => ({ ...(option.savedMealId ? { savedMealId: option.savedMealId } : {}), ...(option.foodId ? { foodId: option.foodId } : {}), ...(option.amount ? { amount: option.amount } : {}) })) } : {}),
         });
       }
-      days.push({ ...(before ? { id: before.id } : {}), name: day.name, entries, ...(before?.rules?.length ? { rules: before.rules } : {}) });
+      const dayRules = day.rules ?? before?.rules;
+      days.push({ ...(before ? { id: before.id } : {}), name: day.name, entries, ...(dayRules?.length ? { rules: dayRules } : {}) });
     }
+    // LP-199: rules the coach sent replace the plan's; left out, the plan keeps its own.
+    const rules = card.plan.rules ?? current.rules;
+    // A change that sent rules only keeps the plan's days as they are.
+    const keepDays = !card.plan.days.length && card.plan.rules !== undefined;
     const updated = await this.mealPlans.replace(userId, current.id, {
       name: card.plan.name,
       ...(card.plan.description ? { description: card.plan.description } : current.description ? { description: current.description } : {}),
-      ...(current.rules?.length ? { rules: current.rules } : {}),
-      days,
+      ...(rules?.length ? { rules } : {}),
+      days: keepDays ? current.days.map((day) => ({ id: day.id, name: day.name, ...(day.rules?.length ? { rules: day.rules } : {}), entries: day.entries.map((entry) => ({ id: entry.id, slot: entry.slot, ...(entry.slots ? { slots: entry.slots } : {}), ...(entry.savedMealId ? { savedMealId: entry.savedMealId } : { foodId: entry.foodId, amount: entry.amount }), ...(entry.options?.length ? { options: entry.options.map((option) => ({ ...(option.savedMealId ? { savedMealId: option.savedMealId } : {}), ...(option.foodId ? { foodId: option.foodId } : {}), ...(option.amount ? { amount: option.amount } : {}) })) } : {}) })) })) : days,
     });
     return updated.id;
   }
@@ -616,9 +702,9 @@ export class CoachTrainingTools {
     for (const day of card.plan.days) {
       const entries = [];
       for (const entry of day.entries) entries.push(entry.savedMealId ? { slot: entry.slot, savedMealId: entry.savedMealId } : { slot: entry.slot, foodId: await foodId(entry.ref!), amount: entry.amount });
-      days.push({ name: day.name, entries });
+      days.push({ name: day.name, entries, ...(day.rules?.length ? { rules: day.rules } : {}) });
     }
-    const made = await this.mealPlans.create(userId, { name: card.plan.name, ...(card.plan.description ? { description: card.plan.description } : {}), days });
+    const made = await this.mealPlans.create(userId, { name: card.plan.name, ...(card.plan.description ? { description: card.plan.description } : {}), ...(card.plan.rules?.length ? { rules: card.plan.rules } : {}), days });
     return made.id;
   }
 }

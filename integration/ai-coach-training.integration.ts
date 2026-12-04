@@ -211,3 +211,70 @@ it('LP-197: changes one of their meal plans, keeping day ids and a line\'s optio
   expect(lunch).toMatchObject({ foodId: eggs, amount: 120 });
   expect((await api.call<{ name: string }[]>(ana, 'GET', '/nutrition/meal-plans')).body.filter((each) => each.name === 'Edit meals')).toHaveLength(1);
 });
+
+it('LP-199: proposes meal plan rules, checks them, and changes only the rules of a plan', async () => {
+  const ana = await api.account('coach-rules');
+  const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body;
+  await api.call(ana, 'POST', '/ai/chat/consent', { provider: view.provider });
+  const rice = (await api.call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'Rules rice', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 130, proteinMg: 2_700, fatMg: 300, carbMg: 28_000 })).body.id;
+  const made = (await api.call<{ id: string; days: { id: string }[] }>(ana, 'POST', '/nutrition/meal-plans', { name: 'Rules base', days: [{ name: 'Day 1', entries: [{ slot: 'lunch', foodId: rice, amount: 150 }] }] })).body;
+
+  const seen: string[] = [];
+  script = async (execute) => {
+    seen.push(
+      await execute('propose_meal_plan', {
+        name: 'High protein rules',
+        description: '',
+        rules: [
+          { metric: 'protein', scope: 'day', kind: 'atLeast', basis: 'perKg', value: 1.8 },
+          { metric: 'sugar', scope: 'snack', kind: 'atMost', basis: 'per100', value: 10, each: true },
+          { metric: 'energy', scope: 'day', kind: 'between', basis: 'amount', value: 0, low: 1800, high: 2200 },
+          // Not a rule the app has: sugar is checked on each food only.
+          { metric: 'sugar', scope: 'day', kind: 'atMost', basis: 'amount', value: 30 },
+        ],
+        days: [],
+      }),
+    );
+    seen.push(
+      await execute('propose_meal_plan', {
+        replaceMealPlanId: made.id,
+        changes: 'Added a protein rule',
+        name: 'Rules base',
+        description: '',
+        rules: [{ metric: 'protein', scope: 'lunch', kind: 'about', basis: 'share', value: 30, tolerancePct: 5 }],
+        days: [],
+      }),
+    );
+    return 'Here.';
+  };
+  const reply = (await send(ana, 'Give me high protein rules, and add one to my base plan')).messages[1];
+  expect(seen[0]).toContain('At least 1.8 g protein per kg');
+  expect(seen[0]).toContain('Left out: a rule (sugar day atMost amount)');
+  expect(seen[1]).toContain('changes to their meal plan "Rules base"');
+  const [fresh, change] = reply.cards as [AiMealPlanCard, AiMealPlanCard];
+  expect(fresh.plan.rules).toHaveLength(3);
+  expect(fresh.plan.rules![0]).toEqual({ metric: 'protein', scope: 'day', kind: 'atLeast', basis: 'perKg', value: 1800 });
+
+  await api.call(ana, 'POST', `/ai/chat/messages/${reply.id}/cards/${fresh.id}/log`);
+  await api.call(ana, 'POST', `/ai/chat/messages/${reply.id}/cards/${change.id}/log`);
+  type Row = { id: string; name: string; rules: { metric: string; value?: number; low?: number; each?: boolean }[]; days: { id: string; entries: { foodId?: string }[] }[] };
+  const plans = (await api.call<Row[]>(ana, 'GET', '/nutrition/meal-plans')).body;
+  const rulesOnly = plans.find((plan) => plan.name === 'High protein rules')!;
+  expect(rulesOnly.days).toEqual([]);
+  expect(rulesOnly.rules.map((rule) => rule.metric)).toEqual(['protein', 'sugar', 'energy']);
+  expect(rulesOnly.rules[1]).toMatchObject({ value: 10_000, each: true });
+  expect(rulesOnly.rules[2]).toMatchObject({ low: 1800 });
+  // Changing only the rules keeps the plan's days and foods.
+  const base = plans.find((plan) => plan.id === made.id)!;
+  expect(base.rules).toMatchObject([{ metric: 'protein', value: 30 }]);
+  expect(base.days.map((day) => day.id)).toEqual([made.days[0].id]);
+  expect(base.days[0].entries[0].foodId).toBe(rice);
+
+  // Read back in grams, to be sent again.
+  script = async (execute) => {
+    seen.push(await execute('get_meal_plans', { id: rulesOnly.id }));
+    return 'ok';
+  };
+  await send(ana, 'What are my rules?');
+  expect(seen.at(-1)).toContain('At least 1.8 g protein per kg a day {"metric":"protein","scope":"day","kind":"atLeast","basis":"perKg","value":1.8}');
+});
