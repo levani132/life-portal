@@ -5,6 +5,7 @@ import { isValidObjectId, Types, type Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   AI_CHAT_MAX_LENGTH,
+  AI_PAYLOAD_CARD_KINDS,
   AI_MEMORY_MAX,
   AI_MEMORY_MAX_LENGTH,
   MEAL_GUESS_PROVIDERS,
@@ -39,6 +40,7 @@ import { MealGuessService } from '../nutrition/meal-guess';
 import { AiCoreService } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
 import { CoachTrainingTools, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
+import { CARD_TOOLS, CoachCardTools } from './coach-cards';
 
 // ---------------------------------------------------------------- collections
 
@@ -53,11 +55,21 @@ class AiLogItemRow {
   @Prop({ type: Object }) scan?: { id: string; index: number };
 }
 
+type PayloadKind = (typeof AI_PAYLOAD_CARD_KINDS)[number];
+type PayloadCard = Extract<AiCard, { kind: PayloadKind }>;
+const isPayloadKind = (kind?: string): kind is PayloadKind => (AI_PAYLOAD_CARD_KINDS as readonly (string | undefined)[]).includes(kind);
+/** A card as a message row keeps it: the newer kinds with their fields in `payload`. */
+function cardRow(card: AiCard): AiLogCardRow {
+  if (!isPayloadKind(card.kind)) return card as unknown as AiLogCardRow;
+  const { id, kind, status, ...payload } = card as PayloadCard;
+  return { id, kind, status, items: [], payload } as AiLogCardRow;
+}
+
 /** A card in a coach's message: a proposed log (`kind` absent or `log`) or, LP-100, a new food. */
 @Schema({ _id: false, versionKey: false })
 class AiLogCardRow {
   @Prop({ required: true }) id!: string;
-  @Prop({ type: String }) kind?: 'log' | 'food' | 'trainingPlan' | 'mealPlan';
+  @Prop({ type: String }) kind?: 'log' | 'food' | 'trainingPlan' | 'mealPlan' | PayloadKind;
   @Prop() day?: string;
   @Prop({ type: String }) slot?: MealSlot;
   @Prop({ type: [SchemaFactory.createForClass(AiLogItemRow)], default: [] }) items!: AiLogItemRow[];
@@ -71,6 +83,8 @@ class AiLogCardRow {
   /** LP-197: the plan of theirs this card changes, and what changed. */
   @Prop({ type: Object }) replaces?: { id: string; name: string };
   @Prop() changes?: string;
+  /** LP-122/200: every other card keeps its fields (and what Save made) here. */
+  @Prop({ type: Object }) payload?: Record<string, unknown>;
   @Prop({ type: String, required: true, default: 'proposed' }) status!: AiLogCard['status'];
 }
 
@@ -134,6 +148,7 @@ const SYSTEM = [
   'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food: the app shows a card and the person taps Add, so say a card is ready. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
   'For training, look before you speak: get_training for their workouts and plans, get_workout for one workout\'s sets, get_exercise for one exercise\'s history, records and rank. Weights are in kg in the tools; speak in the unit the person uses.',
   'You never save a plan yourself. To propose a training plan, find all its exercises with ONE search_exercises call (names separated by ";"), then call propose_workout_plan in the next step; do not search exercise by exercise (prefer ones they already do and equipment they have; ask about days a week, equipment and goal if you do not know), then call propose_workout_plan; to propose a meal plan, find foods with search_foods and call propose_meal_plan, aiming each day at their targets. The app shows a card and the person taps Save: say that a card is ready, not that it is saved. Starting weights come from their own history, never guessed high; when there is none, leave the weight at 0.',
+  'More cards, all saved only on their tap: propose_programme pairs a training plan and a meal plan under one name (new or theirs; use it when they want both, not two cards); propose_recipe saves a recipe to their recipes; propose_weigh_in records a weight they told you; propose_targets sets their own daily kcal, protein, fat, carbs or target weight (say why first, and only when they ask or agree); propose_exercise adds an exercise of their own when search_exercises finds nothing close. Logging a past workout is not something you can do: tell them to add it in Training.',
   'A meal plan can carry rules, the same ones the plan editor makes: limits or targets for the day or a meal (at least 1.8 g protein per kg, at most 2,200 kcal a day, about 30% of calories from fat at dinner) or checked on each food (each snack under 10 g sugar per 100 g). Once they follow the plan, Food shows them as targets and notes; they are advice, nothing is refused. A plan may be rules alone, with no days. Add rules when they ask for rules, limits or targets, or one or two that carry the plan\'s point; prefer per kg for protein when you know their weight.',
   'You can change a plan they have: read it (get_plan with the "plan:<id>" from get_training, or get_meal_plans), then propose the whole plan as it should be after the change with its id in replacePlanId / replaceMealPlanId, keeping the ids of the workouts or days you keep and saying what changed in changes. Change only what they asked. Saving that card changes their plan (what you did not touch, such as rotations, supersets, food options and rules, is kept); ready-made plans cannot be changed, only proposed again as a new plan of theirs. Without a replace id a saved plan is a new plan. "Save and start" also starts its first workout; "Save and follow" follows a meal plan from today.',
   'Training safety: progress gradually; for pain, injury, dizziness, a heart condition or anything that worries them, say plainly that a doctor or physiotherapist should advise before they train.',
@@ -258,7 +273,7 @@ const NUTRITION_TOOLS: ChatTool[] = [
 ];
 
 /** LP-119/120/121: the coach also reads training and proposes training and meal plans. */
-const TOOLS: ChatTool[] = [...NUTRITION_TOOLS, ...TRAINING_TOOLS];
+const TOOLS: ChatTool[] = [...NUTRITION_TOOLS, ...TRAINING_TOOLS, ...CARD_TOOLS];
 
 /** LP-82: folding older messages into the summary waits until at least this many have left the window. */
 const SUMMARY_BATCH = 16;
@@ -317,6 +332,7 @@ export class AiChatService {
     private readonly guess: MealGuessService,
     private readonly storage: StorageService,
     private readonly training: CoachTrainingTools,
+    private readonly cardTools: CoachCardTools,
     @Inject(CONFIG) private readonly config: AppConfig,
     anthropic: AnthropicChat,
     openai: OpenAiChat,
@@ -431,7 +447,7 @@ export class AiChatService {
     const files = photo ? await this.keepPhoto(userId, String(mineId), photo.bytes, thumbData) : {};
     const [mine, theirs] = await this.messages.create([
       { _id: mineId, userId, role: 'user', text: message.slice(0, AI_CHAT_MAX_LENGTH), ...(photo ? { photoSent: true, ...files, ...(files.photo ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
-      { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards } : {}), ...(grant.onStandard ? { onStandard: true } : {}) },
+      { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}) },
     ]);
     return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
   }
@@ -540,6 +556,7 @@ export class AiChatService {
     const card = claimed.cards!.find((each) => each.id === cardId)!;
     if (card.kind === 'food') return this.addFood(userId, messageId, claimed, card);
     if (card.kind === 'trainingPlan' || card.kind === 'mealPlan') return this.savePlan(userId, messageId, claimed, card);
+    if (isPayloadKind(card.kind)) return this.savePayload(userId, messageId, claimed, card);
     try {
       const fromScans = new Map<string, { indexes: number[]; entryIds: string[] }>();
       for (const item of card.items) {
@@ -634,6 +651,24 @@ export class AiChatService {
     return this.serialize(claimed);
   }
 
+  /** LP-122/200: Save on a programme, recipe, weigh-in, targets or exercise card. */
+  private async savePayload(userId: string, messageId: string, claimed: AiChatMessageRow & { _id: unknown }, card: AiLogCardRow): Promise<AiChatMessage> {
+    const keep = async (patch: Record<string, string>) => {
+      Object.assign(card.payload ?? (card.payload = {}), patch);
+      const fields = Object.fromEntries(Object.entries(patch).map(([key, value]) => [`cards.$.payload.${key}`, value]));
+      if (Object.keys(fields).length) await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: fields });
+    };
+    try {
+      const full = { id: card.id, kind: card.kind, status: 'proposed', ...card.payload } as PayloadCard;
+      const today = full.kind === 'weighIn' ? full.day : new Date().toISOString().slice(0, 10);
+      await keep(await this.cardTools.save(userId, today, full, keep));
+    } catch (error) {
+      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.status': 'proposed' } });
+      throw error;
+    }
+    return this.serialize(claimed);
+  }
+
   /**
    * LP-102: "Ask in chat instead" on a meal photo. The scan comes into the conversation as the
    * person's photo and a summary of what was seen, written here from the scan (no AI call,
@@ -704,7 +739,9 @@ export class AiChatService {
   /** Earlier messages as the model reads them: a card becomes a line saying what happened to it. */
   private historyText(row: { _id?: unknown; role?: string; text: string; cards?: AiLogCardRow[]; photoSent?: boolean; scanId?: string }): string {
     const cards = (row.cards ?? []).map((card) =>
-      card.kind === 'trainingPlan' || card.kind === 'mealPlan'
+      isPayloadKind(card.kind)
+        ? payloadCardText({ id: card.id, kind: card.kind, status: card.status, ...card.payload } as PayloadCard)
+        : card.kind === 'trainingPlan' || card.kind === 'mealPlan'
         ? `[${card.kind === 'trainingPlan' ? 'training plan' : 'meal plan'} card ${card.replaces ? `changing their plan "${card.replaces.name}" (id ${card.replaces.id})${card.changes ? `: ${card.changes}` : ''}` : `"${(card.plan as { name: string }).name}"`}; ${card.status === 'logged' ? 'saved' : card.status}]`
         : card.kind === 'food'
         ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal per 100 ${card.food?.unit}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `added${card.foodId ? ` as own:${card.foodId}` : ''}` : card.status}]`
@@ -852,6 +889,12 @@ export class AiChatService {
           return await this.training.run(userId, today, name, args, cards);
         case 'propose_food':
           return await this.proposeFood(userId, today, args, cards);
+        case 'propose_programme':
+        case 'propose_recipe':
+        case 'propose_weigh_in':
+        case 'propose_targets':
+        case 'propose_exercise':
+          return await this.cardTools.run(userId, today, name, args, cards);
         case 'remember': {
           const fact = cleanMemory(args['fact'], AI_MEMORY_MAX_LENGTH);
           if (!fact) return 'Nothing to remember.';
@@ -985,7 +1028,9 @@ export class AiChatService {
   private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; scanId?: string; createdAt: Date }): AiChatMessage {
     const edit = (card: AiLogCardRow) => (card.replaces ? { replaces: card.replaces, ...(card.changes ? { changes: card.changes } : {}) } : {});
     const card = (card: AiLogCardRow): AiCard =>
-      card.kind === 'trainingPlan'
+      isPayloadKind(card.kind)
+        ? ({ ...card.payload, id: card.id, kind: card.kind, status: card.status } as PayloadCard)
+        : card.kind === 'trainingPlan'
         ? { id: card.id, kind: 'trainingPlan', plan: card.plan as AiTrainingPlanCard['plan'], ...edit(card), status: card.status, ...(card.planId ? { planId: card.planId } : {}) }
         : card.kind === 'mealPlan'
           ? { id: card.id, kind: 'mealPlan', plan: card.plan as AiMealPlanCard['plan'], ...edit(card), status: card.status, ...(card.mealPlanId ? { mealPlanId: card.mealPlanId } : {}) }
@@ -1139,10 +1184,37 @@ export function stepLabel(name: string, input: unknown): string {
       return 'Reading your plan';
     case 'get_meal_plans':
       return 'Reading your meal plans';
+    case 'propose_programme':
+      return text('name') ? `Building ${short(text('name'))}` : 'Building the programme';
+    case 'propose_recipe':
+      return text('name') ? `Writing the recipe for ${short(text('name'))}` : 'Writing the recipe';
+    case 'propose_weigh_in':
+      return 'Getting the weigh-in ready';
+    case 'propose_targets':
+      return 'Working out your targets';
+    case 'propose_exercise':
+      return text('name') ? `Writing up ${short(text('name'))}` : 'Writing up the exercise';
     case 'propose_workout_plan':
     case 'propose_meal_plan':
       return text('replacePlanId') || text('replaceMealPlanId') ? 'Making the changes' : text('name') ? `Building ${short(text('name'))}` : 'Building the plan';
     default:
       return 'Working on it';
+  }
+}
+
+/** LP-122/200: how the model sees one of these cards in the history. */
+function payloadCardText(card: PayloadCard): string {
+  const state = card.status === 'logged' ? 'saved' : card.status;
+  switch (card.kind) {
+    case 'programme':
+      return `[programme card "${card.name}": training ${card.trainingPlan ? `new plan "${card.trainingPlan.name}"` : card.trainingPlanRef ? `their plan "${card.trainingPlanRef.name}"` : 'none'}, meals ${card.mealPlan ? `new plan "${card.mealPlan.name}"` : card.mealPlanRef ? `their plan "${card.mealPlanRef.name}"` : 'none'}; ${state}]`;
+    case 'recipe':
+      return `[recipe card "${card.name}": ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${state}${card.savedMealId ? ` as meal:${card.savedMealId}` : ''}]`;
+    case 'weighIn':
+      return `[weigh-in card: ${card.weightGrams / 1000} kg on ${card.day}; ${state}]`;
+    case 'targets':
+      return `[targets card: ${[card.energyKcal && `${card.energyKcal} kcal`, card.proteinG && `protein ${card.proteinG} g`, card.fatG && `fat ${card.fatG} g`, card.carbG && `carbs ${card.carbG} g`, card.targetWeightGrams && `target weight ${card.targetWeightGrams / 1000} kg`].filter(Boolean).join(', ')}; ${state}]`;
+    case 'exercise':
+      return `[exercise card "${card.exercise.name}"; ${state}${card.exerciseId ? ` as ex:${card.exerciseId}` : ''}]`;
   }
 }

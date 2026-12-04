@@ -182,6 +182,7 @@ export const ROADMAP: Roadmap = {
         'Done: read a nutrition label from a photo into the new-food form',
         'Done: the AI coach in Messages: answers from your diary, proposes cards you tap to log, remembers facts you can delete, recalls older conversation through a running summary',
         'Done: the coach on training: reads workouts, records and ranks; proposes and changes training plans, meal plans and their rules, on every tier',
+        'Done: a card for everything you make by hand: programmes, recipes, weigh-ins, your targets and new exercises',
         'Done: Plus on the web through Paddle, $11.99 a month or $79.99 a year',
         'Next: the coach adjusts plans from progress, a weekly look-back on Plus (LP-123)',
       ],

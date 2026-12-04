@@ -107,7 +107,75 @@ export interface AiMealPlanCard {
   mealPlanId?: Id;
 }
 
-export type AiCard = AiLogCard | AiFoodCard | AiTrainingPlanCard | AiMealPlanCard;
+/**
+ * LP-122: a programme, a training plan and a meal plan under one name. Each half is a new plan
+ * (as on its own card) or one of theirs (`…Ref`); Save makes the new halves, then the pairing.
+ */
+export interface AiProgrammeCard {
+  id: string;
+  kind: 'programme';
+  name: string;
+  description?: string;
+  trainingPlan?: AiTrainingPlanCard['plan'];
+  trainingPlanRef?: { id: Id; name: string };
+  mealPlan?: AiMealPlanCard['plan'];
+  mealPlanRef?: { id: Id; name: string };
+  status: 'proposed' | 'logged' | 'dismissed';
+  programmeId?: Id;
+  planId?: Id;
+  mealPlanId?: Id;
+}
+
+/** LP-200: a recipe (saved meal): foods with amounts, and its own words. */
+export interface AiRecipeCard {
+  id: string;
+  kind: 'recipe';
+  name: string;
+  slot?: MealSlot;
+  servings?: number;
+  items: AiLogItem[];
+  ingredients?: string[];
+  steps?: string[];
+  status: 'proposed' | 'logged' | 'dismissed';
+  savedMealId?: Id;
+}
+
+/** LP-200: a weigh-in the person told the coach about. */
+export interface AiWeighInCard {
+  id: string;
+  kind: 'weighIn';
+  day: IsoDate;
+  weightGrams: number;
+  /** What that day held before, if anything: Save replaces it. */
+  replacesGrams?: number;
+  status: 'proposed' | 'logged' | 'dismissed';
+}
+
+/** LP-200: new daily targets, each beside what it is now. Absent fields are not changed. */
+export interface AiTargetsCard {
+  id: string;
+  kind: 'targets';
+  energyKcal?: number;
+  proteinG?: number;
+  fatG?: number;
+  carbG?: number;
+  targetWeightGrams?: number;
+  now: { energyKcal?: number; proteinG?: number; fatG?: number; carbG?: number; targetWeightGrams?: number };
+  status: 'proposed' | 'logged' | 'dismissed';
+}
+
+/** LP-200: an exercise of their own, for one the catalogue does not have. */
+export interface AiExerciseCard {
+  id: string;
+  kind: 'exercise';
+  exercise: { name: string; primaryMuscles: string[]; secondaryMuscles?: string[]; equipmentType: string; measure: string; instructions?: string[] };
+  status: 'proposed' | 'logged' | 'dismissed';
+  exerciseId?: Id;
+}
+
+export type AiCard = AiLogCard | AiFoodCard | AiTrainingPlanCard | AiMealPlanCard | AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard;
+/** The cards kept as one `payload` in a message row (every field but id, kind and status). */
+export const AI_PAYLOAD_CARD_KINDS = ['programme', 'recipe', 'weighIn', 'targets', 'exercise'] as const;
 
 export interface AiChatMessage {
   id: Id;

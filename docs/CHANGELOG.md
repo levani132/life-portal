@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: More things the coach can set up for you
+
+- A **programme**: a training plan and a meal plan together under one name, new or from your own
+  plans; "Save and start" follows its meals from today.
+- A **recipe** for your recipes, a **weigh-in** you mention, your own **daily targets** (shown
+  against what they are now) and a **new exercise** when the list doesn't have it. As always,
+  nothing is saved until you tap.
+
 ## 2026-12-04: The coach writes meal plan rules
 
 - Ask the AI coach for rules ("at least 1.8 g protein per kg", "snacks under 10 g sugar per

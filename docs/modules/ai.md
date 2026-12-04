@@ -172,6 +172,18 @@ person's Training screens show them and nothing of anyone else's.
   fields in the same units, so a change can send them again. On a change, a rules list replaces
   the plan's (or that day's); left out, they are kept; a change with rules and no days keeps the
   plan's days as they are.
+- **The other cards** (LP-122, LP-200; `coach-cards.ts`, web `coach-cards.tsx`). Every kind a
+  person makes by hand now has a card, each saved only on their tap through the module's own
+  service: `propose_programme` (a training plan and a meal plan under one name, each half new,
+  built by the plan tools, or one of theirs by id; Save makes the new halves, keeping each id on
+  the card as it goes so a retry never doubles a plan, then `ProgrammesService.create`; "Save and
+  start" follows its meal plan from today), `propose_recipe` (`createSavedMeal`, database foods
+  added first; ingredients in words and steps), `propose_weigh_in` (a weight the person said,
+  today or the last 60 days, saying what it replaces), `propose_targets` (their own kcal, protein,
+  fat, carbs and target weight as profile overrides, each beside today's figure) and
+  `propose_exercise` (`CatalogueService.create`, muscles, equipment and measure from the app's
+  lists). These kinds are stored in a message row as `{id, kind, status, payload}`
+  (`AI_PAYLOAD_CARD_KINDS`). Logging a past workout has no card: the coach sends them to Training.
 - **Progress while waiting** (LP-198): each tool call adds a short label (`stepLabel()`: "Reading
   your training", "Finding bench press, row", "Building Push/Pull") to an in-memory entry for the
   person's turn, removed when the turn ends. `GET /ai/chat/progress` (no-store) returns `{ steps }`;

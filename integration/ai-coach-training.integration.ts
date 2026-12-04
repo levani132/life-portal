@@ -4,7 +4,7 @@
  * training; a plan is saved only when the person taps Save, as one of their own plans.
  */
 import { randomUUID } from 'node:crypto';
-import type { AiChatMessage, AiChatSendResult, AiChatView, AiMealPlanCard, AiTrainingPlanCard, PlanDetail, PlanList } from '@life-portal/shared-types';
+import type { AiChatMessage, AiChatSendResult, AiChatView, AiExerciseCard, AiMealPlanCard, AiProgrammeCard, AiRecipeCard, AiTargetsCard, AiTrainingPlanCard, AiWeighInCard, PlanDetail, PlanList } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { AiChatService } from '../apps/api/src/ai/ai-chat';
 import type { ChatProvider } from '../apps/api/src/ai/chat-providers';
@@ -277,4 +277,80 @@ it('LP-199: proposes meal plan rules, checks them, and changes only the rules of
   };
   await send(ana, 'What are my rules?');
   expect(seen.at(-1)).toContain('At least 1.8 g protein per kg a day {"metric":"protein","scope":"day","kind":"atLeast","basis":"perKg","value":1.8}');
+});
+
+it('LP-122/200: programme, recipe, weigh-in, targets and exercise cards, each saved only on Save', async () => {
+  const ana = await api.account('coach-cards');
+  const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body;
+  await api.call(ana, 'POST', '/ai/chat/consent', { provider: view.provider });
+  const squat = (await api.call<{ id: string }>(ana, 'POST', '/training/exercises', { name: 'Cards squat', primaryMuscles: ['quadriceps'], equipmentType: 'barbell', measure: 'weight_reps' })).body.id;
+  const oats = (await api.call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'Cards oats', unit: 'g', servingSize: 60, entryMode: 'per_100', energyKcal: 380, proteinMg: 13_000, fatMg: 7_000, carbMg: 60_000 })).body.id;
+  const meals = (await api.call<{ id: string }>(ana, 'POST', '/nutrition/meal-plans', { name: 'Cards meals', days: [{ name: 'Day 1', entries: [{ slot: 'breakfast', foodId: oats, amount: 80 }] }] })).body;
+
+  const seen: string[] = [];
+  script = async (execute) => {
+    seen.push(
+      await execute('propose_programme', {
+        name: 'Cards cut',
+        description: 'Eight weeks.',
+        trainingPlan: { name: 'Cards legs', description: '', workouts: [{ name: 'Legs', exercises: [{ ref: `ex:${squat}`, sets: 3, reps: 5, repsMax: 0, seconds: 0, weightKg: 0, restSeconds: 180, note: '' }] }] },
+        mealPlanId: meals.id,
+      }),
+    );
+    seen.push(await execute('propose_recipe', { name: 'Cards porridge', slot: 'breakfast', servings: 2, items: [{ ref: `own:${oats}`, amount: 160 }, { ref: 'own:000000000000000000000000', amount: 10 }], ingredients: ['A pinch of salt'], steps: ['Simmer for 5 minutes.'] }));
+    seen.push(await execute('propose_weigh_in', { day: today(), weightKg: 81.4 }));
+    return 'Three cards.';
+  };
+  const first = (await send(ana, 'Set me up')).messages[1];
+  expect(seen[0]).toContain('A card is shown for the programme "Cards cut"');
+  expect(seen[0]).toContain('their plan "Cards meals"');
+  expect(seen[1]).toContain('760 kcal a serving'.replace('760', String(Math.round((380 * 160) / 100 / 2))));
+  expect(seen[1]).toContain('Left out');
+  expect(seen[2]).toContain('81.4 kg');
+  const [programme, recipe, weighIn] = first.cards as [AiProgrammeCard, AiRecipeCard, AiWeighInCard];
+  expect(programme).toMatchObject({ kind: 'programme', mealPlanRef: { id: meals.id }, trainingPlan: { name: 'Cards legs' } });
+  expect(recipe).toMatchObject({ kind: 'recipe', servings: 2, items: [{ name: 'Cards oats', amount: 160 }], steps: ['Simmer for 5 minutes.'] });
+  // The cards survive the round trip through the message row.
+  const reread = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body.messages.at(-1)!;
+  expect(reread.cards).toEqual(first.cards);
+
+  // Nothing is saved before Save.
+  expect((await api.call<unknown[]>(ana, 'GET', '/programmes')).body).toHaveLength(0);
+  const log = async (cardId: string) => (await api.call<AiChatMessage>(ana, 'POST', `/ai/chat/messages/${first.id}/cards/${cardId}/log`)).body;
+  const savedProgramme = (await log(programme.id)).cards!.find((card) => card.id === programme.id) as AiProgrammeCard;
+  expect(savedProgramme).toMatchObject({ status: 'logged', programmeId: expect.any(String), planId: expect.any(String), mealPlanId: meals.id });
+  const programmes = (await api.call<{ name: string; trainingPlan?: { name: string }; mealPlan?: { id: string } }[]>(ana, 'GET', '/programmes')).body;
+  expect(programmes).toMatchObject([{ name: 'Cards cut', trainingPlan: { name: 'Cards legs' }, mealPlan: { id: meals.id } }]);
+  // Twice is once.
+  await log(programme.id);
+  expect((await api.call<unknown[]>(ana, 'GET', '/programmes')).body).toHaveLength(1);
+
+  const savedRecipe = (await log(recipe.id)).cards!.find((card) => card.id === recipe.id) as AiRecipeCard;
+  const recipes = (await api.call<{ id: string; name: string; servings?: number; steps?: string[] }[]>(ana, 'GET', '/nutrition/meals')).body;
+  expect(recipes.find((each) => each.id === savedRecipe.savedMealId)).toMatchObject({ name: 'Cards porridge', servings: 2, steps: ['Simmer for 5 minutes.'] });
+
+  await log(weighIn.id);
+  const weights = (await api.call<{ day: string; weightGrams: number }[]>(ana, 'GET', '/nutrition/weigh-ins')).body;
+  expect(weights).toContainEqual(expect.objectContaining({ day: today(), weightGrams: 81_400 }));
+
+  script = async (execute) => {
+    seen.push(await execute('propose_weigh_in', { day: '2001-01-01', weightKg: 80 }));
+    seen.push(await execute('propose_targets', { energyKcal: 2100, proteinG: 160, fatG: 0, carbG: 0, targetWeightKg: 76 }));
+    seen.push(await execute('propose_exercise', { name: 'Cards sled push', primaryMuscles: ['quadriceps', 'nonsense'], secondaryMuscles: ['glutes'], equipmentType: 'other', measure: 'distance_duration', instructions: ['Drive with the legs.'] }));
+    return 'Two more.';
+  };
+  const second = (await send(ana, 'Targets and an exercise')).messages[1];
+  expect(seen[3]).toContain('No card was made');
+  expect(seen[4]).toContain('→ 2100');
+  const [targets, exercise] = second.cards as [AiTargetsCard, AiExerciseCard];
+  expect(targets).toMatchObject({ kind: 'targets', energyKcal: 2100, proteinG: 160, targetWeightGrams: 76_000 });
+  expect(targets.fatG).toBeUndefined();
+  expect(exercise.exercise.primaryMuscles).toEqual(['quadriceps']);
+  await api.call(ana, 'POST', `/ai/chat/messages/${second.id}/cards/${targets.id}/log`);
+  const profile = (await api.call<{ profile: { energyOverrideKcal?: number; proteinOverrideG?: number; fatOverrideG?: number; targetWeightGrams?: number } }>(ana, 'GET', '/nutrition/profile')).body.profile;
+  expect(profile).toMatchObject({ energyOverrideKcal: 2100, proteinOverrideG: 160, targetWeightGrams: 76_000 });
+  expect(profile.fatOverrideG).toBeUndefined();
+  const savedExercise = (await api.call<AiChatMessage>(ana, 'POST', `/ai/chat/messages/${second.id}/cards/${exercise.id}/log`)).body.cards!.find((card) => card.id === exercise.id) as AiExerciseCard;
+  const found = (await api.call<{ items: { id: string; name: string }[] }>(ana, 'GET', '/training/exercises?q=sled')).body;
+  expect(JSON.stringify(found)).toContain(savedExercise.exerciseId!);
 });

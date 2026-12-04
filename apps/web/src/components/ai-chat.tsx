@@ -3,12 +3,11 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Brain, Check, Scale, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, Check, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
   type AiChatMessage,
   type AiChatProgress,
-  type PlanRuleInput,
   type AiChatSendResult,
   type AiChatView,
   type AiFoodCard,
@@ -21,7 +20,7 @@ import {
   type PlanDetail,
   type PortalState,
 } from '@life-portal/shared-types';
-import { describePlanRule, mgToG } from '@life-portal/shared-domain';
+import { mgToG } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
@@ -34,6 +33,7 @@ import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { ErrorNote, Modal, Spinner } from './ui';
 import { PlusInvite } from './plus-invite';
 import { ChatMarkdown } from './chat-markdown';
+import { CoachMoreCard, PlanRuleList, targetsText } from './coach-cards';
 import { useRouter } from 'next/navigation';
 import { StartCancelled, trainingWrites, useCurrentSession } from '../lib/training-offline';
 import { planKey, useWorkoutDay } from '../lib/training';
@@ -196,15 +196,6 @@ function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: A
       )}
     </div>
   );
-}
-
-/** "60 kg × 8", "3 × 8–12", "45 s": one exercise's sets as the plan editor would show them. */
-function targetsText(targets: AiTrainingPlanCard['plan']['workouts'][number]['exercises'][number]['targets']): string {
-  const first = targets[0];
-  if (!first) return '';
-  const what = first.durationSeconds != null ? `${first.durationSeconds} s` : `${first.reps ?? ''}${first.repsMax ? `–${first.repsMax}` : ''}`;
-  const weight = first.weightGrams ? ` @ ${Math.round(first.weightGrams / 100) / 10} kg` : '';
-  return `${targets.length} × ${what}${weight}`;
 }
 
 /** LP-120/121: a training plan or meal plan the coach proposes; Save makes it one of the person's own. */
@@ -423,6 +414,8 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
           <FoodCard key={card.id} message={message} card={card} onChange={onChange} />
         ) : card.kind === 'trainingPlan' || card.kind === 'mealPlan' ? (
           <PlanCard key={card.id} message={message} card={card} onChange={onChange} />
+        ) : card.kind !== 'log' && card.kind !== undefined ? (
+          <CoachMoreCard key={card.id} message={message} card={card} onChange={onChange} />
         ) : (
           <LogCard key={card.id} message={message} card={card} onChange={onChange} />
         ),
@@ -874,16 +867,3 @@ function CoachProgress() {
   );
 }
 
-/** LP-199: rules on a coach's meal plan card, one sentence each. */
-function PlanRuleList({ rules }: { rules: PlanRuleInput[] }) {
-  return (
-    <ul className="mt-0.5 space-y-0.5 text-xs text-ink-muted">
-      {rules.map((rule, index) => (
-        <li key={index} className="flex gap-1.5">
-          <Scale size={12} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-          <span className="min-w-0">{describePlanRule(rule)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
