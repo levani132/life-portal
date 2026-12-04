@@ -384,7 +384,9 @@ the page so the food camera's stop never lands after the post camera's start (Fo
 Firebase token (`token`, never asking), forgets it (`unregister`), and emits `token` when Firebase
 replaces it and `tap` (with the path) when a notification is opened; a tap that started the app
 is kept until the page listens. Its four channels are created at load. `LpMessagingService`
-draws every data message the API sends (`docs/modules/notifications.md`). Firebase starts only
+draws every data message the API sends (`docs/modules/notifications.md`), with a Reply action on
+messages (`LpReplyReceiver`) and a summary per channel when two or more show; `clear` removes one
+by tag when the page opens what it is about. Firebase starts only
 when `app/google-services.json` is in the build (`docs/runbooks/android-push.md`); without it
 `status` answers `configured: false` and the page shows notifications as not available yet. The
 iPhone's APNs is LP-186.

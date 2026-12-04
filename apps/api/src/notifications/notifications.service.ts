@@ -423,7 +423,9 @@ export class NotificationsService {
         const payload = { ...shown, tag, badge: badges.get(device.userId) ?? 0 };
         // Android draws a rest-over alarm itself (LP-136): the server's would ring twice.
         if (device.platform === 'fcm' && event.type === 'restOver') return;
-        const result = await this.sender.send(device, payload, notificationChannel(event.type));
+        // A person's own message can be answered from the notification; a page's needs the app.
+        const replyTo = event.type === 'message' && !page ? event.targetId : undefined;
+        const result = await this.sender.send(device, payload, notificationChannel(event.type), replyTo);
         if (result === 'gone')
           await this.devices.deleteOne({ _id: device._id, endpoint: device.endpoint });
         else if (result === 'ok')

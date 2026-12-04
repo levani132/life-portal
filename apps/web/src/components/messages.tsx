@@ -44,6 +44,7 @@ import { ByPersonMark, PageMark } from './identity-switcher';
 import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
 import { AiChatRow } from './ai-chat';
 import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
+import { clearNativeNotification } from '../lib/native-push';
 
 /** While a conversation is on screen and the app is visible (research R1). */
 const SYNC_MS = 3000;
@@ -367,6 +368,8 @@ export function Conversation({ id }: { id: string }) {
         },
       );
       since.current = result.serverTime;
+      // LP-134: read here, so its notification on the phone goes too.
+      clearNativeNotification(`message:${id}`);
       stickToBottom.current = atBottom();
       setOtherLastReadAt(result.otherLastReadAt);
       setCanSend(result.canSend);

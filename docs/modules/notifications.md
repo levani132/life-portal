@@ -34,6 +34,14 @@ Spec, research and contracts: [specs/012-web-push-notifications](../../specs/012
   older one with the same tag; a tap opens `url`. A 404 or `UNREGISTERED` answer removes the
   device. Why data-only, and what Google can read: `docs/DECISIONS.md` (2026-12-04).
 - `restOver` is never sent to an Android phone: the app rings its own rest alarm (LP-136).
+- **Reply from the notification.** A person's own `message` notification carries `replyTo` (the
+  conversation); a page's does not. The app's Reply action sends the typed text with the phone's
+  background key (LP-138), whose token may `POST /messages/conversations/:id/messages` and nothing
+  else in Messages (`NOTIFICATION_REPLY_PATH` in `auth/outbox-sync.ts`). The text is never stored
+  on the phone; a failed send brings the notification back saying so.
+- **Grouping.** Notifications share a group per channel; with two or more showing, a summary
+  ("3 new", the latest lines) sits above them and never rings itself. Opening a chat clears its
+  notification (`LpPush.clear`, from the chat's sync).
 - The web side is `lib/native-push.ts`: permission only from a tap (`enableNativePush`), the token
   re-sent on every start and when Firebase replaces it, the token forgotten at sign-out.
 

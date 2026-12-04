@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Reply from a notification, and tidier notifications on Android
+
+- A message notification has Reply: answer without opening the app. If it cannot be sent, the
+  notification says so.
+- Several notifications of one kind fold under one summary, and opening a chat clears its
+  notification.
+
 ## 2026-12-04: Notifications in the Android app
 
 - The Android app can get notifications: likes, comments, friends, messages, badges. Turn them on

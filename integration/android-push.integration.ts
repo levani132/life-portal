@@ -59,4 +59,35 @@ describe('Android notifications', () => {
     await api.call(ana, 'POST', '/notifications/devices/unregister', { endpoint: `fcm:${TOKEN}` });
     expect(await api.db.collection('push_devices').countDocuments({ userId: ana.id })).toBe(0);
   });
+
+  it('lets a message notification be answered from the phone, and nothing else in Messages', async () => {
+    const ana = await api.account('reply-ana');
+    const beka = await api.account('reply-beka');
+    await api.call(ana, 'GET', '/social/me');
+    await api.call(beka, 'GET', '/social/me');
+    await api.call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
+    await api.call(beka, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
+    const conversation = (await api.call<{ id: string }>(beka, 'POST', '/messages/conversations', { userId: ana.id })).body.id;
+    await api.call(ana, 'POST', '/notifications/devices/native', { platform: 'fcm', token: `${TOKEN}r`, label: 'Android app', enable: true });
+
+    const { PushSender } = await import('../apps/api/src/notifications/push-sender');
+    const sender = api.app.get(PushSender);
+    const sent: { channel?: string; replyTo?: string }[] = [];
+    sender.send = (async (_target: unknown, _payload: PushPayload, channel?: string, replyTo?: string) => {
+      sent.push({ channel, replyTo });
+      return 'ok';
+    }) as never;
+    await api.call(beka, 'POST', `/messages/conversations/${conversation}/messages`, { requestId: randomUUID(), text: 'Lunch?' });
+    await wait(400);
+    expect(sent.at(-1)).toEqual({ channel: 'messages', replyTo: conversation });
+
+    // The phone answers with its background key: sending to the chat works, reading it does not.
+    const { key } = (await api.call<{ key: string }>(ana, 'POST', '/sync/device-key')).body;
+    const exchanged = await fetch(`${api.url}/sync/token`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-key': key }, body: '{}' });
+    const phone = { accessToken: ((await exchanged.json()) as { accessToken: string }).accessToken };
+    expect((await api.call(phone, 'POST', `/messages/conversations/${conversation}/messages`, { requestId: randomUUID(), text: 'Yes!' })).status).toBe(201);
+    expect((await api.call(phone, 'GET', `/messages/conversations/${conversation}/messages`)).status).toBe(403);
+    expect((await api.call(phone, 'POST', '/messages/conversations', { userId: beka.id })).status).toBe(403);
+    expect((await api.call(phone, 'POST', `/messages/conversations/${conversation}/sync`, {})).status).toBe(403);
+  });
 });

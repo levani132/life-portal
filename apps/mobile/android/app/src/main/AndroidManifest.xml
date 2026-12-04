@@ -83,6 +83,9 @@
             </intent-filter>
         </service>
 
+        <!-- LP-134: a reply typed into a message notification. -->
+        <receiver android:name=".LpReplyReceiver" android:exported="false" />
+
         <!-- LP-136: the workout notification's buttons and the rest alarm. -->
         <receiver android:name=".LpLiveWorkoutReceiver" android:exported="false" />
 

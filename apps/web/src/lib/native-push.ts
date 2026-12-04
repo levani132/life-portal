@@ -17,6 +17,7 @@ interface LpPushPlugin {
   register(): Promise<{ permission: Permission; token?: string }>;
   token(): Promise<{ permission: Permission; token?: string }>;
   unregister(): Promise<void>;
+  clear(options: { tag: string }): Promise<void>;
   addListener(event: 'tap', listener: (event: { url: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'token', listener: (event: { token: string }) => void): Promise<PluginListenerHandle>;
 }
@@ -83,6 +84,11 @@ export function onNativePushTap(open: (path: string) => void): () => void {
     if (url.startsWith('/') && !url.startsWith('//')) open(url);
   });
   return () => void handle.then((h) => h.remove());
+}
+
+/** What the notification was about is open on screen (a chat): its notification goes. */
+export function clearNativeNotification(tag: string): void {
+  if (nativePushAvailable()) void LpPush.clear({ tag }).catch(() => undefined);
 }
 
 /** Sign-out: forget this phone on the server, then drop its token. Best-effort. */

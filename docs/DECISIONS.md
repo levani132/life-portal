@@ -3763,3 +3763,13 @@ with `platform: 'fcm'`, so the unique index, eviction, sign-out and "gone" clean
 The rest-over reminder is not sent to an Android phone, which rings its own (LP-136). Our own
 small plugin (`LpPush`), not `@capacitor/push-notifications`, because we draw the notifications
 ourselves and keep the iPhone's APNs work (LP-186) separate.
+
+## 2026-12-04: A notification reply uses the background key, widened by one route (LP-134)
+
+Replying from an Android message notification happens without the app, so it needs the same kind
+of credential as the background outbox. Rather than a second key, the outbox token's scope gains
+exactly one route: `POST /messages/conversations/:id/messages`. It still cannot read a
+conversation, open one, mark one read, forward or delete, and never as a page (a page's message
+notification has no Reply). The reply is sent at once from a broadcast receiver and never written
+to the phone, so Messages stays out of the device's offline storage (spec 027); if it fails, the
+notification comes back with "Not sent" and the person opens the chat.

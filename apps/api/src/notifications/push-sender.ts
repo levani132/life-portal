@@ -44,8 +44,9 @@ export class PushSender {
     return this.config.push?.publicKey;
   }
 
-  async send(target: PushTarget, payload: PushPayload, channel = 'social'): Promise<SendResult> {
-    if (target.platform === 'fcm') return this.sendFcm(target.endpoint.slice(FCM_PREFIX.length), payload, channel);
+  /** `replyTo`: the conversation a message notification may answer inline (Android). */
+  async send(target: PushTarget, payload: PushPayload, channel = 'social', replyTo?: string): Promise<SendResult> {
+    if (target.platform === 'fcm') return this.sendFcm(target.endpoint.slice(FCM_PREFIX.length), payload, channel, replyTo);
     const push = this.config.push;
     if (!push || !target.keys) return 'failed';
     let timer: NodeJS.Timeout | undefined;
@@ -80,7 +81,7 @@ export class PushSender {
     }
   }
 
-  private async sendFcm(token: string, payload: PushPayload, channel: string): Promise<SendResult> {
+  private async sendFcm(token: string, payload: PushPayload, channel: string, replyTo?: string): Promise<SendResult> {
     const fcm = this.config.fcm;
     if (!fcm || !token) return 'failed';
     this.fcmAuth ??= new JWT({ email: fcm.clientEmail, key: fcm.privateKey, scopes: ['https://www.googleapis.com/auth/firebase.messaging'] });
@@ -90,7 +91,7 @@ export class PushSender {
       const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(fcm.projectId)}/messages:send`, {
         method: 'POST',
         headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
-        body: JSON.stringify(fcmMessage(token, payload, channel)),
+        body: JSON.stringify(fcmMessage(token, payload, channel, replyTo)),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (response.ok) return 'ok';
@@ -112,7 +113,7 @@ export class PushSender {
  * LP-134: one Firebase message, data only, so the app draws the notification itself (channel,
  * tag, tap) whether it is open or not. High priority, a day to live, like Web Push.
  */
-export function fcmMessage(token: string, payload: PushPayload, channel: string) {
+export function fcmMessage(token: string, payload: PushPayload, channel: string, replyTo?: string) {
   return {
     message: {
       token,
@@ -123,6 +124,7 @@ export function fcmMessage(token: string, payload: PushPayload, channel: string)
         tag: payload.tag,
         channel,
         badge: String(payload.badge ?? 0),
+        ...(replyTo ? { replyTo } : {}),
       },
       android: { priority: 'high', ttl: `${TTL_SECONDS}s`, collapse_key: topicFor(payload.tag) },
     },

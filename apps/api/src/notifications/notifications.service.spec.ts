@@ -114,6 +114,7 @@ describe('NotificationsService.notify', () => {
         tag: 'postLike:post1',
       }),
       expect.any(String),
+      undefined,
     );
     expect(f.deliveries.create).toHaveBeenCalled();
   });
@@ -157,6 +158,7 @@ describe('NotificationsService.notify', () => {
       f.device,
       expect.objectContaining({ body: 'and 4 others liked “Lunch”' }),
       expect.any(String),
+      undefined,
     );
     const [filter] = f.deliveries.findOneAndUpdate.mock.calls[1] as [
       { lastSentAt: { $lte: Date } },
@@ -226,6 +228,7 @@ describe('NotificationsService.remind (spec 025)', () => {
       f.device,
       expect.objectContaining({ title: 'Rest over', body: 'Time for your next set.', url: '/training?as=me', tag: 'restOver:session1' }),
       expect.any(String),
+      undefined,
     );
     // No actor: no block or mute lookup, and no collapse row.
     expect(f.graph.between).not.toHaveBeenCalled();

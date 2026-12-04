@@ -23,10 +23,17 @@ export const OUTBOX_TOKEN_SECONDS = 600;
 
 /** The only routes an outbox token opens, and only to write. */
 export const OUTBOX_SCOPE_PATHS = /^\/api\/(training|nutrition|posts|social)(\/|\?|$)/;
+/**
+ * LP-134: one more, a reply typed into a message notification on Android: sending a message to a
+ * conversation, nothing else in Messages (not reading, opening or forwarding).
+ */
+export const NOTIFICATION_REPLY_PATH = /^\/api\/messages\/conversations\/[0-9a-f]{24}\/messages\/?$/;
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export function outboxMayCall(method: string, path: string): boolean {
-  return WRITES.has(method.toUpperCase()) && OUTBOX_SCOPE_PATHS.test(path) && !/^\/api\/training\/live-workout/.test(path);
+  const verb = method.toUpperCase();
+  if (verb === 'POST' && NOTIFICATION_REPLY_PATH.test(path)) return true;
+  return WRITES.has(verb) && OUTBOX_SCOPE_PATHS.test(path) && !/^\/api\/training\/live-workout/.test(path);
 }
 
 @Injectable()

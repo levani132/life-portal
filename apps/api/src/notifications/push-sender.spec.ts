@@ -22,6 +22,12 @@ describe('LP-134: Android notifications through Firebase', () => {
     expect(Object.values(message.message.data).every((value) => typeof value === 'string')).toBe(true);
   });
 
+  it('names the conversation a message notification can answer', () => {
+    const payload = { title: 'Beka', body: 'sent you a message', url: '/messages/c1?as=me', tag: 'message:c1' };
+    expect(fcmMessage('tok', payload, 'messages', 'c1').message.data).toMatchObject({ channel: 'messages', replyTo: 'c1' });
+    expect(fcmMessage('tok', payload, 'messages').message.data).not.toHaveProperty('replyTo');
+  });
+
   it('puts each type in its channel', () => {
     expect(notificationChannel('message')).toBe('messages');
     expect(notificationChannel('postLike')).toBe('social');

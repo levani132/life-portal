@@ -102,6 +102,13 @@ class LpPushPlugin : Plugin() {
         }
     }
 
+    /** The page opened what a notification is about (a chat): that notification goes. */
+    @PluginMethod
+    fun clear(call: PluginCall) {
+        call.getString("tag")?.let { LpMessagingService.clear(context, it) }
+        call.resolve()
+    }
+
     /** Sign-out: this phone's token stops working; the next sign-in gets a new one. */
     @PluginMethod
     fun unregister(call: PluginCall) {
