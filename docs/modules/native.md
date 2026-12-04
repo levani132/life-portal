@@ -324,6 +324,12 @@ drawn over the page.
 
 ## Builds (LP-145)
 
+`apps/mobile/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is
+committed: it pins the exact versions of the Swift packages fetched from the internet (Capacitor's
+package and what it brings with it: Alamofire, ion-ios-filesystem, keychain-swift), so CI and every
+Mac build the same thing. When a plugin update or `npx cap sync` changes it, commit it with that
+change.
+
 `.github/workflows/native.yml` builds the bundle into `www` first, and runs when `apps/mobile/**`,
 the bundle script or `next.config.js` changes, or by hand (Actions → native →
 Run workflow): Android `assembleDebug` on Linux, uploading `LifePortal-android-debug` (an APK that
