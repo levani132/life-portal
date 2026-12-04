@@ -180,8 +180,10 @@ export const ROADMAP: Roadmap = {
         'Done: Anthropic and OpenAI models behind one switch, compared on the same photo with what each call cost',
         'Done: tiers (Free 3 photos a month, Plus every meal, an opt-in free week), the developer’s AI settings, usage with pace warnings and the economics page',
         'Done: read a nutrition label from a photo into the new-food form',
-        'Done: the AI coach in Messages: answers from your diary, proposes cards you tap to log, remembers facts you can delete',
-        'Next: payments for Plus; the coach on training, and a summary of older messages',
+        'Done: the AI coach in Messages: answers from your diary, proposes cards you tap to log, remembers facts you can delete, recalls older conversation through a running summary',
+        'Done: the coach on training: reads workouts, records and ranks; proposes and changes training plans, meal plans and their rules, on every tier',
+        'Done: Plus on the web through Paddle, $11.99 a month or $79.99 a year',
+        'Next: the coach adjusts plans from progress, a weekly look-back on Plus (LP-123)',
       ],
     },
     {
@@ -216,8 +218,8 @@ export const ROADMAP: Roadmap = {
     {
       title: 'Payments, promoted posts and paid plans',
       status: 'partial',
-      summary: 'Plus on the web through Stripe; later, pay to promote a post.',
-      points: ['Done: Stripe Checkout, the customer portal and the webhook that turns Plus on and off; waiting for the US company and the keys', 'Next: Plus inside the iPhone and Android apps through RevenueCat', 'Needs payments, a "Sponsored" label and review of what is promoted', 'Can be built before launch and switched on when there are enough people', 'May not target on health data (see the open decisions)'],
+      summary: 'Plus on the web through Paddle; later, pay to promote a post.',
+      points: ['Done: Plus through Paddle, live: checkout, the signed webhook that turns Plus on and off, cancelling with the account (Stripe code kept, off)', 'Next: Plus inside the iPhone and Android apps through RevenueCat', 'Needs payments, a "Sponsored" label and review of what is promoted', 'Can be built before launch and switched on when there are enough people', 'May not target on health data (see the open decisions)'],
     },
     {
       title: 'Training and sports, the rest',
@@ -255,7 +257,7 @@ export const ROADMAP: Roadmap = {
     { question: 'What may a promoted post target?', detail: 'Ads targeted on health data are ruled out, and here almost everything a person does is health data.' },
   ],
   business: [
-    { title: 'Plus, then Pro', detail: 'AI priced by a monthly allowance in money, falling back to the cheap model when used up. Free: a taste. Plus about $5: the cheap model used generously. Pro about $12–15, later: the Precise model or a choice, weekly reviews. Plus also: deeper trends, longer video.' },
+    { title: 'Plus, then Pro', detail: 'AI priced by a monthly allowance in money, falling back to the cheap model when used up. Free: a taste, plan suggestions from the coach included. Plus $11.99 a month or $79.99 a year, tax included: every meal photo, daily coaching, progress photos, ten pages. Pro, later and only if people ask: the Precise model or a choice, weekly reviews.' },
     { title: 'Company wellness', detail: 'Per-seat team challenges.' },
     { title: 'Sponsored challenges', detail: 'From gyms, brands and ski resorts, labelled as sponsored.' },
     { title: 'Verified restaurant menus', detail: 'Restaurants pay to list dishes with checked nutrition.' },

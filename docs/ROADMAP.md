@@ -227,7 +227,9 @@ three have moved into the numbered steps, because friends already use the app.
    cost. Tiers (spec 053): Free 3 photos a month on the strong model, Plus every meal, an opt-in
    free week; the developer sets models and allowances per tier in Menu → AI settings. Label
    reading from a photo, and the AI coach in Messages (spec 054): answers from the diary with
-   tools, proposes cards the person taps to log, remembers facts they can delete.
+   tools, proposes cards the person taps to log, remembers facts they can delete. Since then
+   (LP-119–121, 197–199): it reads training and proposes and changes training plans, meal plans
+   and their rules, on every tier. Next: a weekly look-back that adjusts plans (LP-123, Plus).
 9. **Groups and challenges.** Streaks, protein-target days, logging streaks, staying within
    calories. A challenge sees only a computed score, never the diary. Group chat reuses the
    messages module (conversations already have a members shape). Ahead of search (2026-11-20):
@@ -360,18 +362,18 @@ analytics.
 
 Free core: tracking, social, messages and connectors stay free. Paid:
 
-0. **How people pay** (owner, 2026-11-30; LP-67): Stripe on the web through a US company
-   (Stripe Atlas), USD and EUR, tiers Trial / Free / Plus for now, an opt-in 7-day trial without a
-   card, then the native apps (Capacitor) with in-app purchase through RevenueCat. Order: AI tasks →
-   entitlements → web payments → native apps.
+0. **How people pay** (owner, 2026-11-30; LP-67; updated 2026-12-04, LP-127): Paddle on the web
+   (live; the Stripe code is kept, off), tiers Trial / Free / Plus for now, then the native apps
+   (Capacitor) with in-app purchase through RevenueCat once the Apple account exists. Order: AI
+   tasks → entitlements → web payments → native apps.
 1. **Plus, then Pro** (owner, 2026-11-29; LP-53). AI is priced by a **monthly AI allowance in
    money**, not by model: every meal guess and chat message deducts its measured cost, and past the
-   allowance the cheap model takes over instead of stopping. **Free**: a taste of AI (about 5–10¢
-   of AI a month). **Plus**, about $5/month: the cheap model used generously (photos for every
-   meal, daily chat, memory; about $1 of AI). **Pro**, about $12–15/month, added once people ask:
-   the "Precise" model or a choice of models, weekly reviews, plan suggestions (about $4–5 of AI).
-   Launch with Free and Plus. Regional pricing for Georgia; sold on the web first (card fees about
-   3% + 30¢ against the App Store's 15–30%). Also: deeper trends, longer and HD video, more
+   allowance the cheap model takes over instead of stopping. **Free**: a taste of AI, the coach's
+   plan suggestions included (they moved from Pro to every tier, 2026-12-04). **Plus**, $11.99 a
+   month or $79.99 a year, tax included (LP-91): photos for every meal, daily coaching, memory,
+   progress photos, ten pages. **Pro**, added only once people ask: the "Precise" model or a choice
+   of models, weekly reviews. Sold on the web first (card fees about 3% + 30¢ against the App
+   Store's 15–30%). Also: deeper trends, longer and HD video, more
    storage. Numbers are estimates until the model test (LP-37) gives measured costs.
 2. **Company wellness:** per-seat team challenges.
 3. **Sponsored challenges** from gyms, brands and ski resorts, labelled as sponsored.
@@ -381,6 +383,7 @@ Free core: tracking, social, messages and connectors stay free. Paid:
 **Ruled out:** ads targeted on health data, and selling data. Promoted posts (step 13) must
 respect the first; see "Open decisions".
 
-Rough numbers: at 100k monthly users infrastructure is about a cent per user; 4% paying $5 is
-about $20k/month. Stripe on the web costs about 3%; Apple takes 15–30% in a native app, so web
-sign-up stays available.
+Rough numbers: at 100k monthly users infrastructure is about a cent per user; 4% paying $11.99 is
+about $48k/month before tax and fees, less where people pay yearly ($79.99, about $6.67 a month).
+Paddle on the web takes about 5% + 50¢ as the merchant of record; Apple takes 15–30% in a native
+app, so web sign-up stays available.
