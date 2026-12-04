@@ -120,22 +120,11 @@ export function Inbox() {
       <FriendBalloons
         people={friends.data?.people}
         loading={!friends.data && !friends.error}
+        onNewGroup={groupsOn && hasFriends ? () => setNewGroup(true) : undefined}
       />
       <div className="wallpaper-glass">
         {groupsOn && <NewGroupSheet open={newGroup} onClose={() => setNewGroup(false)} friends={friends.data?.people ?? []} />}
         <AiChatRow />
-        {/* A row like the coach's, not a button in the card's corner (owner, 2026-12-04). */}
-        {groupsOn && hasFriends && (
-          <button type="button" className="-mx-2 mb-1 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-raised active:bg-surface-raised" onClick={() => setNewGroup(true)}>
-            <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-accent-solid/15 text-accent" aria-hidden>
-              <Users size={24} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">New group</span>
-              <span className="block truncate text-sm text-ink-muted">Chat with friends, start a challenge</span>
-            </span>
-          </button>
-        )}
         {inbox.isLoading ? (
           <Spinner />
         ) : inbox.error ? (
@@ -218,9 +207,12 @@ export function Inbox() {
 function FriendBalloons({
   people,
   loading,
+  onNewGroup,
 }: {
   people?: SocialPerson[];
   loading: boolean;
+  /** Spec 057: "New group" is the first balloon (owner, 2026-12-04). */
+  onNewGroup?: () => void;
 }) {
   const router = useRouter();
   const [opening, setOpening] = useState<string | null>(null);
@@ -254,7 +246,18 @@ function FriendBalloons({
                 <span className="h-2.5 w-10 animate-pulse rounded bg-surface-raised" />
               </li>
             ))
-          : people?.map((person) => (
+          : [
+              onNewGroup && (
+                <li key="new-group" className="shrink-0">
+                  <button type="button" className="flex w-16 flex-col items-center gap-1.5" onClick={onNewGroup}>
+                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-surface-raised text-accent shadow-sm ring-1 ring-border/60" aria-hidden>
+                      <Users size={26} />
+                    </span>
+                    <span className="max-w-full truncate rounded-full bg-surface-raised/90 px-1.5 text-center text-xs font-medium text-ink">New group</span>
+                  </button>
+                </li>
+              ),
+              ...(people ?? []).map((person) => (
               <li key={person.userId} className="shrink-0">
                 <button
                   type="button"
@@ -276,7 +279,8 @@ function FriendBalloons({
                   </span>
                 </button>
               </li>
-            ))}
+              )),
+            ]}
       </ul>
       {error && <ErrorNote message={error} />}
     </div>
