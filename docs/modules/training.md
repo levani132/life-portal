@@ -199,6 +199,15 @@ the `{userId, 'plan.planId', day}` index.
   returns it with `resumed: true` and adds nothing. A workout with no exercises answers 400
   `EMPTY_WORKOUT`.
 
+### The plan editor (LP-176)
+
+The editor shows one day at a time (tabs, `+ Day`) and keeps Cancel, `+ Exercise` (to the day on
+screen) and Save in a sticky bar at `max(--header-offset, --top-chrome)`. Exercises are collapsed
+to a summary line until opened; a new one opens and scrolls into view. Problems from
+`validatePlan` are listed under the bar and each one switches to its day and opens its exercise.
+The plan view lists a slot's options under it (`PlanOptions`) with "Next" from `nextOption` on
+`lastDoneExerciseId`, or "You choose each time" for pick slots.
+
 ## Exercise rotation (spec 056)
 
 A plan exercise (a *slot*) may have `alternatives`: up to 3 other exercises, in order, each with

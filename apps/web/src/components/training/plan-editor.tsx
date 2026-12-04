@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronLeft, CopyPlus, Link2, Plus, Trash2, Unlink, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronLeft, CopyPlus, Link2, Plus, Trash2, Unlink, X } from 'lucide-react';
 import {
   PLAN_LIMITS,
   type ExerciseListItem,
@@ -355,17 +355,83 @@ export function PlanEditor({
   };
 
   const atLimit = draft.workouts.length >= PLAN_LIMITS.workouts;
+  // The day being edited: one at a time, chosen from the tabs (a plan of six days is six screens,
+  // not one long page).
+  const [active, setActive] = useState(0);
+  const day = Math.min(active, Math.max(0, draft.workouts.length - 1));
+  const workout = draft.workouts[day];
+  // Exercises open for editing; the rest are one line each. A new plan's exercises open as added.
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggle = (exerciseKey: string, value?: boolean) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (value ?? !next.has(exerciseKey)) next.add(exerciseKey);
+      else next.delete(exerciseKey);
+      return next;
+    });
+  const allOpen = !!workout?.exercises.length && workout.exercises.every((exercise) => open.has(exercise.key));
+  /** A problem's place: switch to its day, open its exercise and bring it into view. */
+  const goTo = (path: string) => {
+    const parts = path.split('.');
+    if (parts[0] !== 'workouts' || parts[1] === undefined) return;
+    const w = Number(parts[1]);
+    setActive(w);
+    const target = parts[2] === 'exercises' && parts[3] !== undefined ? draft.workouts[w]?.exercises[Number(parts[3])] : undefined;
+    if (target) {
+      toggle(target.key, true);
+      window.setTimeout(() => document.getElementById(`plan-exercise-${target.key}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+    }
+  };
+  const addDay = () => {
+    update((d) => ({
+      ...d,
+      workouts: [...d.workouts, { key: key(), name: `Workout ${String.fromCharCode(65 + (d.workouts.length % 26))}`, exercises: [] }],
+    }));
+    setActive(draft.workouts.length);
+  };
+  const shownProblems = tried ? problems : [];
 
   return (
-    <div className="space-y-3">
-      <button type="button" className="btn-ghost" onClick={() => onDone(plan?.id)}>
-        <ChevronLeft className="h-4 w-4" /> Cancel
-      </button>
+    <div className="space-y-3 pb-8">
+      {/* Always in reach while scrolling a long day: leave, add to the day on screen, save. */}
+      <div
+        className="sticky z-20 -mx-1 flex items-center gap-2 rounded-2xl border border-border bg-surface/85 px-2 py-2 shadow-sm backdrop-blur-xl"
+        style={{ top: 'calc(max(var(--header-offset, 0px), var(--top-chrome, 0px)) + 0.5rem)' }}
+      >
+        <button type="button" className="btn-ghost px-2.5" onClick={() => onDone(plan?.id)}>
+          <ChevronLeft className="h-4 w-4" /> Cancel
+        </button>
+        <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{draft.name.trim() || (plan ? 'Edit plan' : 'New plan')}</span>
+        <button
+          type="button"
+          className="btn-ghost px-2.5"
+          disabled={!workout || workout.exercises.length >= PLAN_LIMITS.exercises}
+          onClick={() => setPicking(day)}
+          aria-label={workout ? `Add an exercise to ${workout.name || 'this workout'}` : 'Add an exercise'}
+        >
+          <Plus className="h-4 w-4" /> Exercise
+        </button>
+        <button type="button" className="btn-primary px-3" disabled={saving} onClick={() => void save()}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
 
-      <Panel title={plan ? 'Edit plan' : 'New plan'}>
+      {(shownProblems.length > 0 || serverError) && (
+        <div className="card space-y-1 border-danger-solid/40 p-3 text-sm" role="alert">
+          {shownProblems.slice(0, 6).map((problem) => (
+            <button key={problem.path} type="button" className="block w-full text-left" onClick={() => goTo(problem.path)}>
+              <span className="text-ink-muted">{where(draft, problem.path)}:</span> <span className="text-danger">{problem.message}</span>
+            </button>
+          ))}
+          {shownProblems.length > 6 && <p className="text-ink-faint">…and {shownProblems.length - 6} more</p>}
+          {serverError?.map((text) => <ErrorNote key={text} message={text} />)}
+        </div>
+      )}
+
+      <Panel>
         <div className="space-y-3">
           <label className="block">
-            <span className="label">Name</span>
+            <span className="label">Plan name</span>
             <Input
               value={draft.name}
               maxLength={PLAN_LIMITS.name}
@@ -385,218 +451,247 @@ export function PlanEditor({
         </div>
       </Panel>
 
-      {draft.workouts.map((workout, w) => (
-        <Panel
-          key={workout.key}
-          actions={
-            <>
-              <IconButton label="Move workout up" disabled={w === 0} onClick={() => update((d) => ({ ...d, workouts: move(d.workouts, w, -1) }))}>
-                <ArrowUp className="h-4 w-4" />
-              </IconButton>
-              <IconButton
-                label="Move workout down"
-                disabled={w === draft.workouts.length - 1}
-                onClick={() => update((d) => ({ ...d, workouts: move(d.workouts, w, 1) }))}
-              >
-                <ArrowDown className="h-4 w-4" />
-              </IconButton>
-              <IconButton
-                label={`Duplicate ${workout.name || 'workout'}`}
-                disabled={atLimit}
-                onClick={() =>
-                  update((d) => {
-                    const workouts = [...d.workouts];
-                    workouts.splice(w + 1, 0, duplicateWorkout(d.workouts[w], d.workouts.map((item) => item.name.trim())));
-                    return { ...d, workouts };
-                  })
-                }
-              >
-                <CopyPlus className="h-4 w-4" />
-              </IconButton>
-              <IconButton
-                label="Remove workout"
-                onClick={() => {
-                  if (workout.exercises.length && !window.confirm(`Remove ${workout.name || 'this workout'} and its exercises?`)) return;
-                  update((d) => ({ ...d, workouts: d.workouts.filter((_, i) => i !== w) }));
-                }}
-              >
-                <Trash2 className="h-4 w-4" />
-              </IconButton>
-            </>
-          }
-        >
-          <label className="mb-3 block">
-            <span className="label">Workout name</span>
-            <Input
-              value={workout.name}
-              maxLength={PLAN_LIMITS.name}
-              onChange={(event) => updateWorkout(w, (current) => ({ ...current, name: event.target.value }))}
-            />
-          </label>
-
-          <ol>
-            {workout.exercises.map((exercise, e) => {
-              const runs = supersetRuns(workout.exercises.map((item) => ({ id: item.key, superset: item.superset })));
-              const place = runs.get(exercise.key);
-              const next = workout.exercises[e + 1];
-              const linked = Boolean(place && next && runs.get(next.key)?.ids === place.ids);
-              const keys = workout.exercises.map((item) => item.superset);
-              const setKeys = (changed: (string | undefined)[]) =>
-                updateWorkout(w, (current) => ({
-                  ...current,
-                  exercises: current.exercises.map((item, i) => ({ ...item, superset: changed[i] })),
-                }));
-              return (
-              <li key={exercise.key}>
-              <div className={clsx('rounded-lg border p-3', place ? 'border-train-pull/50 bg-train-pull/5' : 'border-border')}>
-                <div className="mb-2 flex items-start gap-2">
-                  {place && (
-                    <span
-                      className="mt-0.5 shrink-0 rounded-md bg-train-pull-solid px-1.5 py-0.5 text-[11px] font-bold text-white"
-                      title={`Superset ${place.label}, exercise ${place.position} of ${place.size}`}
-                    >
-                      {place.label}
-                      {place.position}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1 text-sm font-medium">
-                    {exercise.name}
-                    {exercise.archived && <span className="ml-2 text-xs font-normal text-ink-faint">archived</span>}
-                  </span>
-                  <IconButton
-                    label="Move exercise up"
-                    disabled={e === 0}
-                    onClick={() => updateWorkout(w, (current) => ({ ...current, exercises: move(current.exercises, e, -1) }))}
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </IconButton>
-                  <IconButton
-                    label="Move exercise down"
-                    disabled={e === workout.exercises.length - 1}
-                    onClick={() => updateWorkout(w, (current) => ({ ...current, exercises: move(current.exercises, e, 1) }))}
-                  >
-                    <ArrowDown className="h-4 w-4" />
-                  </IconButton>
-                  <IconButton
-                    label={`Remove ${exercise.name}`}
-                    onClick={() =>
-                      updateWorkout(w, (current) => ({ ...current, exercises: current.exercises.filter((_, i) => i !== e) }))
-                    }
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </IconButton>
-                </div>
-
-                <TargetRows
-                  measure={exercise.measure}
-                  unit={unit}
-                  targets={exercise.targets}
-                  onChange={(targets) => updateExercise(w, e, (current) => ({ ...current, targets }))}
-                />
-
-                <div className="mt-2 flex flex-wrap items-end gap-2">
-                  <label className="w-20 shrink-0">
-                    <span className="label">Rest</span>
-                    <Input
-                      inputMode="text"
-                      value={exercise.rest}
-                      placeholder="m:ss"
-                      onChange={(event) => updateExercise(w, e, (current) => ({ ...current, rest: event.target.value }))}
-                      aria-label="Rest, minutes:seconds"
-                    />
-                  </label>
-                  <label className="min-w-[10rem] flex-1">
-                    <span className="label">Note</span>
-                    <Input
-                      value={exercise.note}
-                      maxLength={PLAN_LIMITS.note}
-                      placeholder="e.g. pause at the bottom"
-                      onChange={(event) => updateExercise(w, e, (current) => ({ ...current, note: event.target.value }))}
-                    />
-                  </label>
-                </div>
-
-                <Alternatives
-                  exercise={exercise}
-                  unit={unit}
-                  onChange={(change) => updateExercise(w, e, change)}
-                  onAdd={() => setPickingAlternative({ w, e })}
-                />
-              </div>
-              {next && (
-                <div className="flex justify-center py-1">
-                  <button
-                    type="button"
-                    className={clsx(
-                      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
-                      linked ? 'text-train-pull hover:bg-train-pull/10' : 'text-ink-faint hover:bg-surface hover:text-ink',
-                    )}
-                    onClick={() => setKeys(linked ? unlinkFromNext(keys, e, supersetKey) : linkWithNext(keys, e, supersetKey))}
-                    aria-label={linked ? `Split the superset after ${exercise.name}` : `Superset ${exercise.name} with ${next.name}`}
-                  >
-                    {linked ? <Unlink className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
-                    {linked ? 'Unlink' : 'Superset with next'}
-                  </button>
-                </div>
-              )}
-              </li>
-              );
-            })}
-          </ol>
-
+      {/* The days, as tabs. Scrolls sideways when there are many. */}
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Workouts in this plan" data-no-tab-swipe>
+        {draft.workouts.map((item, w) => (
           <button
+            key={item.key}
             type="button"
-            className="btn-ghost mt-3"
-            disabled={workout.exercises.length >= PLAN_LIMITS.exercises}
-            onClick={() => setPicking(w)}
+            role="tab"
+            aria-selected={w === day}
+            onClick={() => setActive(w)}
+            className={clsx(
+              'shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium',
+              w === day ? 'border-accent-solid bg-accent-solid/10 text-accent' : 'border-border text-ink-muted',
+            )}
           >
-            <Plus className="h-4 w-4" /> Add exercise
+            {item.name.trim() || `Workout ${w + 1}`}
+            <span className="ml-1.5 text-xs tabular-nums opacity-70">{item.exercises.length}</span>
           </button>
-        </Panel>
-      ))}
+        ))}
+        <button
+          type="button"
+          className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-sm text-ink-muted disabled:opacity-40"
+          disabled={atLimit}
+          title={atLimit ? `A plan has at most ${PLAN_LIMITS.workouts} workouts` : undefined}
+          onClick={addDay}
+        >
+          <Plus className="h-4 w-4" /> Day
+        </button>
+      </div>
 
-      <button
-        type="button"
-        className="btn-ghost"
-        disabled={atLimit}
-        title={atLimit ? `A plan has at most ${PLAN_LIMITS.workouts} workouts` : undefined}
-        onClick={() =>
-          update((d) => ({
-            ...d,
-            workouts: [...d.workouts, { key: key(), name: `Workout ${String.fromCharCode(65 + (d.workouts.length % 26))}`, exercises: [] }],
-          }))
-        }
-      >
-        <Plus className="h-4 w-4" /> Add workout
-      </button>
-
-      <Panel>
-        {tried && problems.length > 0 && (
-          <ul className="mb-3 space-y-1 text-sm text-danger">
-            {problems.slice(0, 8).map((problem) => (
-              <li key={problem.path}>
-                <span className="text-ink-muted">{where(draft, problem.path)}:</span> {problem.message}
-              </li>
-            ))}
-            {problems.length > 8 && <li className="text-ink-faint">…and {problems.length - 8} more</li>}
-          </ul>
-        )}
-        {serverError && (
-          <div className="mb-3 space-y-1">
-            {serverError.map((text) => (
-              <ErrorNote key={text} message={text} />
-            ))}
+      {workout ? (
+        <Panel>
+          <div className="flex items-end gap-2">
+            <label className="min-w-0 flex-1">
+              <span className="label">Workout name</span>
+              <Input
+                value={workout.name}
+                maxLength={PLAN_LIMITS.name}
+                onChange={(event) => updateWorkout(day, (current) => ({ ...current, name: event.target.value }))}
+              />
+            </label>
+            <IconButton label="Move workout earlier" disabled={day === 0} onClick={() => { update((d) => ({ ...d, workouts: move(d.workouts, day, -1) })); setActive(day - 1); }}>
+              <ArrowLeft className="h-4 w-4" />
+            </IconButton>
+            <IconButton
+              label="Move workout later"
+              disabled={day === draft.workouts.length - 1}
+              onClick={() => { update((d) => ({ ...d, workouts: move(d.workouts, day, 1) })); setActive(day + 1); }}
+            >
+              <ArrowRight className="h-4 w-4" />
+            </IconButton>
+            <IconButton
+              label={`Duplicate ${workout.name || 'workout'}`}
+              disabled={atLimit}
+              onClick={() => {
+                update((d) => {
+                  const workouts = [...d.workouts];
+                  workouts.splice(day + 1, 0, duplicateWorkout(d.workouts[day], d.workouts.map((item) => item.name.trim())));
+                  return { ...d, workouts };
+                });
+                setActive(day + 1);
+              }}
+            >
+              <CopyPlus className="h-4 w-4" />
+            </IconButton>
+            <IconButton
+              label="Remove workout"
+              onClick={() => {
+                if (workout.exercises.length && !window.confirm(`Remove ${workout.name || 'this workout'} and its exercises?`)) return;
+                update((d) => ({ ...d, workouts: d.workouts.filter((_, i) => i !== day) }));
+                setActive(Math.max(0, day - 1));
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+            </IconButton>
           </div>
-        )}
-        <div className="flex items-center justify-end gap-2">
-          <button type="button" className="btn-ghost" onClick={() => onDone(plan?.id)}>
-            Cancel
-          </button>
-          <button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>
-            {saving ? 'Saving…' : plan ? 'Save changes' : 'Create plan'}
-          </button>
-        </div>
-      </Panel>
+
+          {workout.exercises.length > 0 && (
+            <div className="mb-2 mt-4 flex items-center justify-between text-xs text-ink-faint">
+              <span>
+                {workout.exercises.length} {workout.exercises.length === 1 ? 'exercise' : 'exercises'}
+              </span>
+              <button
+                type="button"
+                className="font-medium text-ink-muted hover:text-ink"
+                onClick={() => setOpen(allOpen ? new Set() : new Set(workout.exercises.map((exercise) => exercise.key)))}
+              >
+                {allOpen ? 'Collapse all' : 'Expand all'}
+              </button>
+            </div>
+          )}
+
+          {workout.exercises.length === 0 ? (
+            <button
+              type="button"
+              className="mt-4 flex w-full flex-col items-center gap-1 rounded-xl border-2 border-dashed border-border py-8 text-sm text-ink-muted"
+              onClick={() => setPicking(day)}
+            >
+              <Plus className="h-5 w-5" /> Add the first exercise
+            </button>
+          ) : (
+            <ol>
+              {workout.exercises.map((exercise, e) => {
+                const w = day;
+                const runs = supersetRuns(workout.exercises.map((item) => ({ id: item.key, superset: item.superset })));
+                const place = runs.get(exercise.key);
+                const next = workout.exercises[e + 1];
+                const linked = Boolean(place && next && runs.get(next.key)?.ids === place.ids);
+                const keys = workout.exercises.map((item) => item.superset);
+                const setKeys = (changed: (string | undefined)[]) =>
+                  updateWorkout(w, (current) => ({
+                    ...current,
+                    exercises: current.exercises.map((item, i) => ({ ...item, superset: changed[i] })),
+                  }));
+                const isOpen = open.has(exercise.key);
+                const hasProblem = shownProblems.some((problem) => problem.path.startsWith(`workouts.${w}.exercises.${e}.`) || problem.path === `workouts.${w}.exercises.${e}`);
+                return (
+                  <li key={exercise.key} id={`plan-exercise-${exercise.key}`}>
+                    <div
+                      className={clsx(
+                        'rounded-xl border',
+                        hasProblem ? 'border-danger-solid/60' : place ? 'border-train-pull/50 bg-train-pull/5' : 'border-border',
+                      )}
+                    >
+                      <div className="flex items-center gap-1 py-1 pl-3 pr-1">
+                        <button
+                          type="button"
+                          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
+                          aria-expanded={isOpen}
+                          onClick={() => toggle(exercise.key)}
+                        >
+                          {place && (
+                            <span
+                              className="shrink-0 rounded-md bg-train-pull-solid px-1.5 py-0.5 text-[11px] font-bold text-white"
+                              title={`Superset ${place.label}, exercise ${place.position} of ${place.size}`}
+                            >
+                              {place.label}
+                              {place.position}
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">
+                              {exercise.name}
+                              {exercise.archived && <span className="ml-2 text-xs font-normal text-ink-faint">archived</span>}
+                            </span>
+                            {!isOpen && <span className="block truncate text-xs text-ink-faint">{summary(exercise)}</span>}
+                          </span>
+                          <ChevronDown className={clsx('h-4 w-4 shrink-0 text-ink-faint transition-transform', isOpen && 'rotate-180')} aria-hidden />
+                        </button>
+                        <IconButton
+                          label={`Move ${exercise.name} up`}
+                          disabled={e === 0}
+                          onClick={() => updateWorkout(w, (current) => ({ ...current, exercises: move(current.exercises, e, -1) }))}
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                        </IconButton>
+                        <IconButton
+                          label={`Move ${exercise.name} down`}
+                          disabled={e === workout.exercises.length - 1}
+                          onClick={() => updateWorkout(w, (current) => ({ ...current, exercises: move(current.exercises, e, 1) }))}
+                        >
+                          <ArrowDown className="h-4 w-4" />
+                        </IconButton>
+                      </div>
+
+                      {isOpen && (
+                        <div className="border-t border-border px-3 pb-3 pt-3">
+                          <TargetRows
+                            measure={exercise.measure}
+                            unit={unit}
+                            targets={exercise.targets}
+                            onChange={(targets) => updateExercise(w, e, (current) => ({ ...current, targets }))}
+                          />
+
+                          <div className="mt-2 flex flex-wrap items-end gap-2">
+                            <label className="w-20 shrink-0">
+                              <span className="label">Rest</span>
+                              <Input
+                                inputMode="text"
+                                value={exercise.rest}
+                                placeholder="m:ss"
+                                onChange={(event) => updateExercise(w, e, (current) => ({ ...current, rest: event.target.value }))}
+                                aria-label="Rest, minutes:seconds"
+                              />
+                            </label>
+                            <label className="min-w-[10rem] flex-1">
+                              <span className="label">Note</span>
+                              <Input
+                                value={exercise.note}
+                                maxLength={PLAN_LIMITS.note}
+                                placeholder="e.g. pause at the bottom"
+                                onChange={(event) => updateExercise(w, e, (current) => ({ ...current, note: event.target.value }))}
+                              />
+                            </label>
+                          </div>
+
+                          <Alternatives
+                            exercise={exercise}
+                            unit={unit}
+                            onChange={(change) => updateExercise(w, e, change)}
+                            onAdd={() => setPickingAlternative({ w, e })}
+                          />
+
+                          <div className="mt-3 flex justify-end border-t border-border pt-2">
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-danger hover:bg-danger-solid/10"
+                              onClick={() => updateWorkout(w, (current) => ({ ...current, exercises: current.exercises.filter((_, i) => i !== e) }))}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Remove {exercise.name}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    {next && (
+                      <div className="flex justify-center py-1">
+                        <button
+                          type="button"
+                          className={clsx(
+                            'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
+                            linked ? 'text-train-pull hover:bg-train-pull/10' : 'text-ink-faint hover:bg-surface hover:text-ink',
+                          )}
+                          onClick={() => setKeys(linked ? unlinkFromNext(keys, e, supersetKey) : linkWithNext(keys, e, supersetKey))}
+                          aria-label={linked ? `Split the superset after ${exercise.name}` : `Superset ${exercise.name} with ${next.name}`}
+                        >
+                          {linked ? <Unlink className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+                          {linked ? 'Unlink' : 'Superset with next'}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </Panel>
+      ) : (
+        <button type="button" className="btn-ghost w-full" onClick={addDay}>
+          <Plus className="h-4 w-4" /> Add a workout day
+        </button>
+      )}
 
       <Modal open={pickingAlternative !== null} onClose={() => setPickingAlternative(null)} title="Add an alternative" wide>
         <ExerciseSearch
@@ -632,7 +727,11 @@ export function PlanEditor({
           autoFocus
           onPick={(exercise) => {
             if (picking !== null) {
-              updateWorkout(picking, (current) => ({ ...current, exercises: [...current.exercises, newExercise(exercise)] }));
+              const added = newExercise(exercise);
+              updateWorkout(picking, (current) => ({ ...current, exercises: [...current.exercises, added] }));
+              // A new exercise opens, ready to set its sets, and comes into view.
+              toggle(added.key, true);
+              window.setTimeout(() => document.getElementById(`plan-exercise-${added.key}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
             }
             setPicking(null);
           }}
@@ -640,6 +739,27 @@ export function PlanEditor({
       </Modal>
     </div>
   );
+}
+
+/** A closed exercise in one line: its sets, rest and alternatives. */
+function summary(exercise: DraftExercise): string {
+  const first = exercise.targets.find((target) => target.type === 'working') ?? exercise.targets[0];
+  const what = !first
+    ? 'no sets'
+    : first.reps.trim()
+      ? `${exercise.targets.length} × ${first.reps.trim()}${first.weight.trim() ? ` @ ${first.weight.trim()}` : ''}`
+      : first.duration.trim()
+        ? `${exercise.targets.length} × ${first.duration.trim()}`
+        : first.distance.trim()
+          ? `${exercise.targets.length} × ${first.distance.trim()} m`
+          : `${exercise.targets.length} ${exercise.targets.length === 1 ? 'set' : 'sets'}`;
+  return [
+    what,
+    exercise.rest.trim() ? `rest ${exercise.rest.trim()}` : null,
+    exercise.alternatives.length ? `↻ ${exercise.alternatives.length + 1} options` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** The planned sets of one exercise: the fields its measure allows, plus a warm-up toggle. */

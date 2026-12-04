@@ -3,10 +3,10 @@
 import { actingPageId } from '../../lib/identity';
 import { useState } from 'react';
 import { mutate } from 'swr';
-import { ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Trash2 } from 'lucide-react';
-import type { PlanDetail as PlanDetailData, PlanList, PlanListItem } from '@life-portal/shared-types';
+import { ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
+import type { PlanDetail as PlanDetailData, PlanList, PlanListItem, PlanTarget, WeightUnit } from '@life-portal/shared-types';
 import clsx from 'clsx';
-import { supersetRuns } from '@life-portal/shared-domain';
+import { nextOption, supersetRuns } from '@life-portal/shared-domain';
 import { EmptyState, ErrorNote, Spinner } from '../ui';
 import { GROUP_STYLES, planGroup, usePlanStyle } from '../../lib/training-colors';
 import { api, ApiError } from '../../lib/api';
@@ -401,6 +401,7 @@ function PlanView({
                             {exercise.restSeconds != null ? ` · rest ${formatDuration(exercise.restSeconds)}` : ''}
                             {exercise.note ? ` · ${exercise.note}` : ''}
                           </span>
+                          {exercise.alternatives?.length ? <PlanOptions exercise={exercise} unit={unit} /> : null}
                         </span>
                       </li>
                       );
@@ -415,6 +416,49 @@ function PlanView({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Spec 056: a slot's options under it, like the contents of a folder: each with its own sets and
+ * rest where it has them, "Next" on the one the next start will use (in rotate mode), "You choose"
+ * in pick mode.
+ */
+function PlanOptions({ exercise, unit }: { exercise: PlanDetailData['workouts'][number]['exercises'][number]; unit: WeightUnit }) {
+  const options = [
+    { exerciseId: exercise.exerciseId, name: exercise.exercise.name, measure: exercise.exercise.measure, targets: undefined as PlanTarget[] | undefined, restSeconds: undefined as number | undefined },
+    ...(exercise.alternatives ?? []).map((alternative) => ({
+      exerciseId: alternative.exerciseId,
+      name: alternative.exercise.name,
+      measure: alternative.exercise.measure,
+      targets: alternative.targets,
+      restSeconds: alternative.restSeconds,
+    })),
+  ];
+  const pick = exercise.rotation === 'pick';
+  const next = pick ? undefined : nextOption(options.map((option) => option.exerciseId), exercise.lastDoneExerciseId);
+  return (
+    <span className="mt-1.5 block border-l-2 border-border pl-2.5">
+      <span className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+        <Repeat className="h-3 w-3" aria-hidden /> {pick ? 'You choose each time' : 'Takes turns'}
+      </span>
+      {options.map((option, index) => (
+        <span key={option.exerciseId} className="flex items-baseline gap-2 py-0.5">
+          <span className="w-3 shrink-0 text-[11px] tabular-nums text-ink-faint">{index + 1}</span>
+          <span className="min-w-0 flex-1">
+            <span className={clsx('text-sm', option.exerciseId === next ? 'font-semibold' : 'text-ink-muted')}>{option.name}</span>
+            {index > 0 && (option.targets?.length || option.restSeconds != null) ? (
+              <span className="block text-xs text-ink-faint">
+                {option.targets?.length ? summariseTargets(option.targets.map((target) => describeTarget(option.measure, target, unit))) : 'same sets'}
+                {option.restSeconds != null ? ` · rest ${formatDuration(option.restSeconds)}` : ''}
+              </span>
+            ) : null}
+          </span>
+          {option.exerciseId === next && <span className="shrink-0 rounded-full bg-accent-solid/15 px-2 py-0.5 text-[10px] font-semibold text-accent">Next</span>}
+          {pick && option.exerciseId === exercise.lastDoneExerciseId && <span className="shrink-0 text-[10px] text-ink-faint">last time</span>}
+        </span>
+      ))}
+    </span>
   );
 }
 

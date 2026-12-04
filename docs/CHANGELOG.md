@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: A plan editor you can find your way around
+
+- The plan editor keeps Cancel, + Exercise and Save in a bar that stays at the top while you
+  scroll; the buttons at the bottom are gone.
+- One workout day at a time, chosen from tabs (Push · Pull · Legs · + Day).
+- Exercises are one line each (sets, rest, options) until you tap one to edit it; Expand all /
+  Collapse all. A new exercise opens by itself.
+- A problem that stops saving is listed at the top; tapping it opens the exercise it is about.
+- In a plan, an exercise's alternatives are listed under it, with "Next" on the one coming up.
+
 ## 2026-12-04: Exercises that take turns
 
 - An exercise in a plan can have up to three alternatives, e.g. bench press and chest press on
