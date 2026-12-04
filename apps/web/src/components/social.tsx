@@ -320,7 +320,8 @@ export function PersonCard({
         </p>
       )}
       {showActions &&
-        (actingPageId() ? (
+        // A page is followed, never befriended (spec 040), whoever is looking.
+        (actingPageId() || person.isPage ? (
           // Spec 040: using the app as a page, the action is Follow. A page has no friends.
           person.relationship !== 'blocked' && <FollowToggle id={person.userId} following={person.following} name={person.displayName} />
         ) : (

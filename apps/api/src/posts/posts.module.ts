@@ -116,6 +116,17 @@ class PostsController {
   ) {
     return this.forYouFeed.page(userId, query);
   }
+  /**
+   * The Search tab's Explore grid (LP-38): the same public posts as For You, newest first, with
+   * the same exclusions and reads, but without For You's ranked session, so opening Explore never
+   * expires the pages Home has loaded.
+   */
+  @Get('explore') explore(
+    @CurrentUser('userId') userId: string,
+    @Query() query: ForYouDto,
+  ) {
+    return this.posts.forYou(userId, query);
+  }
   /** The viewer's own For You interests and reset time (#10). Private; For You only. */
   @Get('for-you/preferences') forYouPreferences(@CurrentUser('userId') userId: string) {
     return this.forYouFeed.getPreferences(userId);

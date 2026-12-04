@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Explore on the Search tab
+
+- Under the search bar, Explore: public posts as a grid of tiles. Photos and videos show their
+  picture; a food, recipe or meal plan shows its calories and macro split; a training plan or
+  workout shows its exercises; text shows as a quote.
+- Typing shows people and pages as simple rows, like Instagram's. A page is followed on its
+  profile, never "Add friend".
+
 ## 2026-12-04: Pages only reply
 
 - A page can message someone only within 7 days of their last message to it. Following a page no

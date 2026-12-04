@@ -1,10 +1,20 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import type { PeoplePage } from '@life-portal/shared-types';
-import { PersonCard, useSocialApi } from './social';
-import { SuggestedPages } from './follow';
+import type { PeoplePage, SocialPerson } from '@life-portal/shared-types';
+import { useSocialApi } from './social';
+import { ExploreGrid } from './explore';
+import { VerifiedMark } from './follow';
+import { PageMark } from './identity-switcher';
+import { Avatar } from './avatar';
 import { OwnWallpaper } from './portal-wallpaper';
 import { ErrorNote, Input, Spinner } from './ui';
+
+/**
+ * The Search tab (LP-38): a search bar, and under it Explore (public posts as a grid) until
+ * something is typed; then people and pages as plain rows, like Instagram's: a photo, the name and
+ * @username. What you can do with someone (befriend, follow, message) is on their profile.
+ */
 export function PeopleSearch() {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
@@ -27,46 +37,46 @@ export function PeopleSearch() {
       <OwnWallpaper enabled />
       <Input
         type="search"
-        aria-label="Search people"
+        aria-label="Search people and pages"
         maxLength={80}
-        placeholder="Name or username…"
+        placeholder="Search"
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
-      <div className="mt-5 space-y-4">
+      <div className="-mx-4 mt-3 sm:mx-0">
         {query.length < 2 ? (
-          // Before anything is typed: pages to follow, for good (spec 045).
-          <SuggestedPages always />
+          <div className="px-1.5 sm:px-0">
+            <ExploreGrid />
+          </div>
         ) : result.error ? (
-          <ErrorNote message={(result.error as Error).message} />
+          <div className="px-4 sm:px-0">
+            <ErrorNote message={(result.error as Error).message} />
+          </div>
         ) : result.isLoading ? (
-          <Spinner label="Finding people…" />
+          <Spinner label="Searching…" />
         ) : (
           <>
-            {result.data?.people.map((person) => (
-              <PersonCard key={person.userId} person={person} />
-            ))}
+            <ul className="divide-y divide-border/60">
+              {result.data?.people.map((person) => (
+                <li key={person.userId}>
+                  <PersonRow person={person} />
+                </li>
+              ))}
+            </ul>
             {result.data?.people.length === 0 && (
-              <p className="card p-6 text-sm text-ink-muted">
-                No people found. Your friend may need to enable “Let people find
-                me” in their profile.
+              <p className="px-4 py-6 text-sm text-ink-muted sm:px-0">
+                No one found. A friend may need to turn on “Let people find me” in their profile.
               </p>
             )}
-            <div className="flex justify-between">
+            <div className="flex justify-between px-4 pt-2 sm:px-0">
               {skip > 0 && (
-                <button
-                  className="btn-ghost"
-                  onClick={() => setSkip(Math.max(0, skip - 20))}
-                >
+                <button className="btn-ghost" onClick={() => setSkip(Math.max(0, skip - 20))}>
                   Previous
                 </button>
               )}
               {result.data?.hasMore && (
-                <button
-                  className="btn-ghost ml-auto"
-                  onClick={() => setSkip(result.data!.nextSkip)}
-                >
-                  Next
+                <button className="btn-ghost ml-auto" onClick={() => setSkip(result.data!.nextSkip)}>
+                  More
                 </button>
               )}
             </div>
@@ -74,5 +84,34 @@ export function PeopleSearch() {
         )}
       </div>
     </div>
+  );
+}
+
+/** One result: photo, name with its marks, and @username (and "Friend" or "Following"). */
+function PersonRow({ person }: { person: SocialPerson }) {
+  const note =
+    person.relationship === 'friends' ? 'Friend' : person.following ? 'Following' : person.relationship === 'incoming' ? 'Wants to be friends' : '';
+  const body = (
+    <>
+      <Avatar name={person.displayName} url={person.avatarUrl} size={48} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center text-sm font-semibold">
+          <span className="truncate">{person.displayName}</span>
+          {person.verified && <VerifiedMark className="ml-1 shrink-0" />}
+          {person.isPage && <PageMark className="ml-1.5 shrink-0" />}
+        </span>
+        <span className="block truncate text-sm text-ink-muted">
+          @{person.username}
+          {note && <span className="text-ink-faint"> · {note}</span>}
+        </span>
+      </span>
+    </>
+  );
+  if (person.relationship === 'blocked')
+    return <div className="flex items-center gap-3 px-4 py-2.5 opacity-60 sm:px-1">{body}</div>;
+  return (
+    <Link href={`/people/${person.userId}`} className="press flex items-center gap-3 px-4 py-2.5 hover:bg-ink/5 sm:px-1">
+      {body}
+    </Link>
   );
 }
