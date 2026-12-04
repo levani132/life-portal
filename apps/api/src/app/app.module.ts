@@ -36,6 +36,7 @@ import { McpModule } from '../mcp/mcp.module';
 import { NutritionModule } from '../nutrition/nutrition.module';
 import { TrainingModule } from '../training/training.module';
 import { ProgrammesModule } from '../programmes/programmes.module';
+import { WidgetsModule } from '../widgets/widgets.module';
 import { BadgesModule } from '../badges/badges.module';
 import { TournamentsModule } from '../tournaments/tournaments.module';
 import { PersonalModule } from '../personal/personal.module';
@@ -87,6 +88,7 @@ import { LiveModule } from '../live/live';
     NutritionModule,
     TrainingModule,
     ProgrammesModule,
+    WidgetsModule,
     BadgesModule,
     TournamentsModule,
     SpendingModule,

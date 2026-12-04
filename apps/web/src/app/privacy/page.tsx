@@ -50,7 +50,10 @@ export default function PrivacyPage() {
           going first; nothing about money, work or your settings is kept. Signing out or deleting your account
           removes all of it. So that changes you made without a connection are sent even while the app is closed,
           the app gives your phone a key that can only send those changes (food, training and social), only for the
-          sign-in it came from; signing out, signing out everywhere or changing your password ends it.
+          sign-in it came from; signing out, signing out everywhere or changing your password ends it. If you add a
+          LifePortal widget to your home screen or lock screen, the app gives it today&apos;s calories and protein,
+          your logging streak, this week&apos;s workouts and your next planned workout, kept with the app on your
+          phone; the widget shows them wherever you put it, the lock screen included, and signing out clears them.
         </p>
         <p>
           Our error log and usage counters hold no person: a scrubbed error message, the kind of page, and a count.

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LP-143: the home-screen widgets' colours; values-night holds the dark ones. -->
+<resources>
+    <color name="lp_widget_bg">#FFFFFF</color>
+    <color name="lp_widget_text">#111622</color>
+    <color name="lp_widget_muted">#6B7280</color>
+    <color name="lp_widget_track">#1F37D69B</color>
+    <color name="lp_widget_green">#1FAE7C</color>
+    <color name="lp_widget_blue">#1E9BD7</color>
+    <color name="lp_widget_red">#E25555</color>
+    <color name="lp_widget_amber">#D9930B</color>
+    <string name="lp_widget_today_label">Today’s food</string>
+    <string name="lp_widget_today_description">Calories left, protein and your logging streak</string>
+    <string name="lp_widget_workout_label">Next workout</string>
+    <string name="lp_widget_workout_description">Your next planned workout and week streak</string>
+</resources>

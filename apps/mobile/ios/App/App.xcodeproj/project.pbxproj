@@ -31,6 +31,10 @@
 		9E6F50718293A4B5C6D7E8F1 /* LpOutboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */; };
 		AE7F60718293A4B5C6D7E8F1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */; };
 		BE8A70818293A4B5C6D7E8F1 /* LpShutterPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7E8F2 /* LpShutterPlugin.swift */; };
+		C1A2B3C4D5E6F708192A3B41 /* LpWidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A2B3C4D5E6F708192A3B42 /* LpWidgetData.swift */; };
+		C1A2B3C4D5E6F708192A3B43 /* LpWidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A2B3C4D5E6F708192A3B42 /* LpWidgetData.swift */; };
+		C1A2B3C4D5E6F708192A3B44 /* LpWidgetsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A2B3C4D5E6F708192A3B45 /* LpWidgetsPlugin.swift */; };
+		C1A2B3C4D5E6F708192A3B46 /* LpHomeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A2B3C4D5E6F708192A3B47 /* LpHomeWidgets.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -85,6 +89,10 @@
 		AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BE8A70818293A4B5C6D7E8F2 /* LpShutterPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpShutterPlugin.swift; sourceTree = "<group>"; };
 		CA00C11B30C14F2500B6CF61 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		C1A2B3C4D5E6F708192A3B42 /* LpWidgetData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpWidgetData.swift; sourceTree = "<group>"; };
+		C1A2B3C4D5E6F708192A3B45 /* LpWidgetsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpWidgetsPlugin.swift; sourceTree = "<group>"; };
+		C1A2B3C4D5E6F708192A3B47 /* LpHomeWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpHomeWidgets.swift; sourceTree = "<group>"; };
+		C1A2B3C4D5E6F708192A3B48 /* LiveWorkout.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LiveWorkout.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,6 +151,8 @@
 				9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */,
 				8D5E4F6071829304B5C6D7E2 /* LpLiveWorkoutPlugin.swift */,
 				8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */,
+				C1A2B3C4D5E6F708192A3B42 /* LpWidgetData.swift */,
+				C1A2B3C4D5E6F708192A3B45 /* LpWidgetsPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -157,6 +167,8 @@
 			isa = PBXGroup;
 			children = (
 				8D5E4F6071829304B5C6D7E7 /* LiveWorkoutWidget.swift */,
+				C1A2B3C4D5E6F708192A3B47 /* LpHomeWidgets.swift */,
+				C1A2B3C4D5E6F708192A3B48 /* LiveWorkout.entitlements */,
 				AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */,
 				8D5E4F6071829304B5C6D7E8 /* Info.plist */,
 			);
@@ -290,6 +302,8 @@
 				9E6F50718293A4B5C6D7E8F1 /* LpOutboxPlugin.swift in Sources */,
 				8D5E4F6071829304B5C6D7E1 /* LpLiveWorkoutPlugin.swift in Sources */,
 				8D5E4F6071829304B5C6D7E3 /* LiveWorkoutShared.swift in Sources */,
+				C1A2B3C4D5E6F708192A3B41 /* LpWidgetData.swift in Sources */,
+				C1A2B3C4D5E6F708192A3B44 /* LpWidgetsPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -299,6 +313,8 @@
 			files = (
 				8D5E4F6071829304B5C6D7E6 /* LiveWorkoutWidget.swift in Sources */,
 				8D5E4F6071829304B5C6D7E5 /* LiveWorkoutShared.swift in Sources */,
+				C1A2B3C4D5E6F708192A3B43 /* LpWidgetData.swift in Sources */,
+				C1A2B3C4D5E6F708192A3B46 /* LpHomeWidgets.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -506,6 +522,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = LiveWorkout/LiveWorkout.entitlements;
 				INFOPLIST_FILE = LiveWorkout/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -531,6 +548,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = LiveWorkout/LiveWorkout.entitlements;
 				INFOPLIST_FILE = LiveWorkout/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
 				LD_RUNPATH_SEARCH_PATHS = (

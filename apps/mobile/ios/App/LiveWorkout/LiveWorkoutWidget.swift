@@ -10,6 +10,9 @@ import WidgetKit
 struct LiveWorkoutBundle: WidgetBundle {
     var body: some Widget {
         LiveWorkoutWidget()
+        // LP-143: home-screen and lock-screen widgets (`LpHomeWidgets.swift`).
+        LpTodayWidget()
+        LpWorkoutWidget()
     }
 }
 

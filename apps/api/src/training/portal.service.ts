@@ -51,6 +51,15 @@ export class TrainingPortalService {
     return rows.map((row) => row.day);
   }
 
+  /** LP-143: weeks in a row with a workout (ours or another app's), for the phone's widget. */
+  async weekStreak(userId: string, today: string): Promise<number> {
+    const rows = await this.sessions
+      .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today } })
+      .select('day')
+      .lean<{ day: string }[]>();
+    return trainingWeekStreak([...rows.map((row) => row.day), ...(await this.externalDays(userId, today))], today);
+  }
+
   async portal(userId: string, today: string): Promise<PortalTraining | undefined> {
     const profile = await this.profiles.read(userId);
     if (!profile.shareWorkouts && !profile.shareRecords && !profile.shareLevel && !profile.shareRanks) return undefined;

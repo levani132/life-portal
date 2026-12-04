@@ -103,6 +103,20 @@
         <!-- LP-136: the workout notification's buttons and the rest alarm. -->
         <receiver android:name=".LpLiveWorkoutReceiver" android:exported="false" />
 
+        <!-- LP-143: home-screen widgets: today's food and the next workout. -->
+        <receiver android:name=".LpTodayWidget" android:exported="false" android:label="@string/lp_widget_today_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lp_widget_today_info" />
+        </receiver>
+        <receiver android:name=".LpWorkoutWidget" android:exported="false" android:label="@string/lp_widget_workout_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lp_widget_workout_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

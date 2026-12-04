@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lp_widget_bg">#111622</color>
+    <color name="lp_widget_text">#F3F4F6</color>
+    <color name="lp_widget_muted">#9CA3AF</color>
+    <color name="lp_widget_track">#2E37D69B</color>
+    <color name="lp_widget_green">#37D69B</color>
+    <color name="lp_widget_blue">#3BBBF8</color>
+    <color name="lp_widget_red">#F87171</color>
+    <color name="lp_widget_amber">#FBBF24</color>
+</resources>

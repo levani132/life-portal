@@ -9,6 +9,7 @@ import { NATIVE_BUILD, SITE_URL } from '../lib/native-build';
 import { startLiveUpdates } from '../lib/live-update';
 import { startTextScale } from '../lib/text-scale';
 import { startKeyboardReveal } from '../lib/keyboard-reveal';
+import { startWidgetSync } from '../lib/native-widgets';
 
 /**
  * LP-70: inside the native app, marks the page (`<html data-native="ios|android">`, for styles;
@@ -44,6 +45,9 @@ export function NativeShell() {
       void remove?.();
     };
   }, [router]);
+
+  // LP-143: the home-screen and lock-screen widgets are kept up to date while the app runs.
+  useEffect(() => startWidgetSync(), []);
 
   // LP-134: a tapped notification in the Android app opens its screen.
   useEffect(() => onNativePushTap((path) => router.push(path)), [router]);

@@ -786,6 +786,11 @@ export class NutritionService {
    * once per (weigh-in in effect, age) pair, not once per day. Empty when nothing was logged, and
    * then no profile is read or created.
    */
+  /** LP-143: the days from `from` to `to` with at least one entry. */
+  async loggedDays(userId: string, from: string, to: string): Promise<string[]> {
+    return (await this.entries.distinct('day', { userId, day: { $gte: from, $lte: to } })) as string[];
+  }
+
   async badgeInputs(
     userId: string,
     today: string,

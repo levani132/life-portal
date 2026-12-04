@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Widgets on your home screen and lock screen
+
+- **Today's food**: calories left as a ring, protein and your logging streak (and, on a wider
+  widget, your next workout). **Next workout**: what's next in your plan, this week's workouts
+  and your week streak. On the iPhone both also come for the lock screen.
+- They update when you use the app and roll over to a new day on their own. Signing out clears them.
+
 ## 2026-12-04: More things the coach can set up for you
 
 - A **programme**: a training plan and a meal plan together under one name, new or from your own

@@ -3844,3 +3844,14 @@ pass a stream through the web host's rewrites. Streaming the answer's words as t
 still possible later with the providers' streaming APIs at the same price; it needs an event
 stream end to end. The Markdown is parsed into React elements, never HTML, so a model's output
 cannot put markup or links in the page.
+
+## 2026-12-04: Widgets draw a snapshot the app hands them; they never call the API (LP-143)
+
+A widget could fetch its own numbers, but then it would need a token outside the app's Keychain /
+Keystore vault, readable by another process, for a view that sits on the lock screen. Instead the
+app reads `GET /widgets/today` and hands the result over (App Group on iOS, preferences on
+Android), refreshing on open, on going to the background and after writes. The cost is
+freshness: a meal logged from another device shows once this phone's app runs again. The diary
+day's rollover is handled in the widget from `day` and `dayStartHour`, so a widget is never
+showing yesterday's eaten calories as today's. The iPhone widgets live in the existing LiveWorkout
+extension rather than a new target, so there is one extension to sign.

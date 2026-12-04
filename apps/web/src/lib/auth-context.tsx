@@ -23,6 +23,7 @@ import { clearNativeOutbox } from './native-outbox';
 import { forgetKeptInMemory } from './hooks';
 import { forgetPresence } from './presence';
 import { claimHealthPhone, forgetHealthHere } from './native-health';
+import { clearWidgets, refreshWidgets } from './native-widgets';
 import { forgetUser, rememberedUser, rememberUser } from './offline/account';
 import { deleteOfflineData, endOffline, outbox, startOffline } from './offline/runtime';
 import { PendingLogout } from '../components/pending-logout';
@@ -72,6 +73,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // signed in deletes it.
   useEffect(() => {
     if (!loading) claimHealthPhone(user?.id ?? null);
+    // LP-143: a confirmed sign-in (or another account) refreshes the widgets.
+    if (!loading && user) void refreshWidgets();
   }, [user, loading]);
 
   // On mount, a stored token is verified against the server rather than trusted: it may have
@@ -109,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // LP-132: an account signed out this way is no longer this phone's Health account either.
           const gone = rememberedUser();
           if (gone) forgetHealthHere(gone.id);
+          clearWidgets();
           if (!cancelled) setUser(null);
         } else {
           // No answer (offline), or the server is having trouble (a 5xx, issue #34): open as the
@@ -172,6 +176,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void forgetWallpaper();
     // LP-138: the phone stops sending this account's writes in the background.
     void clearNativeOutbox();
+    // LP-143: the widgets stop showing this account's numbers.
+    clearWidgets();
     forgetKeptInMemory();
     forgetPresence();
     if (user) forgetHealthHere(user.id);
