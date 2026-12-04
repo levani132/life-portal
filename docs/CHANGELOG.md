@@ -4,8 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-04: A plan editor you can find your way around
 
-- The plan editor keeps Cancel, + Exercise and Save in a bar that stays at the top while you
-  scroll; the buttons at the bottom are gone.
+- The plan editor has Cancel and Save under the plan's name and again at the end, and
+  "+ Add exercise" after the day's exercises. Back (the arrow, a swipe, Android's back) now goes
+  from the editor to the plan and from the plan to the list, instead of leaving Training.
 - One workout day at a time, chosen from tabs (Push · Pull · Legs · + Day).
 - Exercises are one line each (sets, rest, options) until you tap one to edit it; Expand all /
   Collapse all. A new exercise opens by itself.

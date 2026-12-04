@@ -201,10 +201,13 @@ the `{userId, 'plan.planId', day}` index.
 
 ### The plan editor (LP-176)
 
-The editor shows one day at a time (tabs, `+ Day`) and keeps Cancel, `+ Exercise` (to the day on
-screen) and Save in a sticky bar at `max(--header-offset, --top-chrome)`. Exercises are collapsed
-to a summary line until opened; a new one opens and scrolls into view. Problems from
-`validatePlan` are listed under the bar and each one switches to its day and opens its exercise.
+The editor shows one day at a time (tabs, `+ Day`), with Cancel and Save under the plan's name and
+again at the end, and `+ Add exercise` after the day's list (LP-177: the sticky bar was dropped).
+Exercises are collapsed to a summary line until opened; a new one opens and scrolls into view.
+Problems from `validatePlan` are listed beside the Save that was pressed, and each one switches to
+its day and opens its exercise. A plan and its editor are history steps (`?plan=`, `?editPlan=`,
+pushed with `history.pushState`, which Next's router keeps in step), so the header's back arrow,
+iOS's swipe and Android's back go editor → plan → list instead of leaving Training.
 The plan view lists a slot's options under it (`PlanOptions`) with "Next" from `nextOption` on
 `lastDoneExerciseId`, or "You choose each time" for pick slots.
 

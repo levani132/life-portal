@@ -1,7 +1,7 @@
 'use client';
 
 import { actingPageId } from '../../lib/identity';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { mutate } from 'swr';
 import { ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
 import type { PlanDetail as PlanDetailData, PlanList, PlanListItem, PlanTarget, WeightUnit } from '@life-portal/shared-types';
@@ -32,14 +32,43 @@ type View = { kind: 'list' } | { kind: 'plan'; id: string } | { kind: 'edit'; id
  * are created, copied, edited and deleted here (US2).
  */
 export function Plans({ onStarted }: { onStarted: () => void }) {
-  const [view, setView] = useState<View>({ kind: 'list' });
-  const toList = () => setView({ kind: 'list' });
+  // LP-177: a plan and its editor are steps in the browser's history (`?plan=`, `?editPlan=`), so
+  // the header's back arrow, iOS's swipe and Android's back go back one step (editor → plan →
+  // list) instead of leaving Training with a half-edited plan.
+  const [view, setView] = useState<View>(() => viewFromUrl());
+  /** Steps this screen added to the history, so "back" can go back to them instead of adding more. */
+  const pushed = useRef(0);
+  useEffect(() => {
+    const onPop = () => {
+      pushed.current = Math.max(0, pushed.current - 1);
+      setView(viewFromUrl());
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const go = (next: View, mode: 'push' | 'replace' = 'push') => {
+    if (typeof window !== 'undefined') {
+      const url = urlFor(next);
+      if (mode === 'push') {
+        window.history.pushState(null, '', url);
+        pushed.current += 1;
+      } else window.history.replaceState(null, '', url);
+    }
+    setView(next);
+  };
+  /** Back one step when this screen was opened from the list here; otherwise straight to `next`. */
+  const back = (next: View) => {
+    if (pushed.current > 0) {
+      window.history.back();
+      return;
+    }
+    go(next, 'replace');
+  };
+  const toList = () => back({ kind: 'list' });
   if (view.kind === 'edit') {
-    return view.id ? (
-      <EditPlan id={view.id} onDone={(id) => setView(id ? { kind: 'plan', id } : { kind: 'list' })} />
-    ) : (
-      <PlanEditor onDone={(id) => setView(id ? { kind: 'plan', id } : { kind: 'list' })} />
-    );
+    // After a save: an edited plan goes back to its page; a new one replaces the editor with it.
+    const done = (id?: string) => (view.id ? back({ kind: 'plan', id: view.id }) : id ? go({ kind: 'plan', id }, 'replace') : back({ kind: 'list' }));
+    return view.id ? <EditPlan id={view.id} onDone={done} /> : <PlanEditor onDone={done} />;
   }
   if (view.kind === 'plan') {
     return (
@@ -47,12 +76,33 @@ export function Plans({ onStarted }: { onStarted: () => void }) {
         id={view.id}
         onBack={toList}
         onStarted={onStarted}
-        onEdit={(id) => setView({ kind: 'edit', id })}
-        onDeleted={toList}
+        onEdit={(id) => go({ kind: 'edit', id })}
+        onDeleted={() => go({ kind: 'list' }, 'replace')}
       />
     );
   }
-  return <PlansList onOpen={(id) => setView({ kind: 'plan', id })} onNew={() => setView({ kind: 'edit' })} />;
+  return <PlansList onOpen={(id) => go({ kind: 'plan', id })} onNew={() => go({ kind: 'edit' })} />;
+}
+
+const PLAN_PARAM = 'plan';
+const EDIT_PARAM = 'editPlan';
+
+function viewFromUrl(): View {
+  if (typeof window === 'undefined') return { kind: 'list' };
+  const query = new URLSearchParams(window.location.search);
+  const edit = query.get(EDIT_PARAM);
+  if (edit) return edit === 'new' ? { kind: 'edit' } : { kind: 'edit', id: edit };
+  const plan = query.get(PLAN_PARAM);
+  return plan ? { kind: 'plan', id: plan } : { kind: 'list' };
+}
+
+function urlFor(view: View): string {
+  const url = new URL(window.location.href);
+  url.searchParams.delete(PLAN_PARAM);
+  url.searchParams.delete(EDIT_PARAM);
+  if (view.kind === 'plan') url.searchParams.set(PLAN_PARAM, view.id);
+  if (view.kind === 'edit') url.searchParams.set(EDIT_PARAM, view.id ?? 'new');
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 function EditPlan({ id, onDone }: { id: string; onDone: (id?: string) => void }) {

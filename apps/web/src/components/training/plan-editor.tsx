@@ -390,34 +390,12 @@ export function PlanEditor({
     setActive(draft.workouts.length);
   };
   const shownProblems = tried ? problems : [];
-
-  return (
-    <div className="space-y-3 pb-8">
-      {/* Always in reach while scrolling a long day: leave, add to the day on screen, save. */}
-      <div
-        className="sticky z-20 -mx-1 flex items-center gap-2 rounded-2xl border border-border bg-surface/85 px-2 py-2 shadow-sm backdrop-blur-xl"
-        style={{ top: 'calc(max(var(--header-offset, 0px), var(--top-chrome, 0px)) + 0.5rem)' }}
-      >
-        <button type="button" className="btn-ghost px-2.5" onClick={() => onDone(plan?.id)}>
-          <ChevronLeft className="h-4 w-4" /> Cancel
-        </button>
-        <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{draft.name.trim() || (plan ? 'Edit plan' : 'New plan')}</span>
-        <button
-          type="button"
-          className="btn-ghost px-2.5"
-          disabled={!workout || workout.exercises.length >= PLAN_LIMITS.exercises}
-          onClick={() => setPicking(day)}
-          aria-label={workout ? `Add an exercise to ${workout.name || 'this workout'}` : 'Add an exercise'}
-        >
-          <Plus className="h-4 w-4" /> Exercise
-        </button>
-        <button type="button" className="btn-primary px-3" disabled={saving} onClick={() => void save()}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      </div>
-
-      {(shownProblems.length > 0 || serverError) && (
-        <div className="card space-y-1 border-danger-solid/40 p-3 text-sm" role="alert">
+  /** Which Save was pressed: its problems are listed beside it, where the person is looking. */
+  const [pressed, setPressed] = useState<'top' | 'bottom'>('bottom');
+  const actions = (place: 'top' | 'bottom') => (
+    <div className="space-y-2">
+      {pressed === place && (shownProblems.length > 0 || serverError) && (
+        <div className="space-y-1 rounded-xl border border-danger-solid/40 p-3 text-sm" role="alert">
           {shownProblems.slice(0, 6).map((problem) => (
             <button key={problem.path} type="button" className="block w-full text-left" onClick={() => goTo(problem.path)}>
               <span className="text-ink-muted">{where(draft, problem.path)}:</span> <span className="text-danger">{problem.message}</span>
@@ -427,7 +405,27 @@ export function PlanEditor({
           {serverError?.map((text) => <ErrorNote key={text} message={text} />)}
         </div>
       )}
+      <div className="flex items-center justify-end gap-2">
+        <button type="button" className="btn-ghost" onClick={() => onDone(plan?.id)}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn-primary px-5"
+          disabled={saving}
+          onClick={() => {
+            setPressed(place);
+            void save();
+          }}
+        >
+          {saving ? 'Saving…' : plan ? 'Save changes' : 'Create plan'}
+        </button>
+      </div>
+    </div>
+  );
 
+  return (
+    <div className="space-y-3 pb-8">
       <Panel>
         <div className="space-y-3">
           <label className="block">
@@ -448,6 +446,7 @@ export function PlanEditor({
               onChange={(event) => update((d) => ({ ...d, description: event.target.value }))}
             />
           </label>
+          {actions('top')}
         </div>
       </Panel>
 
@@ -686,12 +685,24 @@ export function PlanEditor({
               })}
             </ol>
           )}
+          {workout.exercises.length > 0 && (
+            <button
+              type="button"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border py-3 text-sm font-medium text-ink-muted disabled:opacity-40"
+              disabled={workout.exercises.length >= PLAN_LIMITS.exercises}
+              onClick={() => setPicking(day)}
+            >
+              <Plus className="h-4 w-4" /> Add exercise
+            </button>
+          )}
         </Panel>
       ) : (
         <button type="button" className="btn-ghost w-full" onClick={addDay}>
           <Plus className="h-4 w-4" /> Add a workout day
         </button>
       )}
+
+      <Panel>{actions('bottom')}</Panel>
 
       <Modal open={pickingAlternative !== null} onClose={() => setPickingAlternative(null)} title="Add an alternative" wide>
         <ExerciseSearch
