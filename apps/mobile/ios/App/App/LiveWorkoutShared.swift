@@ -166,7 +166,7 @@ public enum LiveWorkoutBridge {
         shown.restEndsAt = rest > 0 ? Date().addingTimeInterval(rest) : nil
         shown.restStartedAt = rest > 0 ? Date() : nil
         shown.canLogSet = !next.steps.isEmpty
-        (shown.weightAdjustable, shown.repsAdjustable) = adjustable(next)
+        fill(&shown, next)
         LpWidgetStore.writeWorkout(shown)
     }
 
@@ -186,6 +186,16 @@ public enum LiveWorkoutBridge {
 
     /// The step of the next set's weight: 2.5 kg, or 5 lb.
     private static func weightStep(_ unit: String) -> Int { unit == "lb" ? 2268 : 2500 }
+
+    /// The next set's numbers on the widget, and which of them its steppers can change.
+    static func fill(_ shown: inout LpWidgetWorkout, _ lock: LiveWorkoutLockScreen?) {
+        (shown.weightAdjustable, shown.repsAdjustable) = adjustable(lock)
+        let body = lock?.steps.first?["body"] as? [String: Any]
+        let weight = (body?["weightGrams"] as? NSNumber)?.intValue
+        let reps = (body?["reps"] as? NSNumber)?.intValue
+        shown.weightText = shown.weightAdjustable ? formatWeight(weight ?? 0, unit: lock?.unit ?? "kg") : nil
+        shown.repsText = shown.repsAdjustable ? reps.map(String.init) : nil
+    }
 
     /// Which of the next set's numbers the widget can change.
     static func adjustable(_ lock: LiveWorkoutLockScreen?) -> (Bool, Bool) {
@@ -220,6 +230,7 @@ public enum LiveWorkoutBridge {
         }
         if var shown = LpWidgetStore.readWorkout(), shown.sessionId == sessionId {
             shown.setDetail = detail
+            fill(&shown, lock)
             LpWidgetStore.writeWorkout(shown)
         }
     }
@@ -330,7 +341,7 @@ public enum LiveWorkoutBridge {
             shown.restEndsAt = restEnd
             shown.restStartedAt = restEnd == nil ? nil : Date()
             shown.canLogSet = !lock.steps.isEmpty
-            (shown.weightAdjustable, shown.repsAdjustable) = adjustable(lock)
+            fill(&shown, lock)
             LpWidgetStore.writeWorkout(shown)
         }
         LiveWorkoutAlerts.schedule(at: restEnd, next: exercise ?? "Your workout")

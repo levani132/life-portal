@@ -618,71 +618,146 @@ private struct Countdown: View {
     }
 }
 
-/// A small round control (− / +, ±15).
-private struct Step: View {
-    let text: String
+/// A round key: − / +, ±15, or the filled ✓. 36 pt: about the size of the app's own steppers.
+private struct RoundKey: View {
+    let label: String
+    var symbol = false
+    var filled = false
     let hue: Color
+    var size: CGFloat = 36
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .bold).monospacedDigit())
-            .frame(minWidth: 30, minHeight: 26)
-            .background(Capsule().fill(hue.opacity(0.14)))
-            .foregroundStyle(hue)
+        Group {
+            if symbol {
+                Image(systemName: label).font(.system(size: size * 0.38, weight: .bold))
+            } else {
+                Text(label).font(.system(size: size * 0.34, weight: .bold).monospacedDigit()).minimumScaleFactor(0.7)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(Circle().fill(filled ? hue : hue.opacity(0.16)))
+        .foregroundStyle(filled ? Color.white : hue)
+        .contentShape(Circle())
     }
 }
 
-private struct SetDoneTile: View {
+/// − value + in one capsule: the next set's weight or reps.
+private struct ValueStepper: View {
+    let value: String
+    let unit: String
+    let down: String
+    let up: String
+    let sessionId: String
+    let hue: Color
+
+    var body: some View {
+        HStack(spacing: 0) {
+            WorkoutButton(action: down, sessionId: sessionId) { RoundKey(label: "minus", symbol: true, hue: hue) }
+            VStack(spacing: -2) {
+                Text(value).font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6).lpChanging()
+                Text(unit).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            WorkoutButton(action: up, sessionId: sessionId) { RoundKey(label: "plus", symbol: true, hue: hue) }
+        }
+        .padding(2)
+        .background(Capsule().fill(hue.opacity(0.07)))
+    }
+}
+
+/// "85 kg" → ("85", "kg").
+private func splitWeight(_ text: String) -> (String, String) {
+    guard let space = text.lastIndex(of: " ") else { return (text, "kg") }
+    return (String(text[..<space]), String(text[text.index(after: space)...]))
+}
+
+/// The rest: a bar that drains and the time left, side by side with the buttons around it.
+private struct RestBlock: View {
+    let start: Date
+    let end: Date
+    let now: Date
+    let hue: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text("Rest").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Countdown(end: end, now: now)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 64, alignment: .trailing)
+                    .lpChanging()
+            }
+            ProgressView(timerInterval: min(start, end)...end, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
+                .progressViewStyle(.linear)
+                .tint(hue)
+                .labelsHidden()
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 36)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hue.opacity(0.07)))
+    }
+}
+
+/// The big Set done.
+private struct SetDonePill: View {
     let hue: Color
 
     var body: some View {
         Label("Set done", systemImage: "checkmark")
-            .font(.system(size: 13, weight: .semibold))
-            .frame(maxWidth: .infinity, minHeight: 32)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hue))
+            .font(.system(size: 14, weight: .semibold))
+            .frame(maxWidth: .infinity, minHeight: 38)
+            .background(Capsule().fill(hue))
             .foregroundStyle(.white)
+            .contentShape(Capsule())
+            .lpChanging()
     }
 }
 
-private struct WorkoutTop: View {
-    let workout: LpWidgetWorkout
-    let palette: Palette
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "dumbbell.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.training)
-                .frame(width: 22, height: 22)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(palette.training.opacity(0.12)))
-            Text(workout.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-            Spacer(minLength: 2)
-            Elapsed(workout: workout).font(.system(size: 12, weight: .semibold)).foregroundStyle(workout.paused ? .secondary : palette.training).frame(maxWidth: 64, alignment: .trailing)
-        }
-    }
-}
-
-/// Rest running: the countdown and ±15 s. Otherwise: Set done (or why not).
+/// The bottom row. Resting: (−15) the rest (+15) and ✓, which logs the next set now, ending the
+/// rest early. Otherwise Set done across, or why it cannot be pressed.
 private struct WorkoutAction: View {
     let workout: LpWidgetWorkout
     let now: Date
     let palette: Palette
+    var compact = false
 
     var body: some View {
         if workout.paused {
-            Text("Paused").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 32)
+            Text("Paused").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 38)
         } else if let end = workout.restEndsAt, workout.resting(at: now) {
             HStack(spacing: 6) {
-                WorkoutButton(action: "restLess", sessionId: workout.sessionId) { Step(text: "−15", hue: palette.training) }
-                VStack(spacing: -2) {
-                    Countdown(end: end, now: now).font(.system(size: 20, weight: .bold, design: .rounded)).multilineTextAlignment(.center).lpChanging()
-                    Text("rest").font(.system(size: 9)).foregroundStyle(.secondary)
+                if !compact { WorkoutButton(action: "restLess", sessionId: workout.sessionId) { RoundKey(label: "−15", hue: palette.training) } }
+                RestBlock(start: workout.restStartedAt ?? now, end: end, now: now, hue: palette.training)
+                if !compact { WorkoutButton(action: "restMore", sessionId: workout.sessionId) { RoundKey(label: "+15", hue: palette.training) } }
+                if workout.canLogSet {
+                    WorkoutButton(action: "setDone", sessionId: workout.sessionId) { RoundKey(label: "checkmark", symbol: true, filled: true, hue: palette.training) }
                 }
-                .frame(maxWidth: .infinity)
-                WorkoutButton(action: "restMore", sessionId: workout.sessionId) { Step(text: "+15", hue: palette.training) }
             }
         } else if workout.canLogSet {
-            WorkoutButton(action: "setDone", sessionId: workout.sessionId) { SetDoneTile(hue: palette.training).lpChanging() }
+            WorkoutButton(action: "setDone", sessionId: workout.sessionId) { SetDonePill(hue: palette.training) }
         } else {
-            Text(workout.exercise == nil ? "All sets done" : "Open to log").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 32)
+            Text(workout.exercise == nil ? "All sets done" : "Open to log").font(.system(size: 13)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 38)
+        }
+    }
+}
+
+/// The exercise, and on the right the workout's time, standing on the same line.
+private struct WorkoutHeading: View {
+    let workout: LpWidgetWorkout
+    let palette: Palette
+    var lines = 1
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(workout.exercise ?? "Every exercise done").font(.system(size: 15, weight: .bold)).lineLimit(lines).minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            Elapsed(workout: workout)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(workout.paused ? .secondary : palette.training)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 52, alignment: .trailing)
         }
     }
 }
@@ -694,17 +769,18 @@ private struct SmallWorkout: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            WorkoutTop(workout: workout, palette: palette)
+            WorkoutHeading(workout: workout, palette: palette, lines: 2)
+            if let label = workout.setLabel { Text(label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength: 0)
-            Text(workout.exercise ?? "Workout").font(.system(size: 14, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
-            Text([workout.setLabel, workout.setDetail].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).lpChanging()
-            Spacer(minLength: 0)
-            WorkoutAction(workout: workout, now: now, palette: palette)
+            if let detail = workout.setDetail {
+                Text(detail).font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6).lpChanging()
+            }
+            WorkoutAction(workout: workout, now: now, palette: palette, compact: true)
         }
     }
 }
 
-/// The set with − / + for its weight and reps beside the rest or Set done.
+/// The set with steppers for its weight and reps, then the rest or Set done.
 private struct MediumWorkout: View {
     let workout: LpWidgetWorkout
     let now: Date
@@ -712,31 +788,23 @@ private struct MediumWorkout: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            WorkoutTop(workout: workout, palette: palette)
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(workout.exercise ?? "Workout").font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                    if let label = workout.setLabel { Text(label).font(.system(size: 11)).foregroundStyle(.secondary) }
-                    if let detail = workout.setDetail { Text(detail).font(.system(size: 17, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).lpChanging() }
-                    if !workout.paused, workout.weightAdjustable || workout.repsAdjustable {
-                        HStack(spacing: 4) {
-                            if workout.weightAdjustable {
-                                WorkoutButton(action: "weightDown", sessionId: workout.sessionId) { Step(text: "−", hue: palette.training) }
-                                Image(systemName: "scalemass").font(.system(size: 10)).foregroundStyle(.secondary)
-                                WorkoutButton(action: "weightUp", sessionId: workout.sessionId) { Step(text: "+", hue: palette.training) }
-                            }
-                            if workout.repsAdjustable {
-                                WorkoutButton(action: "repsDown", sessionId: workout.sessionId) { Step(text: "−", hue: palette.training) }
-                                Text("reps").font(.system(size: 10)).foregroundStyle(.secondary)
-                                WorkoutButton(action: "repsUp", sessionId: workout.sessionId) { Step(text: "+", hue: palette.training) }
-                            }
-                        }
+            WorkoutHeading(workout: workout, palette: palette)
+            Text([workout.setLabel, workout.title].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            if !workout.paused, workout.weightText != nil || workout.repsText != nil {
+                HStack(spacing: 8) {
+                    if let weight = workout.weightText {
+                        let (value, unit) = splitWeight(weight)
+                        ValueStepper(value: value, unit: unit, down: "weightDown", up: "weightUp", sessionId: workout.sessionId, hue: palette.training)
+                    }
+                    if let reps = workout.repsText {
+                        ValueStepper(value: reps, unit: "reps", down: "repsDown", up: "repsUp", sessionId: workout.sessionId, hue: palette.training)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                WorkoutAction(workout: workout, now: now, palette: palette).frame(width: 128)
+            } else if let detail = workout.setDetail {
+                Text(detail).font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6).frame(minHeight: 40).lpChanging()
             }
-            .frame(maxHeight: .infinity)
+            Spacer(minLength: 0)
+            WorkoutAction(workout: workout, now: now, palette: palette)
         }
     }
 }

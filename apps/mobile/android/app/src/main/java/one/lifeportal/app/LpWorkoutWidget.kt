@@ -88,6 +88,13 @@ class LpWorkoutWidget : AppWidgetProvider() {
                     views.setChronometerCountDown(R.id.lp_rest, true)
                     views.setOnClickPendingIntent(R.id.lp_rest_less, action(context, "restLess", sessionId, 1455))
                     views.setOnClickPendingIntent(R.id.lp_rest_more, action(context, "restMore", sessionId, 1456))
+                    // ±15 s only where there is room for them beside the clock and ✓.
+                    views.setViewVisibility(R.id.lp_rest_less, if (wide) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.lp_rest_more, if (wide) View.VISIBLE else View.GONE)
+                    // The next set can be done before the rest is over.
+                    val canLog = state.optBoolean("canLogSet", false)
+                    views.setViewVisibility(R.id.lp_rest_done, if (canLog) View.VISIBLE else View.GONE)
+                    if (canLog) views.setOnClickPendingIntent(R.id.lp_rest_done, action(context, "setDone", sessionId, 1458))
                 }
                 paused -> {
                     views.setViewVisibility(R.id.lp_note, View.VISIBLE)

@@ -91,6 +91,19 @@
             android:textSize="22sp"
             android:textStyle="bold" />
         <TextView android:id="@+id/lp_rest_more" style="@style/LpWidgetStep" android:text="+15" android:contentDescription="15 seconds more rest" />
+        <TextView
+            android:id="@+id/lp_rest_done"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/lp_widget_done"
+            android:contentDescription="Set done now"
+            android:gravity="center"
+            android:text="✓"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView

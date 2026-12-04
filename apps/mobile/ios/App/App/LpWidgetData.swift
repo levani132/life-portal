@@ -92,6 +92,9 @@ struct LpWidgetWorkout: Codable, Equatable {
     /// The next set can take − / + on its weight, and on its reps.
     var weightAdjustable: Bool
     var repsAdjustable: Bool
+    /// The next set's weight ("85 kg") and reps ("9"), for the widget's steppers.
+    var weightText: String? = nil
+    var repsText: String? = nil
 
     func resting(at now: Date = Date()) -> Bool {
         guard let end = restEndsAt, !paused else { return false }

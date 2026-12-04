@@ -7,8 +7,10 @@ The phone's home-screen and lock-screen widgets, laid out like the app's Home ca
   and one-tap **quick-log** buttons for the foods most logged at the current meal.
 - **Training**: with no workout open, the next plan workout, the week and **Start** (opens the app,
   which builds the workout's sets and starts it, then the widget takes over). While a workout is
-  open: the exercise and set, **− / +** on the next set's weight (2.5 kg / 5 lb) and reps, **Set
-  done**, and the rest counting down with **−15 / +15 s**, until the workout ends.
+  open: the exercise and the workout's time on one line, the set, two steppers (− weight + and
+  − reps +, 36 pt keys) for the next set (2.5 kg / 5 lb), and **Set done**; while resting, a bar
+  that drains with the time left, **−15 / +15 s**, and **✓**, which logs the next set before the
+  rest is over. The small size shows the set, the rest and ✓ (no steppers or ±15).
 
 ## Data flow
 

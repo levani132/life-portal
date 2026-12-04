@@ -118,12 +118,13 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
                 state.setDetail = setDetail
                 await LiveWorkoutActivities.show(sessionId: sessionId, state: state)
             }
-            let (weightAdjustable, repsAdjustable) = LiveWorkoutBridge.adjustable(adjusted)
-            LpWidgetStore.writeWorkout(LpWidgetWorkout(
+            var shown = LpWidgetWorkout(
                 sessionId: sessionId, title: title, startedAt: startedAt, paused: paused, elapsedSeconds: elapsedSeconds,
                 exercise: exercise, setLabel: setLabel, setDetail: setDetail, restEndsAt: restEndsAt, restStartedAt: restStartedAt,
-                canLogSet: canLogSet, weightAdjustable: weightAdjustable, repsAdjustable: repsAdjustable
-            ))
+                canLogSet: canLogSet, weightAdjustable: false, repsAdjustable: false
+            )
+            LiveWorkoutBridge.fill(&shown, adjusted)
+            LpWidgetStore.writeWorkout(shown)
             LiveWorkoutBridge.updates += 1
             call.resolve(["shown": state != nil])
         }
