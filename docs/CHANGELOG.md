@@ -2,6 +2,10 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Share photos to LifePortal on Android
+
+- In Photos or any app, Share → LifePortal: log a photo as a meal, or post photos and videos.
+
 ## 2026-12-04: Undone things leave the phone's notifications
 
 - On Android, a notification goes away when what it was about is undone: an unlike, a removed

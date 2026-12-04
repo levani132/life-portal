@@ -1,3 +1,4 @@
+import { ShareIn } from '../components/share-in';
 import { APP_NAME } from '../lib/brand';
 import './global.css';
 import type { Metadata, Viewport } from 'next';
@@ -86,6 +87,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <ThemeLoader />
           <ErrorWatch />
           <PortalShell>{children}</PortalShell>
+          {/* LP-151: photos shared to the app from another app. */}
+          <ShareIn />
         </AuthProvider>
         <ServiceWorkerRegistration />
         <NativeShell />

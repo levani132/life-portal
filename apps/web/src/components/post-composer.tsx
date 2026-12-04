@@ -62,6 +62,7 @@ import { fetchStoredFile } from '../lib/stored-file';
 import { canPickNatively, pickNativePhotos } from '../lib/native-camera';
 import { nativePreviewAvailable } from '../lib/native-camera-preview';
 import { onNativeKeyboard, visibleArea } from '../lib/native-keyboard';
+import { takeShared } from '../lib/share-in';
 
 const audiences = {
   private: { label: 'Only me', icon: Lock },
@@ -283,6 +284,16 @@ export function PostComposer({
       if (files.length) void addFiles(files);
     });
   };
+
+  // LP-151: photos or a video shared from another app, chosen to be posted: added as from the library.
+  useEffect(() => {
+    const shared = takeShared();
+    if (shared.length) {
+      setCamera('hidden');
+      void addFiles(shared);
+    }
+    // Once, on opening.
+  }, []);
 
   async function addFiles(files: FileList | File[] | null) {
     if (!files) return;

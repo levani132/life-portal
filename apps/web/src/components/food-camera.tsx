@@ -14,6 +14,7 @@ import { revalidate, useApi } from '../lib/hooks';
 import { giveMealGuessConsent, hasMealGuessConsent, PROVIDER_NAME } from '../lib/meal-guess';
 import { mealContextNow } from '../lib/local-day';
 import { captureFrame, mealPhotoBase64, prepareImage, type PreparedMedia } from '../lib/media';
+import { takeShared } from '../lib/share-in';
 import { useNutritionDay } from '../lib/nutrition-offline';
 import { FoodForm } from './food-form';
 import { LogFoodModal } from './log-food-modal';
@@ -210,6 +211,12 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
       window.clearTimeout(timer);
     };
   }, [scanning, onCode, native]);
+
+  // LP-151: a photo shared from another app, chosen to be logged as a meal: read as if taken here.
+  useEffect(() => {
+    const [shared] = takeShared();
+    if (shared) void prepareImage(shared).then((media) => setFound({ kind: 'photo', media })).catch(() => undefined);
+  }, []);
 
   async function takePhoto() {
     if (native) {

@@ -391,6 +391,18 @@ when `app/google-services.json` is in the build (`docs/runbooks/android-push.md`
 `status` answers `configured: false` and the page shows notifications as not available yet. The
 iPhone's APNs is LP-186.
 
+## Sharing into the app on Android (LP-151)
+
+`MainActivity` takes `ACTION_SEND` / `ACTION_SEND_MULTIPLE` of `image/*` and `video/*`, so
+LifePortal is in the share sheet of Photos, the camera and other apps. `LpShare` copies up to 16
+shared items into the cache (`cache/shared`, cleared after an hour; the sender's read permission
+ends with the intent) and emits `shared` `{items: [{path, type}]}`, kept until the page listens.
+`lib/share-in.ts` reads the files (`readNativeFile`), and `ShareIn` (mounted by the root layout)
+asks what to do: **Log it as a meal** (one photo, with Food and not as a page) opens `/log`, whose
+food camera reads it as if taken there (the meal guess's usual consent); **Post it** opens `/new`
+with them attached as from the library (videos within the same 30 s and 60 MB). Nothing is sent
+until a choice is made. The iPhone's share extension is LP-187 (needs the Apple account).
+
 ## Builds (LP-145)
 
 `apps/mobile/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is

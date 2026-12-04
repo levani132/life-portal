@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LpCameraPlugin.class);
         registerPlugin(LpCameraPreviewPlugin.class);
         registerPlugin(LpPushPlugin.class);
+        registerPlugin(LpSharePlugin.class);
         super.onCreate(savedInstanceState);
         // LP-130: serve the bundled web app by address (BundleWebViewClient).
         bridge.setWebViewClient(new BundleWebViewClient(bridge));
