@@ -9,6 +9,8 @@ import { PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhoto, type Progr
 import { acquireCamera, releaseCamera } from '../../lib/camera-stream';
 import { useApi } from '../../lib/hooks';
 import { todayLocal } from '../../lib/local-day';
+import { nativePluginAvailable } from '../../lib/native';
+import { openNativeCamera } from '../../lib/native-camera';
 
 type Facing = 'environment' | 'user';
 type Outline = 'front' | 'back' | 'side' | 'arms_up' | 'arms_up_back' | 'hands_head' | 'lower' | 'lower_back' | 'upper';
@@ -43,6 +45,80 @@ export function ProgressCamera({
   angle: ProgressAngle;
   onCapture: (photo: Blob) => void;
   /** The library instead: opened from this tap, so iOS allows it. */
+  onLibrary: () => void;
+  onClose: () => void;
+}) {
+  // LP-179: in the app, the phone's own camera (real photos, focus, zoom, the Camera Control).
+  if (nativePluginAvailable('LpCamera')) return <NativeProgressCamera angle={angle} onCapture={onCapture} onClose={onClose} />;
+  return <WebProgressCamera angle={angle} onCapture={onCapture} onLibrary={onLibrary} onClose={onClose} />;
+}
+
+/**
+ * LP-179: the native camera, asked once the guide is known (the last photo of this angle, or the
+ * example outline drawn as an image). It shows itself over the app and answers with the photo,
+ * taken or chosen from the library there, which goes on like a photo from the web camera.
+ */
+function NativeProgressCamera({ angle, onCapture, onClose }: { angle: ProgressAngle; onCapture: (photo: Blob) => void; onClose: () => void }) {
+  const last = useApi<ProgressPhotosView>(`/training/progress?angle=${angle}&today=${todayLocal()}`);
+  const lastId = last.data?.photos[0]?.id;
+  const lastFull = useApi<ProgressPhoto>(lastId ? `/training/progress/photos/${lastId}` : null);
+  const known = (last.data !== undefined || last.error !== undefined) && (!lastId || lastFull.data !== undefined || lastFull.error !== undefined);
+  const ghost = lastFull.data?.photoUrl ?? last.data?.photos[0]?.thumbUrl;
+  const opened = useRef(false);
+  const handlers = useRef({ onCapture, onClose });
+  handlers.current = { onCapture, onClose };
+  useEffect(() => {
+    if (!known || opened.current) return;
+    opened.current = true;
+    void openNativeCamera({
+      title: PROGRESS_ANGLE_INFO[angle].label,
+      hint: PROGRESS_ANGLE_INFO[angle].hint,
+      ...(ghost ? { guideUrl: ghost } : { overlay: outlinePng(OUTLINE[angle]) }),
+      facing: 'user',
+      timer: 3,
+      guideOpacity: 0.35,
+    }).then((photo) => (photo ? handlers.current.onCapture(photo) : handlers.current.onClose()));
+  }, [known, ghost, angle]);
+  return null;
+}
+
+/** The example outline as a PNG for the native camera: the same shapes, dashed white, on clear. */
+function outlinePng(outline: Outline): string {
+  const scale = 6;
+  const canvas = document.createElement('canvas');
+  canvas.width = 100 * scale;
+  canvas.height = 130 * scale;
+  const context = canvas.getContext('2d');
+  if (!context) return '';
+  context.scale(scale, scale);
+  context.strokeStyle = 'white';
+  context.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  context.lineWidth = 0.8;
+  context.setLineDash([2.5, 2]);
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  const shape = OUTLINES[outline];
+  if (shape.head) {
+    context.beginPath();
+    context.ellipse(shape.head.cx, shape.head.cy, shape.head.rx, shape.head.ry, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+  }
+  const body = new Path2D(shape.body);
+  if (outline !== 'upper') context.fill(body);
+  context.stroke(body);
+  if (shape.extra) context.stroke(new Path2D(shape.extra));
+  return canvas.toDataURL('image/png');
+}
+
+function WebProgressCamera({
+  angle,
+  onCapture,
+  onLibrary,
+  onClose,
+}: {
+  angle: ProgressAngle;
+  onCapture: (photo: Blob) => void;
   onLibrary: () => void;
   onClose: () => void;
 }) {

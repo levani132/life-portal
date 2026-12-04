@@ -58,6 +58,13 @@
         </activity>
 
         <!-- LP-133: the same, from Android 14's permission screens. -->
+        <!-- LP-179: the native progress-photo camera. -->
+        <activity
+            android:name=".LpCameraActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/AppTheme.NoActionBar" />
+
         <activity-alias
             android:name="ViewPermissionUsageActivity"
             android:exported="true"

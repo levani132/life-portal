@@ -333,6 +333,20 @@ works offline). Retail formats only (EAN-13, EAN-8, UPC-A, UPC-E); Vision's UPC-
 saved from either reader is found by the other. Nothing leaves the phone. Builds without the plugin
 and the website keep `BarcodeDetector` / zxing (`lib/barcode-reader.ts`).
 
+### The native camera (LP-179)
+
+Progress photos use the phone's own camera screen in the app: `LpCamera` presents
+`LpCameraViewController` (AVFoundation, `LpCameraPlugin.swift`) or starts `LpCameraActivity`
+(CameraX). It takes a real photo (not a frame from the web's video stream), focuses where tapped,
+zooms with a pinch, and the volume buttons take the shot; on iPhone the Camera Control does too
+(`AVCaptureEventInteraction`, which iOS honours while the app runs its own capture session). The web
+still decides the content: title, hint, the last photo of the angle as a guide (a signed https link,
+fetched natively) or the example outline drawn as a PNG (`outlinePng`), and the timer. The library
+opens inside the camera (PHPicker, Android's photo picker: no library permission). The answer is a
+JPEG data URL, never mirrored, at most 2400 px long; Android writes it to the cache first (an Intent
+cannot carry it). It then goes through `workoutPhotoDraft` like any photo, which re-draws it (and so
+drops its metadata). The website and builds without the plugin keep the web camera.
+
 ## Builds (LP-145)
 
 `apps/mobile/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is

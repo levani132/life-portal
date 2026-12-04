@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Progress photos with the phone's own camera
+
+- In the app, progress photos are taken by the phone's own camera: full-quality photos, tap to
+  focus, pinch to zoom, and the volume buttons (or the Camera Control on iPhone 16 and later) take
+  the shot. The last photo as a guide, the outline, the timer and the photo library are all there.
+
 ## 2026-12-04: Barcodes read by the phone
 
 - In the app, barcodes on food packets are read by the phone's own scanner (Apple's on iPhone,
