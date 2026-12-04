@@ -18,6 +18,7 @@ import {
 } from '../lib/camera-stream';
 import { haptic } from '../lib/haptics';
 import { NativeGlassButton } from './native-glass-button';
+import { isNativeApp } from '../lib/native';
 
 /** Holding the shutter this long starts a video instead of taking a photo. */
 const HOLD_MS = 300;
@@ -78,7 +79,10 @@ export function CameraView({
         setFailed(null);
         // Asked now, right after the camera, so the first hold of the shutter records instead of
         // stopping for a prompt. Muted until a recording starts (that turns iOS's indicator off).
-        if (canRecord && !microphone.current) {
+        // Not in the app (LP-162): there the microphone is stopped again at once anyway and the
+        // permission is remembered, while opening it switches the phone's audio into recording and
+        // back, which cut off the volume buttons as the shutter. It opens when a hold starts.
+        if (canRecord && !microphone.current && !isNativeApp()) {
           const track = await acquireMicrophone();
           if (!recorder.current) muteMicrophone();
           if (!cancelled) microphone.current = track;
