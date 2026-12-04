@@ -91,8 +91,9 @@ function outlinePng(outline: Outline): string {
   const context = canvas.getContext('2d');
   if (!context) return '';
   context.scale(scale, scale);
+  // Drawn for the native camera, over a live picture: white, like the web camera's outline.
   context.strokeStyle = 'white';
-  context.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  context.fillStyle = 'white';
   context.lineWidth = 0.8;
   context.setLineDash([2.5, 2]);
   context.lineCap = 'round';
@@ -101,11 +102,17 @@ function outlinePng(outline: Outline): string {
   if (shape.head) {
     context.beginPath();
     context.ellipse(shape.head.cx, shape.head.cy, shape.head.rx, shape.head.ry, 0, 0, Math.PI * 2);
+    context.globalAlpha = 0.06;
     context.fill();
+    context.globalAlpha = 1;
     context.stroke();
   }
   const body = new Path2D(shape.body);
-  if (outline !== 'upper') context.fill(body);
+  if (outline !== 'upper') {
+    context.globalAlpha = 0.06;
+    context.fill(body);
+    context.globalAlpha = 1;
+  }
   context.stroke(body);
   if (shape.extra) context.stroke(new Path2D(shape.extra));
   return canvas.toDataURL('image/png');
