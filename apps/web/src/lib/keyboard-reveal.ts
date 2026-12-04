@@ -9,6 +9,8 @@
  * just above the keyboard. Screens that follow the keyboard themselves (`data-kb-frame`) are left
  * alone.
  */
+import { onNativeKeyboard, visibleArea } from './native-keyboard';
+
 const MARGIN = 16;
 const FIELD = 'input, textarea, select, [contenteditable="true"], [contenteditable=""]';
 
@@ -38,7 +40,8 @@ export function startKeyboardReveal(): () => void {
     const el = document.activeElement as HTMLElement | null;
     if (!el || !el.matches?.(FIELD) || el.closest('[data-kb-frame]')) return;
     const rect = el.getBoundingClientRect();
-    const visible = { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height };
+    const area = visibleArea(viewport, window.innerHeight);
+    const visible = { top: area.top, bottom: area.top + area.height };
     const by = revealBy(rect, visible);
     if (Math.abs(by) < 2) return;
     const box = scroller(el);
@@ -48,7 +51,7 @@ export function startKeyboardReveal(): () => void {
 
   const update = () => {
     tallest = Math.max(tallest, window.innerHeight, root.clientHeight);
-    const covered = tallest - viewport.height;
+    const covered = tallest - visibleArea(viewport, window.innerHeight).height;
     const up = covered > 120;
     root.style.setProperty('--kb-inset', up ? `${Math.round(covered)}px` : '0px');
     window.clearTimeout(timer);
@@ -62,8 +65,10 @@ export function startKeyboardReveal(): () => void {
 
   viewport.addEventListener('resize', update);
   document.addEventListener('focusin', focused);
+  const stopNative = onNativeKeyboard(update);
   update();
   return () => {
+    stopNative();
     viewport.removeEventListener('resize', update);
     document.removeEventListener('focusin', focused);
     window.clearTimeout(timer);

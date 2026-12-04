@@ -61,6 +61,7 @@ import { NativeGlassButton } from './native-glass-button';
 import { fetchStoredFile } from '../lib/stored-file';
 import { canPickNatively, pickNativePhotos } from '../lib/native-camera';
 import { nativePreviewAvailable } from '../lib/native-camera-preview';
+import { onNativeKeyboard, visibleArea } from '../lib/native-keyboard';
 
 const audiences = {
   private: { label: 'Only me', icon: Lock },
@@ -1321,13 +1322,19 @@ function useVisualViewport() {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const update = () => setState({ height: vv.height, offsetTop: vv.offsetTop });
+    // In the apps the keyboard's own height too: the web view's visible area may not shrink.
+    const update = () => {
+      const area = visibleArea(vv, window.innerHeight);
+      setState({ height: area.height, offsetTop: area.top });
+    };
     update();
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
+    const stopNative = onNativeKeyboard(update);
     return () => {
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
+      stopNative();
     };
   }, []);
   return state;

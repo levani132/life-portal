@@ -3783,3 +3783,13 @@ of that person's last message to it; following the page grants nothing. Seven da
 hours because pages here are run by people, not support teams. A new message from the person
 opens the window again. `pageMayReply()` holds the rule; the page assistant's `reply` tool follows
 it like the app.
+
+## 2026-12-04: In the apps, the keyboard's height comes from the app too (LP-195)
+
+The chat, the post composer and the field reveal follow the keyboard through `visualViewport`
+(LP-110/111/157). In the iPhone app, with the web view not resized (`Keyboard.resize: 'none'`),
+the visible area did not always shrink when the keyboard opened, and the chat's composer stayed
+under the keyboard. `lib/native-keyboard.ts` adds Capacitor's `keyboardWillShow`/`WillHide`
+height, which always arrives, and `visibleArea()` takes whichever of the two leaves less visible,
+so a web view that does shrink is never counted twice. The browser and Home Screen app are
+unchanged.

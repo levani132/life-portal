@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { onNativeKeyboard, visibleArea } from './native-keyboard';
 
 /** Whether a drag that starts on `target` has something inside the chat to scroll. */
 function scrollsInside(target: EventTarget | null): boolean {
@@ -69,16 +70,20 @@ export function useKeyboardFrame(): { style: CSSProperties; keyboard: boolean; t
     // the same frame as the box (tied to focus, it changed first and jumped 34 pt on closing).
     const update = () => {
       tallest = Math.max(tallest, window.innerHeight, document.documentElement.clientHeight);
-      const keyboard = tallest - viewport.height > 120;
-      const next = { top: viewport.offsetTop, height: viewport.height, keyboard };
+      // In the apps the keyboard's own height too: the web view's visible area may not shrink.
+      const area = visibleArea(viewport, window.innerHeight);
+      const keyboard = tallest - area.height > 120;
+      const next = { top: area.top, height: area.height, keyboard };
       setFrame((now) => (now.top === next.top && now.height === next.height && now.keyboard === next.keyboard ? now : next));
     };
     update();
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
+    const stopNative = onNativeKeyboard(update);
     return () => {
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
+      stopNative();
     };
   }, []);
   return {
