@@ -558,7 +558,8 @@ private func startPath(_ next: LpWidgetSnapshot.Next?) -> String {
     return "/training?start=\(plan).\(workout)"
 }
 
-/// No workout open: the next one in the plan, the week, and Start (as Home's card plays it).
+/// No workout open: Home's Training card as the app draws it ("this week", workouts and time,
+/// then the newest record or the last workout), with ▶ that starts the plan's next workout.
 private struct NextWorkout: View {
     let training: LpWidgetSnapshot.Training
     let palette: Palette
@@ -566,27 +567,49 @@ private struct NextWorkout: View {
 
     var body: some View {
         let path = startPath(training.next)
-        VStack(alignment: .leading, spacing: 4) {
+        let stats = training.card?.stats ?? [
+            .init(label: "Workouts", value: "\(training.workoutsThisWeek)", tone: nil),
+            .init(label: "Week streak", value: "\(training.streakWeeks)", tone: nil),
+        ]
+        VStack(alignment: .leading, spacing: 6) {
             CardHeader(icon: "dumbbell.fill", title: "Training", hue: palette.training) {
                 OpenButton(path: path, url: URL(string: "https://lifeportal.one\(path)") ?? trainingLink) { ActionTile(icon: "play.fill", hue: palette.training) }
             }
             Spacer(minLength: 0)
-            Text(training.next == nil ? "No plan yet" : "Next up").font(.system(size: 11)).foregroundStyle(.secondary)
-            Text(training.next?.workoutName ?? "Start a workout").font(.system(size: 16, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
-            if let next = training.next { Text(next.planName).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
-            HStack(spacing: wide ? 18 : 10) {
-                stat("\(training.workoutsThisWeek)", "this week")
-                stat("\(training.streakWeeks)", "week streak")
+            Text(training.card?.subtitle ?? "this week").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Array(stats.prefix(wide ? 3 : 2).enumerated()), id: \.offset) { _, stat in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(stat.value).font(.system(size: 17, weight: .bold).monospacedDigit()).foregroundStyle(tone(stat.tone)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(stat.label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .padding(.top, 2)
+            if !wide, let third = stats.dropFirst(2).first {
+                Divider()
+                (Text(third.value).font(.system(size: 14, weight: .bold)).foregroundColor(tone(third.tone))
+                    + Text("  \(third.label)").font(.system(size: 11)).foregroundColor(.secondary))
+                    .lineLimit(1)
+            } else if wide, let next = training.next {
+                Divider()
+                (Text("Next up  ").font(.system(size: 11)).foregroundColor(.secondary)
+                    + Text(next.workoutName).font(.system(size: 13, weight: .semibold))
+                    + Text("  · \(next.planName)").font(.system(size: 11)).foregroundColor(.secondary))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.system(size: 15, weight: .bold).monospacedDigit())
-            Text(label).font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(1)
+    /// The app's tones: good is the success green, warn amber.
+    private func tone(_ name: String?) -> Color {
+        switch name {
+        case "good": return palette.kcal
+        case "warn": return palette.fat
+        case "bad": return palette.danger
+        default: return .primary
         }
     }
 }

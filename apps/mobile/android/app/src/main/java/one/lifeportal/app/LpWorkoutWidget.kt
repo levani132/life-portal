@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
 import java.time.Instant
 
 /**
@@ -116,19 +117,30 @@ class LpWorkoutWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.lp_widget_workout)
             views.setOnClickPendingIntent(R.id.lp_widget_root, LpWidgetData.openApp(context, "/training", 1432))
             if (training == null) {
-                views.setTextViewText(R.id.lp_label, "")
-                views.setTextViewText(R.id.lp_workout, "Open LifePortal to see your training")
-                views.setTextViewText(R.id.lp_plan, "")
-                views.setTextViewText(R.id.lp_week, "")
-                views.setTextViewText(R.id.lp_streak, "")
+                views.setTextViewText(R.id.lp_label, "Open LifePortal to see your training")
+                for (id in listOf(R.id.lp_stat1, R.id.lp_stat1_label, R.id.lp_stat2, R.id.lp_stat2_label, R.id.lp_third)) views.setTextViewText(id, "")
                 views.setViewVisibility(R.id.lp_start, View.GONE)
                 return views
             }
-            views.setTextViewText(R.id.lp_streak, if (training.streakWeeks > 1) "🔥 ${training.streakWeeks} wk" else "")
-            views.setTextViewText(R.id.lp_label, if (training.nextWorkout == null) "No plan yet" else "Next up")
-            views.setTextViewText(R.id.lp_workout, training.nextWorkout ?: "Start a workout")
-            views.setTextViewText(R.id.lp_plan, training.nextPlan ?: "")
-            views.setTextViewText(R.id.lp_week, "${training.workoutsThisWeek} this week")
+            // Home's Training card: this week, two figures, then the record or the last workout.
+            val stats = training.stats.ifEmpty {
+                listOf(Triple("Workouts", "${training.workoutsThisWeek}", null), Triple("Week streak", "${training.streakWeeks}", null))
+            }
+            views.setTextViewText(R.id.lp_label, training.subtitle ?: "this week")
+            views.setTextViewText(R.id.lp_stat1, stats.getOrNull(0)?.second ?: "")
+            views.setTextViewText(R.id.lp_stat1_label, stats.getOrNull(0)?.first ?: "")
+            views.setTextViewText(R.id.lp_stat2, stats.getOrNull(1)?.second ?: "")
+            views.setTextViewText(R.id.lp_stat2_label, stats.getOrNull(1)?.first ?: "")
+            val third = stats.getOrNull(2)
+            views.setTextViewText(
+                R.id.lp_third,
+                when {
+                    third != null -> "${third.second}  ${third.first}"
+                    training.nextWorkout != null -> "Next up · ${training.nextWorkout}"
+                    else -> ""
+                },
+            )
+            if (third?.third == "good") views.setTextColor(R.id.lp_third, ContextCompat.getColor(context, R.color.lp_widget_green))
             val start = if (training.planId != null && training.planWorkoutId != null) "/training?start=${training.planId}.${training.planWorkoutId}" else "/training"
             views.setViewVisibility(R.id.lp_start, View.VISIBLE)
             views.setOnClickPendingIntent(R.id.lp_start, LpWidgetData.openApp(context, start, 1434))

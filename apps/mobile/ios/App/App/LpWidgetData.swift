@@ -38,11 +38,22 @@ struct LpWidgetSnapshot: Codable, Equatable {
         var planName: String
         var workoutName: String
     }
+    /// Home's Training card, as the app draws it.
+    struct Card: Codable, Equatable {
+        struct Stat: Codable, Equatable {
+            var label: String
+            var value: String
+            var tone: String?
+        }
+        var subtitle: String?
+        var stats: [Stat]
+    }
     struct Training: Codable, Equatable {
         var workoutsThisWeek: Int
         var streakWeeks: Int
         var inProgress: Bool
         var next: Next?
+        var card: Card?
     }
     /// The theme on screen in the app, each `r g b`.
     struct Colours: Codable, Equatable {

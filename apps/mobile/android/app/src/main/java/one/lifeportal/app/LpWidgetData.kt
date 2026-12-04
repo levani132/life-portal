@@ -59,6 +59,9 @@ object LpWidgetData {
         val nextPlan: String?,
         val planId: String?,
         val planWorkoutId: String?,
+        /** Home's Training card: its subtitle and (label, value, tone) figures. */
+        val subtitle: String?,
+        val stats: List<Triple<String, String, String?>>,
     )
 
     /** The theme's colours on screen in the app, as Android colours. */
@@ -96,9 +99,16 @@ object LpWidgetData {
         }
         val training = root.optJSONObject("training")?.let {
             val next = it.optJSONObject("next")
+            val card = it.optJSONObject("card")
+            val stats = card?.optJSONArray("stats")?.let { list ->
+                (0 until list.length()).mapNotNull { index ->
+                    list.optJSONObject(index)?.let { stat -> Triple(stat.optString("label"), stat.optString("value"), stat.optString("tone").ifEmpty { null }) }
+                }
+            }.orEmpty()
             Training(
                 it.optInt("workoutsThisWeek"), it.optInt("streakWeeks"), it.optBoolean("inProgress"),
                 next?.optString("workoutName"), next?.optString("planName"), next?.optString("planId")?.ifEmpty { null }, next?.optString("planWorkoutId")?.ifEmpty { null },
+                card?.optString("subtitle")?.ifEmpty { null }, stats,
             )
         }
         val colours = root.optJSONObject("colours")

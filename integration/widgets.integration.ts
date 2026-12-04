@@ -47,6 +47,9 @@ it('shows today, the logging streak and the training week', async () => {
   expect(snapshot.food!.quickLog.lunch?.[0]).toMatchObject({ foodId: oats, amount: 150 });
   expect(snapshot.training).toMatchObject({ inProgress: false, streakWeeks: 1, next: { planId: plan.id, planWorkoutId: plan.workouts[1].id, planName: 'Widget plan', workoutName: 'Day B' } });
   expect(snapshot.training!.workoutsThisWeek).toBeGreaterThanOrEqual(1);
+  // The widget shows Home's card: this week, workouts and time, then a record or the last workout.
+  expect(snapshot.training!.card.subtitle).toBe('this week');
+  expect(snapshot.training!.card.stats.map((stat) => stat.label)).toEqual(['Workouts', 'Time', 'Last workout']);
 
   // Someone else sees only their own (empty) day.
   const theirs = (await api.call<WidgetSnapshot>(other, 'GET', `/widgets/today?today=${today}`)).body;

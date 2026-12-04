@@ -10,6 +10,7 @@ import { NutritionService } from '../nutrition/nutrition.service';
 import { TrainingModule } from '../training/training.module';
 import { TrainingPortalService } from '../training/portal.service';
 import { TrainingSummaryService } from '../training/summary.service';
+import { trainingCard } from '../dashboard/dashboard.service';
 
 /** A streak longer than this shows as this (the query looks back a year). */
 const STREAK_LOOKBACK_DAYS = 400;
@@ -72,6 +73,7 @@ export class WidgetsService {
       streakWeeks,
       inProgress: Boolean(summary.openSessionId),
       ...(summary.nextPlanWorkout ? { next: { ...summary.nextPlanWorkout } } : {}),
+      card: (({ subtitle, stats }) => ({ ...(subtitle ? { subtitle } : {}), stats: stats.map(({ label, value, tone }) => ({ label, value, ...(tone ? { tone } : {}) })) }))(trainingCard(summary)),
     };
   }
 }

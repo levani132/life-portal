@@ -608,58 +608,7 @@ export class DashboardService {
   private trainingCard(
     training: NonNullable<DashboardResponse['summaries']['training']>,
   ): WidgetCard {
-    const minutes = Math.round(training.secondsThisWeek / 60);
-    const time =
-      minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
-    const record = training.latestRecord;
-    const since = training.daysSinceLast;
-    const third: WidgetStat = record
-      ? { label: `PR · ${record.exerciseName}`, value: formatRecordValue(record, training.weightUnit), tone: 'good' }
-      : {
-          label: 'Last workout',
-          value:
-            since === undefined
-              ? 'none yet'
-              : since === 0
-                ? 'today'
-                : since === 1
-                  ? 'yesterday'
-                  : `${since} days ago`,
-          raw: since,
-          tone: since !== undefined && since > 7 ? 'warn' : 'neutral',
-        };
-    return {
-      key: 'training',
-      id: 'training',
-      title: 'Training',
-      // The labels fit a phone card only when short, so "this week" lives here, once.
-      subtitle: training.openSessionId ? 'this week · workout in progress' : 'this week',
-      href: '/training',
-      icon: 'dumbbell',
-      accent: 'orange',
-      tone: training.openSessionId ? 'good' : 'neutral',
-      stats: [
-        // LP-153: other apps' workouts beside ours, never added to them ("2 +1").
-        {
-          label: training.otherWorkoutsThisWeek ? 'Workouts · +other apps' : 'Workouts',
-          value: training.otherWorkoutsThisWeek ? `${training.workoutsThisWeek} +${training.otherWorkoutsThisWeek}` : String(training.workoutsThisWeek),
-          raw: training.workoutsThisWeek,
-        },
-        { label: 'Time', value: time, raw: training.secondsThisWeek },
-        third,
-      ],
-      quickAction: training.openSessionId
-        ? { kind: 'resume-workout', label: 'Resume workout' }
-        : training.nextPlanWorkout
-          ? {
-              // Issue #7: Play starts the plan's next workout, prefilled; empty when there is none.
-              kind: 'start-workout',
-              label: `Start ${training.nextPlanWorkout.workoutName} · ${training.nextPlanWorkout.planName}`,
-              plan: { planId: training.nextPlanWorkout.planId, planWorkoutId: training.nextPlanWorkout.planWorkoutId },
-            }
-          : { kind: 'start-workout', label: 'Start workout' },
-      order: 30,
-    };
+    return trainingCard(training);
   }
 
   private nutritionCard(
@@ -830,4 +779,64 @@ export class DashboardService {
 
     return out;
   }
+}
+
+/**
+ * Spec 020 US4: Home's Training card: two figures for the week, then the newest record within 14
+ * days or how long since the last workout. One action: resume the open workout, else start one.
+ * Also what the phone's Training widget shows (LP-143), so the two never differ.
+ */
+export function trainingCard(training: NonNullable<DashboardResponse['summaries']['training']>): WidgetCard {
+  const minutes = Math.round(training.secondsThisWeek / 60);
+  const time =
+    minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+  const record = training.latestRecord;
+  const since = training.daysSinceLast;
+  const third: WidgetStat = record
+    ? { label: `PR · ${record.exerciseName}`, value: formatRecordValue(record, training.weightUnit), tone: 'good' }
+    : {
+        label: 'Last workout',
+        value:
+          since === undefined
+            ? 'none yet'
+            : since === 0
+              ? 'today'
+              : since === 1
+                ? 'yesterday'
+                : `${since} days ago`,
+        raw: since,
+        tone: since !== undefined && since > 7 ? 'warn' : 'neutral',
+      };
+  return {
+    key: 'training',
+    id: 'training',
+    title: 'Training',
+    // The labels fit a phone card only when short, so "this week" lives here, once.
+    subtitle: training.openSessionId ? 'this week · workout in progress' : 'this week',
+    href: '/training',
+    icon: 'dumbbell',
+    accent: 'orange',
+    tone: training.openSessionId ? 'good' : 'neutral',
+    stats: [
+      // LP-153: other apps' workouts beside ours, never added to them ("2 +1").
+      {
+        label: training.otherWorkoutsThisWeek ? 'Workouts · +other apps' : 'Workouts',
+        value: training.otherWorkoutsThisWeek ? `${training.workoutsThisWeek} +${training.otherWorkoutsThisWeek}` : String(training.workoutsThisWeek),
+        raw: training.workoutsThisWeek,
+      },
+      { label: 'Time', value: time, raw: training.secondsThisWeek },
+      third,
+    ],
+    quickAction: training.openSessionId
+      ? { kind: 'resume-workout', label: 'Resume workout' }
+      : training.nextPlanWorkout
+        ? {
+            // Issue #7: Play starts the plan's next workout, prefilled; empty when there is none.
+            kind: 'start-workout',
+            label: `Start ${training.nextPlanWorkout.workoutName} · ${training.nextPlanWorkout.planName}`,
+            plan: { planId: training.nextPlanWorkout.planId, planWorkoutId: training.nextPlanWorkout.planWorkoutId },
+          }
+        : { kind: 'start-workout', label: 'Start workout' },
+    order: 30,
+  };
 }

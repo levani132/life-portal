@@ -35,6 +35,8 @@ export interface WidgetSnapshot {
     /** A workout is open now. */
     inProgress: boolean;
     next?: { planId: string; planWorkoutId: string; planName: string; workoutName: string };
+    /** Home's Training card as the app draws it: "this week", its figures and the record line. */
+    card: { subtitle?: string; stats: { label: string; value: string; tone?: string }[] };
   };
 }
 

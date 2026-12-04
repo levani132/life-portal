@@ -5,7 +5,9 @@ The phone's home-screen and lock-screen widgets, laid out like the app's Home ca
 - **Food**: the four rings (calories, protein, carbs, fat) in the theme's macro colours (narrow:
   the calories ring and three bars, like the half-width card), **+** to open the app's log sheet,
   and one-tap **quick-log** buttons for the foods most logged at the current meal.
-- **Training**: with no workout open, the next plan workout, the week and **Start** (opens the app,
+- **Training**: with no workout open, Home's Training card (`trainingCard()` in
+  `dashboard.service.ts`, sent as `training.card`: "this week", workouts and time, then the newest
+  record or the last workout; the medium size has all three and the next workout) and **Start** (opens the app,
   which builds the workout's sets and starts it, then the widget takes over). While a workout is
   open: the exercise and the workout's time on one line, the set, two steppers (− weight + and
   − reps +, 36 pt keys) for the next set (2.5 kg / 5 lb), and **Set done**; while resting, a bar
