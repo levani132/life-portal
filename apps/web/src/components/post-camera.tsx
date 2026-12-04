@@ -207,8 +207,8 @@ export function CameraView({
     try {
       const { blob, durationMs } = await nativePreview.stopRecording();
       if (durationMs >= 500) onCapture(await prepareVideo(blob, Math.min(durationMs, MAX_VIDEO_SECONDS * 1000)));
-    } catch {
-      setFailed('Could not save the video.');
+    } catch (error) {
+      setFailed(videoFailure(error));
     } finally {
       setBusy(false);
     }
@@ -217,7 +217,12 @@ export function CameraView({
   async function startRecording() {
     if (native) {
       if (!nativeOn) return;
-      await nativePreview.startRecording().catch(() => undefined);
+      try {
+        await nativePreview.startRecording();
+      } catch (error) {
+        setFailed(videoFailure(error));
+        return;
+      }
       nativeRecording.current = true;
       // The finger lifted while the recording was starting: stop at once.
       if (!holding.current) return void stopNativeRecording();
@@ -421,4 +426,10 @@ export function CameraView({
       </div>
     </div>
   );
+}
+
+/** Why a recording failed, in the phone's words when it gave any (iOS's are localised). */
+function videoFailure(error: unknown): string {
+  const reason = error instanceof Error ? error.message.trim() : '';
+  return reason ? `Could not save the video: ${reason}` : 'Could not save the video.';
 }

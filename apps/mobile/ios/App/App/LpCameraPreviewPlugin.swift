@@ -36,7 +36,9 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
     private var mirrorFront = false
     private var front = false
     private var stopping: CAPPluginCall?
-    private var finished: [String: Any]?
+    /// How the last recording ended when the page had not asked yet: a file, or why there is none.
+    private var finished: Result<[String: Any], Error>?
+    private var recordingTo: URL?
 
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "one.lifeportal.preview")
@@ -229,8 +231,19 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
                     }
                     self.session.commitConfiguration()
                 }
+                // Adding the microphone reconfigures the session for a moment; a recording started
+                // before the picture is flowing again ends at once with no file.
+                let deadline = Date().addingTimeInterval(1.5)
+                while self.movieOutput.connection(with: .video)?.isActive != true, Date() < deadline {
+                    Thread.sleep(forTimeInterval: 0.03)
+                }
+                guard let connection = self.movieOutput.connection(with: .video), connection.isActive else {
+                    NSLog("[LpCameraPreview] no active video connection for recording")
+                    return call.reject("The camera is not ready to record.")
+                }
                 self.finished = nil
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("lp-recorded-\(UUID().uuidString).mov")
+                self.recordingTo = url
                 self.movieOutput.startRecording(to: url, recordingDelegate: self)
                 DispatchQueue.main.async { call.resolve() }
             }
@@ -241,9 +254,14 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         sessionQueue.async {
             if let finished = self.finished {
                 self.finished = nil
-                return call.resolve(finished)
+                switch finished {
+                case .success(let result): return call.resolve(result)
+                case .failure(let error): return call.reject(error.localizedDescription)
+                }
             }
-            guard self.movieOutput.isRecording else { return call.reject("Not recording.") }
+            // `isRecording` turns true only once the file has started; a stop before that still
+            // ends this recording, and the delegate answers.
+            guard self.recordingTo != nil else { return call.reject("Not recording.") }
             self.stopping = call
             self.movieOutput.stopRecording()
         }
@@ -251,8 +269,16 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
 
     public func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
         let seconds = CMTimeGetSeconds(output.recordedDuration)
-        let result: [String: Any] = ["path": outputFileURL.absoluteString, "durationMs": Int((seconds.isFinite ? seconds : 0) * 1000), "type": "video/quicktime"]
+        // An error can still mean a whole file (the length limit ends a recording "with an error").
+        let usable = error == nil
+            || ((error as NSError?)?.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool ?? false)
+        if let error { NSLog("[LpCameraPreview] recording ended: \(error.localizedDescription) usable=\(usable)") }
+        let outcome: Result<[String: Any], Error> = usable
+            ? .success(["path": outputFileURL.absoluteString, "durationMs": Int((seconds.isFinite ? seconds : 0) * 1000), "type": "video/quicktime"])
+            : .failure(error!)
+        if !usable { try? FileManager.default.removeItem(at: outputFileURL) }
         sessionQueue.async {
+            self.recordingTo = nil
             if let audio = self.audioInput {
                 self.session.beginConfiguration()
                 self.session.removeInput(audio)
@@ -261,10 +287,13 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
             }
             if let call = self.stopping {
                 self.stopping = nil
-                call.resolve(result)
+                switch outcome {
+                case .success(let result): call.resolve(result)
+                case .failure(let error): call.reject(error.localizedDescription)
+                }
             } else {
-                // Stopped by the length limit before the page asked: kept for its stopRecording.
-                self.finished = result
+                // Ended (by the length limit, or a failure) before the page asked: kept for its stopRecording.
+                self.finished = outcome
             }
         }
     }

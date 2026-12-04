@@ -31,9 +31,12 @@ function mostlyShown(el: HTMLElement, rect: DOMRect): boolean {
   let left = Math.max(rect.left, 0);
   let bottom = Math.min(rect.bottom, window.innerHeight);
   let right = Math.min(rect.right, window.innerWidth);
+  // Visibility is inherited and can be turned back on below a hidden parent (the native camera hides
+  // the whole page and shows only its own screen), so it is the button's own that counts.
+  if (getComputedStyle(el).visibility === 'hidden') return false;
   for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
     const style = getComputedStyle(parent);
-    if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') return false;
+    if (style.display === 'none' || style.opacity === '0') return false;
     if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
     const box = parent.getBoundingClientRect();
     top = Math.max(top, box.top);
