@@ -522,7 +522,8 @@ export class NotificationsService {
   }
 
   /** The icon badge: unseen Activity items plus any module's own unread count. */
-  async badgeCount(userId: string): Promise<number> {
+  /** The bell's number: Activity not seen yet. Unread messages have their own count on Messages. */
+  async activityCount(userId: string): Promise<number> {
     const prefs = await this.preferences
       .findOne({ userId })
       .select('activitySeenAt')
@@ -530,14 +531,23 @@ export class NotificationsService {
     const seenAt = prefs?.activitySeenAt;
     const floor = this.floor();
     const since = seenAt && seenAt > floor ? seenAt : floor;
-    const [{ rows }, ...extra] = await Promise.all([
-      this.rows(userId, since, undefined, 100),
+    const { rows } = await this.rows(userId, since, undefined, 100);
+    return groupActivity(rows, seenAt).filter((item) => item.unseen).length;
+  }
+
+  /** The app icon's number: Activity not seen plus unread messages (the badge sources). */
+  async badgeCount(userId: string): Promise<number> {
+    const [activity, ...extra] = await Promise.all([
+      this.activityCount(userId),
       ...this.badgeSources.map((source) => source.unseen(userId)),
     ]);
-    return (
-      groupActivity(rows, seenAt).filter((item) => item.unseen).length +
-      extra.reduce((sum, n) => sum + n, 0)
-    );
+    return activity + extra.reduce((sum, n) => sum + n, 0);
+  }
+
+  /** `GET /activity/unseen`: the bell's count, and the app icon's (which adds unread messages). */
+  async unseen(userId: string): Promise<{ count: number; badge: number }> {
+    const [count, badge] = await Promise.all([this.activityCount(userId), this.badgeCount(userId)]);
+    return { count, badge };
   }
 
   async markSeen(userId: string) {
@@ -546,7 +556,7 @@ export class NotificationsService {
       { $set: { activitySeenAt: this.now() }, $setOnInsert: { userId } },
       { upsert: true },
     );
-    return { count: await this.badgeCount(userId) };
+    return this.unseen(userId);
   }
 }
 

@@ -85,7 +85,7 @@ export function NotificationsBridge({
     enabled ? '/notifications/config' : null,
   );
   const available = !!config.data?.available;
-  const unseen = useApi<{ count: number }>(available ? UNSEEN_KEY : null, {
+  const unseen = useApi<{ count: number; badge?: number }>(available ? UNSEEN_KEY : null, {
     revalidateOnFocus: true,
     refreshInterval: 60000,
   });
@@ -102,7 +102,8 @@ export function NotificationsBridge({
     return onNativePushToken();
   }, [native]);
   useEffect(() => {
-    if (unseen.data) setBadge(unseen.data.count);
+    // The app icon counts unread messages too; the bell does not (they have their own number).
+    if (unseen.data) setBadge(unseen.data.badge ?? unseen.data.count);
   }, [unseen.data]);
 
   return available ? <NotificationOffer /> : null;
@@ -238,7 +239,7 @@ export function ActivityBell({ access }: { access: PortalState['access'] }) {
   const config = useApi<NotificationsConfig>(
     pushAccess(access) ? '/notifications/config' : null,
   );
-  const unseen = useApi<{ count: number }>(
+  const unseen = useApi<{ count: number; badge?: number }>(
     config.data?.available ? UNSEEN_KEY : null,
     {
       revalidateOnFocus: true,
@@ -604,7 +605,7 @@ export function ActivityList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const first = useApi<ActivityPage>('/notifications/activity');
-  const unseen = useApi<{ count: number }>(UNSEEN_KEY);
+  const unseen = useApi<{ count: number; badge?: number }>(UNSEEN_KEY);
 
   // Opening Activity marks everything seen and clears the badge (US5).
   useEffect(() => {
@@ -612,9 +613,9 @@ export function ActivityList() {
     setPages([first.data]);
     setLoading(false);
     void api
-      .post<{ count: number }>('/notifications/activity/seen')
+      .post<{ count: number; badge?: number }>('/notifications/activity/seen')
       .then((next) => {
-        setBadge(next.count);
+        setBadge(next.badge ?? next.count);
         void unseen.mutate(next, { revalidate: false });
       })
       .catch(() => undefined);

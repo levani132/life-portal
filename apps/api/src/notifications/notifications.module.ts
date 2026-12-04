@@ -160,7 +160,7 @@ export class NotificationsController {
   @ForPages()
   @Get('activity/unseen')
   async unseen(@CurrentUser('userId') userId: string) {
-    return { count: await this.notifications.badgeCount(userId) };
+    return this.notifications.unseen(userId);
   }
   @RequireModule('push')
   @ForPages()

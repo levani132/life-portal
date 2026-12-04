@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: The bell counts only Activity
+
+- A new message no longer adds to the bell's number: it is counted on the Messages tab, and on
+  the app icon as before.
+
 ## 2026-12-04: Explore on the Search tab
 
 - Under the search bar, Explore: public posts as a grid of tiles. Photos and videos show their

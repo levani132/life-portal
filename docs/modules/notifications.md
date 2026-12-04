@@ -85,8 +85,8 @@ Only `push-sender.ts` imports it.
 | `DELETE /devices/:id` | Owner only, otherwise 404 |
 | `POST /devices/unregister` | `{endpoint}`, used at sign-out. No feature check |
 | `GET /activity?before=` | 20 grouped items, newest first, from the last 30 days |
-| `GET /activity/unseen` | `{count}`: the badge number |
-| `POST /activity/seen` | Sets `activitySeenAt` |
+| `GET /activity/unseen` | `{count, badge}`: `count` is the bell's number, unseen Activity only; `badge` is the app icon's, which adds unread messages (badge sources). Messages has its own number on its tab (owner, 2026-12-04: a message counted on the bell led to an Activity with nothing new) |
+| `POST /activity/seen` | Sets `activitySeenAt`; answers the same `{count, badge}` |
 
 ## Sending: `NotificationsService.notify(event)`
 

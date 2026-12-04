@@ -367,6 +367,8 @@ describe('NotificationsService preferences and activity', () => {
     expect(page.items.map((i) => i.id)).toEqual(['postLike:p1', 'postLike:p4']);
     expect(page.items.map((i) => i.unseen)).toEqual([true, false]);
     expect(await f.service.badgeCount('owner')).toBe(3);
+    // The bell counts Activity only; unread messages are counted on Messages, and on the app icon.
+    expect(await f.service.unseen('owner')).toEqual({ count: 1, badge: 3 });
   });
 });
 
