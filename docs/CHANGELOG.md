@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Your coach looks back at your week (Plus)
+
+- Every Monday morning the AI coach looks at your past week (weight trend, food against your
+  targets, your plans and workouts) and writes a short look-back: what went well, what to watch,
+  and one change, proposed as a card you can save or skip. Turn it off or run it now from the
+  coach's sheet (the brain icon).
+
 ## 2026-12-04: Widgets you can use, not just look at
 
 - **Food** now looks like the app's card: calories, protein, carbs and fat as rings in your

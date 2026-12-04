@@ -325,6 +325,11 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
     hint: 'When your rest between sets is over',
   },
   {
+    type: 'coachReview',
+    label: 'Weekly look-back',
+    hint: 'When the AI coach has looked back at your week (Plus)',
+  },
+  {
     type: 'aiUsage',
     label: 'AI this month',
     hint: 'When you are on pace to run out of this month’s AI',
@@ -596,6 +601,8 @@ function activityText(item: ActivityItem): string {
       return 'Your rest is over';
     case 'aiUsage':
       return 'AI this month';
+    case 'coachReview':
+      return 'Your weekly look-back is ready';
     case 'tournamentEnrollmentOpen':
       return 'Next month’s tournaments are open';
     case 'tournamentGroupAssigned':

@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Param, Post, Query, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, OnModuleInit, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Param, Post, Put, Query, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
@@ -41,6 +41,7 @@ import { AiCoreService } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
 import { CoachTrainingTools, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 import { CARD_TOOLS, CoachCardTools } from './coach-cards';
+import { NotificationsService } from '../notifications/notifications.service';
 
 // ---------------------------------------------------------------- collections
 
@@ -103,6 +104,8 @@ export class AiChatMessageRow {
   @Prop() photoSent?: boolean;
   /** LP-102: a meal scan brought into the chat; its photo stays the scan's own. */
   @Prop() scanId?: string;
+  /** LP-123: the weekly look-back's request (the person did not write it). */
+  @Prop() review?: boolean;
   createdAt!: Date;
 }
 export const AiChatMessageSchema = SchemaFactory.createForClass(AiChatMessageRow);
@@ -126,6 +129,10 @@ export class AiChatSettingsRow {
   /** LP-82: a running summary of the messages older than the window, and the newest it covers. */
   @Prop({ maxlength: 3000 }) summary?: string;
   @Prop() summaryUntil?: string;
+  /** LP-123: the weekly look-back; absent means on (for Plus). */
+  @Prop() weeklyReview?: boolean;
+  /** The Monday of the last week looked back at, so a week is looked at once. */
+  @Prop() reviewWeek?: string;
 }
 export const AiChatSettingsSchema = SchemaFactory.createForClass(AiChatSettingsRow);
 
@@ -305,7 +312,7 @@ const g = (mg: number | undefined) => (mg == null ? '?' : `${mgToG(mg, 1)} g`);
 // ---------------------------------------------------------------- the service
 
 @Injectable()
-export class AiChatService {
+export class AiChatService implements OnModuleInit {
   private readonly logger = new Logger(AiChatService.name);
   /**
    * LP-198: what the coach is doing in each person's turn now, for the "Reading your training…"
@@ -313,6 +320,18 @@ export class AiChatService {
    * are labels made from tool names, and a turn's entry is removed when it ends.
    */
   private readonly progress = new Map<string, { steps: string[]; at: number }>();
+
+  /** LP-123: "Your weekly look-back is ready", the app's own reminder (no actor). */
+  onModuleInit() {
+    this.notifications.register({
+      type: 'coachReview',
+      requires: ['nutrition'],
+      windowMs: 0,
+      personal: true,
+      collapseKey: () => 'coachReview',
+      url: () => '/messages/ai',
+    });
+  }
 
   /** LP-198: the steps of the person's turn in flight, or none. */
   progressOf(userId: string): AiChatProgress {
@@ -333,6 +352,7 @@ export class AiChatService {
     private readonly storage: StorageService,
     private readonly training: CoachTrainingTools,
     private readonly cardTools: CoachCardTools,
+    private readonly notifications: NotificationsService,
     @Inject(CONFIG) private readonly config: AppConfig,
     anthropic: AnthropicChat,
     openai: OpenAiChat,
@@ -348,11 +368,12 @@ export class AiChatService {
   async view(userId: string, today: string, before?: string): Promise<AiChatView> {
     const filter: Record<string, unknown> = { userId };
     if (before && isValidObjectId(before)) filter['_id'] = { $lt: new Types.ObjectId(before) };
-    const [rows, memories, settings, access] = await Promise.all([
+    const [rows, memories, settings, access, tier] = await Promise.all([
       this.messages.find(filter).sort({ _id: -1 }).limit(PAGE + 1).lean(),
       this.memories.find({ userId }).sort({ _id: 1 }).lean(),
       this.settings.findOne({ userId }).lean(),
       this.access(userId, today),
+      this.ai.tierOf(userId, today),
     ]);
     const page = rows.slice(0, PAGE).reverse();
     return {
@@ -361,7 +382,55 @@ export class AiChatService {
       messages: await Promise.all(page.map((row) => this.withPhoto(row))),
       hasMore: rows.length > PAGE,
       memories: memories.map((row) => this.serializeMemory(row)),
+      weeklyReview: { available: tier !== 'free', on: settings?.weeklyReview !== false },
     };
+  }
+
+  // ---------------------------------------------------------------- LP-123: the weekly look-back
+
+  /** Turns the Monday look-back on or off. */
+  async setWeeklyReview(userId: string, on: boolean): Promise<void> {
+    await this.settings.updateOne({ userId }, { $set: { weeklyReview: on } }, { upsert: true });
+  }
+
+  /**
+   * The look-back now: the coach looks at the last week and proposes changes as cards. Plus
+   * (and its free week) only; counted like any chat message.
+   */
+  async review(userId: string, today: string): Promise<AiChatSendResult> {
+    if ((await this.ai.tierOf(userId, today)) === 'free') {
+      throw new ForbiddenException({ code: 'AI_NOT_IN_TIER', message: 'The weekly look-back is part of Plus.', tier: 'free' });
+    }
+    return this.send(userId, today, '', undefined, undefined, { review: true });
+  }
+
+  /**
+   * Every hour: whoever it is Monday morning (8 to 11) for, in their own time zone, gets the week
+   * looked back at once, if they use the coach, are on Plus and have not turned it off. The week
+   * is claimed first, so a restart or a second server never sends two.
+   */
+  @Cron(CronExpression.EVERY_HOUR, { name: 'weekly-look-back' })
+  async weeklyReviews(now = new Date()): Promise<number> {
+    const rows = await this.settings.find({ weeklyReview: { $ne: false } }).select('userId consent reviewWeek').lean();
+    let sent = 0;
+    for (const row of rows) {
+      if (!Object.values(row.consent ?? {}).some(Boolean)) continue;
+      try {
+        const zone = (await this.nutrition.profile(row.userId)).timeZone || 'UTC';
+        const local = localParts(now, zone);
+        if (!local || local.weekday !== 1 || local.hour < 8 || local.hour >= 12 || row.reviewWeek === local.day) continue;
+        if ((await this.ai.tierOf(row.userId, local.day)) === 'free') continue;
+        const claimed = await this.settings.updateOne({ userId: row.userId, reviewWeek: { $ne: local.day } }, { $set: { reviewWeek: local.day } });
+        if (!claimed.modifiedCount) continue;
+        const result = await this.send(row.userId, local.day, '', undefined, undefined, { review: true });
+        void this.notifications.remind({ type: 'coachReview', recipientId: row.userId, targetId: result.messages[1]?.id ?? '' });
+        sent += 1;
+      } catch (error) {
+        // Out of allowance, no consent for today's provider, a provider error: next week then.
+        this.logger.warn(`Weekly look-back skipped: ${error instanceof Error ? error.constructor.name : 'error'}`);
+      }
+    }
+    return sent;
   }
 
   async consent(userId: string, provider: MealGuessProvider): Promise<void> {
@@ -369,12 +438,13 @@ export class AiChatService {
   }
 
   /** The person's message, the model's answer (with any cards it proposed), both stored. */
-  async send(userId: string, today: string, text: string, photoData?: string, thumbData?: string): Promise<AiChatSendResult> {
+  async send(userId: string, today: string, text: string, photoData?: string, thumbData?: string, options: { review?: boolean } = {}): Promise<AiChatSendResult> {
     const photo = photoData ? cleanJpeg(new Uint8Array(Buffer.from(photoData.replace(/^data:image\/jpeg;base64,/, ''), 'base64'))) : null;
     if (photoData && (!photo || photo.width < 64 || photo.height < 64 || photo.width > 4096 || photo.height > 4096)) {
       throw new BadRequestException({ code: 'NOT_A_PHOTO', message: 'That is not a photo the AI can read.' });
     }
-    const message = text.trim() || (photo ? 'What do you think of this photo?' : '');
+    // LP-123: the look-back's request is the app's, written for the model; the chat shows a marker.
+    const message = options.review ? REVIEW_PROMPT : text.trim() || (photo ? 'What do you think of this photo?' : '');
     if (!message) throw new BadRequestException('Write a message first.');
     const grant = await this.ai.grant(userId, today, 'chat');
     // LP-83: a photo is one of the person's photos too, so its allowance is checked first.
@@ -446,7 +516,7 @@ export class AiChatService {
     const mineId = new Types.ObjectId();
     const files = photo ? await this.keepPhoto(userId, String(mineId), photo.bytes, thumbData) : {};
     const [mine, theirs] = await this.messages.create([
-      { _id: mineId, userId, role: 'user', text: message.slice(0, AI_CHAT_MAX_LENGTH), ...(photo ? { photoSent: true, ...files, ...(files.photo ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
+      { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : message.slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(photo ? { photoSent: true, ...files, ...(files.photo ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
       { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}) },
     ]);
     return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
@@ -737,7 +807,9 @@ export class AiChatService {
   }
 
   /** Earlier messages as the model reads them: a card becomes a line saying what happened to it. */
-  private historyText(row: { _id?: unknown; role?: string; text: string; cards?: AiLogCardRow[]; photoSent?: boolean; scanId?: string }): string {
+  private historyText(row: { _id?: unknown; role?: string; text: string; cards?: AiLogCardRow[]; photoSent?: boolean; scanId?: string; review?: boolean }): string {
+    // LP-123: the look-back's request, as the model needs to know what it answered.
+    if (row.review) return '[the app asked for the weekly look-back]';
     const cards = (row.cards ?? []).map((card) =>
       isPayloadKind(card.kind)
         ? payloadCardText({ id: card.id, kind: card.kind, status: card.status, ...card.payload } as PayloadCard)
@@ -1025,7 +1097,7 @@ export class AiChatService {
     return `A card is shown to add ${name}${brand ? ` (${brand})` : ''}, ${per100.energyKcal} kcal per 100 ${unit} (${source === 'label' ? 'from the label' : 'your estimate'})${log ? `, and to log ${log.amount} ${unit} (${log.energyKcal} kcal) for ${log.slot} on ${log.day}` : ''}. Nothing is saved until the person taps Add.`;
   }
 
-  private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; scanId?: string; createdAt: Date }): AiChatMessage {
+  private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; scanId?: string; review?: boolean; createdAt: Date }): AiChatMessage {
     const edit = (card: AiLogCardRow) => (card.replaces ? { replaces: card.replaces, ...(card.changes ? { changes: card.changes } : {}) } : {});
     const card = (card: AiLogCardRow): AiCard =>
       isPayloadKind(card.kind)
@@ -1044,6 +1116,7 @@ export class AiChatService {
       ...(row.cards?.length ? { cards: row.cards.map(card) } : {}),
       ...(row.scanId ? { scanId: row.scanId } : {}),
       ...(row.onStandard ? { onStandard: true as const } : {}),
+      ...(row.review ? { review: true as const } : {}),
       createdAt: new Date(row.createdAt).toISOString(),
     };
   }
@@ -1061,6 +1134,9 @@ class AiChatSendDto {
   /** LP-83: a JPEG re-drawn on the phone (1024 px, no location) and a 256 px copy for the bubble. */
   @IsOptional() @IsString() @MaxLength(1_800_000) photo?: string;
   @IsOptional() @IsString() @MaxLength(200_000) thumb?: string;
+}
+class AiChatReviewDto {
+  @IsBoolean() on!: boolean;
 }
 class AiChatConsentDto {
   @IsIn(MEAL_GUESS_PROVIDERS) provider!: MealGuessProvider;
@@ -1096,6 +1172,20 @@ export class AiChatController {
   @Header('Cache-Control', 'no-store')
   progress(@CurrentUser('userId') userId: string): AiChatProgress {
     return this.chat.progressOf(userId);
+  }
+
+  /** LP-123: the weekly look-back on or off. */
+  @Put('review')
+  @HttpCode(204)
+  async setReview(@CurrentUser('userId') userId: string, @Body() dto: AiChatReviewDto) {
+    await this.chat.setWeeklyReview(userId, dto.on);
+  }
+
+  /** LP-123: the look-back now. */
+  @Post('review')
+  @HttpCode(200)
+  review(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.chat.review(userId, today);
   }
 
   @Post('messages')
@@ -1216,5 +1306,34 @@ function payloadCardText(card: PayloadCard): string {
       return `[targets card: ${[card.energyKcal && `${card.energyKcal} kcal`, card.proteinG && `protein ${card.proteinG} g`, card.fatG && `fat ${card.fatG} g`, card.carbG && `carbs ${card.carbG} g`, card.targetWeightGrams && `target weight ${card.targetWeightGrams / 1000} kg`].filter(Boolean).join(', ')}; ${state}]`;
     case 'exercise':
       return `[exercise card "${card.exercise.name}"; ${state}${card.exerciseId ? ` as ex:${card.exerciseId}` : ''}]`;
+  }
+}
+
+/**
+ * LP-123: what the weekly look-back asks of the coach. Written for the model; the chat shows
+ * "Weekly look-back". The tools give it the numbers; it only proposes, as cards.
+ */
+const REVIEW_PROMPT = [
+  'Do my weekly look-back. Look at the last 7 days against the week before, with your tools:',
+  '- weight: get_weight (the trend, not one weigh-in) against my goal and target weight;',
+  '- food: get_recent_days (calories and protein against targets each day, days not logged) and, if I follow a meal plan, how closely I kept to it (get_meal_plans);',
+  '- training: get_training (workouts this week against my plan, time, records), get_plan for the plan I use.',
+  'Then write it short, in this shape: one line on the week; **Went well** (1–2 points); **Watch** (1–2 points); **One change** for next week.',
+  'Propose that change as a card only when the numbers call for it and I would want it: propose_targets, or propose_meal_plan / propose_workout_plan changing my plan (replace id). At most two cards. Change slowly: calories by 100–200 a day, a set or 2.5 kg at a time.',
+  'If there is too little to go on (under 3 logged days or no weigh-ins), say what to log this week instead and propose nothing.',
+].join('\n');
+
+/** The person's Monday, weekday (0 Sunday) and hour where they are, or undefined for a bad zone. */
+function localParts(now: Date, timeZone: string): { day: string; weekday: number; hour: number } | undefined {
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' })
+        .formatToParts(now)
+        .map((part) => [part.type, part.value]),
+    );
+    const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts['weekday']);
+    return { day: `${parts['year']}-${parts['month']}-${parts['day']}`, weekday, hour: Number(parts['hour']) };
+  } catch {
+    return undefined;
   }
 }

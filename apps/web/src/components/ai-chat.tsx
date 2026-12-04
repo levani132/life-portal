@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Brain, Check, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, CalendarCheck, Check, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
   type AiChatMessage,
@@ -379,6 +379,14 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
 function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
   const mine = message.role === 'user';
   const [viewing, setViewing] = useState(false);
+  // LP-123: the app asked for the weekly look-back; the person did not write it.
+  if (message.review) {
+    return (
+      <p className="flex items-center justify-center gap-1.5 py-1 text-xs font-medium text-ink-faint">
+        <CalendarCheck size={14} aria-hidden /> Weekly look-back · {new Date(message.createdAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+      </p>
+    );
+  }
   return (
     <div className={clsx('flex flex-col', mine ? 'items-end' : 'items-start')}>
       {message.photo && (
@@ -503,6 +511,19 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
       })
       .finally(() => setPending(null));
   };
+  /** LP-123: the weekly look-back, now. */
+  const lookBack = () => {
+    setPending('Weekly look-back');
+    setFailed(null);
+    api
+      .post<AiChatSendResult>(`/ai/chat/review?today=${todayLocal()}`)
+      .then((result) => {
+        setMessages((list) => [...(list ?? []), ...result.messages]);
+        void view.mutate();
+      })
+      .catch((caught: unknown) => setFailed({ text: '', error: errorText(caught, 'The look-back could not be done. Try again.') }))
+      .finally(() => setPending(null));
+  };
   const loadOlder = async () => {
     const first = messages[0];
     if (!first) return;
@@ -553,9 +574,9 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
             <button
               type="button"
               className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-danger-solid/50 bg-danger-solid/10 px-3.5 py-2 text-left text-[15px] text-danger"
-              onClick={() => send(failed.text)}
+              onClick={() => (failed.text ? send(failed.text) : lookBack())}
             >
-              {failed.text}
+              {failed.text || 'Weekly look-back'}
               <span className="mt-0.5 block text-[11px] opacity-80">{failed.error} Tap to try again.</span>
             </button>
           </div>
@@ -617,6 +638,34 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         }}
       />
       <Modal open={memoriesOpen} onClose={() => setMemoriesOpen(false)} title="What the AI remembers">
+        {/* LP-123: the Monday look-back, on Plus. */}
+        {data.weeklyReview.available && (
+          <div className="mb-4 rounded-xl border border-border p-3">
+            <label className="flex items-center justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">Weekly look-back</span>
+                <span className="block text-xs text-ink-muted">Every Monday morning the coach looks at your week and suggests a change, if one helps. Nothing changes until you tap.</span>
+              </span>
+              <input
+                type="checkbox"
+                className="h-5 w-5 shrink-0 accent-accent"
+                checked={data.weeklyReview.on}
+                onChange={(event) => void api.put('/ai/chat/review', { on: event.target.checked }).then(() => view.mutate())}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn-ghost mt-2 px-0 text-accent"
+              disabled={pending !== null}
+              onClick={() => {
+                setMemoriesOpen(false);
+                lookBack();
+              }}
+            >
+              Look back at my week now
+            </button>
+          </div>
+        )}
         {data.memories.length === 0 ? (
           <p className="text-sm text-ink-muted">Nothing yet. When you tell it something worth keeping (a diet, an allergy, a routine), it saves it here, and you can delete it.</p>
         ) : (

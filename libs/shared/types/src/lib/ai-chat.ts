@@ -188,6 +188,8 @@ export interface AiChatMessage {
   photo?: { thumbUrl?: string; photoUrl?: string };
   /** LP-102: the meal scan this message brought into the chat. */
   scanId?: Id;
+  /** LP-123: the app's request for the weekly look-back, shown as a marker, not a bubble. */
+  review?: true;
   createdAt: string;
 }
 
@@ -209,6 +211,8 @@ export interface AiChatView {
   messages: AiChatMessage[];
   hasMore: boolean;
   memories: AiMemory[];
+  /** LP-123: the Monday look-back: on Plus (and its free week), and whether it is on. */
+  weeklyReview: { available: boolean; on: boolean };
 }
 
 /** LP-198: `GET /ai/chat/progress`: what the coach has done so far in the turn in flight, oldest first. */

@@ -354,3 +354,43 @@ it('LP-122/200: programme, recipe, weigh-in, targets and exercise cards, each sa
   const found = (await api.call<{ items: { id: string; name: string }[] }>(ana, 'GET', '/training/exercises?q=sled')).body;
   expect(JSON.stringify(found)).toContain(savedExercise.exerciseId!);
 });
+
+it('LP-123: the weekly look-back, on Plus: asked by the app, once a week, on Monday morning where the person is', async () => {
+  const free = await api.account('review-free');
+  const plus = await api.account('review-plus');
+  for (const who of [free, plus]) {
+    const view = (await api.call<AiChatView>(who, 'GET', `/ai/chat?today=${today()}`)).body;
+    await api.call(who, 'POST', '/ai/chat/consent', { provider: view.provider });
+  }
+  await api.db.collection('entitlements').updateOne({ userId: plus.id }, { $set: { userId: plus.id, plus: { source: 'comp', active: true } } }, { upsert: true });
+  // Monday 09:30 in Tbilisi is 05:30 UTC.
+  await api.call(plus, 'PUT', '/nutrition/profile', { timeZone: 'Asia/Tbilisi' });
+
+  // Free has no look-back.
+  expect((await api.call<AiChatView>(free, 'GET', `/ai/chat?today=${today()}`)).body.weeklyReview).toEqual({ available: false, on: true });
+  expect((await api.call(free, 'POST', `/ai/chat/review?today=${today()}`)).status).toBe(403);
+
+  const asked: string[] = [];
+  script = async (execute) => {
+    asked.push(contexts.at(-1) ?? '');
+    await execute('get_training', { days: 14 });
+    return '**Went well** you trained twice.';
+  };
+  const now = (await api.call<{ messages: AiChatMessage[] }>(plus, 'POST', `/ai/chat/review?today=${today()}`)).body;
+  expect(now.messages[0]).toMatchObject({ role: 'user', review: true, text: 'Weekly look-back' });
+  expect(now.messages[1]).toMatchObject({ role: 'assistant', text: '**Went well** you trained twice.' });
+
+  const chat = api.app.get(AiChatService);
+  const monday = new Date('2026-12-07T05:30:00Z');
+  const before = asked.length;
+  expect(await chat.weeklyReviews(new Date('2026-12-08T05:30:00Z'))).toBe(0); // Tuesday
+  expect(await chat.weeklyReviews(monday)).toBe(1);
+  // Once a week, however often the hour comes round.
+  expect(await chat.weeklyReviews(new Date('2026-12-07T06:30:00Z'))).toBe(0);
+  expect(asked.length).toBe(before + 1);
+
+  // Turned off: none next week.
+  await api.call(plus, 'PUT', '/ai/chat/review', { on: false });
+  expect(await chat.weeklyReviews(new Date('2026-12-14T05:30:00Z'))).toBe(0);
+  expect((await api.call<AiChatView>(plus, 'GET', `/ai/chat?today=${today()}`)).body.weeklyReview).toEqual({ available: true, on: false });
+});

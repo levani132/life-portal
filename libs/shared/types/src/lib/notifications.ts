@@ -20,6 +20,8 @@ export const NOTIFICATION_TYPES = [
   'tournamentEnrollmentOpen',
   'tournamentGroupAssigned',
   'tournamentResultsReady',
+  /** LP-123: the coach's weekly look-back is ready. Personal, sent with `remind()`. */
+  'coachReview',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

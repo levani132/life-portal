@@ -184,6 +184,16 @@ person's Training screens show them and nothing of anyone else's.
   `propose_exercise` (`CatalogueService.create`, muscles, equipment and measure from the app's
   lists). These kinds are stored in a message row as `{id, kind, status, payload}`
   (`AI_PAYLOAD_CARD_KINDS`). Logging a past workout has no card: the coach sends them to Training.
+- **Weekly look-back** (LP-123, Plus and its free week): every Monday between 8 and 12 in the
+  person's own time zone (`profile.timeZone`), an hourly cron (`weeklyReviews`) asks the coach for
+  a look-back on whoever uses the coach (consent given), is not on Free and has not turned it off
+  (`ai_chat_settings.weeklyReview`). The week is claimed first (`reviewWeek`, the Monday), so a
+  restart or a second server never sends two. The request (`REVIEW_PROMPT`) is the app's: stored
+  as a user row with `review: true` and shown as a "Weekly look-back" marker; the model uses its
+  usual tools and proposes at most two changes as cards (targets, or the person's own plans with a
+  replace id, small steps). Counted like any chat message; a turn that fails (allowance, consent,
+  provider) is skipped until next week. `coachReview` is a personal reminder (`remind()`), generic
+  on the lock screen. `PUT /ai/chat/review {on}` turns it off; `POST /ai/chat/review` runs it now.
 - **Progress while waiting** (LP-198): each tool call adds a short label (`stepLabel()`: "Reading
   your training", "Finding bench press, row", "Building Push/Pull") to an in-memory entry for the
   person's turn, removed when the turn ends. `GET /ai/chat/progress` (no-store) returns `{ steps }`;

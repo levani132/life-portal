@@ -160,6 +160,9 @@ export function notificationText(
         : event.targetId === 'p90'
           ? { title: 'AI this month', body: 'You have used 90% of this month’s AI.' }
           : { title: 'AI this month', body: 'You are using AI faster than usual this month. See how much is left.' };
+    case 'coachReview':
+      // Generic: nothing about weight, food or training reaches the lock screen.
+      return { title: 'Your coach', body: 'Your weekly look-back is ready.' };
     case 'restOver':
       // Lock-screen text stays generic: no exercise, weight or plan reaches it.
       return { title: 'Rest over', body: 'Time for your next set.' };
