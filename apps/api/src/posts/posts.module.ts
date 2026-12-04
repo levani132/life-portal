@@ -37,6 +37,7 @@ import {
   FeedMetricsReportDto,
   FeedPreferencesDto,
   ForYouDto,
+  PostSearchDto,
   ImportPostDto,
   TrainingCopyDto,
   PostListDto,
@@ -126,6 +127,13 @@ class PostsController {
     @Query() query: ForYouDto,
   ) {
     return this.posts.forYou(userId, query);
+  }
+  /** LP-38: public posts by words and filters (`PostsService.search`). Before `:id`, like for-you. */
+  @Get('search') search(
+    @CurrentUser('userId') userId: string,
+    @Query() query: PostSearchDto,
+  ) {
+    return this.posts.search(userId, query);
   }
   /** The viewer's own For You interests and reset time (#10). Private; For You only. */
   @Get('for-you/preferences') forYouPreferences(@CurrentUser('userId') userId: string) {

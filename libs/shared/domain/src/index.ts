@@ -35,6 +35,7 @@ export * from './lib/training-posts';
 export * from './lib/theme';
 export * from './lib/training-workout';
 export * from './lib/post-topics';
+export * from './lib/post-search';
 export * from './lib/training-levels';
 export * from './lib/exercise-progress';
 export * from './lib/for-you-ranking';

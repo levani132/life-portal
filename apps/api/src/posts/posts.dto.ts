@@ -20,6 +20,10 @@ import {
 } from 'class-validator';
 import {
   AUDIENCES,
+  DIET_TOPICS,
+  POST_SEARCH_TYPES,
+  type DietTopic,
+  type PostSearchType,
   FEED_METRIC_EVENTS,
   FEED_METRICS_RANGES,
   MAX_FOR_YOU_INTERESTS,
@@ -166,6 +170,15 @@ export class ForYouDto {
   @IsString()
   @MaxLength(256)
   cursor?: string;
+}
+/** LP-38: `GET /posts/search`. */
+export class PostSearchDto {
+  @ValidateIf((_, v: unknown) => v !== undefined) @IsString() @MaxLength(80) q?: string;
+  @ValidateIf((_, v: unknown) => v !== undefined) @IsIn(POST_SEARCH_TYPES) type?: PostSearchType;
+  @ValidateIf((_, v: unknown) => v !== undefined) @IsIn(DIET_TOPICS) diet?: DietTopic;
+  @ValidateIf((_, v: unknown) => v !== undefined) @Type(() => Number) @IsInt() @Min(0) @Max(10_000) maxKcal?: number;
+  @ValidateIf((_, v: unknown) => v !== undefined) @Type(() => Number) @IsInt() @Min(0) @Max(1_000) minProteinG?: number;
+  @ValidateIf((_, v: unknown) => v !== undefined) @IsString() @MaxLength(256) cursor?: string;
 }
 export class PostListDto {
   @ValidateIf((_, v: unknown) => v !== undefined)

@@ -22,6 +22,14 @@ User-visible changes. Newest first.
 - A new message no longer adds to the bell's number: it is counted on the Messages tab, and on
   the app icon as before.
 
+## 2026-12-04: Search posts, and filter them
+
+- Typing on the Search tab finds posts too: by their title, caption, the foods in them or the
+  exercises in a plan, under the people and pages that match.
+- Filters under the search bar: Meals, Recipes, Meal plans, Training, Photos, High protein,
+  30 g+ protein, Under 400 or 600 kcal, Low carb, Low fat, Low sugar, High fibre. They work with
+  or without words.
+
 ## 2026-12-04: Explore on the Search tab
 
 - Under the search bar, Explore: public posts as a grid of tiles. Photos and videos show their

@@ -211,7 +211,7 @@ export const ROADMAP: Roadmap = {
       title: 'Explore and search built around food',
       status: 'partial',
       summary: 'Find posts by what is in them: "600 kcal dinners, 40g+ protein".',
-      points: ['The first six diet tags exist', 'Done: Explore on the Search tab, a grid of public posts as tiles, and people as rows (LP-38)', 'Next: search posts by what is in them and filter by macros', 'Photos are checked since the moderation work; matching known abuse images is still open'],
+      points: ['The first six diet tags exist', 'Done: Explore on the Search tab, a grid of public posts as tiles, and people as rows (LP-38)', 'Done: search posts by words, and filter by type, diet tag, kcal and protein (LP-38)', 'Photos are checked since the moderation work; matching known abuse images is still open'],
     },
     {
       title: 'Payments, promoted posts and paid plans',

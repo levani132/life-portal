@@ -43,6 +43,15 @@ Authenticated `/api/posts` routes require **social + nutrition + foodPosts**, ev
   (`components/explore.tsx`): its first photo or video still; a food, recipe or meal plan as kcal
   (per day for a plan) and a protein/carbs/fat bar; a training attachment as exercises, workouts or
   minutes; text alone as a quote.
+- `GET /search?q=&type=&diet=&maxKcal=&minProteinG=&cursor=` (LP-38): the same posts as Explore
+  (For You's scan, `scanPublic()`, no per-author cap), narrowed by words and filters. Words (2–80
+  characters, matched literally, any case) are looked for in the title, caption, the published
+  food's label, names and brands, and the training attachment's label, plan, workout and exercise
+  names. Filters are checked on each post as this viewer receives it (`matchesPostFilters()` in
+  `libs/shared/domain/src/lib/post-search.ts`): `type` (meal, recipe, mealPlan, training, photo),
+  a diet tag (#8), and kcal and protein per serving for one food, per day for a meal plan
+  (`postNutrition()`, the same numbers the Explore tile shows). Nothing private, friends-only,
+  from an unfindable author or held is ever found.
 - `GET /for-you?cursor=` (018) is the For You candidate source, separate from Wall. It also needs the `forYou` flag (off for production, on for internal and developer). It pages live, **public**, **original** posts newest first from authors who are `discoverable`, leaving out the viewer, anyone blocked in either direction and anyone the viewer muted; every row then passes the same `readable()` check as Wall (audience, blocks, author access, reports, deletion). Reposts are not candidates. A page holds at most 2 posts per author (`FOR_YOU_AUTHOR_CAP`); extras are skipped, not deferred, and stay on the profile. Its cursor has its own key, so a Wall cursor answers 400. Position is `(createdAt, _id)`, so an edit never moves a post, a post deleted or made non-public between pages is simply absent, and pages never repeat. Same 100-row scan bound and short-page cursor as Wall; no public posts gives `{posts: []}`. No ranking yet (that is #3).
 - `GET /:id` returns the complete permitted snapshot. Every read (detail, feed, a message's post card) signs fresh `media[].url`/`posterUrl` read links only after the audience check. They are signed at the start of the hour and valid for two, so a URL is stable (cacheable) for an hour and dies within two; someone dropped from the audience can never get a new one.
 - `PATCH /:id {title,caption,audience}` and `DELETE /:id` are owner-only; food facts and media stay immutable. A post with neither food nor media cannot be edited down to no text. `PATCH /:id/audience {audience}` is the header's quick audience switch, also owner-only.

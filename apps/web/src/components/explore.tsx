@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { FoodPost, PostPage } from '@life-portal/shared-types';
+import { postNutrition } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { useApi } from '../lib/hooks';
 import { Avatar } from './avatar';
@@ -31,8 +32,15 @@ import { ErrorNote } from './ui';
  * The posts come from `GET /posts/explore`: For You's public posts, newest first, without its
  * ranked session (so Explore never disturbs Home's feed).
  */
-export function ExploreGrid() {
-  const first = useApi<PostPage>('/posts/explore');
+export function ExploreGrid({
+  path = '/posts/explore',
+  empty = 'Nothing to explore yet. Public posts will show here.',
+}: {
+  /** LP-38: search results use the same grid (`/posts/search?…`). */
+  path?: string;
+  empty?: string;
+} = {}) {
+  const first = useApi<PostPage>(path);
   const [more, setMore] = useState<FoodPost[]>([]);
   const [next, setNext] = useState<string | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);
@@ -52,7 +60,7 @@ export function ExploreGrid() {
     setLoading(true);
     setError('');
     try {
-      const page = await api.get<PostPage>(`/posts/explore?cursor=${encodeURIComponent(cursor)}`);
+      const page = await api.get<PostPage>(`${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(cursor)}`);
       setMore((rows) => [...rows, ...page.posts]);
       setNext(page.nextCursor ?? null);
     } catch (caught) {
@@ -61,7 +69,14 @@ export function ExploreGrid() {
       busy.current = false;
       setLoading(false);
     }
-  }, [cursor]);
+  }, [cursor, path]);
+
+  // A new search starts again from its first page.
+  useEffect(() => {
+    setMore([]);
+    setNext(undefined);
+    setError('');
+  }, [path]);
 
   useEffect(() => {
     const node = sentinel.current;
@@ -77,7 +92,7 @@ export function ExploreGrid() {
   if (first.error) return null;
   if (!first.data) return <ExploreSkeleton />;
   if (!posts.length)
-    return <p className="py-10 text-center text-sm text-ink-muted">Nothing to explore yet. Public posts will show here.</p>;
+    return <p className="py-10 text-center text-sm text-ink-muted">{empty}</p>;
   return (
     <>
       <div className="columns-2 gap-1.5 sm:columns-3" aria-label="Explore">
@@ -139,20 +154,10 @@ function ExploreTile({ post, index }: { post: FoodPost; index: number }) {
     const look = post.recipe ? { ...FOOD.meal, label: 'Recipe' } : FOOD[post.kind];
     const Icon = look.icon;
     const days = post.kind === 'mealPlan' ? Math.max(1, post.days?.length ?? 1) : 1;
-    // A single food has no totals: its facts per 100, shown for one serving (or the amount eaten).
-    const single = !post.totalMacros && post.items.length === 1 ? post.items[0] : undefined;
-    const portion = single ? (single.amount ?? single.servingSize) / 100 : 0;
-    const macros =
-      post.totalMacros ??
-      (single
-        ? {
-            energyKcal: single.energyKcalPer100 * portion,
-            proteinG: (single.proteinMgPer100 * portion) / 1000,
-            carbG: (single.carbMgPer100 * portion) / 1000,
-            fatG: (single.fatMgPer100 * portion) / 1000,
-          }
-        : undefined);
-    const kcal = Math.round((post.totalKcal ?? macros?.energyKcal ?? 0) / days);
+    // Per serving for one food, per day for a plan: the same numbers search filters on.
+    const facts = postNutrition(post);
+    const kcal = Math.round(facts?.kcal ?? 0);
+    const macros = facts && facts.proteinG + facts.carbG + facts.fatG > 0 ? facts : undefined;
     return (
       <Link href={href} className={`${shell} bg-gradient-to-br p-3 ${look.tone}`}>
         <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide">

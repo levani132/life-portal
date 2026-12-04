@@ -266,7 +266,9 @@ three have moved into the numbered steps, because friends already use the app.
    by hand (the first six, high-protein to high-fibre, exist since #8: `postTopics()`). Image
    moderation exists since 039; matching known abuse images is still open. **Done (LP-38):**
    Explore on the Search tab, public posts as a grid of tiles (photo, a food's numbers, a plan's
-   shape, a quote), and people and pages as rows. Next: searching posts themselves, and filters.
+   shape, a quote), and people and pages as rows; posts found by words (title, caption, food and
+   exercise names) and filtered by type, diet tag, kcal and protein. Matching known abuse images
+   remains.
 13. **Payments, promoted posts and paid plans.** Anyone can pay to promote a post, or give a
     budget to several posts and let the system decide where it goes, the way the large networks
     do. It needs payments, a "Sponsored" label, a review of what is promoted, and enough people

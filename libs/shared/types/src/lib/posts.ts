@@ -458,3 +458,23 @@ export interface FeedPreferences {
   /** For You ignores the viewer's likes, comments and reposts before this ("Reset recommendations"). */
   recommendationsResetAt?: string;
 }
+
+// ------------------------------------------------------------------ post search (LP-38)
+
+/**
+ * What a post is, for searching: a meal (any food that is not a recipe or plan), a recipe, a meal
+ * plan, something from Training, or a post with photos or a video.
+ */
+export const POST_SEARCH_TYPES = ['meal', 'recipe', 'mealPlan', 'training', 'photo'] as const;
+export type PostSearchType = (typeof POST_SEARCH_TYPES)[number];
+/** `GET /posts/search`: words, and filters on what the post holds. All optional, combined with "and". */
+export interface PostSearchFilters {
+  q?: string;
+  type?: PostSearchType;
+  /** A diet tag's id without its prefix, e.g. `high-protein` (computed from the facts, #8). */
+  diet?: DietTopic;
+  /** At most this many kcal: per serving for one food, per day for a meal plan. */
+  maxKcal?: number;
+  /** At least this much protein, in grams, counted the same way. */
+  minProteinG?: number;
+}

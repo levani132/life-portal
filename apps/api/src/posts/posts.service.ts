@@ -22,6 +22,7 @@ import type {
   PostAuthor,
   PublicPostPreview,
   PostPage,
+  PostSearchFilters,
   PostPreview,
   PostReport,
   TrainingPostPreview,
@@ -37,8 +38,7 @@ import {
   publicationCalories,
   publicationMacros,
   postTopics,
-  followingAuthors,
-} from '@life-portal/shared-domain';
+  followingAuthors, matchesPostFilters, searchPattern } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { NutritionPublicationService } from '../nutrition/nutrition-publication.service';
 import { SocialService } from '../social/social.module';
@@ -672,9 +672,56 @@ export class PostsService {
    * FOR_YOU_AUTHOR_CAP posts per author; extras are skipped (they stay on the profile).
    */
   async forYou(userId: string, query: ForYouDto): Promise<PostPage> {
+    return this.scanPublic(userId, query.cursor, { perAuthor: FOR_YOU_AUTHOR_CAP });
+  }
+
+  /**
+   * LP-38: public posts found by words and filters, newest first, from the same posts as For You
+   * (discoverable authors, the same exclusions, every row through `readable()`). The words are
+   * matched in the title, the caption and the published food and training names; what a post holds
+   * (its type, diet tags, kcal, protein) is checked on the post as this viewer receives it.
+   */
+  async search(userId: string, query: PostSearchFilters & { cursor?: string }): Promise<PostPage> {
+    const pattern = searchPattern(query.q);
+    const words = pattern ? new RegExp(pattern, 'i') : undefined;
+    const match = {
+      ...(words
+        ? {
+            $or: [
+              { title: words },
+              { caption: words },
+              { 'publication.label': words },
+              { 'publication.items.name': words },
+              { 'publication.items.brand': words },
+              { 'training.label': words },
+              { 'training.plan.name': words },
+              { 'training.workout.name': words },
+              { 'training.exercises.name': words },
+            ],
+          }
+        : {}),
+      ...(query.type === 'photo' ? { 'media.0': { $exists: true } } : {}),
+      ...(query.type === 'training' ? { training: { $exists: true } } : {}),
+      ...(query.type === 'meal' || query.type === 'recipe' || query.type === 'mealPlan' || query.diet || query.maxKcal !== undefined || query.minProteinG !== undefined
+        ? { publication: { $exists: true } }
+        : {}),
+    };
+    return this.scanPublic(userId, query.cursor, { match, keep: (post) => matchesPostFilters(post, query) });
+  }
+
+  /**
+   * For You's scan, shared by Explore and search: live, public, original posts newest first, from
+   * discoverable authors not excluded, each read with `readable()`. `match` narrows the query,
+   * `keep` the posts read, `perAuthor` caps each author on a page.
+   */
+  private async scanPublic(
+    userId: string,
+    cursorValue: string | undefined,
+    options: { match?: Record<string, unknown>; keep?: (post: FoodPost) => boolean; perAuthor?: number } = {},
+  ): Promise<PostPage> {
     await this.forYouGate(userId);
     const { excluded, notInterested } = await this.forYouFilter(userId);
-    let cursor = this.cursor(query.cursor, 'forYou');
+    let cursor = this.cursor(cursorValue, 'forYou');
     let scanned = 0;
     const visible: FoodPost[] = [];
     const perAuthor = new Map<string, number>();
@@ -687,13 +734,17 @@ export class PostsService {
           deleted: { $ne: true },
           ...ORIGINAL,
           userId: { $nin: excluded },
+          ...(options.match ?? {}),
+          // The page's position; beside the words' own $or (search) it goes under $and.
           ...(cursor
-            ? {
-                $or: [
-                  { createdAt: { $lt: cursor.date } },
-                  { createdAt: cursor.date, _id: { $lt: cursor.id } },
-                ],
-              }
+            ? options.match?.['$or']
+              ? { $and: [{ $or: [{ createdAt: { $lt: cursor.date } }, { createdAt: cursor.date, _id: { $lt: cursor.id } }] }] }
+              : {
+                  $or: [
+                    { createdAt: { $lt: cursor.date } },
+                    { createdAt: cursor.date, _id: { $lt: cursor.id } },
+                  ],
+                }
             : {}),
         })
         .sort({ createdAt: -1, _id: -1 })
@@ -713,13 +764,15 @@ export class PostsService {
         const author = authors[at];
         if (!author) continue;
         const count = perAuthor.get(row.userId) ?? 0;
-        if (count >= FOR_YOU_AUTHOR_CAP) continue;
+        if (options.perAuthor !== undefined && count >= options.perAuthor) continue;
         if (visible.length === PAGE_SIZE && visibleCursor)
           return {
             posts: visible,
             nextCursor: this.encode(visibleCursor, 'forYou'),
           };
-        visible.push(await this.dto(row, author, userId, true));
+        const post = await this.dto(row, author, userId, true);
+        if (options.keep && !options.keep(post)) continue;
+        visible.push(post);
         perAuthor.set(row.userId, count + 1);
         visibleCursor = row;
       }

@@ -56,7 +56,26 @@ test('Search shows Explore tiles, and people and pages as rows', async ({ page }
   await snap(page, '17-explore-dark');
   await page.emulateMedia({ colorScheme: 'light' });
 
-  await page.getByLabel('Search people and pages').fill('Explore Comics');
+  // Filters: a type, then a kcal limit the 420 kcal oats do not meet.
+  await page.getByRole('button', { name: 'Training', exact: true }).click();
+  const posts = page.getByLabel('Posts');
+  await expect(posts.getByText('Strong in 8 weeks')).toBeVisible();
+  await expect(posts.getByText('Overnight oats')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Meals', exact: true }).click();
+  await expect(posts.getByText('Overnight oats').first()).toBeVisible();
+  await snap(page, '17-search-filter');
+  await page.getByRole('button', { name: 'Under 400 kcal' }).click();
+  await expect(posts.getByText('No public posts match these filters yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Under 600 kcal' }).click();
+  await expect(posts.getByText('Overnight oats').first()).toBeVisible();
+  await page.getByRole('button', { name: /Under 600 kcal/ }).click();
+  await page.getByRole('button', { name: /Meals/ }).click();
+
+  // Words find posts by what they hold (an exercise in a plan) as well as people.
+  await page.getByLabel('Search people, pages and posts').fill('squat');
+  await expect(posts.getByText('Strong in 8 weeks')).toBeVisible();
+
+  await page.getByLabel('Search people, pages and posts').fill('Explore Comics');
   const row = page.getByRole('link', { name: /Explore Comics/ });
   await expect(row).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add friend' })).toHaveCount(0);
