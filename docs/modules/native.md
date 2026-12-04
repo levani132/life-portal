@@ -347,6 +347,12 @@ JPEG data URL, never mirrored, at most 2400 px long; Android writes it to the ca
 cannot carry it). It then goes through `workoutPhotoDraft` like any photo, which re-draws it (and so
 drops its metadata). The website and builds without the plugin keep the web camera.
 
+On iPhone, the post camera's glass library button and the composer's "Add photos" open the photo
+library with `LpCamera.pickPhotos` (PHPicker) instead of the web file input (LP-180): the input's
+"Photo Library / Take Photo / Choose Files" menu, anchored over the native glass button, left the
+button's pressed glass on screen beside it. Photos come back as JPEG data URLs (≤ 2400 px) and go
+through `addFiles` like chosen files. Android keeps the file input, which opens its picker directly.
+
 ## Builds (LP-145)
 
 `apps/mobile/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is

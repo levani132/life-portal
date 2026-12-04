@@ -59,6 +59,7 @@ import { ErrorNote, Spinner } from './ui';
 import { requestNotificationOffer } from './notifications';
 import { NativeGlassButton } from './native-glass-button';
 import { fetchStoredFile } from '../lib/stored-file';
+import { canPickNatively, pickNativePhotos } from '../lib/native-camera';
 
 const audiences = {
   private: { label: 'Only me', icon: Lock },
@@ -273,7 +274,15 @@ export function PostComposer({
     },
     [startUpload],
   );
-  async function addFiles(files: FileList | null) {
+  /** The library: on iPhone the system picker directly (LP-180), elsewhere the file input. */
+  const openLibrary = () => {
+    if (!canPickNatively()) return library.current?.click();
+    void pickNativePhotos(Math.max(1, MAX_POST_MEDIA - attachments.length)).then((files) => {
+      if (files.length) void addFiles(files);
+    });
+  };
+
+  async function addFiles(files: FileList | File[] | null) {
     if (!files) return;
     const room = MAX_POST_MEDIA - attachments.length;
     const chosen = Array.from(files).filter((file) => file.type.startsWith('image/') || !file.type);
@@ -771,7 +780,7 @@ export function PostComposer({
           )}
           {mediaAvailable && (
             <>
-              <ToolButton label="Add photos" disabled={atLimit} onClick={() => library.current?.click()}>
+              <ToolButton label="Add photos" disabled={atLimit} onClick={openLibrary}>
                 <ImagePlus size={21} />
               </ToolButton>
               {camera === 'hidden' && (
@@ -827,7 +836,7 @@ export function PostComposer({
           <CameraView
             active={cameraVisible}
             onCapture={add}
-            onLibrary={() => library.current?.click()}
+            onLibrary={openLibrary}
             disabled={atLimit}
             top={
               <div

@@ -1,6 +1,7 @@
 'use client';
 
 import { registerPlugin } from '@capacitor/core';
+import { nativePlatform, nativePluginAvailable } from './native';
 
 /**
  * LP-179: the phone's own camera screen (`LpCameraPlugin.swift`, `LpCameraActivity.kt`), for
@@ -18,6 +19,7 @@ interface LpCameraPlugin {
     timer: number;
     guideOpacity: number;
   }): Promise<{ result: 'photo' | 'cancel' | 'denied'; dataUrl?: string }>;
+  pickPhotos(options: { limit: number }): Promise<{ photos: string[] }>;
 }
 
 const LpCamera = registerPlugin<LpCameraPlugin>('LpCamera');
@@ -35,4 +37,18 @@ export function dataUrlToBlob(dataUrl: string): Blob {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return new Blob([bytes], { type });
+}
+
+/**
+ * LP-180: the iPhone photo library straight from a glass button, without the web file input's
+ * "Photo Library / Take Photo / Choose Files" menu (and the glass press left behind under it).
+ * Null where the app cannot: then the web input is used, from the same tap.
+ */
+export function canPickNatively(): boolean {
+  return nativePlatform() === 'ios' && nativePluginAvailable('LpCamera');
+}
+
+export async function pickNativePhotos(limit: number): Promise<File[]> {
+  const { photos } = await LpCamera.pickPhotos({ limit }).catch(() => ({ photos: [] as string[] }));
+  return photos.map((dataUrl, index) => new File([dataUrlToBlob(dataUrl)], `photo-${index + 1}.jpg`, { type: 'image/jpeg' }));
 }

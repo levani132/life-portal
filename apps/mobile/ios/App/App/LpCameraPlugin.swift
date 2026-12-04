@@ -21,7 +21,30 @@ public class LpCameraPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "LpCamera"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "capture", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pickPhotos", returnType: CAPPluginReturnPromise),
     ]
+
+    private var picker: LpPhotoPicker?
+
+    /// LP-180: the photo library straight away (PHPicker: no permission, no "Take Photo / Choose
+    /// Files" menu), for the camera's glass library button. `{photos: [dataUrl]}`, JPEG, at most
+    /// 2400 px on the long edge; none when the person cancels.
+    @objc func pickPhotos(_ call: CAPPluginCall) {
+        let limit = max(1, min(call.getInt("limit") ?? 1, 10))
+        DispatchQueue.main.async {
+            var configuration = PHPickerConfiguration()
+            configuration.filter = .images
+            configuration.selectionLimit = limit
+            let controller = PHPickerViewController(configuration: configuration)
+            let picker = LpPhotoPicker { photos in
+                call.resolve(["photos": photos])
+                self.picker = nil
+            }
+            self.picker = picker
+            controller.delegate = picker
+            self.bridge?.viewController?.present(controller, animated: true)
+        }
+    }
 
     @objc func capture(_ call: CAPPluginCall) {
         let options = LpCameraOptions(
@@ -435,5 +458,45 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
             shutter.heightAnchor.constraint(equalToConstant: 68),
             timerButton.heightAnchor.constraint(equalToConstant: 44),
         ])
+    }
+}
+
+/// LP-180: collects the chosen photos as JPEG data URLs, in the order picked.
+final class LpPhotoPicker: NSObject, PHPickerViewControllerDelegate {
+    private let done: ([String]) -> Void
+
+    init(done: @escaping ([String]) -> Void) {
+        self.done = done
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        let providers = results.map(\.itemProvider).filter { $0.canLoadObject(ofClass: UIImage.self) }
+        if providers.isEmpty { return done([]) }
+        var photos = [String?](repeating: nil, count: providers.count)
+        let lock = NSLock()
+        let group = DispatchGroup()
+        for (index, provider) in providers.enumerated() {
+            group.enter()
+            provider.loadObject(ofClass: UIImage.self) { object, _ in
+                let encoded = (object as? UIImage).flatMap(LpPhotoPicker.jpeg)
+                lock.lock()
+                photos[index] = encoded
+                lock.unlock()
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { self.done(photos.compactMap { $0 }) }
+    }
+
+    static func jpeg(_ image: UIImage) -> String? {
+        let size = image.size
+        let scale = min(1, maxEdge / max(size.width, size.height))
+        let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let drawn = UIGraphicsImageRenderer(size: target, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
+        guard let data = drawn.jpegData(compressionQuality: 0.9) else { return nil }
+        return "data:image/jpeg;base64,\(data.base64EncodedString())"
     }
 }
