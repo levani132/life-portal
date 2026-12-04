@@ -9,8 +9,8 @@ import { NATIVE_BUILD, SITE_URL } from '../lib/native-build';
 import { startLiveUpdates } from '../lib/live-update';
 import { startTextScale } from '../lib/text-scale';
 import { startKeyboardReveal } from '../lib/keyboard-reveal';
-import { WIDGET_LOG_EVENT, startWidgetSync } from '../lib/native-widgets';
-import { WIDGET_START_EVENT } from '../lib/training-workout';
+import { requestWidgetLog, startWidgetSync } from '../lib/native-widgets';
+import { requestWidgetStart, widgetStartFrom } from '../lib/training-workout';
 
 /**
  * LP-70: inside the native app, marks the page (`<html data-native="ios|android">`, for styles;
@@ -33,7 +33,17 @@ export function NativeShell() {
     let remove: (() => Promise<void>) | undefined;
     void import('@capacitor/app')
       .then(async ({ App }) => {
-        open((await App.getLaunchUrl())?.url);
+        // The launch link stays the same for the app's life: a reload of the page (a live update)
+        // must not open it again, or a widget's Start would start another workout.
+        const launch = (await App.getLaunchUrl())?.url;
+        let seen: string | null = null;
+        try {
+          seen = sessionStorage.getItem('lp.launchUrl');
+          if (launch) sessionStorage.setItem('lp.launchUrl', launch);
+        } catch {
+          // No storage: open it, as before.
+        }
+        if (launch !== seen) open(launch);
         return App.addListener('appUrlOpen', ({ url }) => open(url));
       })
       .then((handle) => {
@@ -132,7 +142,17 @@ export function androidBack(canGoBack: boolean, leave: () => void): void {
  * mounted (tabs never unmount), so those are told as well.
  */
 function openWidgetPath(router: { push: (path: string) => void }, path: string) {
+  const query = path.includes('?') ? path.slice(path.indexOf('?')) : '';
+  const start = path.startsWith('/training?') ? widgetStartFrom(query) : null;
+  if (start) {
+    router.push('/training');
+    requestWidgetStart(start);
+    return;
+  }
+  if (path.startsWith('/nutrition?') && new URLSearchParams(query).get('log') === '1') {
+    router.push('/nutrition');
+    requestWidgetLog();
+    return;
+  }
   router.push(path);
-  if (path.startsWith('/training?start=')) window.setTimeout(() => window.dispatchEvent(new Event(WIDGET_START_EVENT)), 50);
-  if (path.startsWith('/nutrition?log=1')) window.setTimeout(() => window.dispatchEvent(new Event(WIDGET_LOG_EVENT)), 50);
 }

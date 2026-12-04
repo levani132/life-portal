@@ -22,8 +22,21 @@ interface LpWidgetsPlugin {
 const LpWidgets = registerPlugin<LpWidgetsPlugin>('LpWidgets');
 const available = () => nativePluginAvailable('LpWidgets');
 
-/** LP-143: the food widget's + opens `/nutrition?log=1`; Food, already mounted, is told too. */
+/**
+ * LP-143: the food widget's + opens `/nutrition?log=1`. Like Start, it becomes a one-time request
+ * that Food takes once (mounted already, or when it mounts).
+ */
 export const WIDGET_LOG_EVENT = 'lp:widget-log-food';
+let pendingLog = false;
+export function requestWidgetLog(): void {
+  pendingLog = true;
+  window.dispatchEvent(new Event(WIDGET_LOG_EVENT));
+}
+export function takeWidgetLog(): boolean {
+  const asked = pendingLog;
+  pendingLog = false;
+  return asked;
+}
 
 let running: Promise<void> | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;

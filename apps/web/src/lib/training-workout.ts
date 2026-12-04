@@ -191,10 +191,23 @@ export const OPEN_WORKOUT_EVENT = 'training:open-workout';
  */
 export const OPEN_PLAN_EVENT = 'lp:open-training-plan';
 /**
- * LP-143: the phone's workout widget's Start opens `/training?start=<planId>.<planWorkoutId>`;
- * the Training page starts that workout (as Home's Play does) and drops the parameter.
+ * LP-143: the phone's workout widget's Start opens `/training?start=<planId>.<planWorkoutId>`.
+ * The shell turns it into a one-time request (`requestWidgetStart`) and opens plain `/training`;
+ * the Training page takes the request once (`takeWidgetStart`) and starts that workout, as Home's
+ * Play does. Never read from the address: the router keeps it, and reading it again would start
+ * a new workout right after one is discarded.
  */
 export const WIDGET_START_EVENT = 'lp:widget-start-workout';
+let pendingStart: { planId: string; planWorkoutId: string } | null = null;
+export function requestWidgetStart(from: { planId: string; planWorkoutId: string }): void {
+  pendingStart = from;
+  window.dispatchEvent(new Event(WIDGET_START_EVENT));
+}
+export function takeWidgetStart(): { planId: string; planWorkoutId: string } | null {
+  const from = pendingStart;
+  pendingStart = null;
+  return from;
+}
 export function widgetStartFrom(search: string): { planId: string; planWorkoutId: string } | null {
   const [planId, planWorkoutId] = (new URLSearchParams(search).get('start') ?? '').split('.');
   return planId && planWorkoutId && /^[a-z0-9-]{6,64}$/i.test(planId) && /^[a-z0-9-]{6,64}$/i.test(planWorkoutId) ? { planId, planWorkoutId } : null;

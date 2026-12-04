@@ -21,7 +21,7 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { formatDuration, useWorkoutDay } from '../../lib/training';
 import { useHistoryPage, useSessionDetail } from '../../lib/training-offline';
-import { OPEN_PLAN_EVENT, OPEN_WORKOUT_EVENT, WIDGET_START_EVENT, setWorkoutOnScreen, widgetStartFrom } from '../../lib/training-workout';
+import { OPEN_PLAN_EVENT, OPEN_WORKOUT_EVENT, WIDGET_START_EVENT, setWorkoutOnScreen, takeWidgetStart } from '../../lib/training-workout';
 import { useCurrentSession, useStartWorkout } from '../../lib/training-offline';
 
 const TABS: readonly { id: 'workout' | 'plans' | 'history' | 'exercises'; label: string; icon: LucideIcon }[] = [
@@ -52,21 +52,21 @@ function Training() {
   // LP-143: Start on the phone's workout widget: the workout starts here, once per tap.
   const { start: startWorkout } = useStartWorkout();
   const { data: openSession } = useCurrentSession();
-  const openRef = useRef(openSession);
-  openRef.current = openSession;
+  const latest = useRef({ openSession, startWorkout });
+  latest.current = { openSession, startWorkout };
   useEffect(() => {
+    // Taken once: a request is never acted on twice.
     const fromWidget = () => {
-      const from = widgetStartFrom(window.location.search);
+      const from = takeWidgetStart();
       if (!from) return;
-      window.history.replaceState(null, '', '/training');
       setTab('workout');
       // A workout already open is the one to carry on with.
-      if (!openRef.current) void startWorkout(from);
+      if (!latest.current.openSession) void latest.current.startWorkout(from);
     };
     fromWidget();
     window.addEventListener(WIDGET_START_EVENT, fromWidget);
     return () => window.removeEventListener(WIDGET_START_EVENT, fromWidget);
-  }, [startWorkout]);
+  }, []);
   const [settings, setSettings] = useState(false);
   const today = useWorkoutDay()();
   // The same summary the hero reads. On the Workout tab an open workout's header replaces the hero.
