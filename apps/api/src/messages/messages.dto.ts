@@ -13,7 +13,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { MAX_MESSAGE_LENGTH, MAX_MESSAGE_MEDIA } from '@life-portal/shared-types';
+import { GROUP_LIMITS, MAX_MESSAGE_LENGTH, MAX_MESSAGE_MEDIA } from '@life-portal/shared-types';
 
 export class OpenConversationDto {
   @IsMongoId() userId!: string;
@@ -65,3 +65,19 @@ export class OnlineSettingDto {
   @IsBoolean() show!: boolean;
 }
 
+
+/** Spec 057: a new group: its name (and emoji) and the creator's friends in it. */
+export class CreateGroupDto {
+  @IsString() @MaxLength(GROUP_LIMITS.title) title!: string;
+  @IsOptional() @IsString() @MaxLength(16) emoji?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(GROUP_LIMITS.members - 1) @IsMongoId({ each: true }) memberIds!: string[];
+}
+
+export class UpdateGroupDto {
+  @IsOptional() @IsString() @MaxLength(GROUP_LIMITS.title) title?: string;
+  @IsOptional() @IsString() @MaxLength(16) emoji?: string;
+}
+
+export class AddMembersDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(GROUP_LIMITS.members - 1) @IsMongoId({ each: true }) userIds!: string[];
+}

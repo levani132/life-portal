@@ -33,6 +33,8 @@ export const FEATURE_IDS = [
   'tournaments',
   'trainingPosts',
   'pages',
+  /** Spec 057: group chats (and, next, challenges). */
+  'groups',
 ] as const;
 export type FeatureId = (typeof FEATURE_IDS)[number];
 export type FeatureAccess = Record<FeatureId, boolean>;
@@ -178,4 +180,5 @@ export const FEATURES: { id: FeatureId; name: string }[] = [
   { id: 'tournaments', name: 'Strength tournaments' },
   { id: 'trainingPosts', name: 'Training posts and copying' },
   { id: 'pages', name: 'Pages' },
+  { id: 'groups', name: 'Groups and challenges' },
 ];

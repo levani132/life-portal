@@ -223,7 +223,34 @@ export class AccountService {
     await this.store.deleteMany('team_task_comments', { authorId: userId });
     // Spec 045: invitations to or from the account, and those of a page being deleted.
     await this.store.deleteMany('page_invites', { $or: [{ personId: userId }, { invitedBy: userId }, { pageId: userId }] });
-    const conversationIds = (await this.store.find('conversations', { memberIds: userId })).map((row) => String(row['_id']));
+    // Spec 057: a group goes on without the account: it leaves, its own messages (and photos)
+    // go, and an empty group goes entirely. A direct chat goes with its messages, as before.
+    const inConversations = await this.store.find('conversations', { memberIds: userId });
+    const groupIds = inConversations.filter((row) => row['kind'] === 'group').map((row) => String(row['_id']));
+    if (groupIds.length) {
+      const own = await this.store.find('messages', { conversationId: { $in: groupIds }, senderId: userId });
+      const ownMedia = own.filter((row) => Array.isArray(row['media']));
+      if (ownMedia.length) {
+        const keys = storageKeysIn(ownMedia, new Set<string>());
+        if (this.storage.configured) await Promise.all([...keys].map((key) => this.storage.delete(key)));
+        await this.store.deleteMany('post_media', { postId: { $in: ownMedia.map((row) => `msg:${String(row['_id'])}`) } });
+      }
+      await this.store.deleteMany('messages', { conversationId: { $in: groupIds }, senderId: userId });
+      await this.store.updateMany('conversations', { _id: { $in: groupIds.map((id) => new Types.ObjectId(id)) } }, { $pull: { memberIds: userId, members: { userId } } });
+      const empty = (await this.store.find('conversations', { _id: { $in: groupIds.map((id) => new Types.ObjectId(id)) }, memberIds: { $size: 0 } })).map((row) => String(row['_id']));
+      if (empty.length) {
+        const left = (await this.store.find('messages', { conversationId: { $in: empty } })).filter((row) => Array.isArray(row['media']));
+        if (left.length) {
+          const keys = storageKeysIn(left, new Set<string>());
+          if (this.storage.configured) await Promise.all([...keys].map((key) => this.storage.delete(key)));
+          await this.store.deleteMany('post_media', { postId: { $in: left.map((row) => `msg:${String(row['_id'])}`) } });
+        }
+        await this.store.deleteMany('messages', { conversationId: { $in: empty } });
+        await this.store.deleteMany('conversations', { _id: { $in: empty.map((id) => new Types.ObjectId(id)) } });
+      }
+    }
+    const directRows = inConversations.filter((row) => row['kind'] !== 'group');
+    const conversationIds = directRows.map((row) => String(row['_id']));
     if (conversationIds.length) {
       // LP-84: photos in those conversations go with them, whoever sent them.
       const withMedia = (await this.store.find('messages', { conversationId: { $in: conversationIds } })).filter((row) => Array.isArray(row['media']));
@@ -233,7 +260,7 @@ export class AccountService {
         await this.store.deleteMany('post_media', { postId: { $in: withMedia.map((row) => `msg:${String(row['_id'])}`) } });
       }
       await this.store.deleteMany('messages', { conversationId: { $in: conversationIds } });
-      await this.store.deleteMany('conversations', { memberIds: userId });
+      await this.store.deleteMany('conversations', { _id: { $in: directRows.map((row) => row['_id']) } });
     }
     await this.store.updateMany('tournament_groups', { memberIds: userId }, { $pull: { memberIds: userId, results: { userId } } });
 

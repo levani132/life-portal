@@ -19,7 +19,7 @@ export type LiveEvent =
   /** Someone you chat with came online or went away (both of you show it). */
   | { type: 'presence'; userId: string; online: boolean }
   /** The other member is typing in this conversation. */
-  | { type: 'typing'; conversationId: string }
+  | { type: 'typing'; conversationId: string; userId?: string }
   /** (Re)connected: whatever happened while it was down, screens read again once. */
   | { type: 'resync' };
 

@@ -15,7 +15,9 @@ import { MealScansService } from '../nutrition/meal-scans';
 import type { AttachedMedia } from '../posts/posts.schemas';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, isValidObjectId } from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import {
+  GROUP_LIMITS,
   MESSAGE_PAGE,
   MESSAGE_RATE_PER_MINUTE,
   type CannotSendReason,
@@ -23,6 +25,7 @@ import {
   type ChatPerson,
   type ConversationView,
   type FeatureAccess,
+  type GroupInfo,
   type InboxEntry,
   type MessagesPage,
   type SharedPostCard,
@@ -54,6 +57,8 @@ const CANNOT_SEND: Record<CannotSendReason, string> = {
   blocked: 'You can’t message this person.',
   feature: 'Messages aren’t available for this conversation.',
 };
+
+type GroupEvent = NonNullable<Message['event']>;
 
 /** Thrown when a member sends faster than MESSAGE_RATE_PER_MINUTE. */
 class TooFast extends HttpException {
@@ -133,6 +138,21 @@ export class MessagesService implements OnModuleInit {
     return canMessage({ connection, accessA, accessB, page: { aIsPage, bIsPage, bLastWroteToA, now: this.now() } });
   }
 
+  /**
+   * Whether `userId` may write in this conversation. Direct: the friendship rules above. A group
+   * (spec 057): being a member (checked by `mine()`) with messages and groups switched on.
+   */
+  private async cannotSendIn(userId: string, row: ConversationRow): Promise<CannotSendReason | null> {
+    if (row.kind !== 'group') return this.cannotSend(userId, this.other(row, userId));
+    const access = await this.accessFor(userId);
+    return access?.messages && access.groups ? null : 'feature';
+  }
+
+  /** Everyone in the conversation but `userId`. */
+  private others(row: ConversationRow, userId: string): string[] {
+    return row.memberIds.filter((id) => id !== userId);
+  }
+
   /** When `from` last wrote to `to` (an unsent message counts: it was written). */
   private async lastWrote(from: string, to: string): Promise<Date | null> {
     const row = await this.conversations.findOne({ kind: 'direct', pair: pairKey(from, to) }).select('_id').lean();
@@ -198,6 +218,18 @@ export class MessagesService implements OnModuleInit {
 
   async view(userId: string, id: string): Promise<ConversationView> {
     const row = await this.mine(userId, id);
+    if (row.kind === 'group') {
+      const [group, reason] = await Promise.all([this.groupInfo(row), this.cannotSendIn(userId, row)]);
+      return {
+        id: String(row._id),
+        other: { userId: '', displayName: group.title, username: '' },
+        group,
+        canSend: !reason,
+        ...(reason ? { cannotSendReason: reason } : {}),
+        muted: this.member(row, userId)?.muted === true,
+        otherReads: this.otherReads(row, userId),
+      };
+    }
     const otherId = this.other(row, userId);
     const [people, reason] = await Promise.all([
       this.people([otherId]),
@@ -245,15 +277,22 @@ export class MessagesService implements OnModuleInit {
     }
   }
 
-  private async dto(row: MessageRow, viewerId: string): Promise<ChatMessage> {
+  /**
+   * `people` (spec 057, groups): who wrote it, and the names an event line needs. Absent in a
+   * direct chat, where the header already says who.
+   */
+  private async dto(row: MessageRow, viewerId: string, people?: Map<string, ChatPerson>): Promise<ChatMessage> {
     const mine = row.senderId === viewerId;
+    const sender = people && !mine && row.kind !== 'event' ? this.person(people, row.senderId) : undefined;
     const base = {
       id: String(row._id),
       ...(mine ? { requestId: row.requestId } : {}),
       mine,
       ...(row.byPerson ? { byPerson: true } : {}),
+      ...(sender ? { sender } : {}),
       createdAt: row.createdAt.toISOString(),
     };
+    if (row.kind === 'event' && row.event) return { ...base, kind: 'event', text: eventText(row.senderId, row.event, viewerId, people ?? new Map()) };
     if (row.unsentAt) return { ...base, kind: 'unsent' };
     if (row.kind === 'post' && row.postId)
       return { ...base, kind: 'post', post: await this.card(viewerId, row.postId) };
@@ -264,17 +303,18 @@ export class MessagesService implements OnModuleInit {
   }
 
   async page(userId: string, id: string, before?: string): Promise<MessagesPage> {
-    await this.mine(userId, id);
+    const conversation = await this.mine(userId, id);
     const rows = await this.messages
       .find({ conversationId: id, ...(before ? { _id: { $lt: before } } : {}) })
       .sort({ _id: -1 })
       .limit(MESSAGE_PAGE + 1)
       .lean();
     const page = rows.slice(0, MESSAGE_PAGE);
-    const messages = await Promise.all(page.reverse().map((row) => this.dto(row, userId)));
+    const { people, shown } = await this.forGroup(conversation, userId, page);
+    const messages = await Promise.all(shown.reverse().map((row) => this.dto(row, userId, people)));
     return {
       messages,
-      ...(rows.length > MESSAGE_PAGE ? { nextBefore: messages[0].id } : {}),
+      ...(rows.length > MESSAGE_PAGE ? { nextBefore: String(page[page.length - 1]._id) } : {}),
     };
   }
 
@@ -290,14 +330,14 @@ export class MessagesService implements OnModuleInit {
   ): Promise<SyncResult> {
     const row = await this.mine(userId, id);
     const now = this.now();
-    const otherId = this.other(row, userId);
+    const otherIds = this.others(row, userId);
     const readBefore = this.member(row, userId)?.lastReadAt;
     await this.conversations.updateOne(
       { _id: id, 'members.userId': userId },
       { $set: { 'members.$.lastReadAt': now, 'members.$.viewingAt': now } },
     );
     // Live: the other member sees "read" at once, only when something of theirs was unread.
-    if (this.live && (await this.messages.exists(this.unreadFilter(id, userId, readBefore)))) this.live.publish([otherId], { type: 'chat', conversationId: id });
+    if (this.live && (await this.messages.exists(this.unreadFilter(id, userId, readBefore)))) this.live.publish(otherIds, { type: 'chat', conversationId: id });
     const [fresh, unsent, reason] = await Promise.all([
       after
         ? this.messages
@@ -312,13 +352,15 @@ export class MessagesService implements OnModuleInit {
             .select('_id')
             .lean()
         : Promise.resolve([] as { _id: Types.ObjectId }[]),
-      this.cannotSend(userId, otherId),
+      this.cannotSendIn(userId, row),
     ]);
-    const otherLastReadAt = this.member(row, otherId)?.lastReadAt;
+    const otherLastReadAt = row.kind === 'group' ? undefined : this.member(row, otherIds[0] ?? userId)?.lastReadAt;
+    const { people, shown } = await this.forGroup(row, userId, fresh);
     return {
-      messages: await Promise.all(fresh.map((m) => this.dto(m, userId))),
+      messages: await Promise.all(shown.map((m) => this.dto(m, userId, people))),
       unsentIds: unsent.map((m) => String(m._id)),
       ...(otherLastReadAt ? { otherLastReadAt: otherLastReadAt.toISOString() } : {}),
+      ...(row.kind === 'group' ? { otherReads: this.otherReads(row, userId) } : {}),
       canSend: !reason,
       serverTime: now.toISOString(),
     };
@@ -341,8 +383,8 @@ export class MessagesService implements OnModuleInit {
     if (!withMedia && (dto.text === undefined) === (dto.postId === undefined))
       throw new BadRequestException('Send either a message or a post.');
     if (withMedia && dto.postId) throw new BadRequestException('Send photos or a post, not both.');
-    const otherId = this.other(row, userId);
-    const reason = await this.cannotSend(userId, otherId);
+    const otherIds = this.others(row, userId);
+    const reason = await this.cannotSendIn(userId, row);
     if (reason) throw new ForbiddenException(CANNOT_SEND[reason]);
     const now = this.now();
     const recent = await this.messages.countDocuments({
@@ -354,8 +396,8 @@ export class MessagesService implements OnModuleInit {
       const card = await this.card(userId, dto.postId);
       if ('unavailable' in card)
         throw new BadRequestException('You can only send posts you can see.');
-      // A link-only post opens for the person it is sent to.
-      await this.posts.shareWith(userId, dto.postId, otherId);
+      // A link-only post opens for the people it is sent to.
+      for (const otherId of otherIds) await this.posts.shareWith(userId, dto.postId, otherId);
     }
     // LP-84: each upload checked (finished, its size and type) and reserved for this request.
     const media = options.preparedMedia?.length
@@ -392,19 +434,24 @@ export class MessagesService implements OnModuleInit {
         { _id: id, 'members.userId': userId },
         { $set: { 'members.$.lastReadAt': now, 'members.$.viewingAt': now } },
       );
-      // Live: the other member, and the sender's other devices, read it now.
-      this.live?.publish([otherId, userId], { type: 'chat', conversationId: id });
+      // Live: the other members, and the sender's other devices, read it now.
+      this.live?.publish([...otherIds, userId], { type: 'chat', conversationId: id });
       const actor = await this.social.own(userId);
+      // Spec 057: in a group, blocked people do not hear from each other.
+      const blocked = row.kind === 'group' ? new Set(await this.graph.blockedUserIds(userId)) : new Set<string>();
       // Not awaited: a failing push service never fails the send.
-      void this.notifications.notify({
-        type: 'message',
-        recipientId: otherId,
-        actorId: userId,
-        actorName: actor.displayName,
-        targetId: id,
-        messageKind: stored.kind,
-        ...(stored.text ? { messageText: stored.text } : {}),
-      });
+      for (const otherId of otherIds.filter((other) => !blocked.has(other))) {
+        void this.notifications.notify({
+          type: 'message',
+          recipientId: otherId,
+          actorId: userId,
+          actorName: actor.displayName,
+          targetId: id,
+          messageKind: stored.kind === 'event' ? 'text' : stored.kind,
+          ...(stored.text ? { messageText: stored.text } : {}),
+          ...(row.kind === 'group' && row.title ? { groupTitle: row.title } : {}),
+        });
+      }
     }
     return this.dto(stored, userId);
   }
@@ -448,7 +495,7 @@ export class MessagesService implements OnModuleInit {
   /** Copies are made only where the message could be sent anyway. */
   private async mayWrite(userId: string, conversationId: string) {
     const row = await this.mine(userId, conversationId);
-    const reason = await this.cannotSend(userId, this.other(row, userId));
+    const reason = await this.cannotSendIn(userId, row);
     if (reason) throw new ForbiddenException(CANNOT_SEND[reason]);
   }
 
@@ -467,7 +514,7 @@ export class MessagesService implements OnModuleInit {
     // LP-196: the newest message unsent: its notification goes from the other phone too. (An older
     // one was replaced on the phone by a newer message's notification already.)
     const newest = await this.messages.findOne({ conversationId: id }).sort({ createdAt: -1, _id: -1 }).select('_id').lean();
-    if (newest && String(newest._id) === messageId) void this.notifications.retract({ type: 'message', recipientId: this.other(row, userId), actorId: userId, targetId: id });
+    if (newest && String(newest._id) === messageId) for (const otherId of this.others(row, userId)) void this.notifications.retract({ type: 'message', recipientId: otherId, actorId: userId, targetId: id });
     this.live?.publish(row.memberIds ?? [userId, this.other(row, userId)], { type: 'chat', conversationId: id });
     return { success: true };
   }
@@ -476,7 +523,8 @@ export class MessagesService implements OnModuleInit {
 
   /** The people this account has a conversation with (two-member conversations). */
   private async partners(userId: string): Promise<string[]> {
-    const rows = await this.conversations.find({ memberIds: userId }).select('memberIds').limit(500).lean<{ memberIds: string[] }[]>();
+    // Direct chats only: a group (spec 057) does not make its members see each other online.
+    const rows = await this.conversations.find({ memberIds: userId, kind: 'direct' }).select('memberIds').limit(500).lean<{ memberIds: string[] }[]>();
     return [...new Set(rows.flatMap((row) => row.memberIds).filter((id) => id !== userId))];
   }
 
@@ -531,11 +579,170 @@ export class MessagesService implements OnModuleInit {
     if (this.typingAt.size > 10_000) this.typingAt.clear();
     this.typingAt.set(key, now);
     const row = await this.conversations.findOne({ _id: conversationId, memberIds: userId }).select('memberIds').lean<{ memberIds: string[] }>();
-    const other = row?.memberIds.find((id) => id !== userId);
-    if (!other) return;
+    const others = row?.memberIds.filter((id) => id !== userId) ?? [];
+    if (!others.length) return;
     // Typing is its own setting, and both must show it.
-    const visible = await this.social.showingTyping([userId, other]);
-    if (visible.has(userId) && visible.has(other)) this.live.publish([other], { type: 'typing', conversationId });
+    const visible = await this.social.showingTyping([userId, ...others]);
+    if (!visible.has(userId)) return;
+    const to = others.filter((id) => visible.has(id));
+    if (to.length) this.live.publish(to, { type: 'typing', conversationId, userId });
+  }
+
+  // ------------------------------------------------------------------ groups (spec 057)
+
+  /** A group's name, emoji, admin and members, as anyone in it sees them. */
+  private async groupInfo(row: ConversationRow): Promise<GroupInfo> {
+    const people = await this.people(row.memberIds);
+    return {
+      title: row.title ?? 'Group',
+      emoji: row.emoji ?? '👥',
+      adminId: row.adminId ?? row.memberIds[0] ?? '',
+      members: row.memberIds.map((memberId) => this.person(people, memberId)),
+    };
+  }
+
+  /** When each other member last read a group, for "Seen by 3". */
+  private otherReads(row: ConversationRow, userId: string): string[] {
+    return row.members.filter((member) => member.userId !== userId && member.lastReadAt).map((member) => member.lastReadAt!.toISOString());
+  }
+
+  /**
+   * In a group: who wrote each message (and whom its event names), and the messages without
+   * those from people this viewer has blocked or is blocked by. A direct chat passes through.
+   */
+  private async forGroup(row: ConversationRow, viewerId: string, rows: MessageRow[]): Promise<{ people?: Map<string, ChatPerson>; shown: MessageRow[] }> {
+    if (row.kind !== 'group') return { shown: rows };
+    const blocked = new Set(await this.graph.blockedUserIds(viewerId));
+    const shown = rows.filter((message) => message.kind === 'event' || !blocked.has(message.senderId));
+    const people = await this.people([...new Set(shown.flatMap((message) => [message.senderId, ...(message.event?.targetIds ?? [])]))]);
+    return { people, shown };
+  }
+
+  /** Someone `userId` may put in a group: an accepted friend, no block, with messages and groups on. */
+  private async mayAdd(userId: string, friendId: string): Promise<boolean> {
+    if (friendId === userId || !isValidObjectId(friendId)) return false;
+    const [connection, access, pages] = await Promise.all([this.graph.between(userId, friendId), this.accessFor(friendId), this.social.pagesAmong([friendId])]);
+    return connection?.state === 'accepted' && !connection.blockedBy.length && !pages.size && !!access?.messages && !!access.groups;
+  }
+
+  private async groupOf(userId: string, id: string): Promise<ConversationRow> {
+    const row = await this.mine(userId, id);
+    if (row.kind !== 'group') throw new NotFoundException('Group not found.');
+    return row;
+  }
+
+  /** A line in the group ("Ana added Beka"), from `actorId`, told to the others like a message. */
+  private async event(row: ConversationRow, actorId: string, event: GroupEvent, notifyIds: string[] = []): Promise<void> {
+    const id = String(row._id);
+    // Stored like any message (an upsert, so the database gives the id), which keeps the order
+    // of ids the order of messages.
+    const requestId = randomUUID();
+    await this.messages.updateOne(
+      { conversationId: id, senderId: actorId, requestId },
+      { $setOnInsert: { conversationId: id, senderId: actorId, requestId, kind: 'event', event, createdAt: this.now() } },
+      { upsert: true },
+    );
+    const members = (await this.conversations.findById(id).select('memberIds').lean<{ memberIds: string[] }>())?.memberIds ?? [];
+    this.live?.publish([...new Set([...members, ...(event.targetIds ?? [])])], { type: 'chat', conversationId: id });
+    if (!notifyIds.length) return;
+    const actor = await this.social.own(actorId);
+    for (const recipientId of notifyIds) {
+      void this.notifications.notify({
+        type: 'message',
+        recipientId,
+        actorId,
+        actorName: actor.displayName,
+        targetId: id,
+        messageKind: 'event',
+        messageText: event.type === 'created' || event.type === 'added' ? `added you to ${row.title ?? 'a group'}` : 'changed the group',
+        groupTitle: row.title ?? 'Group',
+      });
+    }
+  }
+
+  /** Spec 057: a group of the creator and some of their friends. */
+  async createGroup(userId: string, input: { title: string; emoji?: string; memberIds: string[] }): Promise<{ id: string }> {
+    const access = await this.accessFor(userId);
+    if (!access?.messages || !access.groups) throw new ForbiddenException(CANNOT_SEND.feature);
+    if ((await this.social.pagesAmong([userId])).size) throw new ForbiddenException('A page can’t make a group.');
+    const title = input.title.replace(/\s+/g, ' ').trim().slice(0, GROUP_LIMITS.title);
+    if (!title) throw new BadRequestException('Give the group a name.');
+    const wanted = [...new Set(input.memberIds)].filter((memberId) => memberId !== userId);
+    if (!wanted.length) throw new BadRequestException('Choose at least one friend.');
+    if (wanted.length + 1 > GROUP_LIMITS.members) throw new BadRequestException(`A group has at most ${GROUP_LIMITS.members} people.`);
+    const allowed = await Promise.all(wanted.map((memberId) => this.mayAdd(userId, memberId)));
+    if (allowed.some((ok) => !ok)) throw new ForbiddenException('You can only add friends who use messages.');
+    const memberIds = [userId, ...wanted];
+    const now = this.now();
+    const created = await this.conversations.create({
+      kind: 'group',
+      title,
+      emoji: cleanEmoji(input.emoji),
+      adminId: userId,
+      memberIds,
+      members: memberIds.map((memberId) => ({ userId: memberId, ...(memberId === userId ? { lastReadAt: now } : {}) })),
+    });
+    const row = created.toObject() as ConversationRow;
+    await this.event(row, userId, { type: 'created', title }, wanted);
+    return { id: String(row._id) };
+  }
+
+  /** The admin renames the group or changes its emoji. */
+  async updateGroup(userId: string, id: string, input: { title?: string; emoji?: string }): Promise<ConversationView> {
+    const row = await this.groupOf(userId, id);
+    if (row.adminId !== userId) throw new ForbiddenException('Only the group’s admin can change it.');
+    const title = input.title !== undefined ? input.title.replace(/\s+/g, ' ').trim().slice(0, GROUP_LIMITS.title) : undefined;
+    if (title === '') throw new BadRequestException('Give the group a name.');
+    await this.conversations.updateOne({ _id: id }, { $set: { ...(title ? { title } : {}), ...(input.emoji !== undefined ? { emoji: cleanEmoji(input.emoji) } : {}) } });
+    if (title && title !== row.title) await this.event({ ...row, title }, userId, { type: 'renamed', title });
+    return this.view(userId, id);
+  }
+
+  /** Any member adds their own friends. */
+  async addMembers(userId: string, id: string, memberIds: string[]): Promise<ConversationView> {
+    const row = await this.groupOf(userId, id);
+    const wanted = [...new Set(memberIds)].filter((memberId) => !row.memberIds.includes(memberId));
+    if (!wanted.length) return this.view(userId, id);
+    if (row.memberIds.length + wanted.length > GROUP_LIMITS.members) throw new BadRequestException(`A group has at most ${GROUP_LIMITS.members} people.`);
+    const allowed = await Promise.all(wanted.map((memberId) => this.mayAdd(userId, memberId)));
+    if (allowed.some((ok) => !ok)) throw new ForbiddenException('You can only add your friends who use messages.');
+    await this.conversations.updateOne(
+      { _id: id, memberIds: { $nin: wanted } },
+      { $push: { memberIds: { $each: wanted }, members: { $each: wanted.map((memberId) => ({ userId: memberId })) } } },
+    );
+    await this.event(row, userId, { type: 'added', targetIds: wanted }, wanted);
+    return this.view(userId, id);
+  }
+
+  /**
+   * The admin removes someone, or anyone leaves (`memberId` is themselves). An admin who leaves
+   * hands the group to the longest-standing member; the last one out deletes it.
+   */
+  async removeMember(userId: string, id: string, memberId: string): Promise<{ left: true } | ConversationView> {
+    const row = await this.groupOf(userId, id);
+    const leaving = memberId === userId;
+    if (!leaving && row.adminId !== userId) throw new ForbiddenException('Only the group’s admin can remove people.');
+    if (!row.memberIds.includes(memberId)) throw new NotFoundException('Not in this group.');
+    const rest = row.memberIds.filter((other) => other !== memberId);
+    if (!rest.length) {
+      await this.deleteGroup(id);
+      return { left: true };
+    }
+    await this.conversations.updateOne(
+      { _id: id },
+      { $pull: { memberIds: memberId, members: { userId: memberId } }, ...(row.adminId === memberId ? { $set: { adminId: rest[0] } } : {}) },
+    );
+    await this.event(row, userId, leaving ? { type: 'left' } : { type: 'removed', targetIds: [memberId] });
+    this.live?.publish([memberId], { type: 'chat', conversationId: id });
+    return leaving ? { left: true } : this.view(userId, id);
+  }
+
+  /** A group with no one left: its messages and their photos go with it. */
+  private async deleteGroup(id: string): Promise<void> {
+    const withMedia = await this.messages.find({ conversationId: id, media: { $exists: true } }).select('_id').lean();
+    for (const message of withMedia) await this.mediaFiles.removeForPost(`msg:${String(message._id)}`);
+    await this.messages.deleteMany({ conversationId: id });
+    await this.conversations.deleteOne({ _id: id, kind: 'group' });
   }
 
   // ------------------------------------------------------------------ inbox
@@ -567,7 +774,7 @@ export class MessagesService implements OnModuleInit {
       })
       .sort((a, b) => b.last.createdAt.getTime() - a.last.createdAt.getTime())
       .slice(0, INBOX_LIMIT);
-    const people = await this.people(entries.map(({ row }) => this.other(row, userId)));
+    const people = await this.people([...new Set(entries.flatMap(({ row, last }) => (row.kind === 'group' ? [last.senderId, ...(last.event?.targetIds ?? [])] : [this.other(row, userId)])))]);
     return Promise.all(
       entries.map(async ({ row, last }) => {
         const id = String(row._id);
@@ -575,11 +782,27 @@ export class MessagesService implements OnModuleInit {
           this.unreadFilter(id, userId, this.member(row, userId)?.lastReadAt),
           { limit: UNREAD_CAP },
         );
+        if (row.kind === 'group') {
+          const title = row.title ?? 'Group';
+          const fromMe = last.senderId === userId;
+          const preview =
+            last.kind === 'event' && last.event
+              ? eventText(last.senderId, last.event, userId, people)
+              : `${fromMe ? 'You' : firstName(this.person(people, last.senderId).displayName)}: ${messagePreview({ kind: last.kind as 'text' | 'post' | 'media', text: last.text, unsent: !!last.unsentAt, fromMe: false })}`;
+          return {
+            id,
+            other: { userId: '', displayName: title, username: '' },
+            group: { title, emoji: row.emoji ?? '👥', memberCount: row.memberIds.length },
+            preview,
+            lastMessageAt: last.createdAt.toISOString(),
+            unread,
+          };
+        }
         return {
           id,
           other: this.person(people, this.other(row, userId)),
           preview: messagePreview({
-            kind: last.kind,
+            kind: last.kind as 'text' | 'post' | 'media',
             text: last.text,
             unsent: !!last.unsentAt,
             fromMe: last.senderId === userId,
@@ -609,4 +832,35 @@ export class MessagesService implements OnModuleInit {
 function clipCaption(caption: string): string {
   const line = caption.trim().split('\n')[0] ?? '';
   return line.length > 60 ? `${line.slice(0, 59)}…` : line;
+}
+
+/** "Ana Beridze" → "Ana", for a group's previews. */
+function firstName(name: string): string {
+  return name.split(' ')[0] || name;
+}
+
+/** An emoji for a group: one short symbol, or the default. */
+function cleanEmoji(value?: string): string {
+  const text = (value ?? '').trim();
+  return text && text.length <= 16 && !/[A-Za-z0-9<>]/.test(text) ? text : '👥';
+}
+
+/** Spec 057: a group's line, worded for the reader ("You added Beka and Cara"). */
+export function eventText(actorId: string, event: GroupEvent, viewerId: string, people: Map<string, ChatPerson>): string {
+  const name = (id: string) => (id === viewerId ? 'you' : people.get(id)?.displayName ?? 'someone');
+  const actor = actorId === viewerId ? 'You' : people.get(actorId)?.displayName ?? 'Someone';
+  const targets = (event.targetIds ?? []).map(name);
+  const list = targets.length > 1 ? `${targets.slice(0, -1).join(', ')} and ${targets[targets.length - 1]}` : targets[0] ?? '';
+  switch (event.type) {
+    case 'created':
+      return `${actor} made the group${event.title ? ` ${event.title}` : ''}`;
+    case 'added':
+      return `${actor} added ${list}`;
+    case 'removed':
+      return `${actor} removed ${list}`;
+    case 'left':
+      return `${actor} left`;
+    case 'renamed':
+      return `${actor} named the group ${event.title ?? ''}`.trim();
+  }
 }

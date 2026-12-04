@@ -107,7 +107,7 @@ export function notificationText(
     NotificationEvent,
     'type' | 'actorName' | 'postTitle' | 'commentText' | 'messageKind' | 'messageText'
   > &
-    Partial<Pick<NotificationEvent, 'pageName'>> &
+    Partial<Pick<NotificationEvent, 'pageName' | 'groupTitle'>> &
     Partial<Pick<NotificationEvent, 'targetId' | 'badgeTier' | 'count'>>,
   options: {
     showCommentPreviews: boolean;
@@ -131,12 +131,15 @@ export function notificationText(
       return { title, body: preview ? `${base}: ${preview}` : base };
     }
     case 'message': {
-      const base = event.messageKind === 'post' ? 'shared a post' : event.messageKind === 'media' ? 'sent you a photo' : 'sent you a message';
+      // Spec 057: in a group, the title names the group too ("Ana in Gym crew").
+      const heading = event.groupTitle ? `${title} in ${clip(event.groupTitle, PREVIEW_LIMIT)}` : title;
+      if (event.messageKind === 'event') return { title: heading, body: event.messageText ? clip(event.messageText, PREVIEW_LIMIT) : 'added you to a group' };
+      const base = event.messageKind === 'post' ? 'shared a post' : event.messageKind === 'media' ? (event.groupTitle ? 'sent a photo' : 'sent you a photo') : event.groupTitle ? 'sent a message' : 'sent you a message';
       const preview =
         options.showMessagePreviews && event.messageKind !== 'post' && event.messageText
           ? clip(event.messageText, PREVIEW_LIMIT)
           : '';
-      return { title, body: preview || base };
+      return { title: heading, body: preview || base };
     }
     case 'commentReply': {
       const preview = options.showCommentPreviews && event.commentText ? clip(event.commentText, PREVIEW_LIMIT) : '';

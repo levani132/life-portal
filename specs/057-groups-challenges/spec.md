@@ -1,7 +1,7 @@
 # Spec 057: Groups and challenges (LP-39)
 
-Status: draft for the owner's review (2026-12-04). Slice 1 (groups and group chat) is being
-built behind the `groups` feature switch: on for the developer, team and internal accounts, off
+Status: draft for the owner's review (2026-12-04). Slice 1 (groups and group chat) is built
+behind the `groups` feature switch (docs/modules/messages.md, "Group chats"): on for the developer, team and internal accounts, off
 for everyone else until the owner turns it on.
 
 ## Why

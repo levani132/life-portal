@@ -40,15 +40,32 @@ export interface ChatMessage {
   /** Only on your own messages, so an optimistic bubble can be matched to the stored one. */
   requestId?: string;
   mine: boolean;
-  /** `media` (LP-84): photos and short videos, with an optional caption in `text`. */
-  kind: 'text' | 'post' | 'media' | 'unsent';
+  /**
+   * `media` (LP-84): photos and short videos, with an optional caption in `text`. `event` (spec
+   * 057): a line in a group chat ("Ana added Beka"), its words in `text`, already written for the
+   * reader ("You", names).
+   */
+  kind: 'text' | 'post' | 'media' | 'unsent' | 'event';
   text?: string;
   post?: SharedPostCard;
   /** Signed, expiring links, for the two members only. */
   media?: PostMedia[];
   /** Spec 045: written by a person on a page run with AI, not by its assistant. */
   byPerson?: boolean;
+  /** Spec 057: in a group, who wrote it (absent on your own and on event lines). */
+  sender?: ChatPerson;
   createdAt: string;
+}
+
+/** Spec 057: a group's limits. */
+export const GROUP_LIMITS = { title: 40, members: 30 } as const;
+
+/** Spec 057: a group chat: its name, emoji, admin (who may rename and remove) and members. */
+export interface GroupInfo {
+  title: string;
+  emoji: string;
+  adminId: string;
+  members: ChatPerson[];
 }
 
 /** `page-first`: a page only replies, within 7 days of the person's last message to it. */
@@ -62,6 +79,10 @@ export interface ConversationView {
   muted: boolean;
   /** When the other member last read the conversation. Drives "Seen". */
   otherLastReadAt?: string;
+  /** Spec 057: a group chat. `other` then carries the group's name. */
+  group?: GroupInfo;
+  /** Spec 057: when each other member of a group last read it, for "Seen by 3". */
+  otherReads?: string[];
 }
 
 export interface MessagesPage {
@@ -76,6 +97,8 @@ export interface SyncResult {
   /** Messages unsent since `since`, so older bubbles can update too. */
   unsentIds: string[];
   otherLastReadAt?: string;
+  /** Spec 057: a group's other members' read times. */
+  otherReads?: string[];
   canSend: boolean;
   /** Pass back as `since` on the next sync. */
   serverTime: string;
@@ -88,4 +111,6 @@ export interface InboxEntry {
   lastMessageAt: string;
   /** The other member's messages since you last read, capped at 99. */
   unread: number;
+  /** Spec 057: a group chat; `other` then carries its name. */
+  group?: { title: string; emoji: string; memberCount: number };
 }

@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Bell, BellOff, ImagePlus, MoreHorizontal, Send, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, ImagePlus, MoreHorizontal, Send, Users, X } from 'lucide-react';
 import {
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGE_MEDIA,
@@ -43,6 +43,7 @@ import { actingPageId } from '../lib/identity';
 import { ByPersonMark, PageMark } from './identity-switcher';
 import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
 import { AiChatRow } from './ai-chat';
+import { GroupAvatar, GroupSheet, NewGroupSheet } from './groups';
 import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 import { clearNativeNotification } from '../lib/native-push';
 
@@ -104,6 +105,10 @@ export function Inbox() {
   // Spec 040: a page has followers, not friends, so there is nobody to offer.
   const friends = useSocialApi<{ people: SocialPerson[] }>(actingPageId() ? null : FRIENDS_KEY);
   const hasFriends = !!friends.data?.people.length;
+  // Spec 057: group chats, where the groups switch is on.
+  const portal = useApi<PortalState>('/portal');
+  const groupsOn = !!portal.data?.access.groups && !actingPageId();
+  const [newGroup, setNewGroup] = useState(false);
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="sr-only">Messages</h1>
@@ -116,6 +121,14 @@ export function Inbox() {
         loading={!friends.data && !friends.error}
       />
       <div className="wallpaper-glass">
+        {groupsOn && hasFriends && (
+          <div className="-mt-1 mb-1 flex justify-end">
+            <button type="button" className="btn-ghost px-2 text-sm text-accent" onClick={() => setNewGroup(true)}>
+              <Users size={16} aria-hidden /> New group
+            </button>
+          </div>
+        )}
+        {groupsOn && <NewGroupSheet open={newGroup} onClose={() => setNewGroup(false)} friends={friends.data?.people ?? []} />}
         <AiChatRow />
         {inbox.isLoading ? (
           <Spinner />
@@ -144,10 +157,14 @@ export function Inbox() {
                   href={`/messages/${entry.id}`}
                   className="flex items-center gap-3 rounded-xl px-2 py-2 active:bg-surface-raised hover:bg-surface-raised"
                 >
-                  <span className="relative shrink-0">
-                    <Avatar name={entry.other.displayName} url={entry.other.avatarUrl} size={52} />
-                    <OnlineDot userId={entry.other.userId} />
-                  </span>
+                  {entry.group ? (
+                    <GroupAvatar emoji={entry.group.emoji} />
+                  ) : (
+                    <span className="relative shrink-0">
+                      <Avatar name={entry.other.displayName} url={entry.other.avatarUrl} size={52} />
+                      <OnlineDot userId={entry.other.userId} />
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span
                       className={clsx(
@@ -313,6 +330,10 @@ export function Conversation({ id }: { id: string }) {
   const [nextBefore, setNextBefore] = useState<string | undefined>();
   const [pending, setPending] = useState<Pending[]>([]);
   const [otherLastReadAt, setOtherLastReadAt] = useState<string | undefined>();
+  // Spec 057: in a group, each other member's read time ("Seen by 3").
+  const [otherReads, setOtherReads] = useState<string[]>([]);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const groupFriends = useSocialApi<{ people: SocialPerson[] }>(groupOpen ? FRIENDS_KEY : null);
   const [canSend, setCanSend] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [unsendId, setUnsendId] = useState<string | null>(null);
@@ -329,6 +350,7 @@ export function Conversation({ id }: { id: string }) {
   useEffect(() => {
     if (view.data) {
       setOtherLastReadAt(view.data.otherLastReadAt);
+      setOtherReads(view.data.otherReads ?? []);
       setCanSend(view.data.canSend);
     }
   }, [view.data]);
@@ -372,6 +394,7 @@ export function Conversation({ id }: { id: string }) {
       clearNativeNotification(`message:${id}`);
       stickToBottom.current = atBottom();
       setOtherLastReadAt(result.otherLastReadAt);
+      if (result.otherReads) setOtherReads(result.otherReads);
       setCanSend(result.canSend);
       if (result.messages.length || result.unsentIds.length)
         setMessages((current) => {
@@ -512,11 +535,21 @@ export function Conversation({ id }: { id: string }) {
   const stored = new Set(messages.map((m) => m.requestId).filter(Boolean));
   const shownPending = pending.filter((p) => !stored.has(p.requestId));
   const separators = new Set(timeSeparators(messages.map((m) => m.createdAt)));
-  const lastMine = [...messages].reverse().find((m) => m.mine);
+  // Event lines (spec 057) are not something anyone reads as a message.
+  const said = messages.filter((m) => m.kind !== 'event');
+  const lastMine = [...said].reverse().find((m) => m.mine);
   const lastIsMine =
-    messages[messages.length - 1]?.mine && !shownPending.length;
+    said[said.length - 1]?.mine && !shownPending.length;
+  const group = view.data.group;
+  const seenBy = group && lastMine ? otherReads.filter((at) => at >= lastMine.createdAt).length : 0;
   const seen = lastIsMine
-    ? seenLabel(lastMine?.createdAt, otherLastReadAt)
+    ? group
+      ? seenBy
+        ? seenBy === group.members.length - 1
+          ? 'Seen by everyone'
+          : `Seen by ${seenBy}`
+        : null
+      : seenLabel(lastMine?.createdAt, otherLastReadAt)
     : null;
 
   return (
@@ -529,17 +562,29 @@ export function Conversation({ id }: { id: string }) {
         >
           <ArrowLeft size={20} />
         </Link>
-        <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
-        <Link
-          href={other.userId ? `/people/${other.userId}` : '/messages'}
-          className="min-w-0 flex-1"
-        >
-          <span className="block truncate font-semibold">
-            {other.displayName}
-            {other.isPage && <PageMark className="ml-1.5" ai={other.aiManaged} />}
-          </span>
-          <ChatPresence conversationId={id} userId={other.userId} />
-        </Link>
+        {group ? (
+          <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setGroupOpen(true)} aria-label={`${group.title}: people and settings`}>
+            <GroupAvatar emoji={group.emoji} size={36} />
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{group.title}</span>
+              <span className="block truncate text-xs text-ink-muted">{group.members.length} people</span>
+            </span>
+          </button>
+        ) : (
+          <>
+            <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
+            <Link
+              href={other.userId ? `/people/${other.userId}` : '/messages'}
+              className="min-w-0 flex-1"
+            >
+              <span className="block truncate font-semibold">
+                {other.displayName}
+                {other.isPage && <PageMark className="ml-1.5" ai={other.aiManaged} />}
+              </span>
+              <ChatPresence conversationId={id} userId={other.userId} />
+            </Link>
+          </>
+        )}
         <button
           type="button"
           className="btn-ghost px-2"
@@ -557,8 +602,7 @@ export function Conversation({ id }: { id: string }) {
         <OlderMessages hasMore={!!nextBefore} load={loadOlder} root={frameList.current} />
         {!messages.length && !shownPending.length && (
           <p className="py-10 text-center text-sm text-ink-faint">
-            Say hi to {other.displayName}. Messages are only between the two of
-            you.
+            {group ? `Say hi to ${group.title}. Only the people in the group see its messages.` : `Say hi to ${other.displayName}. Messages are only between the two of you.`}
           </p>
         )}
         {messages.map((message, index) => (
@@ -568,6 +612,14 @@ export function Conversation({ id }: { id: string }) {
                 {separatorLabel(message.createdAt)}
               </p>
             )}
+            {/* Spec 057: a group's lines ("Ana added Beka"), and who wrote each run of messages. */}
+            {message.kind === 'event' ? (
+              <p className="py-1.5 text-center text-xs text-ink-faint">{message.text}</p>
+            ) : (
+              <>
+                {message.sender && messages[index - 1]?.sender?.userId !== message.sender.userId && (
+                  <p className="ml-1 mt-2 text-xs font-medium text-ink-muted">{message.sender.displayName}</p>
+                )}
             <Bubble
               message={message}
               onUnsend={
@@ -577,6 +629,8 @@ export function Conversation({ id }: { id: string }) {
               }
               onForward={message.kind !== 'unsent' ? () => setForwarding(message.id) : undefined}
             />
+              </>
+            )}
           </div>
         ))}
         {shownPending.map((item) => (
@@ -631,6 +685,9 @@ export function Conversation({ id }: { id: string }) {
         )}
       </div>
 
+      {group && (
+        <GroupSheet id={id} view={view.data} open={groupOpen} onClose={() => setGroupOpen(false)} onChanged={() => void view.mutate()} friends={groupFriends.data?.people ?? []} />
+      )}
       <ChooseChat
         open={!!forwarding}
         exclude={id}

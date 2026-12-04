@@ -43,8 +43,10 @@ export interface NotificationEvent {
   /** The comment or reply this is about, so opening it lands on that comment. */
   commentId?: string;
   /** For `message`: what was sent, and its text (shown only with message previews on). */
-  messageKind?: 'text' | 'post' | 'media';
+  messageKind?: 'text' | 'post' | 'media' | 'event';
   messageText?: string;
+  /** Spec 057: the group a message was written in ("Ana in Gym crew"). */
+  groupTitle?: string;
   /** For `pageInvite` (targetId is the page): its name. */
   pageName?: string;
   /** For `badgeEarned` (targetId is the badge id): its tier, and how many awards arrived together. */

@@ -29,7 +29,7 @@ export type LiveEvent =
   /** Someone you chat with came online or went away (only between people who both show it). */
   | { type: 'presence'; userId: string; online: boolean }
   /** The other member is typing in this conversation (same rule). */
-  | { type: 'typing'; conversationId: string };
+  | { type: 'typing'; conversationId: string; userId?: string };
 
 type PresenceListener = (userId: string, online: boolean) => void;
 type MessageListener = (userId: string, message: Record<string, unknown>) => void;

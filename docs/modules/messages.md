@@ -177,3 +177,32 @@ visible jump on an iPhone. Read `docs/DECISIONS.md` (2026-12-02) before changing
   movement) does this; a swipe down on the composer closes the keyboard (`SWIPE_TO_CLOSE`).
 - **Send keeps the focus** (`touchend` sends and is cancelled), so the keyboard stays up.
 - The composer's bottom padding follows the box's height (keyboard up or not), never focus.
+
+## Group chats (spec 057, slice 1)
+
+Behind the **`groups`** feature switch (on for the developer, team and internal accounts). A
+group is a conversation of `kind: 'group'` with `title` (40), `emoji` and `adminId`; no `pair`.
+
+- **Who**: the creator and their accepted friends (no block, `messages` and `groups` on, never a
+  page), 2 to 30 people (`GROUP_LIMITS`). Any member adds their own friends; the admin renames and
+  removes; anyone leaves. An admin who leaves hands it to the longest-standing member; the last
+  one out deletes it with its messages and photos.
+- **Routes**: `POST /messages/groups {title, emoji?, memberIds}`, `PATCH /messages/groups/:id
+  {title?, emoji?}` (admin), `POST /messages/groups/:id/members {userIds}`, `DELETE
+  /messages/groups/:id/members/:userId` (admin, or yourself to leave). Everything else is the
+  conversation routes as for a direct chat.
+- **Writing** needs only membership and the switches (`cannotSendIn`); friendship was checked when
+  someone was added.
+- **Event lines** (`kind: 'event'`, `event: {type, targetIds?, title?}`) record created, added,
+  removed, left and renamed. Stored like messages (upserted, so ids keep their order) and worded
+  for each reader on read (`eventText`: "You added Beka").
+- **Reads**: each message carries `sender` (in a group, not on your own); `view` and `sync` carry
+  `otherReads` for "Seen by 3" / "Seen by everyone". Unread counts and the inbox work as for
+  direct chats; the inbox shows the group's emoji and "Ana: …".
+- **Blocks** inside a group hide each person's messages from the other (and their notifications);
+  nobody is removed by it. Typing goes to members who show typing; online presence stays for
+  direct chats only.
+- **Notifications**: each other member gets `message` with `groupTitle` ("Ana in Gym crew"); being
+  added notifies the people added.
+- **Account deletion**: the account leaves each group, its own messages and photos go, and an
+  empty group is deleted. Direct chats go with their messages, as before.

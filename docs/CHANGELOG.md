@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Group chats (testing)
+
+- For internal accounts first: **New group** in Messages makes a group chat with your friends,
+  with a name and an emoji. Anyone can add their friends; the admin renames and removes; anyone
+  can leave. "Seen by 3" shows who read it. Challenges come next (spec 057).
+
 ## 2026-12-04: See who liked a post
 
 - Tap the like count under a post to see who liked it. On your own posts you see everyone; on

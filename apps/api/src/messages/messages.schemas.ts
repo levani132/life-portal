@@ -17,7 +17,12 @@ export class ConversationMember {
 
 @Schema({ collection: 'conversations', timestamps: true, versionKey: false })
 export class Conversation {
-  @Prop({ type: String, enum: ['direct'], required: true }) kind!: 'direct';
+  /** Spec 057: `group`, a group chat of 2 to 30 people with a name. */
+  @Prop({ type: String, enum: ['direct', 'group'], required: true }) kind!: 'direct' | 'group';
+  /** Spec 057: a group's name, emoji, and its admin (who renames and removes). */
+  @Prop({ maxlength: 40 }) title?: string;
+  @Prop({ maxlength: 16 }) emoji?: string;
+  @Prop() adminId?: string;
   /** Sorted member IDs, so a pair has exactly one direct conversation. */
   @Prop() pair?: string;
   @Prop({ type: [String], required: true, index: true }) memberIds!: string[];
@@ -47,7 +52,12 @@ export class Message {
   @Prop({ required: true }) conversationId!: string;
   @Prop({ required: true }) senderId!: string;
   @Prop({ required: true }) requestId!: string;
-  @Prop({ type: String, enum: ['text', 'post', 'media'], required: true }) kind!: 'text' | 'post' | 'media';
+  @Prop({ type: String, enum: ['text', 'post', 'media', 'event'], required: true }) kind!: 'text' | 'post' | 'media' | 'event';
+  /**
+   * Spec 057: a group's line (`kind: 'event'`): what happened, by `senderId`, to `targetIds`.
+   * Worded for each reader on read ("You added Beka").
+   */
+  @Prop({ type: Object }) event?: { type: 'created' | 'added' | 'removed' | 'left' | 'renamed'; targetIds?: string[]; title?: string };
   @Prop({ maxlength: 2000 }) text?: string;
   @Prop() postId?: string;
   /** LP-84: the uploads, checked by `MediaService.reserve()` and claimed as `msg:<id>`. */

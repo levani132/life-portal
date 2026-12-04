@@ -8,6 +8,7 @@ import {
   HttpCode,
   Module,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -25,7 +26,7 @@ import {
   SendMessageDto,
   ForwardMessageDto,
   ShareScanDto,
-  SyncDto, OnlineSettingDto } from './messages.dto';
+  SyncDto, OnlineSettingDto, CreateGroupDto, UpdateGroupDto, AddMembersDto } from './messages.dto';
 import {
   Conversation,
   ConversationSchema,
@@ -66,6 +67,22 @@ export class MessagesController {
   }
   @Get('unread') async unread(@CurrentUser('userId') userId: string) {
     return { count: await this.messages.unreadCount(userId) };
+  }
+  /** Spec 057: a group of the caller and some of their friends. */
+  @Post('groups') createGroup(@CurrentUser('userId') userId: string, @Body() dto: CreateGroupDto) {
+    return this.messages.createGroup(userId, dto);
+  }
+  /** The admin renames it or changes its emoji. */
+  @Patch('groups/:id') updateGroup(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: UpdateGroupDto) {
+    return this.messages.updateGroup(userId, id, dto);
+  }
+  /** Any member adds their own friends. */
+  @Post('groups/:id/members') addMembers(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: AddMembersDto) {
+    return this.messages.addMembers(userId, id, dto.userIds);
+  }
+  /** The admin removes someone; anyone removes themselves (leaves). */
+  @Delete('groups/:id/members/:userId') removeMember(@CurrentUser('userId') userId: string, @Param('id') id: string, @Param('userId') memberId: string) {
+    return this.messages.removeMember(userId, id, memberId);
   }
   @Post('conversations') open(
     @CurrentUser('userId') userId: string,
