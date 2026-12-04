@@ -14,6 +14,12 @@ export interface ChatTool {
   description: string;
   /** A strict JSON schema: every property required, no extra ones (OpenAI's rule; Claude accepts it). */
   parameters: Record<string, unknown>;
+  /**
+   * LP-120: false for a large nested schema. Anthropic compiles every strict tool into one grammar
+   * and refuses a request whose grammar is too large ("The compiled grammar is too large"), which
+   * the two plan proposals made it. Their input is checked by the service either way.
+   */
+  strict?: false;
 }
 
 export interface ChatTurn {
@@ -69,7 +75,7 @@ export class AnthropicChat implements ChatProvider {
       name: tool.name,
       description: tool.description,
       input_schema: tool.parameters as Anthropic.Tool.InputSchema,
-      strict: true,
+      strict: tool.strict ?? true,
     }));
     const messages: Anthropic.MessageParam[] = turn.history.map((entry) =>
       entry.image && entry.role === 'user'
@@ -143,7 +149,7 @@ export class OpenAiChat implements ChatProvider {
   }
 
   async turn(model: MealGuessModel, turn: ChatTurn, execute: ToolExecutor): Promise<ChatTurnResult> {
-    const tools = turn.tools.map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters, strict: true }));
+    const tools = turn.tools.map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters, strict: tool.strict ?? true }));
     const input: unknown[] = [
       { role: 'developer', content: turn.context },
       ...turn.history.map((entry) =>

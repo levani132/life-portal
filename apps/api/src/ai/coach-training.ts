@@ -67,6 +67,7 @@ export const TRAINING_TOOLS: ChatTool[] = [
   },
   {
     name: 'propose_workout_plan',
+    strict: false,
     description:
       'Show the person a card with a training plan to save: workouts (days) of exercises from search_exercises, each with its sets. Nothing is saved until they tap Save. Fit it to what they told you (days a week, equipment, goal, level) and to their history.',
     parameters: {
@@ -110,6 +111,7 @@ export const TRAINING_TOOLS: ChatTool[] = [
   },
   {
     name: 'propose_meal_plan',
+    strict: false,
     description:
       'Show the person a card with a meal plan to save: days of meals, each food a ref from search_foods with grams or ml. Nothing is saved until they tap Save. Aim each day at their targets; prefer their own foods.',
     parameters: {

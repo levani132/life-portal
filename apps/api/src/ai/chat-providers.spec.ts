@@ -9,7 +9,11 @@ const turn: ChatTurn = {
   system: 'fixed',
   context: 'today',
   history: [{ role: 'user', text: 'How much protein today?' }],
-  tools: [{ name: 'get_day', description: 'd', parameters: { type: 'object', properties: { day: { type: 'string' } }, required: ['day'], additionalProperties: false } }],
+  tools: [
+    { name: 'get_day', description: 'd', parameters: { type: 'object', properties: { day: { type: 'string' } }, required: ['day'], additionalProperties: false } },
+    // LP-120: a large nested tool is sent without strict, or Anthropic's grammar gets too large.
+    { name: 'propose_workout_plan', description: 'p', parameters: { type: 'object', properties: {}, required: [], additionalProperties: false }, strict: false },
+  ],
   maxReplyTokens: 400,
   effort: 'low',
 };
@@ -37,6 +41,7 @@ describe('the AI coach’s providers (LP-54)', () => {
     expect(executed).toEqual([['get_day', { day: '2026-12-01' }]]);
     expect(requests[0].system).toEqual([{ type: 'text', text: 'fixed', cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'today' }]);
     expect(requests[0].tools?.[0]).toMatchObject({ name: 'get_day', strict: true });
+    expect(requests[0].tools?.[1]).toMatchObject({ name: 'propose_workout_plan', strict: false });
     expect(requests[1].messages.at(-1)).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'protein 92 g' }] });
     // Every input token is counted (2,600), but the 500 read from the cache cost a tenth (LP-126).
     expect(result.usage).toEqual({ inputTokens: 2600, outputTokens: 60, costMicros: Math.round(0.1 * (2100 + 500 * 0.1) + 0.5 * 60) });
@@ -57,7 +62,7 @@ describe('the AI coach’s providers (LP-54)', () => {
     expect((await chat.turn(haiku, turn, async () => 'x')).text).toBe('done');
     expect(requests).toHaveLength(CHAT_TOOL_ROUNDS + 1);
     expect(requests.at(-1)).toMatchObject({ tool_choice: { type: 'none' } });
-    expect(requests.at(-1)!.tools).toHaveLength(1);
+    expect(requests.at(-1)!.tools).toHaveLength(turn.tools.length);
     expect(requests[0]).not.toHaveProperty('tool_choice');
   });
 

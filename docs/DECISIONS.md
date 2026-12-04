@@ -3817,3 +3817,11 @@ each shared widget one after another and then Home's card for each; they are now
 with the cards alongside, and taken in display order as before. The bell's count re-read every
 minute although the live connection already announces new Activity; with it connected the count
 is a five-minute safety check, like the friend-request count (LP-173).
+
+## 2026-12-04: The coach's two plan proposals are not strict tools (LP-120)
+
+Anthropic compiles every strict tool of a request into one grammar and refuses the request when it
+is too large ("The compiled grammar is too large"): adding `propose_workout_plan` and
+`propose_meal_plan` (arrays of objects inside arrays) to the coach's tools made every message fail
+with a 400. Those two go without `strict` (`ChatTool.strict: false`); the rest stay strict. Their
+input was never trusted anyway: `CoachTrainingTools` checks every ref, number and length.
