@@ -3825,3 +3825,12 @@ is too large ("The compiled grammar is too large"): adding `propose_workout_plan
 `propose_meal_plan` (arrays of objects inside arrays) to the coach's tools made every message fail
 with a 400. Those two go without `strict` (`ChatTool.strict: false`); the rest stay strict. Their
 input was never trusted anyway: `CoachTrainingTools` checks every ref, number and length.
+
+## 2026-12-04: The coach changes a plan by proposing all of it (LP-197)
+
+The coach edits a plan by sending the whole plan as it should be, with the plan's id, rather than a
+list of patch operations. One shape for new and changed plans keeps the tool small and the card
+honest (it shows exactly what Save will make). What the model cannot express (alternatives,
+rotation, supersets, meal options, slots, rules) is carried over on Save from the plan as it is
+then, matched by workout/day id and by exercise or food within it, so an edit never silently
+drops them. Ready-made plans are refused; the coach can still propose a new plan of theirs.

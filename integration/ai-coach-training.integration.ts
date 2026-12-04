@@ -4,7 +4,7 @@
  * training; a plan is saved only when the person taps Save, as one of their own plans.
  */
 import { randomUUID } from 'node:crypto';
-import type { AiChatMessage, AiChatSendResult, AiChatView, AiMealPlanCard, AiTrainingPlanCard, PlanList } from '@life-portal/shared-types';
+import type { AiChatMessage, AiChatSendResult, AiChatView, AiMealPlanCard, AiTrainingPlanCard, PlanDetail, PlanList } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { AiChatService } from '../apps/api/src/ai/ai-chat';
 import type { ChatProvider } from '../apps/api/src/ai/chat-providers';
@@ -102,4 +102,108 @@ it('reads training, proposes a training plan and a meal plan, and saves each onl
   expect(mealSaved.mealPlanId).toEqual(expect.any(String));
   const mealPlans = (await api.call<{ id: string; name: string }[]>(ana, 'GET', '/nutrition/meal-plans')).body;
   expect(mealPlans.map((plan) => plan.name)).toContain('Coach day');
+});
+
+it('LP-197: changes one of their plans on Save, keeping ids, rotations and recipe lines', async () => {
+  const ana = await api.account('coach-edit');
+  const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body;
+  await api.call(ana, 'POST', '/ai/chat/consent', { provider: view.provider });
+  const make = async (name: string) => (await api.call<{ id: string }>(ana, 'POST', '/training/exercises', { name, primaryMuscles: ['chest'], equipmentType: 'barbell', measure: 'weight_reps' })).body.id;
+  const [bench, incline, dips, fly] = [await make('Edit bench'), await make('Edit incline'), await make('Edit dips'), await make('Edit fly')];
+  const target = [{ type: 'working', reps: 8 }];
+  const plan = (await api.call<PlanDetail>(ana, 'POST', '/training/plans', {
+    requestId: randomUUID(),
+    name: 'Edit push',
+    workouts: [{ name: 'Push', exercises: [{ exerciseId: bench, targets: target, alternatives: [{ exerciseId: incline }], rotation: 'pick' }, { exerciseId: dips, targets: target }] }, { name: 'Legs', exercises: [{ exerciseId: dips, targets: target }] }],
+  })).body;
+  const push = plan.workouts[0];
+
+  const seen: string[] = [];
+  script = async (execute) => {
+    seen.push(await execute('get_training', { days: 14 }));
+    seen.push(await execute('get_plan', { id: `plan:${plan.id}` }));
+    seen.push(
+      await execute('propose_workout_plan', {
+        replacePlanId: plan.id,
+        changes: 'Push: dips → fly; Legs removed',
+        name: 'Edit push',
+        description: '',
+        workouts: [{ id: push.id, name: 'Push', exercises: [{ ref: `ex:${bench}`, sets: 1, reps: 8, repsMax: 0, seconds: 0, weightKg: 0, restSeconds: 0, note: '' }, { ref: `ex:${fly}`, sets: 3, reps: 12, repsMax: 0, seconds: 0, weightKg: 0, restSeconds: 60, note: '' }] }],
+      }),
+    );
+    // Not theirs: no card.
+    seen.push(await execute('propose_workout_plan', { replacePlanId: '000000000000000000000000', changes: '', name: 'x', description: '', workouts: [] }));
+    return 'Here is the change.';
+  };
+  const reply = (await send(ana, 'Swap dips for fly on Push and drop Legs')).messages[1];
+  expect(seen[0]).toContain(`plan:${plan.id} Edit push`);
+  expect(seen[1]).toContain(`Workout ${push.id} "Push"`);
+  expect(seen[1]).toContain(`ex:${dips} Edit dips`);
+  expect(seen[1]).toContain('rotates with Edit incline');
+  expect(seen[2]).toContain('changes to their plan "Edit push" (1 of its workouts would be removed)');
+  expect(seen[3]).toContain('No card was made');
+  const card = reply.cards![0] as AiTrainingPlanCard;
+  expect(card).toMatchObject({ replaces: { id: plan.id, name: 'Edit push' }, changes: 'Push: dips → fly; Legs removed' });
+
+  // Nothing changes until Save.
+  const detail = async () => (await api.call<PlanDetail>(ana, 'GET', `/training/plans/${plan.id}`)).body;
+  expect((await detail()).workouts).toHaveLength(2);
+  const saved = (await api.call<AiChatMessage>(ana, 'POST', `/ai/chat/messages/${reply.id}/cards/${card.id}/log`)).body;
+  expect(saved.cards![0]).toMatchObject({ status: 'logged', planId: plan.id, replaces: { id: plan.id } });
+  const after = await detail();
+  expect(after.workouts.map((workout) => workout.id)).toEqual([push.id]);
+  const [kept, added] = after.workouts[0].exercises;
+  expect(kept).toMatchObject({ id: push.exercises[0].id, exerciseId: bench, rotation: 'pick' });
+  expect(kept.alternatives?.map((alt) => alt.exerciseId)).toEqual([incline]);
+  expect(added).toMatchObject({ exerciseId: fly, restSeconds: 60 });
+  // Still one plan of that name: changed, not copied.
+  expect((await api.call<PlanList>(ana, 'GET', '/training/plans')).body.own.filter((each) => each.name === 'Edit push')).toHaveLength(1);
+});
+
+it('LP-197: changes one of their meal plans, keeping day ids and a line\'s options', async () => {
+  const ana = await api.account('coach-meal-edit');
+  const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body;
+  await api.call(ana, 'POST', '/ai/chat/consent', { provider: view.provider });
+  const food = async (name: string) => (await api.call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name, unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 200, proteinMg: 10_000, fatMg: 5_000, carbMg: 20_000 })).body.id;
+  const [oats, rice, eggs, yogurt] = [await food('Edit oats'), await food('Edit rice'), await food('Edit eggs'), await food('Edit yogurt')];
+  const made = (await api.call<{ id: string; days: { id: string; entries: { id: string }[] }[] }>(ana, 'POST', '/nutrition/meal-plans', {
+    name: 'Edit meals',
+    days: [{ name: 'Day 1', entries: [{ slot: 'breakfast', foodId: oats, amount: 80, options: [{ foodId: yogurt, amount: 200 }] }, { slot: 'lunch', foodId: rice, amount: 150 }] }],
+  })).body;
+  const day = made.days[0];
+
+  const seen: string[] = [];
+  script = async (execute) => {
+    seen.push(await execute('get_meal_plans', { id: '' }));
+    seen.push(await execute('get_meal_plans', { id: made.id }));
+    seen.push(
+      await execute('propose_meal_plan', {
+        replaceMealPlanId: made.id,
+        changes: 'Lunch: rice → eggs',
+        name: 'Edit meals',
+        description: '',
+        days: [{ id: day.id, name: 'Day 1', meals: [{ slot: 'breakfast', ref: `own:${oats}`, amount: 100 }, { slot: 'lunch', ref: `own:${eggs}`, amount: 120 }] }],
+      }),
+    );
+    return 'Here.';
+  };
+  const reply = (await send(ana, 'Swap the rice for eggs')).messages[1];
+  expect(seen[0]).toContain(`${made.id} "Edit meals"`);
+  expect(seen[1]).toContain(`Day ${day.id} "Day 1"`);
+  expect(seen[1]).toContain(`own:${oats} Edit oats 80 g`);
+  expect(seen[1]).toContain('has other options');
+  expect(seen[2]).toContain('changes to their meal plan "Edit meals"');
+  const card = reply.cards![0] as AiMealPlanCard;
+  expect(card.replaces).toEqual({ id: made.id, name: 'Edit meals' });
+
+  const saved = (await api.call<AiChatMessage>(ana, 'POST', `/ai/chat/messages/${reply.id}/cards/${card.id}/log`)).body;
+  expect(saved.cards![0]).toMatchObject({ status: 'logged', mealPlanId: made.id });
+  type Row = { id: string; days: { id: string; entries: { id: string; foodId?: string; amount?: number; options?: { foodId?: string }[] }[] }[] };
+  const after = (await api.call<Row[]>(ana, 'GET', '/nutrition/meal-plans')).body.find((each) => each.id === made.id)!;
+  expect(after.days.map((each) => each.id)).toEqual([day.id]);
+  const [breakfast, lunch] = after.days[0].entries;
+  expect(breakfast).toMatchObject({ id: day.entries[0].id, foodId: oats, amount: 100 });
+  expect(breakfast.options?.map((option) => option.foodId)).toEqual([yogurt]);
+  expect(lunch).toMatchObject({ foodId: eggs, amount: 120 });
+  expect((await api.call<{ name: string }[]>(ana, 'GET', '/nutrition/meal-plans')).body.filter((each) => each.name === 'Edit meals')).toHaveLength(1);
 });

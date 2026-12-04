@@ -66,13 +66,27 @@ export const TRAINING_TOOLS: ChatTool[] = [
     },
   },
   {
+    name: 'get_plan',
+    description:
+      'One of the person\'s training plans in full: each workout (with its id) and each exercise as an "ex:<id>" ref with sets, reps, weight, rest and note. The plan id comes from get_training ("plan:<id>"). Read it before proposing changes to it.',
+    parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+  },
+  {
+    name: 'get_meal_plans',
+    description:
+      'The person\'s meal plans. With an empty id: each plan\'s id, name, days and whether they follow it. With an id: the plan in full, each day (with its id) and each line as a ref ("own:<id>" food or "meal:<id>" recipe) with its amount and kcal. Read it before proposing changes to it.',
+    parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+  },
+  {
     name: 'propose_workout_plan',
     strict: false,
     description:
-      'Show the person a card with a training plan to save: workouts (days) of exercises from search_exercises, each with its sets. Nothing is saved until they tap Save. Fit it to what they told you (days a week, equipment, goal, level) and to their history.',
+      'Show the person a card with a training plan to save: workouts (days) of exercises from search_exercises, each with its sets. Nothing is saved until they tap Save. Fit it to what they told you (days a week, equipment, goal, level) and to their history. To CHANGE one of their plans instead, read it with get_plan, give its id in replacePlanId and send the whole plan as it should be after the change (keep each workout\'s id), with what changed in a few words in changes.',
     parameters: {
       type: 'object',
       properties: {
+        replacePlanId: { type: 'string', description: 'The id of the plan of theirs this changes (from get_plan), or empty for a new plan.' },
+        changes: { type: 'string', description: 'When changing a plan: what changed, short, e.g. "Push: dips → cable fly". Else empty.' },
         name: { type: 'string' },
         description: { type: 'string', description: 'One or two sentences on who it is for and how to progress, or empty.' },
         workouts: {
@@ -80,6 +94,7 @@ export const TRAINING_TOOLS: ChatTool[] = [
           items: {
             type: 'object',
             properties: {
+              id: { type: 'string', description: 'When changing a plan: the workout\'s id from get_plan to keep it, or empty for a new workout.' },
               name: { type: 'string', description: 'e.g. "Upper A" or "Monday: legs".' },
               exercises: {
                 type: 'array',
@@ -113,10 +128,12 @@ export const TRAINING_TOOLS: ChatTool[] = [
     name: 'propose_meal_plan',
     strict: false,
     description:
-      'Show the person a card with a meal plan to save: days of meals, each food a ref from search_foods with grams or ml. Nothing is saved until they tap Save. Aim each day at their targets; prefer their own foods.',
+      'Show the person a card with a meal plan to save: days of meals, each food a ref from search_foods with grams or ml. Nothing is saved until they tap Save. Aim each day at their targets; prefer their own foods. To CHANGE one of their meal plans instead, read it with get_meal_plans, give its id in replaceMealPlanId and send every day as it should be after the change (keep each day\'s id; a recipe line stays as its "meal:<id>" ref), with what changed in changes.',
     parameters: {
       type: 'object',
       properties: {
+        replaceMealPlanId: { type: 'string', description: 'The id of the meal plan of theirs this changes, or empty for a new plan.' },
+        changes: { type: 'string', description: 'When changing a plan: what changed, short. Else empty.' },
         name: { type: 'string' },
         description: { type: 'string', description: 'One or two sentences, or empty.' },
         days: {
@@ -124,6 +141,7 @@ export const TRAINING_TOOLS: ChatTool[] = [
           items: {
             type: 'object',
             properties: {
+              id: { type: 'string', description: 'When changing a plan: the day\'s id from get_meal_plans, or empty.' },
               name: { type: 'string', description: 'e.g. "Day 1" or "Training day".' },
               meals: {
                 type: 'array',
@@ -131,8 +149,8 @@ export const TRAINING_TOOLS: ChatTool[] = [
                   type: 'object',
                   properties: {
                     slot: { type: 'string', enum: [...MEAL_SLOTS] },
-                    ref: { type: 'string', description: 'A ref from search_foods.' },
-                    amount: { type: 'number', description: 'Grams or ml.' },
+                    ref: { type: 'string', description: 'A ref from search_foods, or a "meal:<id>" recipe already in the plan.' },
+                    amount: { type: 'number', description: 'Grams or ml (for a recipe: its amount from get_meal_plans, or 0).' },
                   },
                   required: ['slot', 'ref', 'amount'],
                   additionalProperties: false,
@@ -234,6 +252,10 @@ export class CoachTrainingTools {
         return this.exercise(userId, today, typeof args['name'] === 'string' ? args['name'] : '');
       case 'search_exercises':
         return this.searchExercises(userId, args);
+      case 'get_plan':
+        return this.plan(userId, typeof args['id'] === 'string' ? args['id'] : '');
+      case 'get_meal_plans':
+        return this.mealPlan(userId, typeof args['id'] === 'string' ? args['id'] : '');
       case 'propose_workout_plan':
         return this.proposeWorkoutPlan(userId, args, cards);
       case 'propose_meal_plan':
@@ -257,7 +279,7 @@ export class CoachTrainingTools {
       `Unit they use: ${profile.weightUnit}. Default rest ${profile.defaultRestSeconds} s.${level ? ` Level ${level.level}.` : ''}`,
       `This week: ${summary.workoutsThisWeek} workout(s), ${minutes(summary.secondsThisWeek)}.${summary.latestRecord ? ` Latest record: ${summary.latestRecord.exerciseName} (${summary.latestRecord.kind}) on ${summary.latestRecord.day}.` : ''}`,
       list.own.length
-        ? `Their plans: ${list.own.map((plan) => `${plan.name} (${plan.workoutCount} workouts${plan.lastDoneDay ? `, last done ${plan.lastDoneDay}` : ''}${plan.nextWorkout ? `, next: ${plan.nextWorkout.name}` : ''})`).join('; ')}.`
+        ? `Their plans: ${list.own.map((plan) => `plan:${plan.id} ${plan.name} (${plan.workoutCount} workouts${plan.lastDoneDay ? `, last done ${plan.lastDoneDay}` : ''}${plan.nextWorkout ? `, next: ${plan.nextWorkout.name}` : ''})`).join('; ')}.`
         : 'No plans of their own yet.',
       recent.length ? `Workouts in the last ${days} day(s), newest first (id | day | plan | minutes | exercises):` : `No finished workouts in the last ${days} day(s).`,
       ...recent.map((session) => `${session.id} | ${session.day} | ${session.plan ? `${session.plan.planName}: ${session.plan.workoutName}` : 'free workout'} | ${Math.round(session.durationSeconds / 60)} | ${session.exerciseNames.join(', ')} (${session.setCount} sets)`),
@@ -272,6 +294,54 @@ export class CoachTrainingTools {
     return [
       `${session.day}${session.plan ? `, ${session.plan.planName}: ${session.plan.workoutName}` : ''}, ${minutes(session.durationSeconds)}${session.notes ? `. Notes: ${session.notes.slice(0, 200)}` : ''}`,
       ...session.exercises.map((exercise) => `${exercise.snapshot.name}: ${exercise.sets.map(setText).join(', ') || 'no sets'}`),
+    ].join('\n');
+  }
+
+  private async plan(userId: string, raw: string): Promise<string> {
+    const id = raw.replace(/^plan:/, '');
+    if (!/^[0-9a-f]{24}$/.test(id)) return 'Give a plan id from get_training ("plan:<id>").';
+    const plan = await this.plans.detail(userId, id).catch(() => null);
+    if (!plan) return 'No such plan.';
+    const target = (targets: PlanTarget[]) => {
+      const first = targets[0];
+      if (!first) return 'no sets';
+      const what = first.durationSeconds != null ? `${first.durationSeconds} s` : `${first.reps ?? '?'}${first.repsMax ? `–${first.repsMax}` : ''} reps`;
+      return `${targets.length} × ${what}${first.weightGrams ? ` @ ${kg(first.weightGrams)}` : ''}`;
+    };
+    return [
+      `plan:${plan.id} "${plan.name}"${plan.isOwn ? '' : ' (a ready-made plan: it cannot be changed, only copied as a new plan)'}${plan.description ? `: ${plan.description.slice(0, 200)}` : ''}`,
+      ...plan.workouts.map((workout) =>
+        [
+          `Workout ${workout.id} "${workout.name}"${workout.isNext ? ' (next up)' : ''}:`,
+          ...workout.exercises.map(
+            (exercise) =>
+              `- ex:${exercise.exerciseId} ${exercise.exercise.name}: ${target(exercise.targets)}${exercise.restSeconds ? `, rest ${exercise.restSeconds} s` : ''}${exercise.note ? `, note "${exercise.note}"` : ''}${exercise.alternatives?.length ? ` (rotates with ${exercise.alternatives.map((alt) => alt.exercise.name).join(', ')}: kept as they are)` : ''}`,
+          ),
+        ].join('\n'),
+      ),
+    ].join('\n');
+  }
+
+  private async mealPlan(userId: string, id: string): Promise<string> {
+    if (!id) {
+      const plans = await this.mealPlans.list(userId);
+      return plans.length
+        ? plans.map((plan) => `${plan.id} "${plan.name}": ${plan.days.length} day(s), about ${plan.dailyAverage.energyKcal} kcal a day${plan.activeSince ? `, following since ${plan.activeSince}` : ''}`).join('\n')
+        : 'No meal plans yet.';
+    }
+    const plan = await this.mealPlans.one(userId, id).catch(() => null);
+    if (!plan) return 'No such meal plan.';
+    return [
+      `${plan.id} "${plan.name}"${plan.description ? `: ${plan.description.slice(0, 200)}` : ''}${plan.rules?.length ? ' (it has rules: kept as they are)' : ''}`,
+      ...plan.days.map((day) =>
+        [
+          `Day ${day.id} "${day.name}" (${day.totals.energyKcal} kcal):`,
+          ...day.entries.map(
+            (entry) =>
+              `- ${entry.slot}: ${entry.savedMealId ? `meal:${entry.savedMealId}` : `own:${entry.foodId}`} ${entry.name}${entry.amount ? ` ${entry.amount} ${entry.unit ?? 'g'}` : ''}, ${entry.totals.energyKcal} kcal${entry.options?.length ? ' (has other options: kept)' : ''}`,
+          ),
+        ].join('\n'),
+      ),
     ].join('\n');
   }
 
@@ -320,7 +390,16 @@ export class CoachTrainingTools {
     const name = typeof args['name'] === 'string' ? args['name'].replace(/\s+/g, ' ').trim().slice(0, PLAN_LIMITS.name) : '';
     if (name.length < 2) return 'No card was made: give the plan a name.';
     const description = typeof args['description'] === 'string' ? args['description'].trim().slice(0, 300) : '';
-    const workoutsIn = Array.isArray(args['workouts']) ? args['workouts'].slice(0, Math.min(7, PLAN_LIMITS.workouts)) : [];
+    // LP-197: changes to one of their own plans.
+    const replaceId = typeof args['replacePlanId'] === 'string' ? args['replacePlanId'].replace(/^plan:/, '').trim() : '';
+    let replaces: { id: string; name: string; workoutIds: Set<string> } | undefined;
+    if (replaceId) {
+      const current = /^[0-9a-f]{24}$/.test(replaceId) ? await this.plans.detail(userId, replaceId).catch(() => null) : null;
+      if (!current || !current.isOwn) return 'No card was made: that is not one of their own plans (a ready-made plan cannot be changed; propose a new one).';
+      replaces = { id: current.id, name: current.name, workoutIds: new Set(current.workouts.map((workout) => workout.id)) };
+    }
+    const changes = typeof args['changes'] === 'string' ? args['changes'].trim().slice(0, 300) : '';
+    const workoutsIn = Array.isArray(args['workouts']) ? args['workouts'].slice(0, Math.min(replaces ? PLAN_LIMITS.workouts : 7, PLAN_LIMITS.workouts)) : [];
     const refs = workoutsIn.flatMap((workout) => (Array.isArray(workout?.exercises) ? workout.exercises : []).map((exercise: { ref?: unknown }) => String(exercise?.ref ?? '')));
     const ids = [...new Set(refs.filter((ref) => /^ex:[0-9a-f]{24}$/.test(ref)).map((ref) => ref.slice(3)))];
     const known = new Map<string, ExerciseListItem>();
@@ -350,11 +429,19 @@ export class CoachTrainingTools {
           targets: proposedTargets({ sets: Number(entry.sets), reps: Number(entry.reps), repsMax: Number(entry.repsMax), seconds: Number(entry.seconds), weightKg: Number(entry.weightKg) }, exercise.measure),
         });
       }
-      if (exercises.length) workouts.push({ name: workoutName || `Workout ${workouts.length + 1}`, exercises });
+      const keepId = typeof workout?.id === 'string' && replaces?.workoutIds.has(workout.id) ? workout.id : undefined;
+      if (exercises.length) workouts.push({ ...(keepId ? { id: keepId } : {}), name: workoutName || `Workout ${workouts.length + 1}`, exercises });
     }
     if (!workouts.length) return `No card was made. ${problems.join('; ') || 'Give at least one workout with exercises.'}`;
-    cards.push({ id: randomUUID(), kind: 'trainingPlan', plan: { name, ...(description ? { description } : {}), workouts }, status: 'proposed' });
-    return `A card is shown for the plan "${name}": ${workouts.map((workout) => `${workout.name} (${workout.exercises.length} exercises)`).join(', ')}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
+    cards.push({
+      id: randomUUID(),
+      kind: 'trainingPlan',
+      plan: { name, ...(description ? { description } : {}), workouts },
+      ...(replaces ? { replaces: { id: replaces.id, name: replaces.name }, ...(changes ? { changes } : {}) } : {}),
+      status: 'proposed',
+    });
+    const dropped = replaces ? [...replaces.workoutIds].filter((id) => !workouts.some((workout) => workout.id === id)).length : 0;
+    return `A card is shown ${replaces ? `with changes to their plan "${replaces.name}"${dropped ? ` (${dropped} of its workouts would be removed)` : ''}` : `for the plan "${name}"`}: ${workouts.map((workout) => `${workout.name} (${workout.exercises.length} exercises)`).join(', ')}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
   private async proposeMealPlan(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
@@ -362,7 +449,15 @@ export class CoachTrainingTools {
     const name = typeof args['name'] === 'string' ? args['name'].replace(/\s+/g, ' ').trim().slice(0, MEAL_PLAN_LIMITS.name) : '';
     if (name.length < 2) return 'No card was made: give the plan a name.';
     const description = typeof args['description'] === 'string' ? args['description'].trim().slice(0, 300) : '';
-    const daysIn = Array.isArray(args['days']) ? args['days'].slice(0, Math.min(7, MEAL_PLAN_LIMITS.days)) : [];
+    const replaceId = typeof args['replaceMealPlanId'] === 'string' ? args['replaceMealPlanId'].trim() : '';
+    let current: Awaited<ReturnType<MealPlansService['one']>> | undefined;
+    if (replaceId) {
+      current = (await this.mealPlans.one(userId, replaceId).catch(() => null)) ?? undefined;
+      if (!current) return 'No card was made: that is not one of their meal plans.';
+    }
+    const changes = typeof args['changes'] === 'string' ? args['changes'].trim().slice(0, 300) : '';
+    const recipes = new Map((current?.days ?? []).flatMap((day) => day.entries).filter((entry) => entry.savedMealId).map((entry) => [entry.savedMealId!, entry]));
+    const daysIn = Array.isArray(args['days']) ? args['days'].slice(0, Math.min(current ? MEAL_PLAN_LIMITS.days : 7, MEAL_PLAN_LIMITS.days)) : [];
     const own = await this.nutrition.listFoods(userId);
     const worlds = new Map<string, Awaited<ReturnType<WorldFoodsService['get']>> | undefined>();
     const problems: string[] = [];
@@ -373,6 +468,13 @@ export class CoachTrainingTools {
         const ref = typeof meal?.ref === 'string' ? meal.ref : '';
         const amount = Math.round(Number(meal?.amount));
         const slot = (MEAL_SLOTS as readonly string[]).includes(String(meal?.slot)) ? (meal.slot as MealSlot) : 'uncategorized';
+        // LP-197: a recipe line already in the plan being changed stays as it is.
+        if (ref.startsWith('meal:')) {
+          const recipe = recipes.get(ref.slice(5));
+          if (recipe) entries.push({ savedMealId: recipe.savedMealId!, slot, name: recipe.name, amount: recipe.amount ?? 0, unit: recipe.unit ?? 'g', energyKcal: Math.round(recipe.totals.energyKcal), proteinMg: Math.round(recipe.totals.proteinMg) });
+          else problems.push(`${ref}: only a recipe already in this plan`);
+          continue;
+        }
         if (!Number.isFinite(amount) || amount < 1 || amount > 3000) {
           problems.push(`${ref}: the amount must be 1 to 3000`);
           continue;
@@ -393,16 +495,24 @@ export class CoachTrainingTools {
         }
         entries.push({ ...item, slot });
       }
-      if (entries.length) days.push({ name: (typeof day?.name === 'string' ? day.name.trim().slice(0, MEAL_PLAN_LIMITS.dayName) : '') || `Day ${days.length + 1}`, entries });
+      const keepId = typeof day?.id === 'string' && current?.days.some((each) => each.id === day.id) ? day.id : undefined;
+      if (entries.length) days.push({ ...(keepId ? { id: keepId } : {}), name: (typeof day?.name === 'string' ? day.name.trim().slice(0, MEAL_PLAN_LIMITS.dayName) : '') || `Day ${days.length + 1}`, entries });
     }
     if (!days.length) return `No card was made. ${problems.join('; ') || 'Give at least one day with foods.'}`;
-    cards.push({ id: randomUUID(), kind: 'mealPlan', plan: { name, ...(description ? { description } : {}), days }, status: 'proposed' });
+    cards.push({
+      id: randomUUID(),
+      kind: 'mealPlan',
+      plan: { name, ...(description ? { description } : {}), days },
+      ...(current ? { replaces: { id: current.id, name: current.name }, ...(changes ? { changes } : {}) } : {}),
+      status: 'proposed',
+    });
     const perDay = days.map((day) => `${day.name} ${day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0)} kcal`);
-    return `A card is shown for the meal plan "${name}": ${perDay.join(', ')}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
+    return `A card is shown ${current ? `with changes to their meal plan "${current.name}"` : `for the meal plan "${name}"`}: ${perDay.join(', ')}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
   /** The person tapped Save on a training plan card: one of their own plans, like the editor saves. */
   async saveTrainingPlan(userId: string, card: AiTrainingPlanCard): Promise<string> {
+    if (card.replaces) return this.changeTrainingPlan(userId, card);
     const made = await this.plans.create(userId, {
       requestId: randomUUID(),
       name: card.plan.name,
@@ -420,6 +530,78 @@ export class CoachTrainingTools {
     return made.id;
   }
 
+  /**
+   * LP-197: Save on changes to one of their plans. The plan is replaced as the card shows it, but
+   * what the coach does not change is kept from the plan as it is now: a kept workout keeps its
+   * id (history, "next up"), and an exercise still in its workout keeps its id, superset,
+   * alternatives and rotation. Ready-made plans cannot be changed (`replace` refuses them).
+   */
+  private async changeTrainingPlan(userId: string, card: AiTrainingPlanCard): Promise<string> {
+    const current = await this.plans.detail(userId, card.replaces!.id);
+    const updated = await this.plans.replace(userId, current.id, {
+      name: card.plan.name,
+      ...(card.plan.description ? { description: card.plan.description } : current.description ? { description: current.description } : {}),
+      workouts: card.plan.workouts.map((workout) => {
+        const before = workout.id ? current.workouts.find((each) => each.id === workout.id) : undefined;
+        const used = new Set<string>();
+        return {
+          ...(before ? { id: before.id } : {}),
+          name: workout.name,
+          exercises: workout.exercises.map((exercise) => {
+            const was = before?.exercises.find((each) => each.exerciseId === exercise.exerciseId && !used.has(each.id));
+            if (was) used.add(was.id);
+            return {
+              ...(was ? { id: was.id } : {}),
+              exerciseId: exercise.exerciseId,
+              ...(exercise.restSeconds != null ? { restSeconds: exercise.restSeconds } : {}),
+              ...(exercise.note ? { note: exercise.note } : {}),
+              ...(was?.superset ? { superset: was.superset } : {}),
+              ...(was?.alternatives?.length
+                ? { alternatives: was.alternatives.map((alt) => ({ exerciseId: alt.exerciseId, ...(alt.targets ? { targets: alt.targets } : {}), ...(alt.restSeconds != null ? { restSeconds: alt.restSeconds } : {}) })), ...(was.rotation ? { rotation: was.rotation } : {}) }
+                : {}),
+              targets: exercise.targets,
+            };
+          }),
+        };
+      }),
+    });
+    return updated.id;
+  }
+
+  /**
+   * LP-197: Save on changes to one of their meal plans: replaced as the card shows it, keeping its
+   * rules (plan and day), day ids, and a line's other options and extra meal slots when the same
+   * food or recipe is still at that meal.
+   */
+  private async changeMealPlan(userId: string, card: AiMealPlanCard, foodId: (ref: AiLogItem['ref']) => Promise<string>): Promise<string> {
+    const current = await this.mealPlans.one(userId, card.replaces!.id);
+    const days = [];
+    for (const day of card.plan.days) {
+      const before = day.id ? current.days.find((each) => each.id === day.id) : undefined;
+      const entries = [];
+      for (const entry of day.entries) {
+        const food = entry.savedMealId ? undefined : await foodId(entry.ref!);
+        const was = before?.entries.find((each) => each.slot === entry.slot && (entry.savedMealId ? each.savedMealId === entry.savedMealId : each.foodId === food));
+        entries.push({
+          ...(was ? { id: was.id } : {}),
+          slot: entry.slot,
+          ...(was?.slots ? { slots: was.slots } : {}),
+          ...(entry.savedMealId ? { savedMealId: entry.savedMealId } : { foodId: food }),
+          ...(entry.amount ? { amount: entry.amount } : {}),
+          ...(was?.options?.length ? { options: was.options.map((option) => ({ ...(option.savedMealId ? { savedMealId: option.savedMealId } : {}), ...(option.foodId ? { foodId: option.foodId } : {}), ...(option.amount ? { amount: option.amount } : {}) })) } : {}),
+        });
+      }
+      days.push({ ...(before ? { id: before.id } : {}), name: day.name, entries, ...(before?.rules?.length ? { rules: before.rules } : {}) });
+    }
+    const updated = await this.mealPlans.replace(userId, current.id, {
+      name: card.plan.name,
+      ...(card.plan.description ? { description: card.plan.description } : current.description ? { description: current.description } : {}),
+      ...(current.rules?.length ? { rules: current.rules } : {}),
+      days,
+    });
+    return updated.id;
+  }
+
   /** The person tapped Save on a meal plan card: database foods become theirs, then the plan. */
   async saveMealPlan(userId: string, card: AiMealPlanCard): Promise<string> {
     const added = new Map<string, string>();
@@ -429,10 +611,11 @@ export class CoachTrainingTools {
       if (!added.has(ref.worldId)) added.set(ref.worldId, (await this.nutrition.addWorldFood(userId, ref.worldId)).id);
       return added.get(ref.worldId)!;
     };
+    if (card.replaces) return this.changeMealPlan(userId, card, foodId);
     const days = [];
     for (const day of card.plan.days) {
       const entries = [];
-      for (const entry of day.entries) entries.push({ slot: entry.slot, foodId: await foodId(entry.ref), amount: entry.amount });
+      for (const entry of day.entries) entries.push(entry.savedMealId ? { slot: entry.slot, savedMealId: entry.savedMealId } : { slot: entry.slot, foodId: await foodId(entry.ref!), amount: entry.amount });
       days.push({ name: day.name, entries });
     }
     const made = await this.mealPlans.create(userId, { name: card.plan.name, ...(card.plan.description ? { description: card.plan.description } : {}), days });

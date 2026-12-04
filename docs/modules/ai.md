@@ -164,6 +164,18 @@ person's Training screens show them and nothing of anyone else's.
   `PlansService.create` (its own validation), a meal plan through `MealPlansService.create` after
   database foods are added to the person's foods (`addWorldFood`). The card keeps `planId` /
   `mealPlanId`; a failure puts it back to `proposed`.
+- **Changing a plan they have** (LP-197): `get_training` lists plans as `plan:<id>`; `get_plan { id }`
+  gives each workout's id and each exercise as `ex:<id>` with its sets, rest, note and rotation;
+  `get_meal_plans { id }` lists meal plans (empty id) or gives one's days (with ids) and lines as
+  `own:<id>` / `meal:<id>` with amounts. Both proposals take `replacePlanId` / `replaceMealPlanId`,
+  `changes` (a short summary shown on the card) and the ids of kept workouts / days. The coach
+  sends the whole plan as it should be; only their own plans can be changed (a ready-made plan is
+  refused), and a `meal:` line must already be in that plan. The card says **Changes to <name>**
+  and **Save changes**. Save replaces the plan (`PlansService.replace` / `MealPlansService.replace`)
+  but keeps what the coach cannot see or does not touch: workout and day ids, an exercise's id,
+  superset, alternatives and rotation while it stays in its workout, a meal line's id, extra slots
+  and options while the same food or recipe stays at that meal, and every rule. `planId` /
+  `mealPlanId` is then the existing plan's id.
 - The instructions: look before speaking, never save, starting weights only from their history
   (else none), ask about days, equipment and goal when unknown, and send pain, injury or a heart
   condition to a doctor or physiotherapist.

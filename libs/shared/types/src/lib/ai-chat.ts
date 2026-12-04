@@ -72,10 +72,15 @@ export interface AiTrainingPlanCard {
     name: string;
     description?: string;
     workouts: {
+      /** An existing workout of the plan being changed, kept (its history and "next up" stay). */
+      id?: Id;
       name: string;
       exercises: { exerciseId: Id; name: string; restSeconds?: number; note?: string; targets: PlanTarget[] }[];
     }[];
   };
+  /** LP-197: changes to one of their own plans instead of a new one; what changed, in words. */
+  replaces?: { id: Id; name: string };
+  changes?: string;
   status: 'proposed' | 'logged' | 'dismissed';
   planId?: Id;
 }
@@ -90,8 +95,12 @@ export interface AiMealPlanCard {
   plan: {
     name: string;
     description?: string;
-    days: { name: string; entries: (AiLogItem & { slot: MealSlot })[] }[];
+    /** An entry is a food (`ref`) or, LP-197, one of their recipes already in the plan (`savedMealId`). */
+    days: { id?: Id; name: string; entries: (Omit<AiLogItem, 'ref'> & { ref?: AiLogItem['ref']; savedMealId?: Id; slot: MealSlot })[] }[];
   };
+  /** LP-197: changes to one of their own meal plans instead of a new one. */
+  replaces?: { id: Id; name: string };
+  changes?: string;
   status: 'proposed' | 'logged' | 'dismissed';
   mealPlanId?: Id;
 }

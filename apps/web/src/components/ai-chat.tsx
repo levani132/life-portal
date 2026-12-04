@@ -281,7 +281,11 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
   };
   return (
     <div className={clsx('mt-2 w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-sm text-ink', card.status === 'dismissed' && 'opacity-60')}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{training ? 'Training plan' : 'Meal plan'}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
+        {card.replaces ? `Changes to ${card.replaces.name}` : training ? 'Training plan' : 'Meal plan'}
+      </p>
+      {/* LP-197: a card that changes one of their plans says what changed above the plan as it would be. */}
+      {card.changes && <p className="mt-1 rounded-lg bg-accent-solid/10 px-2 py-1 text-xs text-ink">{card.changes}</p>}
       <p className="mt-1 font-semibold">{card.plan.name}</p>
       {card.plan.description && <p className="mt-0.5 text-xs text-ink-muted">{card.plan.description}</p>}
       <div className="mt-2 space-y-2">
@@ -314,7 +318,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
                         {entry.name} <span className="text-ink-faint">· {SLOT_LABEL[entry.slot] ?? entry.slot}</span>
                       </span>
                       <span className="tabular shrink-0 text-ink-muted">
-                        {entry.amount} {entry.unit}
+                        {entry.amount ? `${entry.amount} ${entry.unit}` : `${entry.energyKcal} kcal`}
                       </span>
                     </li>
                   ))}
@@ -328,7 +332,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
           {card.status === 'logged' && (
             <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
               <Check size={14} className="text-success" aria-hidden />
-              {done === 'started' ? 'Saved, and its first workout started' : done === 'following' ? 'Saved, and followed from today' : 'Saved to your plans'}
+              {done === 'started' ? 'Saved, and its first workout started' : done === 'following' ? 'Saved, and followed from today' : card.replaces ? 'Your plan is changed' : 'Saved to your plans'}
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
@@ -344,7 +348,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
             {card.status === 'proposed' ? (
               <>
                 <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('log')}>
-                  Save only
+                  {card.replaces ? 'Save changes' : 'Save only'}
                 </button>
                 <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('dismiss')}>
                   Not now

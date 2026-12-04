@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: The coach can change your plans
+
+- Ask the AI coach to change a training or meal plan you have ("swap dips for flyes on Push").
+  It shows a card with what changed and the plan as it would be; **Save changes** changes that
+  plan. Rotations, supersets, food options and rules you set stay as they are.
+
 ## 2026-12-04: Crash reports from the Android app
 
 - When the Android app crashes, a report (no account, nothing you entered) goes to Firebase

@@ -67,6 +67,9 @@ class AiLogCardRow {
   @Prop({ type: Object }) plan?: AiTrainingPlanCard['plan'] | AiMealPlanCard['plan'];
   @Prop() planId?: string;
   @Prop() mealPlanId?: string;
+  /** LP-197: the plan of theirs this card changes, and what changed. */
+  @Prop({ type: Object }) replaces?: { id: string; name: string };
+  @Prop() changes?: string;
   @Prop({ type: String, required: true, default: 'proposed' }) status!: AiLogCard['status'];
 }
 
@@ -130,7 +133,7 @@ const SYSTEM = [
   'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food: the app shows a card and the person taps Add, so say a card is ready. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
   'For training, look before you speak: get_training for their workouts and plans, get_workout for one workout\'s sets, get_exercise for one exercise\'s history, records and rank. Weights are in kg in the tools; speak in the unit the person uses.',
   'You never save a plan yourself. To propose a training plan, find all its exercises with ONE search_exercises call (names separated by ";"), then call propose_workout_plan in the next step; do not search exercise by exercise (prefer ones they already do and equipment they have; ask about days a week, equipment and goal if you do not know), then call propose_workout_plan; to propose a meal plan, find foods with search_foods and call propose_meal_plan, aiming each day at their targets. The app shows a card and the person taps Save: say that a card is ready, not that it is saved. Starting weights come from their own history, never guessed high; when there is none, leave the weight at 0.',
-  'A saved plan is always a new plan of theirs: it never replaces or changes a plan they have, and you cannot edit their existing plans. When they ask, say so plainly, and that they can delete or keep the old one in Training (or Food for a meal plan). "Save and start" also starts its first workout; "Save and follow" follows a meal plan from today.',
+  'You can change a plan they have: read it (get_plan with the "plan:<id>" from get_training, or get_meal_plans), then propose the whole plan as it should be after the change with its id in replacePlanId / replaceMealPlanId, keeping the ids of the workouts or days you keep and saying what changed in changes. Change only what they asked. Saving that card changes their plan (what you did not touch, such as rotations, supersets, food options and rules, is kept); ready-made plans cannot be changed, only proposed again as a new plan of theirs. Without a replace id a saved plan is a new plan. "Save and start" also starts its first workout; "Save and follow" follows a meal plan from today.',
   'Training safety: progress gradually; for pain, injury, dizziness, a heart condition or anything that worries them, say plainly that a doctor or physiotherapist should advise before they train.',
   'Meal photos the person scanned are "scans": items numbered from 0, each matched to their food, the database, or the AI\'s estimate, and logged or not. To log items from a scan, call propose_log with refs "scan:<scan id>:<item number>" (amounts may be changed). Use look_at_scan only when the scan\'s text cannot answer the question: it costs the person a photo.',
   'You see only the recent messages and a summary of older ones. When the person refers to something said before that you cannot see, call search_past first instead of guessing. When they ask you to remember something from before, find it with search_past, then save it with remember.',
@@ -600,8 +603,8 @@ export class AiChatService {
       const field = card.kind === 'trainingPlan' ? 'planId' : 'mealPlanId';
       const id =
         card.kind === 'trainingPlan'
-          ? await this.training.saveTrainingPlan(userId, { id: card.id, kind: 'trainingPlan', plan: card.plan as AiTrainingPlanCard['plan'], status: 'proposed' })
-          : await this.training.saveMealPlan(userId, { id: card.id, kind: 'mealPlan', plan: card.plan as AiMealPlanCard['plan'], status: 'proposed' });
+          ? await this.training.saveTrainingPlan(userId, { id: card.id, kind: 'trainingPlan', plan: card.plan as AiTrainingPlanCard['plan'], ...(card.replaces ? { replaces: card.replaces } : {}), status: 'proposed' })
+          : await this.training.saveMealPlan(userId, { id: card.id, kind: 'mealPlan', plan: card.plan as AiMealPlanCard['plan'], ...(card.replaces ? { replaces: card.replaces } : {}), status: 'proposed' });
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { [`cards.$.${field}`]: id } });
       card[field] = id;
     } catch (error) {
@@ -682,7 +685,7 @@ export class AiChatService {
   private historyText(row: { _id?: unknown; role?: string; text: string; cards?: AiLogCardRow[]; photoSent?: boolean; scanId?: string }): string {
     const cards = (row.cards ?? []).map((card) =>
       card.kind === 'trainingPlan' || card.kind === 'mealPlan'
-        ? `[${card.kind === 'trainingPlan' ? 'training plan' : 'meal plan'} card "${(card.plan as { name: string }).name}"; ${card.status === 'logged' ? 'saved' : card.status}]`
+        ? `[${card.kind === 'trainingPlan' ? 'training plan' : 'meal plan'} card ${card.replaces ? `changing their plan "${card.replaces.name}" (id ${card.replaces.id})${card.changes ? `: ${card.changes}` : ''}` : `"${(card.plan as { name: string }).name}"`}; ${card.status === 'logged' ? 'saved' : card.status}]`
         : card.kind === 'food'
         ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal per 100 ${card.food?.unit}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `added${card.foodId ? ` as own:${card.foodId}` : ''}` : card.status}]`
         : `[card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status}]`,
@@ -822,6 +825,8 @@ export class AiChatService {
         case 'get_workout':
         case 'get_exercise':
         case 'search_exercises':
+        case 'get_plan':
+        case 'get_meal_plans':
         case 'propose_workout_plan':
         case 'propose_meal_plan':
           return await this.training.run(userId, today, name, args, cards);
@@ -958,11 +963,12 @@ export class AiChatService {
   }
 
   private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; scanId?: string; createdAt: Date }): AiChatMessage {
+    const edit = (card: AiLogCardRow) => (card.replaces ? { replaces: card.replaces, ...(card.changes ? { changes: card.changes } : {}) } : {});
     const card = (card: AiLogCardRow): AiCard =>
       card.kind === 'trainingPlan'
-        ? { id: card.id, kind: 'trainingPlan', plan: card.plan as AiTrainingPlanCard['plan'], status: card.status, ...(card.planId ? { planId: card.planId } : {}) }
+        ? { id: card.id, kind: 'trainingPlan', plan: card.plan as AiTrainingPlanCard['plan'], ...edit(card), status: card.status, ...(card.planId ? { planId: card.planId } : {}) }
         : card.kind === 'mealPlan'
-          ? { id: card.id, kind: 'mealPlan', plan: card.plan as AiMealPlanCard['plan'], status: card.status, ...(card.mealPlanId ? { mealPlanId: card.mealPlanId } : {}) }
+          ? { id: card.id, kind: 'mealPlan', plan: card.plan as AiMealPlanCard['plan'], ...edit(card), status: card.status, ...(card.mealPlanId ? { mealPlanId: card.mealPlanId } : {}) }
           : card.kind === 'food'
         ? { id: card.id, kind: 'food', food: card.food!, ...(card.log ? { log: card.log } : {}), status: card.status, ...(card.foodId ? { foodId: card.foodId } : {}) }
         : { id: card.id, kind: 'log', day: card.day!, slot: card.slot!, status: card.status, items: card.items.map((item) => ({ ref: item.ref, ...(item.scan ? { scan: item.scan } : {}), name: item.name, amount: item.amount, unit: item.unit, energyKcal: item.energyKcal, proteinMg: item.proteinMg })) };
