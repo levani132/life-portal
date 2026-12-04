@@ -23,6 +23,8 @@ export class Conversation {
   @Prop({ maxlength: 40 }) title?: string;
   @Prop({ maxlength: 16 }) emoji?: string;
   @Prop() adminId?: string;
+  /** Spec 057: an open group lets every member add and remove people; closed (absent), the admin only. */
+  @Prop() open?: boolean;
   /** Sorted member IDs, so a pair has exactly one direct conversation. */
   @Prop() pair?: string;
   @Prop({ type: [String], required: true, index: true }) memberIds!: string[];

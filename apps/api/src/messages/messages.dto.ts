@@ -71,11 +71,14 @@ export class CreateGroupDto {
   @IsString() @MaxLength(GROUP_LIMITS.title) title!: string;
   @IsOptional() @IsString() @MaxLength(16) emoji?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(GROUP_LIMITS.members - 1) @IsMongoId({ each: true }) memberIds!: string[];
+  /** Spec 057: anyone in it may add and remove people. */
+  @IsOptional() @IsBoolean() open?: boolean;
 }
 
 export class UpdateGroupDto {
   @IsOptional() @IsString() @MaxLength(GROUP_LIMITS.title) title?: string;
   @IsOptional() @IsString() @MaxLength(16) emoji?: string;
+  @IsOptional() @IsBoolean() open?: boolean;
 }
 
 export class AddMembersDto {

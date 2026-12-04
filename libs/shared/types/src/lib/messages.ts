@@ -66,13 +66,15 @@ export interface ChatMessage {
 }
 
 /** Spec 057: a group's limits. */
-export const GROUP_LIMITS = { title: 40, members: 30 } as const;
+export const GROUP_LIMITS = { title: 40, members: 100 } as const;
 
 /** Spec 057: a group chat: its name, emoji, admin (who may rename and remove) and members. */
 export interface GroupInfo {
   title: string;
   emoji: string;
   adminId: string;
+  /** Open: anyone in it adds their friends and removes people (never the admin). Closed: only the admin. */
+  open: boolean;
   members: ChatPerson[];
 }
 

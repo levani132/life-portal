@@ -91,3 +91,15 @@ it('scores protein against each person’s own target', async () => {
   ]);
   expect(JSON.stringify(view)).not.toMatch(/120|proteinG|target/);
 });
+
+it('duels two friends in their direct chat', async () => {
+  const [ana, beka] = await Promise.all(['da', 'db'].map((name) => api.account(`duel-${name}`)));
+  for (const who of [ana, beka]) await api.call(who, 'GET', '/social/me');
+  await befriend(ana, beka);
+  const chat = (await api.call<{ id: string }>(ana, 'POST', '/messages/conversations', { userId: beka.id })).body.id;
+  const started = (await api.call<{ challenge: ChallengeView }>(ana, 'POST', `/challenges?today=${today}`, { groupId: chat, metric: 'logging', days: 7, startDay: today })).body.challenge;
+  expect(started).toMatchObject({ duel: true, joined: true });
+  const card = (await api.call<MessagesPage>(beka, 'GET', `/messages/conversations/${chat}/messages`)).body.messages.find((message) => message.kind === 'challenge');
+  expect(card?.challenge).toMatchObject({ id: started.id, duel: true });
+  expect((await api.call<ChallengeView>(beka, 'POST', `/challenges/${started.id}/join?today=${today}`)).body.participants).toHaveLength(2);
+});

@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Bell, BellOff, ImagePlus, MoreHorizontal, Send, Users, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, ImagePlus, MoreHorizontal, Send, Trophy, Users, X } from 'lucide-react';
 import {
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGE_MEDIA,
@@ -44,7 +44,7 @@ import { ByPersonMark, PageMark } from './identity-switcher';
 import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
 import { AiChatRow } from './ai-chat';
 import { GroupAvatar, GroupSheet, NewGroupSheet } from './groups';
-import { ChallengeCard } from './challenges';
+import { ChallengeCard, GroupChallenges } from './challenges';
 import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 import { clearNativeNotification } from '../lib/native-push';
 
@@ -334,6 +334,9 @@ export function Conversation({ id }: { id: string }) {
   // Spec 057: in a group, each other member's read time ("Seen by 3").
   const [otherReads, setOtherReads] = useState<string[]>([]);
   const [groupOpen, setGroupOpen] = useState(false);
+  // Spec 057: duels, in a direct chat with a friend (where groups are on).
+  const [duelsOpen, setDuelsOpen] = useState(false);
+  const chatPortal = useApi<PortalState>('/portal');
   const groupFriends = useSocialApi<{ people: SocialPerson[] }>(groupOpen ? FRIENDS_KEY : null);
   const [canSend, setCanSend] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -586,6 +589,11 @@ export function Conversation({ id }: { id: string }) {
             </Link>
           </>
         )}
+        {!group && chatPortal.data?.access.groups && !actingPageId() && !other.isPage && (
+          <button type="button" className="btn-ghost px-2" onClick={() => setDuelsOpen(true)} aria-label={`Challenges with ${other.displayName}`}>
+            <Trophy size={18} />
+          </button>
+        )}
         <button
           type="button"
           className="btn-ghost px-2"
@@ -691,6 +699,11 @@ export function Conversation({ id }: { id: string }) {
         )}
       </div>
 
+      {duelsOpen && (
+        <Modal open onClose={() => setDuelsOpen(false)} title={`Challenges with ${other.displayName}`}>
+          <GroupChallenges groupId={id} />
+        </Modal>
+      )}
       {group && (
         <GroupSheet id={id} view={view.data} open={groupOpen} onClose={() => setGroupOpen(false)} onChanged={() => void view.mutate()} friends={groupFriends.data?.people ?? []} />
       )}

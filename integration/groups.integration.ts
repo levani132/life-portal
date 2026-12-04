@@ -57,7 +57,11 @@ it('makes a group of friends, talks in it, and runs it', async () => {
   const reads = (await api.call<SyncResult>(beka, 'POST', `/messages/conversations/${id}/sync`, {})).body.otherReads ?? [];
   expect(reads.length).toBeGreaterThanOrEqual(2);
 
-  // Beka adds his own friend Dato; Ana (not Dato's friend) could not have.
+  // A closed group (the default): only the admin adds. Opened, anyone adds their own friends.
+  expect(view.group?.open).toBe(false);
+  expect((await api.call(beka, 'POST', `/messages/groups/${id}/members`, { userIds: [dato.id] })).status).toBe(403);
+  expect((await api.call<ConversationView>(ana, 'PATCH', `/messages/groups/${id}`, { open: true })).body.group?.open).toBe(true);
+  // Ana is not Dato's friend, so she can't add him; Beka can.
   expect((await api.call(ana, 'POST', `/messages/groups/${id}/members`, { userIds: [dato.id] })).status).toBe(403);
   const added = await api.call<ConversationView>(beka, 'POST', `/messages/groups/${id}/members`, { userIds: [dato.id] });
   expect(added.body.group?.members).toHaveLength(4);
@@ -66,6 +70,9 @@ it('makes a group of friends, talks in it, and runs it', async () => {
   // Only the admin renames and removes.
   expect((await api.call(beka, 'PATCH', `/messages/groups/${id}`, { title: 'Mine now' })).status).toBe(403);
   expect((await api.call<ConversationView>(ana, 'PATCH', `/messages/groups/${id}`, { title: 'Leg crew' })).body.group?.title).toBe('Leg crew');
+  // Open: members remove people, never the admin; closed again, only the admin removes.
+  expect((await api.call(beka, 'DELETE', `/messages/groups/${id}/members/${ana.id}`)).status).toBe(403);
+  await api.call(ana, 'PATCH', `/messages/groups/${id}`, { open: false });
   expect((await api.call(beka, 'DELETE', `/messages/groups/${id}/members/${cara.id}`)).status).toBe(403);
 
   // A block hides each from the other, in the group too.

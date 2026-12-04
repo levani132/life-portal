@@ -33,8 +33,9 @@ import { TrainingPortalService } from '../training/portal.service';
  */
 @Schema({ collection: 'challenges', timestamps: true, versionKey: false })
 export class ChallengeRecord {
-  /** The group conversation it belongs to. */
+  /** The conversation it belongs to: a group, or a direct chat (a duel). */
   @Prop({ required: true, index: true }) groupId!: string;
+  @Prop() duel?: boolean;
   @Prop() createdBy?: string;
   @Prop({ required: true, maxlength: 60 }) title!: string;
   @Prop({ type: String, enum: CHALLENGE_METRICS, required: true }) metric!: ChallengeMetric;
@@ -112,10 +113,12 @@ export class ChallengesService implements OnModuleInit {
   /** A member starts one; they are in it, and its card goes into the chat. */
   async create(userId: string, today: string, input: CreateChallengeDto): Promise<{ challenge: ChallengeView; message: ChatMessage }> {
     await this.messages.groupMembers(userId, input.groupId);
+    const duel = await this.messages.isDirect(input.groupId);
     if (input.startDay < today || input.startDay > addDays(today, START_WITHIN_DAYS)) throw new BadRequestException(`Start today or within ${START_WITHIN_DAYS} days.`);
     const days = challengeDays(input.startDay, input.days);
     const created = await this.challenges.create({
       groupId: input.groupId,
+      ...(duel ? { duel: true } : {}),
       createdBy: userId,
       title: input.title?.replace(/\s+/g, ' ').trim().slice(0, 60) || `${CHALLENGE_METRIC_TEXT[input.metric].name}, ${input.days} days`,
       metric: input.metric,
@@ -190,6 +193,7 @@ export class ChallengesService implements OnModuleInit {
     return {
       id,
       groupId: row.groupId,
+      duel: row.duel === true,
       title: row.title,
       metric: row.metric,
       format: 'race',

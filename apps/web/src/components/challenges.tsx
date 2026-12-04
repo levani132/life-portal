@@ -205,7 +205,7 @@ export function GroupChallenges({ groupId }: { groupId: string }) {
           ))}
         </ul>
       ) : (
-        <p className="mb-2 text-sm text-ink-muted">None yet. Protein days, logging days, workouts: pick one and race your friends.</p>
+        <p className="mb-2 text-sm text-ink-muted">None yet. Protein days, logging days, workouts: pick one and race.</p>
       )}
       <button type="button" className="btn-ghost px-0 text-accent" onClick={() => setCreating(true)}>
         + New challenge

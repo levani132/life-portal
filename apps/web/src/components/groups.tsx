@@ -61,6 +61,7 @@ export function NewGroupSheet({ open, onClose, friends }: { open: boolean; onClo
   const [title, setTitle] = useState('');
   const [emoji, setEmoji] = useState(EMOJIS[0]);
   const [chosen, setChosen] = useState<string[]>([]);
+  const [openGroup, setOpenGroup] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const toggle = (id: string) => setChosen((now) => (now.includes(id) ? now.filter((each) => each !== id) : now.length + 1 >= GROUP_LIMITS.members ? now : [...now, id]));
@@ -68,7 +69,7 @@ export function NewGroupSheet({ open, onClose, friends }: { open: boolean; onClo
     setBusy(true);
     setError(null);
     try {
-      const made = await api.post<{ id: string }>('/messages/groups', { title, emoji, memberIds: chosen });
+      const made = await api.post<{ id: string }>('/messages/groups', { title, emoji, memberIds: chosen, open: openGroup });
       void revalidate('/messages/conversations');
       onClose();
       setTitle('');
@@ -94,6 +95,7 @@ export function NewGroupSheet({ open, onClose, friends }: { open: boolean; onClo
             </button>
           ))}
         </div>
+        <OpenSwitch open={openGroup} onChange={setOpenGroup} />
         <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Friends · {chosen.length} chosen</p>
         <FriendPicker friends={friends} chosen={chosen} onToggle={toggle} />
         {error && <ErrorNote message={error} />}
@@ -102,12 +104,27 @@ export function NewGroupSheet({ open, onClose, friends }: { open: boolean; onClo
   );
 }
 
-/** Tapping a group's header: its people, add friends, rename (admin), remove (admin), leave. */
+/** Open: anyone in the group adds their friends and removes people. Closed: only the admin. */
+function OpenSwitch({ open, onChange, disabled }: { open: boolean; onChange: (open: boolean) => void; disabled?: boolean }) {
+  return (
+    <label className="flex items-center justify-between gap-3">
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">Anyone can add or remove people</span>
+        <span className="block text-xs text-ink-muted">{open ? 'Everyone in the group can add their friends and remove people (never the admin).' : 'Only the admin adds and removes people.'} Anyone can always leave.</span>
+      </span>
+      <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent" checked={open} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+    </label>
+  );
+}
+
+/** Tapping a group's header: its people, add friends, rename (admin), remove, leave. */
 export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id: string; view: ConversationView; open: boolean; onClose: () => void; onChanged: () => void; friends: SocialPerson[] }) {
   const router = useRouter();
   const { user } = useAuth();
   const group = view.group!;
   const admin = group.adminId === user?.id;
+  // Spec 057: who may add and remove here.
+  const manages = admin || group.open;
   const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const [title, setTitle] = useState(group.title);
@@ -141,6 +158,7 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
               </button>
             </form>
           )}
+          {admin && <OpenSwitch open={group.open} onChange={(open) => void run(() => api.patch(`/messages/groups/${id}`, { open }))} />}
           <div>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-faint">{group.members.length} people</p>
             <ul className="divide-y divide-border/60">
@@ -151,7 +169,7 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
                     {member.userId === user?.id ? 'You' : member.displayName}
                     {member.userId === group.adminId && <span className="ml-1.5 text-xs font-normal text-ink-faint">Admin</span>}
                   </span>
-                  {admin && member.userId !== user?.id && (
+                  {manages && member.userId !== user?.id && member.userId !== group.adminId && (
                     <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={() => void run(() => api.delete(`/messages/groups/${id}/members/${member.userId}`))}>
                       Remove
                     </button>
@@ -184,7 +202,7 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
               </div>
             </div>
           ) : (
-            group.members.length < GROUP_LIMITS.members && (
+            manages && group.members.length < GROUP_LIMITS.members && (
               <button type="button" className="btn-ghost px-0 text-accent" onClick={() => setAdding(true)}>
                 + Add friends
               </button>

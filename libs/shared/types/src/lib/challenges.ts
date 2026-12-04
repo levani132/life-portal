@@ -31,7 +31,10 @@ export interface ChallengeStanding {
 
 export interface ChallengeView {
   id: string;
+  /** The group conversation, or the direct chat of a duel. */
   groupId: string;
+  /** Spec 057: two friends in their direct chat. */
+  duel: boolean;
   title: string;
   metric: ChallengeMetric;
   format: 'race';

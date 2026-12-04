@@ -99,14 +99,28 @@ export class MessagesService implements OnModuleInit {
     this.groupGone = hooks.groupGone;
   }
 
-  /** Spec 057: a group's members, for someone in it (404 for anyone else, as for every lookup). */
-  async groupMembers(userId: string, groupId: string): Promise<string[]> {
-    return (await this.groupOf(userId, groupId)).memberIds;
+  /**
+   * Spec 057: who a challenge in this conversation is among: a group's members, or the two people
+   * of a direct chat (a duel), for someone in it who may write there (404 for anyone else).
+   */
+  async groupMembers(userId: string, conversationId: string): Promise<string[]> {
+    const row = await this.mine(userId, conversationId);
+    if (row.kind === 'direct') {
+      const reason = await this.cannotSendIn(userId, row);
+      if (reason) throw new ForbiddenException(CANNOT_SEND[reason]);
+      if ((await this.social.pagesAmong(row.memberIds)).size) throw new ForbiddenException('A page can’t take part in a challenge.');
+    }
+    return row.memberIds;
+  }
+
+  /** Spec 057: whether a conversation is a direct chat (a challenge there is a duel). */
+  async isDirect(conversationId: string): Promise<boolean> {
+    return !!(await this.conversations.exists({ _id: conversationId, kind: 'direct' }));
   }
 
   /** Spec 057, slice 2: a challenge card posted into its group by a member, told to the others. */
   async postChallengeCard(userId: string, groupId: string, challengeId: string, card: 'invite' | 'standings'): Promise<ChatMessage> {
-    const row = await this.groupOf(userId, groupId);
+    const row = await this.mine(userId, groupId);
     const requestId = randomUUID();
     const filter = { conversationId: groupId, senderId: userId, requestId };
     await this.messages.updateOne(filter, { $setOnInsert: { ...filter, kind: 'challenge', challengeId, card, createdAt: this.now() } }, { upsert: true });
@@ -644,6 +658,7 @@ export class MessagesService implements OnModuleInit {
       title: row.title ?? 'Group',
       emoji: row.emoji ?? '👥',
       adminId: row.adminId ?? row.memberIds[0] ?? '',
+      open: row.open === true,
       members: row.memberIds.map((memberId) => this.person(people, memberId)),
     };
   }
@@ -708,7 +723,7 @@ export class MessagesService implements OnModuleInit {
   }
 
   /** Spec 057: a group of the creator and some of their friends. */
-  async createGroup(userId: string, input: { title: string; emoji?: string; memberIds: string[] }): Promise<{ id: string }> {
+  async createGroup(userId: string, input: { title: string; emoji?: string; memberIds: string[]; open?: boolean }): Promise<{ id: string }> {
     const access = await this.accessFor(userId);
     if (!access?.messages || !access.groups) throw new ForbiddenException(CANNOT_SEND.feature);
     if ((await this.social.pagesAmong([userId])).size) throw new ForbiddenException('A page can’t make a group.');
@@ -726,6 +741,7 @@ export class MessagesService implements OnModuleInit {
       title,
       emoji: cleanEmoji(input.emoji),
       adminId: userId,
+      ...(input.open ? { open: true } : {}),
       memberIds,
       members: memberIds.map((memberId) => ({ userId: memberId, ...(memberId === userId ? { lastReadAt: now } : {}) })),
     });
@@ -734,20 +750,21 @@ export class MessagesService implements OnModuleInit {
     return { id: String(row._id) };
   }
 
-  /** The admin renames the group or changes its emoji. */
-  async updateGroup(userId: string, id: string, input: { title?: string; emoji?: string }): Promise<ConversationView> {
+  /** The admin renames the group, changes its emoji, or opens or closes it. */
+  async updateGroup(userId: string, id: string, input: { title?: string; emoji?: string; open?: boolean }): Promise<ConversationView> {
     const row = await this.groupOf(userId, id);
     if (row.adminId !== userId) throw new ForbiddenException('Only the group’s admin can change it.');
     const title = input.title !== undefined ? input.title.replace(/\s+/g, ' ').trim().slice(0, GROUP_LIMITS.title) : undefined;
     if (title === '') throw new BadRequestException('Give the group a name.');
-    await this.conversations.updateOne({ _id: id }, { $set: { ...(title ? { title } : {}), ...(input.emoji !== undefined ? { emoji: cleanEmoji(input.emoji) } : {}) } });
+    await this.conversations.updateOne({ _id: id }, { $set: { ...(title ? { title } : {}), ...(input.emoji !== undefined ? { emoji: cleanEmoji(input.emoji) } : {}), ...(input.open !== undefined ? { open: input.open } : {}) } });
     if (title && title !== row.title) await this.event({ ...row, title }, userId, { type: 'renamed', title });
     return this.view(userId, id);
   }
 
-  /** Any member adds their own friends. */
+  /** In an open group any member adds their own friends; in a closed one, the admin. */
   async addMembers(userId: string, id: string, memberIds: string[]): Promise<ConversationView> {
     const row = await this.groupOf(userId, id);
+    if (!row.open && row.adminId !== userId) throw new ForbiddenException('Only the group’s admin can add people to this group.');
     const wanted = [...new Set(memberIds)].filter((memberId) => !row.memberIds.includes(memberId));
     if (!wanted.length) return this.view(userId, id);
     if (row.memberIds.length + wanted.length > GROUP_LIMITS.members) throw new BadRequestException(`A group has at most ${GROUP_LIMITS.members} people.`);
@@ -768,7 +785,8 @@ export class MessagesService implements OnModuleInit {
   async removeMember(userId: string, id: string, memberId: string): Promise<{ left: true } | ConversationView> {
     const row = await this.groupOf(userId, id);
     const leaving = memberId === userId;
-    if (!leaving && row.adminId !== userId) throw new ForbiddenException('Only the group’s admin can remove people.');
+    // Anyone leaves. In an open group anyone removes others (never the admin); in a closed one, the admin.
+    if (!leaving && row.adminId !== userId && (!row.open || memberId === row.adminId)) throw new ForbiddenException('Only the group’s admin can remove people.');
     if (!row.memberIds.includes(memberId)) throw new NotFoundException('Not in this group.');
     const rest = row.memberIds.filter((other) => other !== memberId);
     if (!rest.length) {
