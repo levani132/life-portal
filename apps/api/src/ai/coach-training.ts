@@ -53,11 +53,11 @@ export const TRAINING_TOOLS: ChatTool[] = [
   {
     name: 'search_exercises',
     description:
-      'Find exercises the person can use (the shared catalogue and their own) by name, muscle or equipment. Returns refs "ex:<id>" for propose_workout_plan. Use empty strings for filters you do not need.',
+      'Find exercises the person can use (the shared catalogue and their own) by name, muscle or equipment. Returns refs "ex:<id>" for propose_workout_plan. Look up every exercise of a plan in ONE call: put all the names in query, separated by ";" (e.g. "bench press; lat pulldown; cable fly"). Use empty strings for filters you do not need.',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Words in the name, or empty.' },
+        query: { type: 'string', description: 'One name, or several separated by ";" (up to 15), or empty.' },
         muscle: { type: 'string', description: 'A muscle such as chest, back, quadriceps, hamstrings, glutes, shoulders, biceps, triceps, abdominals, calves; or empty.' },
         equipment: { type: 'string', description: 'barbell, dumbbell, kettlebell, cable, machine, band, bodyweight, plate, other; or empty.' },
       },
@@ -301,9 +301,18 @@ export class CoachTrainingTools {
     const muscle = text('muscle').toLowerCase();
     const equipment = text('equipment').toLowerCase();
     if (!query && !muscle && !equipment) return 'Give a name, a muscle or equipment.';
-    const rows = await this.catalogue.list(userId, { ...(query ? { q: query } : {}), ...(muscle ? { muscle } : {}), ...(equipment ? { equipment } : {}), limit: 15 });
+    const line = (row: ExerciseListItem) => `ex:${row.id} | ${row.name} | ${row.primaryMuscles.join(', ')} | ${row.equipmentType} | ${row.measure}${row.recent ? ' | they did it lately' : ''}${row.isOwn ? ' | their own' : ''}`;
+    const filters = { ...(muscle ? { muscle } : {}), ...(equipment ? { equipment } : {}) };
+    // LP-120: several names at once ("bench press; lat pulldown"), the best three for each, so a
+    // whole plan is looked up in one call instead of one round per exercise.
+    const names = (args['query'] as string ?? '').split(';').map((name) => name.trim().slice(0, 40)).filter((name) => name.length >= 2).slice(0, 15);
+    if (names.length > 1) {
+      const found = await Promise.all(names.map((name) => this.catalogue.list(userId, { q: name, ...filters, limit: 3 })));
+      return names.map((name, at) => `${name}:\n${found[at].length ? found[at].map(line).join('\n') : '(nothing found)'}`).join('\n');
+    }
+    const rows = await this.catalogue.list(userId, { ...(query ? { q: query } : {}), ...filters, limit: 15 });
     if (!rows.length) return 'Nothing found. Try other words, or fewer filters.';
-    return rows.map((row) => `ex:${row.id} | ${row.name} | ${row.primaryMuscles.join(', ')} | ${row.equipmentType} | ${row.measure}${row.recent ? ' | they did it lately' : ''}${row.isOwn ? ' | their own' : ''}`).join('\n');
+    return rows.map(line).join('\n');
   }
 
   private async proposeWorkoutPlan(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {

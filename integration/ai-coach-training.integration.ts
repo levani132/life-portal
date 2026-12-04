@@ -58,6 +58,8 @@ it('reads training, proposes a training plan and a meal plan, and saves each onl
     seen.push(await execute('get_workout', { id: sessionId }));
     seen.push(await execute('get_workout', { id: otherSession }));
     seen.push(await execute('get_exercise', { name: 'coach press' }));
+    // Several names in one call: each with its own matches.
+    seen.push(await execute('search_exercises', { query: 'coach press; zzqxv', muscle: '', equipment: '' }));
     const found = await execute('search_exercises', { query: 'coach press', muscle: '', equipment: '' });
     seen.push(found);
     const ref = /ex:[0-9a-f]{24}/.exec(found)![0];
@@ -73,7 +75,9 @@ it('reads training, proposes a training plan and a meal plan, and saves each onl
   expect(seen[1]).toContain('Coach press: 60 kg × 8, 60 kg × 8, 60 kg × 8');
   expect(seen[2]).toBe('No such workout.');
   expect(seen[3]).toContain('estimated 1RM');
-  expect(seen[5]).toContain('Left out');
+  expect(seen[4]).toMatch(/coach press:\nex:[0-9a-f]{24} \| Coach press/);
+  expect(seen[4]).toContain('zzqxv:\n(nothing found)');
+  expect(seen[6]).toContain('Left out');
   const [trainingCard, mealCard] = reply.cards as [AiTrainingPlanCard, AiMealPlanCard];
   expect(trainingCard).toMatchObject({ kind: 'trainingPlan', status: 'proposed', plan: { name: 'Coach strength', workouts: [{ name: 'Day A', exercises: [{ exerciseId: press, name: 'Coach press', restSeconds: 150, note: 'Slow down' }] }] } });
   expect(trainingCard.plan.workouts[0].exercises[0].targets).toEqual([1, 2, 3].map(() => ({ type: 'working', reps: 6, repsMax: 10, weightGrams: 62_500 })));

@@ -50,7 +50,8 @@ export interface ChatProvider {
 }
 
 /** At most this many rounds of tool calls; on the last the tools stay defined but may not be used. */
-export const CHAT_TOOL_ROUNDS = 5;
+/** LP-120: a plan is looked up, then proposed; five rounds ran out before the card was made. */
+export const CHAT_TOOL_ROUNDS = 8;
 
 const parseArgs = (text: string): unknown => {
   try {
@@ -90,7 +91,8 @@ export class AnthropicChat implements ChatProvider {
         const last = round >= CHAT_TOOL_ROUNDS;
         const response = await this.client.messages.create({
           model: model.id,
-          max_tokens: turn.maxReplyTokens + 1500,
+          // LP-120: room for a plan card's tool call (the answer itself is kept short by the brief).
+          max_tokens: turn.maxReplyTokens + 3000,
           output_config: { effort: turn.effort },
           // The fixed part first and cached; the person's context after the breakpoint.
           system: [
@@ -175,7 +177,7 @@ export class OpenAiChat implements ChatProvider {
             reasoning: { effort: turn.effort },
             // Reasoning is passed back between tool rounds without storing anything at OpenAI.
             include: ['reasoning.encrypted_content'],
-            max_output_tokens: turn.maxReplyTokens + 1500,
+            max_output_tokens: turn.maxReplyTokens + 3000,
             store: false,
           }),
           signal: AbortSignal.timeout(60_000),
