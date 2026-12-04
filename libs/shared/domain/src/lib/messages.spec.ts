@@ -6,6 +6,8 @@ import {
   pairKey,
   seenLabel,
   timeSeparators,
+  PAGE_REPLY_WINDOW_MS,
+  pageMayReply,
 } from './messages';
 
 const all = Object.fromEntries(FEATURE_IDS.map((id) => [id, true])) as FeatureAccess;
@@ -19,15 +21,20 @@ describe('pairKey', () => {
 });
 
 describe('canMessage with a page (spec 040)', () => {
-  const none = { aIsPage: false, bIsPage: false, bFollowsA: false, bWroteToA: false };
+  const now = new Date('2026-12-04T12:00:00Z');
+  const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  const none = { aIsPage: false, bIsPage: false, bLastWroteToA: null, now };
   it('lets anyone write to a page, friends or not', () => {
     expect(canMessage({ connection: null, accessA: all, accessB: all, page: { ...none, bIsPage: true } })).toBeNull();
     expect(canMessage({ connection: null, accessA: all, accessB: all, page: { ...none, aIsPage: true, bIsPage: true } })).toBeNull();
   });
-  it('lets a page write to a person only if they follow it or wrote to it', () => {
+  it('lets a page only reply, within 7 days of the person’s last message', () => {
     expect(canMessage({ connection: null, accessA: all, accessB: all, page: { ...none, aIsPage: true } })).toBe('page-first');
-    expect(canMessage({ connection: null, accessA: all, accessB: all, page: { ...none, aIsPage: true, bFollowsA: true } })).toBeNull();
-    expect(canMessage({ connection: null, accessA: all, accessB: all, page: { ...none, aIsPage: true, bWroteToA: true } })).toBeNull();
+    expect(canMessage({ connection: null, accessA: all, accessB: all, page: { ...none, aIsPage: true, bLastWroteToA: daysAgo(1) } })).toBeNull();
+    expect(canMessage({ connection: null, accessA: all, accessB: all, page: { ...none, aIsPage: true, bLastWroteToA: daysAgo(7) } })).toBeNull();
+    expect(canMessage({ connection: null, accessA: all, accessB: all, page: { ...none, aIsPage: true, bLastWroteToA: daysAgo(7.01) } })).toBe('page-first');
+    expect(pageMayReply(undefined, now)).toBe(false);
+    expect(PAGE_REPLY_WINDOW_MS).toBe(604_800_000);
   });
   it('still honours a block and the feature switches', () => {
     expect(canMessage({ connection: { state: 'none', blockedBy: ['b'] }, accessA: all, accessB: all, page: { ...none, bIsPage: true } })).toBe('blocked');

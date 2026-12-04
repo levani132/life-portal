@@ -3773,3 +3773,13 @@ conversation, open one, mark one read, forward or delete, and never as a page (a
 notification has no Reply). The reply is sent at once from a broadcast receiver and never written
 to the phone, so Messages stays out of the device's offline storage (spec 027); if it fails, the
 notification comes back with "Not sent" and the person opens the chat.
+
+## 2026-12-04: A page only replies, for 7 days (owner)
+
+Facebook and Instagram let anyone message a page but a page only answer, with a 24-hour window
+for ordinary replies. We had let a page write to anyone who followed it, at any time, which would
+let a large page message all its followers. Now a page may write to a person only within 7 days
+of that person's last message to it; following the page grants nothing. Seven days rather than 24
+hours because pages here are run by people, not support teams. A new message from the person
+opens the window again. `pageMayReply()` holds the rule; the page assistant's `reply` tool follows
+it like the app.

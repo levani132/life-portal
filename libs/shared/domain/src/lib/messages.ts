@@ -14,23 +14,31 @@ export function canMessage(input: {
   accessA: FeatureAccess | null;
   accessB: FeatureAccess | null;
   /**
-   * Spec 040, when either side is a page. Anyone may write to a page. A page may write to a
-   * person only if that person follows it or has written to it: a page never writes first to
-   * someone who has nothing to do with it. Friendship plays no part.
+   * Spec 040, when either side is a page. Anyone may write to a page. A page only replies: it may
+   * write to a person within `PAGE_REPLY_WINDOW_MS` of that person's last message to it (owner,
+   * 2026-12-04, as on Facebook and Instagram). Following the page is not permission, and a page
+   * never writes first. Friendship plays no part.
    */
-  page?: { aIsPage: boolean; bIsPage: boolean; bFollowsA: boolean; bWroteToA: boolean };
+  page?: { aIsPage: boolean; bIsPage: boolean; bLastWroteToA?: Date | null; now: Date };
 }): CannotSendReason | null {
   const { connection, accessA, accessB, page } = input;
   if (connection?.blockedBy.length) return 'blocked';
   const features = accessA?.messages && accessA.social && accessB?.messages && accessB.social;
   if (page?.aIsPage || page?.bIsPage) {
     if (!features) return 'feature';
-    if (!page.bIsPage && !page.bFollowsA && !page.bWroteToA) return 'page-first';
+    if (!page.bIsPage && !pageMayReply(page.bLastWroteToA, page.now)) return 'page-first';
     return null;
   }
   if (connection?.state !== 'accepted') return 'not-friends';
   if (!features) return 'feature';
   return null;
+}
+
+/** How long after a person's last message a page may still answer them (owner, 2026-12-04). */
+export const PAGE_REPLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function pageMayReply(lastFromPerson: Date | null | undefined, now: Date): boolean {
+  return !!lastFromPerson && now.getTime() - lastFromPerson.getTime() <= PAGE_REPLY_WINDOW_MS;
 }
 
 const PREVIEW_LIMIT = 80;

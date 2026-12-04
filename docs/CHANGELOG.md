@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Pages only reply
+
+- A page can message someone only within 7 days of their last message to it. Following a page no
+  longer lets it write to you.
+
 ## 2026-12-04: Reply from a notification, and tidier notifications on Android
 
 - A message notification has Reply: answer without opening the app. If it cannot be sent, the

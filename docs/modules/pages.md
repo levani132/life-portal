@@ -106,7 +106,8 @@ followed. The owner sees an "Official" switch on any page's profile.
 
 - **Messages.** The messages routes are open to pages and `messages` is in `pageAccess()`.
   `canMessage()` decides: anyone may write to a page; a page may write to a person only if they
-  follow it or have written to it (`page-first` otherwise); a block either way stops both.
+  have written to it in the last 7 days (`page-first` otherwise; following the page does not count,
+  owner 2026-12-04); a block either way stops both.
   Friendship plays no part when a page is on either side. The conversation belongs to the page:
   its manager, as themselves, is not a member and cannot open it.
 - **Notifications.** A page has no devices. `PagesService` registers a resolver with

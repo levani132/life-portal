@@ -50,7 +50,7 @@ const UNREAD_CAP = 99;
 
 const CANNOT_SEND: Record<CannotSendReason, string> = {
   'not-friends': 'You can message friends only.',
-  'page-first': 'A page can write only to people who follow it or have written to it.',
+  'page-first': 'A page can only reply, within 7 days of someone’s last message to it.',
   blocked: 'You can’t message this person.',
   feature: 'Messages aren’t available for this conversation.',
 };
@@ -124,22 +124,21 @@ export class MessagesService implements OnModuleInit {
       this.accessFor(a),
       this.accessFor(b),
     ]);
-    // Spec 040: with a page on either side the rule is about following, not friendship.
+    // Spec 040: with a page on either side the rule is about replying, not friendship.
     const pages = await this.social.pagesAmong([a, b]);
     if (!pages.size) return canMessage({ connection, accessA, accessB });
     const aIsPage = pages.has(a);
     const bIsPage = pages.has(b);
-    const reachable = aIsPage && !bIsPage;
-    const [bFollowsA, bWroteToA] = reachable
-      ? await Promise.all([this.follows?.isFollowing(b, a) ?? false, this.wroteTo(b, a)])
-      : [false, false];
-    return canMessage({ connection, accessA, accessB, page: { aIsPage, bIsPage, bFollowsA, bWroteToA } });
+    const bLastWroteToA = aIsPage && !bIsPage ? await this.lastWrote(b, a) : null;
+    return canMessage({ connection, accessA, accessB, page: { aIsPage, bIsPage, bLastWroteToA, now: this.now() } });
   }
 
-  /** Whether `from` has a message in their conversation with `to`. */
-  private async wroteTo(from: string, to: string): Promise<boolean> {
+  /** When `from` last wrote to `to` (an unsent message counts: it was written). */
+  private async lastWrote(from: string, to: string): Promise<Date | null> {
     const row = await this.conversations.findOne({ kind: 'direct', pair: pairKey(from, to) }).select('_id').lean();
-    return !!row && !!(await this.messages.exists({ conversationId: String(row._id), senderId: from }));
+    if (!row) return null;
+    const last = await this.messages.findOne({ conversationId: String(row._id), senderId: from }).sort({ createdAt: -1 }).select('createdAt').lean();
+    return last?.createdAt ?? null;
   }
 
   /** Membership is part of every lookup: someone else's conversation looks like none at all. */

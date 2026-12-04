@@ -1467,7 +1467,7 @@ export class PageAssistantService {
       {
         name: 'reply_in_conversation',
         description:
-          'Send a message as the page in an existing conversation. A page answers people who wrote to it or follow it; it cannot write first to anyone else.',
+          'Send a message as the page in an existing conversation. A page only replies: it may write within 7 days of the person’s last message to it, never first, and following the page does not count. Outside that window the send is refused; wait for them to write again.',
         shape: { pageId, conversationId: id, text: z.string().min(1).max(2000), requestId },
         run: (personId, args) =>
           this.counted(personId, args, 'message', 'reply_in_conversation', async (page) => {

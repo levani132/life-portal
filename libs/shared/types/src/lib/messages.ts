@@ -51,7 +51,7 @@ export interface ChatMessage {
   createdAt: string;
 }
 
-/** `page-first`: a page may not write first to someone who neither follows it nor wrote to it. */
+/** `page-first`: a page only replies, within 7 days of the person's last message to it. */
 export type CannotSendReason = 'not-friends' | 'blocked' | 'feature' | 'page-first';
 
 export interface ConversationView {

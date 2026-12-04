@@ -124,8 +124,9 @@ header (back, the person, mute) is the only header.
 ## Pages (spec 040)
 
 With a page on either side, `canMessage()` takes a `page` argument and friendship plays no part:
-anyone may write to a page; a page may write to a person only if they follow it or have written
-to it (`cannotSendReason: 'page-first'`); a block stops both. The conversation is the page's own
+anyone may write to a page; a page only replies, within 7 days of the person's last message to it
+(`PAGE_REPLY_WINDOW_MS`, `pageMayReply()`; following the page does not count; otherwise
+`cannotSendReason: 'page-first'`); a block stops both. The conversation is the page's own
 (`memberIds` holds the page's id), so its manager reads it only while acting as the page. See
 [pages](pages.md).
 

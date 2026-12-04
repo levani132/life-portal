@@ -625,7 +625,7 @@ export function Conversation({ id }: { id: string }) {
         ) : (
           <p className="py-2 text-center text-sm text-ink-muted">
             {actingPageId()
-              ? 'A page can write only to people who follow it or have written to it.'
+              ? 'A page can reply for 7 days after someone’s last message. Once they write again, you can answer.'
               : 'You can’t reply to this conversation.'}
           </p>
         )}
