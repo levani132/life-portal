@@ -1215,3 +1215,20 @@ img[data-broken] {
   mask-composite: exclude;
   object-fit: cover;
 }
+
+/*
+ * LP-182: the phone's camera is behind the page (lib/native-camera-preview.ts). While it shows,
+ * the page is see-through: only the camera screen (`data-native-camera`) is drawn, and it leaves
+ * its background clear where the picture is. Visibility, not display, so nothing re-lays out and
+ * the tabs keep their scroll.
+ */
+html.native-camera-on,
+html.native-camera-on body {
+  background: transparent !important;
+}
+html.native-camera-on body {
+  visibility: hidden;
+}
+html.native-camera-on [data-native-camera] {
+  visibility: visible;
+}

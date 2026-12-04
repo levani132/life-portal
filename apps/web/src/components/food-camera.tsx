@@ -21,6 +21,8 @@ import { MealGuessReview } from './meal-guess-review';
 import { keepMealPhoto } from '../lib/meal-photo-queue';
 import { haptic } from '../lib/haptics';
 import { NativeGlassButton } from './native-glass-button';
+import { nativePreview, nativePreviewAvailable, rectOf, seeThrough } from '../lib/native-camera-preview';
+import { nativePlatform } from '../lib/native';
 
 /** How often a frame is read for a barcode. */
 const SCAN_EVERY_MS = 280;
@@ -73,8 +75,54 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   // Spec 051: on the way to Post: the frame goes and the picture shrinks before the page changes.
   const [leaving, setLeaving] = useState(false);
   const covered = !!logging || !!adding || found?.kind === 'photo' || !!review || leaving;
+  // LP-182: in the app, the phone's own camera behind the page: full-quality photos, barcodes read
+  // from the live picture, focus where tapped, the Camera Control. Elsewhere, the browser's camera.
+  const [native] = useState(() => nativePreviewAvailable());
+  const root = useRef<HTMLDivElement>(null);
+  const picture = useRef<HTMLDivElement>(null);
+  const live = useRef({ scanning: false, onCode: (_code: string) => undefined as unknown, takePhoto: () => undefined as unknown });
+  useEffect(() => {
+    if (!native) return;
+    let stopped = false;
+    const handles: Promise<{ remove: () => Promise<void> }>[] = [];
+    seeThrough(true);
+    void nativePreview
+      .start(rectOf(picture.current ?? root.current), { facing: 'back', barcodes: true })
+      .then(() => {
+        if (stopped) return;
+        setReady(true);
+        setFailed(null);
+      })
+      .catch(() => !stopped && setFailed('Camera access was not allowed. You can still search, or choose a photo.'));
+    handles.push(nativePreview.onBarcode((code) => live.current.scanning && void live.current.onCode(code)));
+    handles.push(nativePreview.onShutter(() => void live.current.takePhoto()));
+    return () => {
+      stopped = true;
+      seeThrough(false);
+      void nativePreview.stop();
+      for (const handle of handles) void handle.then((h) => h.remove());
+    };
+  }, [native]);
+  // A sheet over the camera (logging, a photo's review) is drawn by the page: the camera pauses
+  // and the page is solid again while it shows.
+  useEffect(() => {
+    if (!native || !ready) return;
+    seeThrough(!covered || leaving);
+    void nativePreview.setVisible(!covered || leaving);
+  }, [native, ready, covered, leaving]);
+  // On the way to Post the picture settles into the bottom half, as the browser camera's does.
+  useEffect(() => {
+    if (!native || !ready) return;
+    const frame = requestAnimationFrame(() => void nativePreview.setRect(rectOf(picture.current)));
+    const timer = window.setTimeout(() => void nativePreview.setRect(rectOf(picture.current)), 320);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [native, ready, leaving]);
   useEffect(() => {
     let cancelled = false;
+    if (native) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       setFailed('This browser cannot open the camera here.');
       return;
@@ -133,8 +181,11 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
 
   // Reading barcodes: a frame every few hundred milliseconds while the camera is in view.
   const scanning = ready && !failed && !covered && !found;
+  live.current.scanning = scanning;
+  live.current.onCode = onCode;
   useEffect(() => {
-    if (!scanning) return;
+    // In the app the phone reads barcodes from its own picture (`barcode` events, above).
+    if (!scanning || native) return;
     let stopped = false;
     let timer = 0;
     const tick = async () => {
@@ -158,14 +209,22 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [scanning, onCode]);
+  }, [scanning, onCode, native]);
 
   async function takePhoto() {
+    if (native) {
+      if (!ready || covered || found) return;
+      const photo = await nativePreview.takePhoto().catch(() => null);
+      if (photo) setFound({ kind: 'photo', media: await prepareImage(photo) });
+      return;
+    }
     if (!video.current?.videoWidth) return;
     setFound({ kind: 'photo', media: await captureFrame(video.current, false) });
   }
+  live.current.takePhoto = takePhoto;
 
-  useHardwareShutter(ready && !failed && !covered && !found, () => void takePhoto());
+  // On iPhone the native camera gets the volume buttons and the Camera Control itself (`shutter`).
+  useHardwareShutter(ready && !failed && !covered && !found && !(native && nativePlatform() === 'ios'), () => void takePhoto());
 
   const closeSheet = () => {
     setLogging(null);
@@ -175,24 +234,38 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
 
   return (
     <div
+      ref={root}
       className={clsx(
         'fixed inset-0 z-40 overflow-hidden text-white transition-colors duration-300 motion-reduce:transition-none',
-        leaving ? 'bg-surface' : 'bg-black',
+        leaving ? 'bg-surface' : native && !covered ? 'bg-transparent' : 'bg-black',
       )}
       data-no-tab-swipe
+      data-native-camera
     >
       {/* Switching to Post, the picture settles into the bottom half, where the post page's camera
           sits, and the top becomes the page (owner, 2026-11-29). */}
-      <video
-        ref={video}
-        playsInline
-        muted
-        autoPlay
-        className={clsx(
-          'absolute inset-x-0 bottom-0 w-full object-cover transition-[height] duration-300 ease-out motion-reduce:transition-none',
-          leaving ? 'h-1/2' : 'h-full',
-        )}
-      />
+      {native ? (
+        // Where the phone's picture shows (behind the page); a tap focuses there.
+        <div
+          ref={picture}
+          className={clsx('absolute inset-x-0 bottom-0 w-full', leaving ? 'h-1/2' : 'h-full')}
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            void nativePreview.focus(event.clientX - box.left, event.clientY - box.top);
+          }}
+        />
+      ) : (
+        <video
+          ref={video}
+          playsInline
+          muted
+          autoPlay
+          className={clsx(
+            'absolute inset-x-0 bottom-0 w-full object-cover transition-[height] duration-300 ease-out motion-reduce:transition-none',
+            leaving ? 'h-1/2' : 'h-full',
+          )}
+        />
+      )}
 
       {/* Where to aim: the band the reader looks at. */}
       {!failed && (

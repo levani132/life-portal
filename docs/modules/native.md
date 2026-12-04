@@ -353,6 +353,22 @@ library with `LpCamera.pickPhotos` (PHPicker) instead of the web file input (LP-
 button's pressed glass on screen beside it. Photos come back as JPEG data URLs (≤ 2400 px) and go
 through `addFiles` like chosen files. Android keeps the file input, which opens its picker directly.
 
+### The camera behind the page (LP-182)
+
+The food camera (and next the post camera) keeps its web screen but shows the phone's own camera:
+`LpCameraPreview` puts the live picture in a native view *behind* the web view (iOS: below
+`WKWebView`, which is made non-opaque; Android: a `PreviewView` in `COMPATIBLE`/TextureView mode at
+index 0 of the web view's parent, which is made transparent). The page marks the camera screen
+`data-native-camera` and sets `native-camera-on` on `<html>` (`seeThrough`): body and html become
+transparent and hidden, the camera screen alone stays visible with a clear background where the
+picture is. Rects are CSS pixels (points on iOS, dp on Android) and follow the page (`setRect`).
+Photos come from the camera itself (`takePhoto`, JPEG ≤ 2400 px); barcodes are read from the live
+picture (Vision / ML Kit, every 250 ms, `barcode` events); a tap focuses (`focus`). On iPhone the
+volume buttons and the Camera Control arrive as `shutter` (`AVCaptureEventInteraction`), so the
+`LpShutter` volume trick stays off there; Android keeps `LpShutter`'s key events. While a sheet
+covers the camera the picture pauses and the page is solid again. Builds without the plugin and the
+website keep `getUserMedia`.
+
 ## Builds (LP-145)
 
 `apps/mobile/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is

@@ -1,0 +1,240 @@
+import AVFoundation
+import AVKit
+import Capacitor
+import UIKit
+import Vision
+
+/// LP-182: the phone's camera *behind* the web page, for the app's own camera screens (the food
+/// camera first). The page stays in charge of everything drawn (buttons, the scan frame, sheets)
+/// and cuts a transparent window where the camera shows; this places the camera's live picture
+/// there (`start`/`setRect`, CSS pixels, which are points in the web view), takes full-quality
+/// photos (`takePhoto`), reads retail barcodes from the live picture with Vision (`barcode`
+/// events), focuses where tapped (`focus`), and turns the volume buttons and the Camera Control
+/// into `shutter` events (iOS sends them to an app running its own capture session).
+///
+/// Registered by `MainViewController.capacitorDidLoad()`.
+@objc(LpCameraPreviewPlugin)
+public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoDataOutputSampleBufferDelegate {
+    public let identifier = "LpCameraPreviewPlugin"
+    public let jsName = "LpCameraPreview"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setRect", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setVisible", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takePhoto", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "focus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+    ]
+
+    private let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "one.lifeportal.preview")
+    private let frameQueue = DispatchQueue(label: "one.lifeportal.preview.frames", qos: .userInitiated)
+    private let photoOutput = AVCapturePhotoOutput()
+    private let frames = AVCaptureVideoDataOutput()
+    private var input: AVCaptureDeviceInput?
+    private var container: UIView?
+    private var layer: AVCaptureVideoPreviewLayer?
+    private var interaction: UIInteraction?
+    private var webBackground: UIColor?
+    private var readBarcodes = false
+    private var lastRead = Date.distantPast
+    private var photoDelegate: LpPreviewPhotoDelegate?
+
+    // MARK: Lifecycle
+
+    @objc func start(_ call: CAPPluginCall) {
+        let rect = Self.rect(call)
+        let front = (call.getString("facing") ?? "back") == "front"
+        readBarcodes = call.getBool("barcodes") ?? false
+        AVCaptureDevice.requestAccess(for: .video) { granted in
+            DispatchQueue.main.async {
+                guard granted else { return call.reject("Camera access was not allowed.", "DENIED") }
+                guard let webView = self.bridge?.webView, let host = webView.superview else { return call.reject("No web view.") }
+                if self.container == nil {
+                    let view = UIView(frame: rect)
+                    view.backgroundColor = .black
+                    view.clipsToBounds = true
+                    let preview = AVCaptureVideoPreviewLayer(session: self.session)
+                    preview.videoGravity = .resizeAspectFill
+                    preview.frame = view.bounds
+                    view.layer.addSublayer(preview)
+                    host.insertSubview(view, belowSubview: webView)
+                    self.container = view
+                    self.layer = preview
+                    // The page is see-through where it leaves a window for the camera.
+                    self.webBackground = webView.backgroundColor
+                    webView.isOpaque = false
+                    webView.backgroundColor = .clear
+                    webView.scrollView.backgroundColor = .clear
+                    if #available(iOS 17.2, *) {
+                        let capture = AVCaptureEventInteraction { [weak self] event in
+                            if event.phase == .ended { self?.notifyListeners("shutter", data: [:]) }
+                        }
+                        host.addInteraction(capture)
+                        self.interaction = capture
+                    }
+                } else {
+                    self.place(rect)
+                }
+                self.sessionQueue.async {
+                    self.configure(front: front)
+                    DispatchQueue.main.async { call.resolve() }
+                }
+            }
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        sessionQueue.async {
+            if self.session.isRunning { self.session.stopRunning() }
+            DispatchQueue.main.async {
+                if let interaction = self.interaction { self.container?.superview?.removeInteraction(interaction) }
+                self.interaction = nil
+                self.container?.removeFromSuperview()
+                self.container = nil
+                self.layer = nil
+                if let webView = self.bridge?.webView {
+                    webView.isOpaque = true
+                    webView.backgroundColor = self.webBackground
+                    webView.scrollView.backgroundColor = self.webBackground
+                }
+                call.resolve()
+            }
+        }
+    }
+
+    @objc func setRect(_ call: CAPPluginCall) {
+        let rect = Self.rect(call)
+        DispatchQueue.main.async {
+            self.place(rect)
+            call.resolve()
+        }
+    }
+
+    @objc func setVisible(_ call: CAPPluginCall) {
+        let visible = call.getBool("visible") ?? true
+        DispatchQueue.main.async {
+            self.container?.isHidden = !visible
+            call.resolve()
+        }
+        sessionQueue.async {
+            if visible, !self.session.isRunning { self.session.startRunning() }
+            if !visible, self.session.isRunning { self.session.stopRunning() }
+        }
+    }
+
+    private func place(_ rect: CGRect) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        container?.frame = rect
+        layer?.frame = container?.bounds ?? .zero
+        CATransaction.commit()
+    }
+
+    private static func rect(_ call: CAPPluginCall) -> CGRect {
+        CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0, width: call.getDouble("width") ?? Double(UIScreen.main.bounds.width), height: call.getDouble("height") ?? Double(UIScreen.main.bounds.height))
+    }
+
+    // MARK: Camera
+
+    private func configure(front: Bool) {
+        session.beginConfiguration()
+        session.sessionPreset = .photo
+        if let current = input { session.removeInput(current) }
+        let position: AVCaptureDevice.Position = front ? .front : .back
+        let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+        if let device, let added = try? AVCaptureDeviceInput(device: device), session.canAddInput(added) {
+            session.addInput(added)
+            input = added
+            if (try? device.lockForConfiguration()) != nil {
+                if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+                device.unlockForConfiguration()
+            }
+        }
+        if !session.outputs.contains(photoOutput), session.canAddOutput(photoOutput) {
+            session.addOutput(photoOutput)
+            photoOutput.maxPhotoQualityPrioritization = .quality
+        }
+        if readBarcodes, !session.outputs.contains(frames), session.canAddOutput(frames) {
+            frames.alwaysDiscardsLateVideoFrames = true
+            frames.setSampleBufferDelegate(self, queue: frameQueue)
+            session.addOutput(frames)
+        }
+        if let connection = photoOutput.connection(with: .video) {
+            if connection.isVideoMirroringSupported {
+                connection.automaticallyAdjustsVideoMirroring = false
+                connection.isVideoMirrored = false
+            }
+            if #available(iOS 17.0, *) {
+                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+            } else if connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+        }
+        session.commitConfiguration()
+        if !session.isRunning { session.startRunning() }
+    }
+
+    @objc func focus(_ call: CAPPluginCall) {
+        let point = CGPoint(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0)
+        DispatchQueue.main.async {
+            guard let layer = self.layer else { return call.resolve() }
+            let devicePoint = layer.captureDevicePointConverted(fromLayerPoint: point)
+            self.sessionQueue.async {
+                if let device = self.input?.device, (try? device.lockForConfiguration()) != nil {
+                    if device.isFocusPointOfInterestSupported {
+                        device.focusPointOfInterest = devicePoint
+                        device.focusMode = .autoFocus
+                    }
+                    if device.isExposurePointOfInterestSupported {
+                        device.exposurePointOfInterest = devicePoint
+                        device.exposureMode = .autoExpose
+                    }
+                    device.unlockForConfiguration()
+                }
+                call.resolve()
+            }
+        }
+    }
+
+    // MARK: Photo
+
+    @objc func takePhoto(_ call: CAPPluginCall) {
+        let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+        settings.photoQualityPrioritization = .quality
+        let delegate = LpPreviewPhotoDelegate { [weak self] dataUrl in
+            self?.photoDelegate = nil
+            if let dataUrl { call.resolve(["dataUrl": dataUrl]) } else { call.reject("The photo could not be taken.") }
+        }
+        photoDelegate = delegate
+        sessionQueue.async { self.photoOutput.capturePhoto(with: settings, delegate: delegate) }
+    }
+
+    // MARK: Barcodes
+
+    public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard readBarcodes, Date().timeIntervalSince(lastRead) > 0.25, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastRead = Date()
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.ean13, .ean8, .upce]
+        try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: .right, options: [:]).perform([request])
+        guard let found = request.results?.first(where: { $0.payloadStringValue != nil }), var text = found.payloadStringValue else { return }
+        // UPC-A arrives as EAN-13 with a leading zero; the web reader gives it as 12 digits.
+        if found.symbology == .ean13, text.count == 13, text.hasPrefix("0") { text.removeFirst() }
+        DispatchQueue.main.async { self.notifyListeners("barcode", data: ["code": text]) }
+    }
+}
+
+/// One photo: JPEG data URL, upright, at most 2400 px on its long edge.
+final class LpPreviewPhotoDelegate: NSObject, AVCapturePhotoCaptureDelegate {
+    private let done: (String?) -> Void
+
+    init(done: @escaping (String?) -> Void) {
+        self.done = done
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        guard error == nil, let data = photo.fileDataRepresentation(), let image = UIImage(data: data) else { return done(nil) }
+        done(LpPhotoPicker.jpeg(image))
+    }
+}

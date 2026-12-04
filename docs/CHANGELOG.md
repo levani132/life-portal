@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: The food camera uses the phone's camera
+
+- In the app, the food camera shows the phone's own camera: full-quality meal photos, quicker
+  barcode reads straight from the picture, tap to focus, and the volume buttons or the Camera
+  Control take the photo.
+
 ## 2026-12-04: Videos from your library in posts
 
 - A post can take a video from your phone's library, up to 30 seconds and 60 MB like one recorded
