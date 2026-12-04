@@ -212,6 +212,14 @@ class PostsController {
   @Delete(':id/pin') unpin(@CurrentUser('userId') userId: string, @Param('id') id: string) {
     return this.posts.setPinned(userId, id, false);
   }
+  /** LP-40: who liked it, as this viewer may see them. */
+  @Get(':id/likes') likers(
+    @CurrentUser('userId') userId: string,
+    @Param('id') id: string,
+    @Query('before') before?: string,
+  ) {
+    return this.engagement.likers(userId, id, before);
+  }
   @Get(':id/engagement') engagementStats(
     @CurrentUser('userId') userId: string,
     @Param('id') id: string,

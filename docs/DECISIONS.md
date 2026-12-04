@@ -3873,3 +3873,10 @@ only after the server answered, and the workout's planned sets and key were in t
 storage, which the widget's process cannot read. They are now in the App Group the app and the
 LiveWorkout extension share. The key is the per-workout one from `POST /training/live-workout/key`:
 it can only log sets of that workout, and it is dropped when the workout ends.
+
+## 2026-12-04: Who may see who liked a post (LP-40, owner)
+
+The count is everyone's to see. Names follow profile privacy: the author already sees each like in
+their notifications, so the author's list is complete (blocked people excepted); anyone else sees
+only people whose profile is open to them (themselves, friends, pages, people who can be found),
+and the rest as a number. No setting hides one's likes; who viewed a post is not stored at all.

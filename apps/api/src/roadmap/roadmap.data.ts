@@ -234,7 +234,7 @@ export const ROADMAP: Roadmap = {
     {
       title: 'Post views and who liked a post',
       status: 'later',
-      summary: 'Low priority. A view count on your own posts and a list of who liked one; comment likes are done (counts only).',
+      summary: 'Done: who liked a post, with names as far as profile privacy allows (LP-40). Comment likes are counts only; views stay counts, never who.',
       points: ['First a spec on privacy: who may see the list, across blocks and private profiles', 'Whether people can hide their likes; what page managers see', 'Views counted without storing who viewed'],
     },
   ],

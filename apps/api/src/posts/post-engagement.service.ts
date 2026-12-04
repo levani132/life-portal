@@ -15,6 +15,7 @@ import {
   type PostComment,
   type PostCommentsPage,
   type PostEngagement,
+  type PostLikers,
   type PostPage,
 } from '@life-portal/shared-types';
 import type { ActivityRow } from '@life-portal/shared-domain';
@@ -23,6 +24,9 @@ import { PostsService } from './posts.service';
 import { assertFreeId, withId } from '../common/client-id';
 import { SocialService } from '../social/social.module';
 import { SocialGraphService } from '../social-graph/social-graph.module';
+
+/** LP-40: likers per page of the list. */
+const LIKERS_PAGE = 50;
 
 @Schema({ collection: 'post_likes', timestamps: true })
 export class PostLikeRecord {
@@ -270,6 +274,43 @@ export class PostEngagementService implements OnModuleInit {
     await this.posts.assertReadable(userId, postId);
     return this.counts(userId, postId);
   }
+  /** LP-40: who liked a post, as this viewer may see them (`PostLikers`). */
+  async likers(viewerId: string, postId: string, before?: string): Promise<PostLikers> {
+    const post = await this.posts.detail(viewerId, postId);
+    if (before && !isValidObjectId(before)) throw new BadRequestException('Invalid cursor.');
+    const [rows, total] = await Promise.all([
+      this.likes
+        .find({ postId, ...(before ? { _id: { $lt: before } } : {}) })
+        .sort({ _id: -1 })
+        .limit(LIKERS_PAGE + 1)
+        .lean<(PostLikeRecord & { _id: unknown })[]>(),
+      this.likes.countDocuments({ postId }),
+    ]);
+    const page = rows.slice(0, LIKERS_PAGE);
+    const ids = page.map((row) => row.userId);
+    const [connections, discoverable, pages, cards] = await Promise.all([
+      Promise.all(ids.map((id) => (id === viewerId ? null : this.graph.between(viewerId, id)))),
+      this.social.discoverableIds(ids),
+      this.social.pagesAmong(ids),
+      this.social.authors(ids),
+    ]);
+    const people: PostLikers['people'] = [];
+    let hidden = 0;
+    page.forEach((row, index) => {
+      const connection = connections[index];
+      const card = cards.get(row.userId);
+      const friend = connection?.state === 'accepted';
+      // Blocked either way, or gone: never named, whoever asks.
+      const shown =
+        card &&
+        !connection?.blockedBy.length &&
+        (post.isOwner || row.userId === viewerId || friend || discoverable.has(row.userId) || pages.has(row.userId));
+      if (shown) people.push({ ...card, ...(friend ? { friend: true as const } : {}) });
+      else hidden += 1;
+    });
+    return { total, people, hidden, ...(rows.length > LIKERS_PAGE ? { nextCursor: String(page[page.length - 1]._id) } : {}) };
+  }
+
   async setLike(userId: string, postId: string, liked: boolean) {
     const post = await this.posts.detail(userId, postId);
     if (liked) {

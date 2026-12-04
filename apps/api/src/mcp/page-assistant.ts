@@ -1298,6 +1298,20 @@ export class PageAssistantService {
         },
       },
       {
+        name: 'get_post_likers',
+        description: 'Who liked a post, newest first, 50 at a time (LP-40). On the page\u2019s own post: everyone who liked it except blocked accounts. total is every like; hidden counts likes from accounts not shown.',
+        shape: { pageId, postId: id, before: id.optional().describe('nextCursor from the last answer, for older likes.') },
+        run: async (personId, args) => {
+          const page = await this.engagement.likers(await this.acting(personId, args), String(args['postId']), args['before'] as string | undefined);
+          return {
+            total: page.total,
+            people: page.people.map((person) => ({ id: person.userId, name: person.displayName, username: person.username, isPage: person.isPage === true })),
+            hidden: page.hidden,
+            nextCursor: page.nextCursor,
+          };
+        },
+      },
+      {
         name: 'get_account_profile',
         description: 'The profile of a page or a person, as the page may see it: name, description, whether it is a page, its follower count.',
         shape: { pageId, accountId: id },

@@ -147,6 +147,10 @@ describe('the assistant for pages', () => {
     const liked = await callBeka('get_post_comments', { pageId: other, postId: theirPost });
     expect((liked.body.result?.['comments'] as { likeCount: number; likedByPage: boolean }[])[0]).toMatchObject({ likeCount: 1, likedByPage: true });
     expect((await callBeka('unlike_comment', { pageId: other, postId: theirPost, commentId })).body.result).toEqual({ likeCount: 0, liked: false });
+    // LP-40: the post's page sees who liked it (the first page, above).
+    const likers = (await callBeka('get_post_likers', { pageId: other, postId: theirPost })).body.result as unknown as { total: number; people: { id: string; isPage: boolean }[] };
+    expect(likers.total).toBe(1);
+    expect(likers.people).toEqual([expect.objectContaining({ id: first, isPage: true })]);
     // Spec 045: the other page's insights count the like and the comment on its post.
     const insights = await callBeka('get_page_insights', { pageId: other });
     const counted = (insights.body.result?.['posts'] as { id: string; likes: number; comments: number }[]).find((row) => row.id === theirPost);

@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: See who liked a post
+
+- Tap the like count under a post to see who liked it. On your own posts you see everyone; on
+  others' you see yourself, your friends, pages and people who let others find them, and how many
+  more there are without their names. Blocked people never show.
+
 ## 2026-12-04: Your coach looks back at your week (Plus)
 
 - Every Monday morning the AI coach looks at your past week (weight trend, food against your

@@ -465,3 +465,14 @@ renames every `udta` and `meta` box inside `moov` and its tracks to `free`, the 
 offset moves and players skip them. That is where iPhones and Android phones keep the place a video
 was filmed. On iPhone the library opens with `LpCamera.pickPhotos({videos: true})`; a video comes
 back as a temporary file read through Capacitor's file address (too large for the bridge as text).
+
+## Who liked a post (LP-40)
+
+`GET /posts/:id/likes?before=` (`PostEngagementService.likers`, `PostLikers`), for anyone who can
+read the post (`posts.detail`). `total` is every like, the count everyone sees. The list, newest
+first, 50 a page: the post's author (or its page's managers, `isOwner`) sees every liker; anyone
+else sees themselves, their friends, pages and people who can be found (`discoverable`). Everyone
+else is only counted in `hidden` ("And 3 more you can't see here"). Blocked people, either way,
+are never named, not even to the author. The web opens it from the like count
+(`PostLikersSheet`); pages' assistants have `get_post_likers`. Who viewed a post is still not
+kept: views stay counts only (spec 045).

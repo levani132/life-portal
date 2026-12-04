@@ -89,6 +89,20 @@ export interface PostPreview {
   publication: FoodPublication;
   previewHash: string;
 }
+/**
+ * LP-40: `GET /posts/:id/likes`: who liked a post. `total` is every like (the count everyone
+ * sees). The author (or a page's managers) sees every liker; anyone else sees themselves, their
+ * friends, pages and people who can be found; the rest are only counted in `hidden`. Blocked
+ * people, either way, are never shown. Newest first, a page at a time.
+ */
+export interface PostLikers {
+  total: number;
+  people: (PostAuthor & { friend?: true })[];
+  /** On this page: likes from people this viewer may not see. */
+  hidden: number;
+  nextCursor?: string;
+}
+
 export interface PostAuthor {
   userId: string;
   displayName: string;

@@ -22,6 +22,7 @@ import { ByPersonMark } from './identity-switcher';
 import { requestNotificationOffer } from './notifications';
 import { messagingAvailable } from './messages';
 import { PostShareSheet } from './post-share-sheet';
+import { PostLikersSheet } from './post-likers';
 import { usePostMetrics } from '../lib/feed-metrics';
 import { useAuth } from '../lib/auth-context';
 import { overlayComments, overlayEngagement, type ShownComment } from '../lib/offline/social-overlay';
@@ -61,6 +62,7 @@ export function PostEngagement({
   }, [focusCommentId]);
   const [error, setError] = useState('');
   const [shareOpen, setShareOpen] = useState(openShare);
+  const [likersOpen, setLikersOpen] = useState(false);
   const feedStale = useRef(false);
   const portal = useApi<PortalState>('/portal');
   const canSend = messagingAvailable(portal.data?.access);
@@ -103,9 +105,14 @@ export function PostEngagement({
           aria-live="polite"
         >
           <span>
-            {value.likeCount
-              ? `${value.likeCount.toLocaleString()} ${value.likeCount === 1 ? 'like' : 'likes'}`
-              : ''}
+            {/* LP-40: who liked it. */}
+            {value.likeCount ? (
+              <button type="button" className="hover:underline" onClick={() => setLikersOpen(true)}>
+                {`${value.likeCount.toLocaleString()} ${value.likeCount === 1 ? 'like' : 'likes'}`}
+              </button>
+            ) : (
+              ''
+            )}
             {value.unsent && <span className="ml-2 text-warning">Not sent yet</span>}
           </span>
           {value.commentCount > 0 && (
@@ -168,6 +175,7 @@ export function PostEngagement({
           }}
         />
       )}
+      <PostLikersSheet postId={post.id} open={likersOpen} onClose={() => setLikersOpen(false)} />
       {shareOpen && (
         <PostShareSheet
           post={post}

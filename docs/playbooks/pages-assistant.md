@@ -314,6 +314,8 @@ For each existing page, in this order:
    messages (reply_in_conversation). A page only replies, within 7 days of the person's last
    message: never write first, and if a send is refused, leave it until they write again. A kind or useful comment on the page's post that needs no
    answer, like it instead (like_comment; get_post_comments says likedByPage, so never twice).
+   get_post_likers says who liked a post; use it to see which pages engage with yours, never to
+   message the people in it.
    Be useful and short.
    Each page keeps one pinned post (pin_page_post): the one a new visitor should see first, usually
    its best plan or programme post. Change it when a better one exists.
