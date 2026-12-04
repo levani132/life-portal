@@ -1,8 +1,8 @@
 'use client';
 
-import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { nativePluginAvailable } from './native';
-import { dataUrlToBlob } from './native-camera';
+import { dataUrlToBlob, readNativeFile } from './native-camera';
 
 /**
  * LP-182: the phone's camera behind the page (`LpCameraPreviewPlugin.swift` / `.kt`). The page
@@ -71,9 +71,7 @@ export const nativePreview = {
   startRecording: () => LpCameraPreview.startRecording(),
   stopRecording: async (): Promise<{ blob: Blob; durationMs: number }> => {
     const { path, durationMs, type } = await LpCameraPreview.stopRecording();
-    const response = await fetch(Capacitor.convertFileSrc(path));
-    if (!response.ok) throw new Error('The video could not be read.');
-    const blob = await response.blob();
+    const blob = await readNativeFile(path);
     return { blob: blob.type ? blob : new Blob([blob], { type }), durationMs };
   },
   setRect: (rect: Rect) => LpCameraPreview.setRect(rect).catch(() => undefined),

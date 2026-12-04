@@ -52,6 +52,18 @@ export function canPickNatively(): boolean {
   return nativePlatform() === 'ios' && nativePluginAvailable('LpCamera');
 }
 
+/**
+ * A file the app wrote (a recorded or picked video), read through Capacitor's file address. For a
+ * video the app's file server answers with a plain response, not an HTTP one, so `fetch` sees
+ * status 0 and `ok` false even though the whole file arrived: what counts is that bytes came.
+ */
+export async function readNativeFile(path: string): Promise<Blob> {
+  const response = await fetch(Capacitor.convertFileSrc(path));
+  const blob = await response.blob();
+  if (!blob.size) throw new Error(`The video could not be read (${response.status}).`);
+  return blob;
+}
+
 export async function pickNativePhotos(limit: number, options: { videos?: boolean } = {}): Promise<File[]> {
   const answer = await LpCamera.pickPhotos({ limit, ...(options.videos ? { videos: true } : {}) }).catch(() => ({ photos: [] as string[], items: undefined }));
   // An app build from before videos answers only `photos`.
@@ -60,9 +72,7 @@ export async function pickNativePhotos(limit: number, options: { videos?: boolea
     items.map(async (item, index): Promise<File | null> => {
       if (item.kind === 'image' && item.dataUrl) return new File([dataUrlToBlob(item.dataUrl)], `photo-${index + 1}.jpg`, { type: 'image/jpeg' });
       if (item.kind === 'video' && item.path) {
-        const blob = await fetch(Capacitor.convertFileSrc(item.path))
-          .then((response) => (response.ok ? response.blob() : null))
-          .catch(() => null);
+        const blob = await readNativeFile(item.path).catch(() => null);
         const type = item.type ?? 'video/quicktime';
         return blob ? new File([blob], `video-${index + 1}.${type === 'video/mp4' ? 'mp4' : 'mov'}`, { type }) : null;
       }
