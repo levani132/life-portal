@@ -3,10 +3,12 @@
  * test sends one back to To do with a bug linked. Only the developer and accounts in the `team`
  * group see any of it.
  */
-export const TEAM_TASK_STATUSES = ['todo', 'inProgress', 'toTest', 'testing', 'done'] as const;
+export const TEAM_TASK_STATUSES = ['todo', 'blocked', 'inProgress', 'toTest', 'testing', 'done'] as const;
 export type TeamTaskStatus = (typeof TEAM_TASK_STATUSES)[number];
 export const TEAM_TASK_STATUS_LABELS: Record<TeamTaskStatus, string> = {
   todo: 'To do',
+  /** Waiting on something outside the work itself, usually the task in `blockedBy` (owner, 2026-12-04). */
+  blocked: 'Blocked',
   inProgress: 'In progress',
   toTest: 'To test',
   testing: 'Testing',
@@ -90,6 +92,8 @@ export interface TeamTaskSummary {
   /** The latest commit's state, so a card can show it without opening. */
   latestCommit?: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api' | 'checks'>;
   commentCount: number;
+  /** What it waits for: the task that unblocks it. When that one is done, this one goes back to To do. */
+  blockedBy?: Pick<TeamTaskSummary, 'id' | 'ref' | 'title' | 'status'>;
 }
 
 export interface TeamTaskComment {
@@ -109,6 +113,8 @@ export interface TeamTask extends TeamTaskSummary {
   /** The task this bug was found on, and the bugs found on this one. */
   foundIn?: Pick<TeamTaskSummary, 'id' | 'ref' | 'title'>;
   bugs: Pick<TeamTaskSummary, 'id' | 'ref' | 'title' | 'status'>[];
+  /** The tasks waiting for this one. */
+  blocking: Pick<TeamTaskSummary, 'id' | 'ref' | 'title' | 'status'>[];
   context?: BugContext;
   commits: TeamTaskCommit[];
   comments: TeamTaskComment[];
@@ -128,6 +134,8 @@ export interface TeamTaskInput {
   epicId?: string | null;
   assigneeId?: string | null;
   foundInId?: string;
+  /** The task this one waits for; null clears it. Setting one moves the task to Blocked. */
+  blockedById?: string | null;
   context?: BugContext;
 }
 

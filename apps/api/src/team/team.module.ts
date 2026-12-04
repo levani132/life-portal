@@ -84,6 +84,8 @@ export class TeamTaskRecord {
   @Prop() reporterId?: string;
   /** The bug was found while testing this task. */
   @Prop() foundInId?: string;
+  /** The task this one waits for (status `blocked`); cleared when that one is done. */
+  @Prop({ index: true }) blockedById?: string;
   @Prop({ type: Object }) context?: BugContext;
   @Prop({ required: true }) statusChangedAt!: Date;
   /** Its place in its column, set by dragging. Absent: not placed yet (newest at the top). */
@@ -159,6 +161,7 @@ class TaskInputDto {
   @ValidateIf((_, value) => value !== null && value !== undefined) @Matches(/^[0-9a-f]{24}$/) epicId?: string | null;
   @ValidateIf((_, value) => value !== null && value !== undefined) @Matches(/^[0-9a-f]{24}$/) assigneeId?: string | null;
   @IsOptional() @Matches(/^[0-9a-f]{24}$/) foundInId?: string;
+  @ValidateIf((_, value) => value !== null && value !== undefined) @Matches(/^[0-9a-f]{24}$/) blockedById?: string | null;
   @IsOptional() @ValidateNested() @Type(() => BugContextDto) context?: BugContextDto;
 }
 class CommentDto {
@@ -262,10 +265,11 @@ export class TeamService implements OnModuleInit {
     const latestOf = new Map<number, TeamCommitRecord>();
     for (const commit of commits) for (const number of commit.taskNumbers) if (!latestOf.has(number)) latestOf.set(number, commit);
     const personOf = new Map(people.map((person) => [person.id, person]));
+    const rowOf = new Map(rows.map((row) => [String(row._id), row]));
     return {
       epics: epics.map(epicView),
       people,
-      tasks: rows.map((row) => summaryView(row, personOf, latestOf.get(row.number), countOf.get(String(row._id)) ?? 0)),
+      tasks: rows.map((row) => summaryView(row, personOf, latestOf.get(row.number), countOf.get(String(row._id)) ?? 0, row.blockedById ? rowOf.get(row.blockedById) : undefined)),
     };
   }
 
@@ -274,20 +278,23 @@ export class TeamService implements OnModuleInit {
     const row = await this.find(ref);
     const people = await this.access.teamPeople();
     const personOf = new Map(people.map((person) => [person.id, person]));
-    const [commits, comments, foundIn, bugs] = await Promise.all([
+    const [commits, comments, foundIn, bugs, blocker, blocking] = await Promise.all([
       this.commits.find({ taskNumbers: row.number }).sort({ at: -1 }).limit(50).lean(),
       this.comments.find({ taskId: String(row._id) }).sort({ createdAt: 1 }).lean(),
       row.foundInId ? this.tasks.findById(row.foundInId).select('number title').lean() : null,
       this.tasks.find({ foundInId: String(row._id) }).select('number title status').lean(),
+      row.blockedById ? this.tasks.findById(row.blockedById).select('number title status').lean() : null,
+      this.tasks.find({ blockedById: String(row._id) }).select('number title status').sort({ number: 1 }).lean(),
     ]);
     return {
-      ...summaryView(row, personOf, commits[0], comments.length),
+      ...summaryView(row, personOf, commits[0], comments.length, blocker ?? undefined),
       description: row.description,
       ...(row.reporterId && personOf.get(row.reporterId) ? { reporter: personOf.get(row.reporterId) } : {}),
       createdAt: isoOf(row.createdAt),
       statusChangedAt: isoOf(row.statusChangedAt),
       ...(foundIn ? { foundIn: { id: String(foundIn._id), ref: `LP-${foundIn.number}`, title: foundIn.title } } : {}),
       bugs: bugs.map((bug) => ({ id: String(bug._id), ref: `LP-${bug.number}`, title: bug.title, status: bug.status })),
+      blocking: blocking.map((task) => ({ id: String(task._id), ref: `LP-${task.number}`, title: task.title, status: task.status })),
       ...(row.context ? { context: row.context } : {}),
       commits: commits.map(commitView),
       comments: comments.map((comment) => ({
@@ -322,7 +329,9 @@ export class TeamService implements OnModuleInit {
       title: input.title.trim(),
       description: input.description?.trim() ?? '',
       kind: input.kind ?? 'feature',
-      status: input.status ?? 'todo',
+      // Created waiting for another task: blocked, unless told otherwise.
+      status: input.status ?? (input.blockedById ? 'blocked' : 'todo'),
+      ...(input.blockedById ? { blockedById: input.blockedById } : {}),
       ...(input.priority ? { priority: input.priority } : {}),
       ...(input.epicId ? { epicId: input.epicId } : {}),
       ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
@@ -331,6 +340,7 @@ export class TeamService implements OnModuleInit {
       reporterId: userId,
       statusChangedAt: new Date(),
     });
+    if (row.status === 'done') await this.release(String(row._id));
     return this.task(userId, String(row._id));
   }
 
@@ -349,8 +359,13 @@ export class TeamService implements OnModuleInit {
     if (input.description !== undefined) set['description'] = input.description.trim();
     if (input.kind !== undefined) set['kind'] = input.kind;
     if (input.priority !== undefined) set['priority'] = input.priority;
-    if (input.status !== undefined && input.status !== row.status) {
-      set['status'] = input.status;
+    if (input.blockedById === String(row._id)) throw new BadRequestException('A task cannot wait for itself.');
+    if (input.blockedById === null) unset['blockedById'] = 1;
+    else if (input.blockedById !== undefined) set['blockedById'] = input.blockedById;
+    // Naming what it waits for blocks it, unless the same change says where it goes.
+    const status = input.status ?? (input.blockedById && row.status !== 'done' ? 'blocked' : undefined);
+    if (status !== undefined && status !== row.status) {
+      set['status'] = status;
       set['statusChangedAt'] = new Date();
     }
     for (const field of ['epicId', 'assigneeId'] as const) {
@@ -358,7 +373,25 @@ export class TeamService implements OnModuleInit {
       else if (input[field] !== undefined) set[field] = input[field];
     }
     await this.tasks.updateOne({ _id: row._id }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+    if (set['status'] === 'done') await this.release(String(row._id));
     return this.task(userId, String(row._id));
+  }
+
+  /**
+   * A task is done: whatever waited for it is free. Blocked ones go back to To do; the link is
+   * dropped from all of them, with a comment saying what unblocked it.
+   */
+  private async release(id: string) {
+    const waiting = await this.tasks.find({ blockedById: id }).select('_id status').lean();
+    if (!waiting.length) return;
+    const done = await this.tasks.findById(id).select('number title').lean();
+    await this.tasks.updateMany({ blockedById: id, status: 'blocked' }, { $set: { status: 'todo', statusChangedAt: new Date() }, $unset: { blockedById: 1 } });
+    await this.tasks.updateMany({ blockedById: id }, { $unset: { blockedById: 1 } });
+    if (done) {
+      await this.comments.insertMany(
+        waiting.map((task) => ({ taskId: String(task._id), text: `Unblocked: LP-${done.number} ${done.title} is done.${task.status === 'blocked' ? ' Moved back to To do.' : ''}` })),
+      );
+    }
   }
 
   /**
@@ -388,6 +421,7 @@ export class TeamService implements OnModuleInit {
         },
       })),
     );
+    if (input.status === 'done' && row.status !== 'done') await this.release(String(row._id));
     return { ok: true };
   }
 
@@ -404,6 +438,8 @@ export class TeamService implements OnModuleInit {
     const row = await this.find(ref);
     await this.comments.deleteMany({ taskId: String(row._id) });
     await this.tasks.updateMany({ foundInId: String(row._id) }, { $unset: { foundInId: 1 } });
+    // Deleting what others waited for frees them, as finishing it would.
+    await this.release(String(row._id));
     await this.tasks.deleteOne({ _id: row._id });
     return { deleted: true };
   }
@@ -412,6 +448,7 @@ export class TeamService implements OnModuleInit {
     if (input.epicId && !(await this.epics.exists({ _id: input.epicId }))) throw new BadRequestException('No such epic.');
     if (input.assigneeId && !(await this.access.isTeam(input.assigneeId))) throw new BadRequestException('Tasks go to people in the team.');
     if (input.foundInId && !(await this.tasks.exists({ _id: input.foundInId }))) throw new BadRequestException('No such task.');
+    if (input.blockedById && !(await this.tasks.exists({ _id: input.blockedById }))) throw new BadRequestException('No such task to wait for.');
   }
 
   async createEpic(userId: string, dto: EpicDto): Promise<TeamEpic> {
@@ -634,7 +671,14 @@ export class TeamService implements OnModuleInit {
       if (!epic) throw new BadRequestException(`No epic "${key}".`);
       return String(epic._id);
     };
-    const brief = (task: TeamTask) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority });
+    const brief = (task: TeamTask) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority, ...(task.blockedBy ? { blockedBy: task.blockedBy.ref } : {}) });
+    const blockedBy = z
+      .string()
+      .regex(/^(?:(?:LP-)?\d{1,6}|none)$/i, 'A task like LP-12, or "none".')
+      .optional()
+      .describe('The task this one waits for (e.g. the Apple developer account task). Setting it moves the task to blocked; "none" clears it. When that task is done, this one goes back to todo.');
+    const blockerIdOf = async (value: unknown) =>
+      typeof value !== 'string' || !value ? undefined : value.toLowerCase() === 'none' ? null : String((await this.find(value))._id);
     // A number from 1 to 5; some clients send it as text ("2"), which is accepted the same.
     const priority = z.coerce
       .number()
@@ -647,7 +691,7 @@ export class TeamService implements OnModuleInit {
       {
         name: 'list_team_board',
         description:
-          'The team board (Life Portal’s own development): epics, and tasks with their ref (LP-12), status (todo, inProgress, toTest, testing, done), kind and epic. Only for the developer and the team. Filter by status or epic key.',
+          'The team board (Life Portal’s own development): epics, and tasks with their ref (LP-12), status (todo, blocked, inProgress, toTest, testing, done), kind, epic and, for a blocked one, the task it waits for (blockedBy). Only for the developer and the team. Filter by status or epic key.',
         shape: { status: status.optional(), epic: epicKey },
         run: async (personId, args) => {
           const board = await this.board(personId);
@@ -657,7 +701,7 @@ export class TeamService implements OnModuleInit {
             epics: board.epics.map((epic) => ({ key: epic.key, name: epic.name })),
             tasks: board.tasks
               .filter((task) => (!args['status'] || task.status === args['status']) && (!epicId || task.epicId === epicId))
-              .map((task) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority, epic: task.epicId ? keyOf.get(task.epicId) : undefined, assignee: task.assignee?.name })),
+              .map((task) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority, epic: task.epicId ? keyOf.get(task.epicId) : undefined, assignee: task.assignee?.name, blockedBy: task.blockedBy?.ref })),
           };
         },
       },
@@ -688,6 +732,7 @@ export class TeamService implements OnModuleInit {
           status: status.optional(),
           epic: epicKey,
           foundIn: ref.optional().describe('For a bug: the task it was found while testing.'),
+          blockedBy,
         },
         run: async (personId, args) =>
           brief(
@@ -699,13 +744,14 @@ export class TeamService implements OnModuleInit {
               ...(args['status'] ? { status: args['status'] as TeamTaskStatus } : {}),
               epicId: await epicIdOf(args['epic']),
               ...(args['foundIn'] ? { foundInId: String((await this.find(String(args['foundIn'])))._id) } : {}),
+              ...(args['blockedBy'] && String(args['blockedBy']).toLowerCase() !== 'none' ? { blockedById: (await blockerIdOf(args['blockedBy'])) ?? undefined } : {}),
             }),
           ),
       },
       {
         name: 'update_team_task',
-        description: 'Change a task: move it (e.g. to toTest when the work is pushed), set its priority, retitle it, rewrite its description, or change its epic.',
-        shape: { ref, status: status.optional(), priority, title: z.string().min(1).max(200).optional(), description: z.string().max(10_000).optional(), epic: epicKey },
+        description: 'Change a task: move it (e.g. to toTest when the work is pushed), set its priority, retitle it, rewrite its description, change its epic, or say what it waits for (blockedBy).',
+        shape: { ref, status: status.optional(), priority, title: z.string().min(1).max(200).optional(), description: z.string().max(10_000).optional(), epic: epicKey, blockedBy },
         run: async (personId, args) =>
           brief(
             await this.update(personId, String(args['ref']), {
@@ -714,6 +760,7 @@ export class TeamService implements OnModuleInit {
               ...(args['title'] ? { title: String(args['title']) } : {}),
               ...(args['description'] !== undefined ? { description: String(args['description']) } : {}),
               ...(args['epic'] ? { epicId: await epicIdOf(args['epic']) } : {}),
+              ...(args['blockedBy'] ? { blockedById: await blockerIdOf(args['blockedBy']) } : {}),
             }),
           ),
       },
@@ -772,6 +819,7 @@ function summaryView(
   personOf: Map<string, TeamPerson>,
   latest: TeamCommitRecord | undefined,
   commentCount: number,
+  blocker?: { _id: Types.ObjectId | string; number: number; title: string; status: TeamTaskStatus },
 ): TeamTaskSummary {
   return {
     id: String(row._id),
@@ -796,6 +844,7 @@ function summaryView(
         }
       : {}),
     commentCount,
+    ...(blocker ? { blockedBy: { id: String(blocker._id), ref: `LP-${blocker.number}`, title: blocker.title, status: blocker.status } } : {}),
   };
 }
 

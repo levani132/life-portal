@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Blocked tasks on the team board
+
+- The board has a Blocked column. A task can say which task it waits for; when that one is done,
+  the waiting tasks go back to To do with a note.
+
 ## 2026-12-04: The post camera uses the phone's camera
 
 - In the app, the post camera shows the phone's own camera too: full-quality photos, videos

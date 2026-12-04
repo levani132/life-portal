@@ -54,6 +54,7 @@ const PRIORITY_CHIP: Record<TeamTaskPriority, string> = {
 };
 const STATUS_DOT: Record<TeamTaskStatus, string> = {
   todo: 'bg-ink-faint',
+  blocked: 'bg-danger-solid',
   inProgress: 'bg-warning-solid',
   toTest: 'bg-info-solid',
   testing: 'bg-special-solid',
@@ -215,6 +216,12 @@ function Card({ task, epic, onOpen }: { task: TeamTaskSummary; epic?: string; on
         {epic && <span className="truncate">{epic}</span>}
       </span>
       <span className="mt-1 block text-sm font-medium leading-snug">{task.title}</span>
+      {task.blockedBy && (
+        <span className="mt-1.5 flex items-center gap-1 text-[11px] text-danger">
+          <span className="font-semibold">Waits for {task.blockedBy.ref}</span>
+          <span className="truncate text-ink-faint">{task.blockedBy.title}</span>
+        </span>
+      )}
       <span className="mt-2 flex items-center gap-2 text-[11px] text-ink-faint">
         {task.assignee && <span className="truncate">{task.assignee.name}</span>}
         {task.commentCount > 0 && <span className="tabular">{task.commentCount} comment{task.commentCount === 1 ? '' : 's'}</span>}
@@ -331,8 +338,32 @@ function TaskSheet({ taskRef, board, onClose, onOpen }: { taskRef: string; board
               </Select>
             </Field>
           </div>
+          <Field label="Waits for">
+            <Select value={data.blockedBy?.id ?? ''} onChange={(event) => save({ blockedById: event.target.value || null })}>
+              <option value="">Nothing</option>
+              {board.tasks
+                .filter((task) => task.id !== data.id && (task.status !== 'done' || task.id === data.blockedBy?.id))
+                .sort((a, b) => a.number - b.number)
+                .map((task) => <option key={task.id} value={task.id}>{task.ref} {task.title}</option>)}
+            </Select>
+          </Field>
           {action.error && <ErrorNote message={action.error} />}
 
+          {data.blocking.length > 0 && (
+            <section>
+              <h4 className="label">Waiting for this</h4>
+              <ul className="space-y-1">
+                {data.blocking.map((task) => (
+                  <li key={task.id}>
+                    <button type="button" className="flex items-center gap-2 text-sm" onClick={() => onOpen(task.ref)}>
+                      <span className={clsx('h-2 w-2 rounded-full', STATUS_DOT[task.status])} aria-hidden />
+                      <span className="font-semibold tabular">{task.ref}</span> {task.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {data.foundIn && (
             <p className="text-sm">
               Found while testing{' '}

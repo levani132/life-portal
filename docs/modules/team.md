@@ -8,9 +8,15 @@ Numbers, themes and Team integrations stay the developer's.
 
 ## Board
 
-- Statuses `todo → inProgress → toTest → testing → done`; kinds `feature | bug | test | chore`.
+- Statuses `todo → inProgress → toTest → testing → done`, and `blocked` (owner, 2026-12-04); kinds `feature | bug | test | chore`.
 - A task is `LP-<number>` (`team_counters`). Epics (`team_epics`) have a stable `key`.
 - A bug found while testing a task names it (`foundInId`); the task lists its bugs.
+- A blocked task names what it waits for (`blockedById`, shown as "Waits for LP-n" on the card and
+  in the sheet; the blocker lists "Waiting for this"). Setting it moves the task to Blocked unless
+  the same change gives a status. When the blocker is done (moved, edited or created done) or
+  deleted, every task waiting for it loses the link, the blocked ones go back to To do, and each
+  gets a comment saying what freed it. The connector's `create_team_task`/`update_team_task` take
+  `blockedBy` (a ref, or `none`).
 - `context` on a bug: path, viewport, theme, user agent, installed or not. Nothing from the account.
 - On an empty board the epics and 30 test tasks (`team/team-seed.ts`) are created, at boot and on
   the first board read (single-flight), as status `toTest`, kind `test`.

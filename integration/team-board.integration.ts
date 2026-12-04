@@ -63,6 +63,28 @@ describe('the team board', () => {
     expect((await api.call(stranger, 'GET', '/roadmap')).status).toBe(403);
   });
 
+  it('blocks a task on another and frees it, back to To do, when that one is done', async () => {
+    const owner = await api.account('blocker-owner');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const account = (await api.call<TeamTask>(owner, 'POST', '/team/tasks', { title: 'Apple developer account' })).body;
+    const push = (await api.call<TeamTask>(owner, 'POST', '/team/tasks', { title: 'Push on iPhone', blockedById: account.id })).body;
+    expect(push).toMatchObject({ status: 'blocked', blockedBy: { ref: account.ref } });
+    const widget = (await api.call<TeamTask>(owner, 'POST', '/team/tasks', { title: 'Home screen widget', status: 'inProgress' })).body;
+    // Naming what it waits for blocks it; a task cannot wait for itself.
+    expect((await api.call<TeamTask>(owner, 'PATCH', `/team/tasks/${widget.ref}`, { blockedById: account.id })).body.status).toBe('blocked');
+    expect((await api.call(owner, 'PATCH', `/team/tasks/${widget.ref}`, { blockedById: widget.id })).status).toBe(400);
+    expect((await api.call<TeamTask>(owner, 'GET', `/team/tasks/${account.ref}`)).body.blocking.map((task) => task.ref)).toEqual([push.ref, widget.ref]);
+    const board = (await api.call<TeamBoard>(owner, 'GET', '/team/board')).body;
+    expect(board.tasks.find((task) => task.ref === push.ref)?.blockedBy?.ref).toBe(account.ref);
+
+    await api.call(owner, 'POST', `/team/tasks/${account.ref}/move`, { status: 'done' });
+    const freed = (await api.call<TeamTask>(owner, 'GET', `/team/tasks/${push.ref}`)).body;
+    expect(freed.status).toBe('todo');
+    expect(freed.blockedBy).toBeUndefined();
+    expect(freed.comments.at(-1)?.text).toContain(`${account.ref}`);
+    expect((await api.call<TeamTask>(owner, 'GET', `/team/tasks/${widget.ref}`)).body.status).toBe('todo');
+  });
+
   it('moves a dragged card to another column and place, without touching the others’ updated time', async () => {
     const owner = await api.account('owner');
     const stranger = await api.account('stranger');
