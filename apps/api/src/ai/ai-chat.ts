@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Injectable, Logger, NotFoundException, Param, Post, Query, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Param, Post, Query, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
@@ -11,6 +11,7 @@ import {
   MEAL_SLOTS,
   SCAN_PHOTO_DAYS,
   type AiChatMessage,
+  type AiChatProgress,
   type AiChatSendResult,
   type AiChatView,
   type AiCard,
@@ -125,7 +126,7 @@ export const AI_CHAT_MODELS = [
 /** Fixed for every person and turn, so the provider can cache it. */
 const SYSTEM = [
   'You are the AI coach inside LifePortal, a private app where a person tracks their food, weight and training. You talk with one person about their own diary and their own training.',
-  'Be warm, brief and practical: plain text, no headings or tables, at most a few short sentences. Use "-" for a short list when it helps. Use the units the diary uses (kcal, grams).',
+  'Be warm, brief and practical: at most a few short sentences for most answers. The chat shows simple Markdown: **bold** for the one thing that matters, "-" or "1." lists, and a small table only when comparing a few foods or numbers; no headings in short answers, no links. Use the units the diary uses (kcal, grams).',
   'Match the size of what the person wrote. A greeting or small talk gets one short, friendly line back (and at most a one-line offer to help): do not recap their day, targets or training unless they ask, or their message is about it. What you know from the context is for answering, not for volunteering.',
   'Use the tools to look things up instead of guessing: get_day for one day, get_recent_days for a trend, get_weight for weigh-ins, search_foods before proposing anything to log.',
   'Your tools are the ones listed now: if an earlier message of yours said you could not do something, ignore that and use the tools. Say a card is ready only after propose_log or propose_food answered "A card is shown"; if it answered "No card was made", say so.',
@@ -290,6 +291,18 @@ const g = (mg: number | undefined) => (mg == null ? '?' : `${mgToG(mg, 1)} g`);
 @Injectable()
 export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
+  /**
+   * LP-198: what the coach is doing in each person's turn now, for the "Reading your training…"
+   * lines under their message. In memory only (one server; a restart drops a turn anyway), steps
+   * are labels made from tool names, and a turn's entry is removed when it ends.
+   */
+  private readonly progress = new Map<string, { steps: string[]; at: number }>();
+
+  /** LP-198: the steps of the person's turn in flight, or none. */
+  progressOf(userId: string): AiChatProgress {
+    const now = this.progress.get(userId);
+    return { steps: now && Date.now() - now.at < 5 * 60_000 ? now.steps : [] };
+  }
   private readonly providers: Record<MealGuessProvider, ChatProvider>;
 
   constructor(
@@ -366,6 +379,7 @@ export class AiChatService {
     const cards: AiCard[] = [];
     const used: string[] = [];
     let result;
+    this.progress.set(userId, { steps: [], at: Date.now() });
     try {
       const context = await this.context(userId, today);
       const ask = (turnHistory: typeof history) =>
@@ -374,6 +388,9 @@ export class AiChatService {
           { system: SYSTEM, context, history: turnHistory, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort },
           (name, input) => {
             used.push(name);
+            const label = stepLabel(name, input);
+            const steps = this.progress.get(userId)?.steps ?? [];
+            if (steps.at(-1) !== label) this.progress.set(userId, { steps: [...steps, label].slice(-12), at: Date.now() });
             return this.runTool(userId, today, name, input, cards);
           },
         );
@@ -397,6 +414,8 @@ export class AiChatService {
     } catch (error) {
       void this.ai.record(userId, today, 'chat', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true);
       throw new ServiceUnavailableException({ code: 'AI_CHAT_FAILED', message: error instanceof Error ? error.message : 'The AI could not answer. Try again.' });
+    } finally {
+      this.progress.delete(userId);
     }
     void this.ai.record(userId, today, 'chat', model, result.usage);
     // The photo counts as one of the month's photos; its cost is already in the chat call's.
@@ -1026,6 +1045,13 @@ export class AiChatController {
     await this.chat.consent(userId, dto.provider);
   }
 
+  /** LP-198: what the coach is doing in the turn in flight; polled while waiting for an answer. */
+  @Get('progress')
+  @Header('Cache-Control', 'no-store')
+  progress(@CurrentUser('userId') userId: string): AiChatProgress {
+    return this.chat.progressOf(userId);
+  }
+
   @Post('messages')
   @HttpCode(200)
   send(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatSendDto) {
@@ -1064,3 +1090,58 @@ export class AiChatController {
   }
 }
 
+
+/**
+ * LP-198: a short label for a step of the coach's turn, shown to the person while they wait. Only
+ * the tool's name and, for searches and plans, the words the coach searched for or the plan's
+ * name, all about the person's own question.
+ */
+export function stepLabel(name: string, input: unknown): string {
+  const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const text = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).replace(/\s+/g, ' ').trim() : '');
+  const short = (value: string) => (value.length > 48 ? `${value.slice(0, 47)}…` : value);
+  switch (name) {
+    case 'get_day':
+      return 'Reading your food diary';
+    case 'get_recent_days':
+      return 'Looking at your recent days';
+    case 'get_weight':
+      return 'Checking your weight';
+    case 'search_foods':
+      return text('query') ? `Looking up ${short(text('query'))}` : 'Looking up foods';
+    case 'propose_log':
+      return 'Getting the log ready';
+    case 'propose_food':
+      return text('name') ? `Writing up ${short(text('name'))}` : 'Writing up the food';
+    case 'search_past':
+      return 'Searching our chat';
+    case 'find_scans':
+      return 'Finding your meal scans';
+    case 'look_at_scan':
+    case 'look_at_photo':
+      return 'Looking at the photo';
+    case 'remember':
+      return 'Remembering that';
+    case 'forget':
+      return 'Forgetting that';
+    case 'get_training':
+      return 'Reading your training';
+    case 'get_workout':
+      return 'Opening a workout';
+    case 'get_exercise':
+      return text('name') ? `Checking your ${short(text('name'))}` : 'Checking an exercise';
+    case 'search_exercises': {
+      const words = text('query').split(';').map((each) => each.trim()).filter(Boolean);
+      return words.length ? `Finding ${short(words.join(', '))}` : 'Finding exercises';
+    }
+    case 'get_plan':
+      return 'Reading your plan';
+    case 'get_meal_plans':
+      return 'Reading your meal plans';
+    case 'propose_workout_plan':
+    case 'propose_meal_plan':
+      return text('replacePlanId') || text('replaceMealPlanId') ? 'Making the changes' : text('name') ? `Building ${short(text('name'))}` : 'Building the plan';
+    default:
+      return 'Working on it';
+  }
+}

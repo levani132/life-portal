@@ -122,6 +122,8 @@ it('LP-197: changes one of their plans on Save, keeping ids, rotations and recip
   script = async (execute) => {
     seen.push(await execute('get_training', { days: 14 }));
     seen.push(await execute('get_plan', { id: `plan:${plan.id}` }));
+    // LP-198: the steps so far are readable while the turn runs, by this person only.
+    seen.push(JSON.stringify((await api.call<{ steps: string[] }>(ana, 'GET', '/ai/chat/progress')).body.steps));
     seen.push(
       await execute('propose_workout_plan', {
         replacePlanId: plan.id,
@@ -140,8 +142,10 @@ it('LP-197: changes one of their plans on Save, keeping ids, rotations and recip
   expect(seen[1]).toContain(`Workout ${push.id} "Push"`);
   expect(seen[1]).toContain(`ex:${dips} Edit dips`);
   expect(seen[1]).toContain('rotates with Edit incline');
-  expect(seen[2]).toContain('changes to their plan "Edit push" (1 of its workouts would be removed)');
-  expect(seen[3]).toContain('No card was made');
+  expect(JSON.parse(seen[2])).toEqual(['Reading your training', 'Reading your plan']);
+  expect(seen[3]).toContain('changes to their plan "Edit push" (1 of its workouts would be removed)');
+  expect(seen[4]).toContain('No card was made');
+  expect((await api.call<{ steps: string[] }>(ana, 'GET', '/ai/chat/progress')).body.steps).toEqual([]);
   const card = reply.cards![0] as AiTrainingPlanCard;
   expect(card).toMatchObject({ replaces: { id: plan.id, name: 'Edit push' }, changes: 'Push: dips → fly; Legs removed' });
 

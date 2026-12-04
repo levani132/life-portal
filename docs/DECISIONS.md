@@ -3834,3 +3834,13 @@ honest (it shows exactly what Save will make). What the model cannot express (al
 rotation, supersets, meal options, slots, rules) is carried over on Save from the plan as it is
 then, matched by workout/day id and by exercise or food within it, so an edit never silently
 drops them. Ready-made plans are refused; the coach can still propose a new plan of theirs.
+
+## 2026-12-04: The coach's progress is polled, not streamed (LP-198)
+
+The steps shown while the coach works come from our own tool loop, so they cost no tokens. They are
+kept in memory per person and polled (`GET /ai/chat/progress`) rather than streamed: the answer
+request stays one plain POST (idempotent, retried and failed like any other), and nothing has to
+pass a stream through the web host's rewrites. Streaming the answer's words as they are written is
+still possible later with the providers' streaming APIs at the same price; it needs an event
+stream end to end. The Markdown is parsed into React elements, never HTML, so a model's output
+cannot put markup or links in the page.

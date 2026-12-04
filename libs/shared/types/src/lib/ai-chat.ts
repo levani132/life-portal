@@ -141,6 +141,11 @@ export interface AiChatView {
   memories: AiMemory[];
 }
 
+/** LP-198: `GET /ai/chat/progress`: what the coach has done so far in the turn in flight, oldest first. */
+export interface AiChatProgress {
+  steps: string[];
+}
+
 export interface AiChatSendResult {
   messages: AiChatMessage[];
 }

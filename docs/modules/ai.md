@@ -164,6 +164,17 @@ person's Training screens show them and nothing of anyone else's.
   `PlansService.create` (its own validation), a meal plan through `MealPlansService.create` after
   database foods are added to the person's foods (`addWorldFood`). The card keeps `planId` /
   `mealPlanId`; a failure puts it back to `proposed`.
+- **Progress while waiting** (LP-198): each tool call adds a short label (`stepLabel()`: "Reading
+  your training", "Finding bench press, row", "Building Push/Pull") to an in-memory entry for the
+  person's turn, removed when the turn ends. `GET /ai/chat/progress` (no-store) returns `{ steps }`;
+  the chat polls it every 0.9 s while an answer is pending and the page is visible, showing
+  finished steps with a tick. No tokens are spent on it; with more than one server it would show
+  "Thinking…" only. Labels hold tool names and the coach's own search words or plan name, never
+  a tool's result.
+- **Markdown** (LP-198): the coach's answers are parsed by `lib/chat-markdown.ts` (bold, italic,
+  code, lists, headings, rules, small tables) into React elements by `ChatMarkdown`; never HTML,
+  and links stay text. The brief allows bold, lists and a small table, no headings in short
+  answers. The person's own messages are shown as typed.
 - **Changing a plan they have** (LP-197): `get_training` lists plans as `plan:<id>`; `get_plan { id }`
   gives each workout's id and each exercise as `ex:<id>` with its sets, rest, note and rotation;
   `get_meal_plans { id }` lists meal plans (empty id) or gives one's days (with ids) and lines as

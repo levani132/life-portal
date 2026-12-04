@@ -7,6 +7,7 @@ import { ArrowLeft, Brain, Check, ImageOff, ImagePlus, Images, Sparkles, Trash2,
 import {
   AI_CHAT_MAX_LENGTH,
   type AiChatMessage,
+  type AiChatProgress,
   type AiChatSendResult,
   type AiChatView,
   type AiFoodCard,
@@ -31,6 +32,7 @@ import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { ErrorNote, Modal, Spinner } from './ui';
 import { PlusInvite } from './plus-invite';
+import { ChatMarkdown } from './chat-markdown';
 import { useRouter } from 'next/navigation';
 import { StartCancelled, trainingWrites, useCurrentSession } from '../lib/training-offline';
 import { planKey, useWorkoutDay } from '../lib/training';
@@ -399,12 +401,13 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
       )}
       <span
         className={clsx(
-          'max-w-[85%] whitespace-pre-wrap break-words px-3.5 py-2 text-[15px]',
-          mine ? 'rounded-2xl rounded-br-md bg-info-solid text-white' : 'rounded-2xl rounded-bl-md bg-surface-raised text-ink',
+          'max-w-[85%] break-words px-3.5 py-2 text-[15px]',
+          mine ? 'whitespace-pre-wrap rounded-2xl rounded-br-md bg-info-solid text-white' : 'rounded-2xl rounded-bl-md bg-surface-raised text-ink',
         )}
         title={new Date(message.createdAt).toLocaleString()}
       >
-        {message.text}
+        {/* LP-198: the coach's answers show their Markdown; your own words stay as typed. */}
+        {mine ? message.text : <ChatMarkdown text={message.text} />}
       </span>
       {message.cards?.map((card) =>
         card.kind === 'food' ? (
@@ -540,9 +543,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
             <div className="flex justify-end">
               <span className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-info-solid/60 px-3.5 py-2 text-[15px] text-white">{pending}</span>
             </div>
-            <p className="flex items-center gap-2 px-1 text-sm text-ink-muted" role="status">
-              <Sparkles size={16} className="animate-pulse text-accent" aria-hidden /> Thinking…
-            </p>
+            <CoachProgress />
           </>
         )}
         {failed && (
@@ -820,6 +821,46 @@ function ChatPlusOffer() {
   return (
     <div className="mb-1 mt-1">
       <PlusInvite plan={plan.data} />
+    </div>
+  );
+}
+
+/**
+ * LP-198: what the coach is doing while you wait, like "Reading your training" → "Finding bench
+ * press, row" → "Building Push/Pull". Polls `GET /ai/chat/progress` while the answer is on its
+ * way (and only while the page is shown); finished steps get a tick, the current one pulses.
+ */
+function CoachProgress() {
+  const [steps, setSteps] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      if (document.visibilityState === 'visible') {
+        const now = await api.get<AiChatProgress>('/ai/chat/progress').catch(() => null);
+        if (alive && now) setSteps((before) => (now.steps.length >= before.length ? now.steps : before));
+      }
+      if (alive) timer = setTimeout(() => void poll(), 900);
+    };
+    timer = setTimeout(() => void poll(), 600);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, []);
+  const shown = steps.slice(-4);
+  return (
+    <div className="space-y-1 px-1 text-sm text-ink-muted" role="status" aria-live="polite">
+      {shown.map((step, index) => (
+        <p key={`${steps.length - shown.length + index}`} className="flex items-center gap-2">
+          <Check size={14} className="shrink-0 text-success" aria-hidden />
+          <span className="min-w-0 truncate">{step}</span>
+        </p>
+      ))}
+      <p className="flex items-center gap-2">
+        <Sparkles size={16} className="shrink-0 animate-pulse text-accent" aria-hidden />
+        {steps.length ? 'Working on it…' : 'Thinking…'}
+      </p>
     </div>
   );
 }

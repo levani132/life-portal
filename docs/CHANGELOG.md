@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: See what the coach is doing, and tidier answers
+
+- While the AI coach works on an answer, you see its steps as it goes ("Reading your training",
+  "Finding bench press, row", "Building Push/Pull") instead of only "Thinking…".
+- The coach's answers show bold, lists and small tables properly.
+
 ## 2026-12-04: The coach can change your plans
 
 - Ask the AI coach to change a training or meal plan you have ("swap dips for flyes on Push").
