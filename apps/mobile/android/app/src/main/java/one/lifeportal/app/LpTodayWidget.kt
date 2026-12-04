@@ -159,10 +159,13 @@ class LpTodayWidget : AppWidgetProvider() {
                 }
             } else {
                 // The app's half-width card: calories as a ring, the three macros as bars beside it.
-                val labelSize = height * 0.1f
+                // Sized to the narrower of height and width, so labels and values never run together.
+                val labelSize = min(height * 0.1f, width * 0.07f)
                 val radius = min(width * 0.2f, (height - labelSize * 1.6f) / 2f)
+                // The ring and its "left" line, centred top to bottom, like the bars beside them.
+                val block = radius * 2 + labelSize * 1.6f
                 val cx = radius + 4
-                val cy = radius + 2
+                val cy = (height - block) / 2f + radius
                 ring(cx, cy, radius, metrics[0])
                 paint.textAlign = Paint.Align.CENTER
                 paint.color = muted
@@ -170,9 +173,10 @@ class LpTodayWidget : AppWidgetProvider() {
                 canvas.drawText(left(metrics[0]), cx, cy + radius + labelSize * 1.2f, paint)
                 val x0 = cx + radius + width * 0.08f
                 val x1 = width - 4f
-                val row = height / 3f
+                val row = labelSize * 2.6f
+                val first = (height - row * 3) / 2f
                 metrics.drop(1).forEachIndexed { index, metric ->
-                    val top = row * index + row * 0.2f
+                    val top = first + row * index + labelSize * 0.2f
                     val over = metric.target != null && metric.value > metric.target
                     paint.textSize = labelSize
                     paint.textAlign = Paint.Align.LEFT
