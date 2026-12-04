@@ -11,7 +11,7 @@ export interface NativeChromePlugin {
   /** Glass buttons over the page, at the given places (web view points). */
   setButtons(options: { buttons: NativeButtonSpec[]; hidden: boolean; dark: boolean }): Promise<void>;
   /** An iOS action sheet; resolves the chosen id, or nothing when cancelled. */
-  showActions(options: { title?: string; items: NativeAction[] }): Promise<{ id?: string }>;
+  showActions(options: { title?: string; items: NativeAction[]; x?: number; y?: number; width?: number; height?: number }): Promise<{ id?: string }>;
   /** The web-app copy built into the app, if the build wrote one. */
   builtInBundle(): Promise<{ id?: string }>;
   addListener(event: 'tabBarTap' | 'tabBarDoubleTap' | 'buttonTap', listener: (data: { id: string }) => void): Promise<PluginListenerHandle>;
@@ -50,11 +50,15 @@ export function nativeActionsAvailable(): boolean {
 /**
  * LP-73: a "…" menu as an iOS action sheet where the app draws it; `null` where it cannot (the
  * caller then opens its web menu). Resolves the chosen id, or `undefined` when cancelled.
+ * `from` is the button that opened it: on iOS 26 the sheet is a popover pointing at it (without
+ * it, the sheet points at the bottom of the screen).
  */
-export async function chooseNativeAction(items: NativeAction[], title?: string): Promise<string | undefined | null> {
+export async function chooseNativeAction(items: NativeAction[], title?: string, from?: Element | null): Promise<string | undefined | null> {
   if (!nativeActionsAvailable()) return null;
+  const rect = from?.getBoundingClientRect();
+  const anchor = rect && rect.width > 0 ? { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) } : {};
   try {
-    return (await NativeChrome.showActions({ items, ...(title ? { title } : {}) })).id;
+    return (await NativeChrome.showActions({ items, ...(title ? { title } : {}), ...anchor })).id;
   } catch {
     // An older build without action sheets: the web menu instead.
     return null;

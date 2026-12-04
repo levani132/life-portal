@@ -61,11 +61,13 @@ export function DropdownMenu({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         className={triggerClassName}
-        onClick={() => {
+        onClick={(event) => {
           // LP-73: in the iPhone app, the system's own action sheet.
           if (nativeActionsAvailable()) {
             void chooseNativeAction(
               items.map((item) => ({ id: item.label, label: item.label, destructive: item.danger, checked: item.checked, disabled: item.disabled })),
+              undefined,
+              event.currentTarget,
             ).then((chosen) => items.find((item) => item.label === chosen)?.onSelect());
             return;
           }

@@ -26,6 +26,11 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func showActions(_ call: CAPPluginCall) {
         let items = call.getArray("items", JSObject.self) ?? []
         let title = call.getString("title")
+        // The button that opened it, in the web view's points: iOS 26 shows the sheet as a popover
+        // pointing at it, on iPhone too. Without one, the bottom middle (older pages).
+        let anchor: CGRect? = call.getDouble("width").map { width in
+            CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0, width: max(width, 1), height: max(call.getDouble("height") ?? 1, 1))
+        }
         DispatchQueue.main.async { [weak self] in
             guard var presenter = self?.bridge?.viewController else {
                 call.resolve([:])
@@ -46,8 +51,13 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
             sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in call.resolve([:]) })
             // An iPad shows it as a popover, which needs a place.
             if let popover = sheet.popoverPresentationController {
-                popover.sourceView = presenter.view
-                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.maxY - 80, width: 1, height: 1)
+                if let anchor, let webView = self?.bridge?.webView {
+                    popover.sourceView = webView
+                    popover.sourceRect = anchor
+                } else {
+                    popover.sourceView = presenter.view
+                    popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.maxY - 80, width: 1, height: 1)
+                }
             }
             presenter.present(sheet, animated: true)
         }

@@ -202,7 +202,7 @@ export function PostOptions({
         onClick={(event) => {
           if (!nativeActionsAvailable()) return;
           event.preventDefault();
-          void chooseNativeAction(entries.map(({ id, label, danger, disabled }) => ({ id, label, destructive: danger, disabled }))).then((chosen) => {
+          void chooseNativeAction(entries.map(({ id, label, danger, disabled }) => ({ id, label, destructive: danger, disabled })), undefined, event.currentTarget).then((chosen) => {
             entries.find((entry) => entry.id === chosen)?.run();
           });
         }}
