@@ -8,7 +8,8 @@ import { usePostMetrics } from '../lib/feed-metrics';
 /**
  * A post's photos and videos, swiped sideways. The first item sets the frame (between 4:5 and
  * 1.91:1, like Instagram) and the rest fit inside it. Videos play muted while on screen; a tap
- * turns the sound on. The carousel owns horizontal swipes, so it never changes tabs.
+ * turns the sound on. A sideways swipe moves between its items; at the first or last item (or with
+ * one item) it changes tabs, like any sideways scroller (`tab-host.tsx`).
  */
 export function PostMediaCarousel({
   media,
@@ -40,7 +41,7 @@ export function PostMediaCarousel({
     };
   }, []);
   return (
-    <div className={`relative overflow-hidden bg-black ${className}`} data-no-tab-swipe>
+    <div className={`relative overflow-hidden bg-black ${className}`}>
       <div
         ref={track}
         className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"

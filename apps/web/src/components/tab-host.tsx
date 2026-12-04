@@ -164,6 +164,8 @@ export function TabHost({
       settling: false,
       prev: null as HostTab | null,
       next: null as HostTab | null,
+      /** Sideways scrollers under the finger: theirs while they can still scroll that way. */
+      scrollers: [] as Element[],
     };
     const reduced =
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -238,7 +240,9 @@ export function TabHost({
         !(panel.contains(target) || target.contains(panel))
       )
         return;
-      if (ownsSideways(target, panel)) return;
+      const owner = sidewaysOwner(target, panel);
+      if (owner === true) return;
+      g.scrollers = owner;
       const first = event.touches[0];
       if (
         // LP-128: the installed app has the system's back swipe too, so the edges are never ours.
@@ -266,6 +270,16 @@ export function TabHost({
 
       if (!g.axis) {
         if (event.defaultPrevented) return cancel();
+        // Decided on the first sideways-leaning move, before anything is prevented: a scroller
+        // that can still move that way (more photos in a post) keeps the gesture; one at its end,
+        // or one that cannot scroll, lets the tabs have it.
+        if (g.scrollers.length && Math.abs(dx) > Math.abs(dy)) {
+          if (g.scrollers.some((scroller) => canScrollToward(scroller, dx))) {
+            g.tracking = false;
+            return;
+          }
+          g.scrollers = [];
+        }
         if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) {
           // Still undecided: keep a sideways-leaning start from turning into a page scroll.
           if (Math.abs(dx) > Math.abs(dy) && event.cancelable)
@@ -382,8 +396,13 @@ export function TabHost({
 const OWNS_SWIPE =
   'input, textarea, select, [contenteditable=""], [contenteditable="true"], [data-no-tab-swipe], .recharts-wrapper';
 
-/** True when the touch starts inside something that handles sideways movement itself. */
-function ownsSideways(start: Node, root: Element): boolean {
+/**
+ * `true` when the touch starts inside something that handles every sideways movement itself;
+ * otherwise the sideways scrollers it starts in, which keep a swipe only while they can still
+ * scroll that way (owner, 2026-12-04: at the last photo of a post, the swipe changes tabs).
+ */
+export function sidewaysOwner(start: Node, root: Element): true | Element[] {
+  const scrollers: Element[] = [];
   let node: Element | null =
     start instanceof Element ? start : start.parentElement;
   while (node && node !== root) {
@@ -394,8 +413,15 @@ function ownsSideways(start: Node, root: Element): boolean {
       node.scrollWidth > node.clientWidth + 1 &&
       (style.overflowX === 'auto' || style.overflowX === 'scroll')
     )
-      return true;
+      scrollers.push(node);
     node = node.parentElement;
   }
+  return scrollers;
+}
+
+/** Whether a finger moving by `dx` would still scroll this element (left-to-right layouts). */
+export function canScrollToward(scroller: Element, dx: number): boolean {
+  if (dx < 0) return scroller.scrollLeft < scroller.scrollWidth - scroller.clientWidth - 1;
+  if (dx > 0) return scroller.scrollLeft > 1;
   return false;
 }

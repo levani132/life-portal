@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Swiping between tabs over a post's photos
+
+- A swipe that starts on a post's photo changes tabs when the post has one photo, or when you
+  are already at its first or last photo; otherwise it moves between the photos as before.
+
 ## 2026-12-04: Blocked tasks on the team board
 
 - The board has a Blocked column. A task can say which task it waits for; when that one is done,

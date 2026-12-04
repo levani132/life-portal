@@ -150,7 +150,8 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   follows the pull-to-refresh rules: non-passive `touchmove` at mount, and a `defaultPrevented`
   gesture is never a swipe. At rest no tab may have a transform, because modals are
   `position: fixed` inside it. A swipe that starts in anything that scrolls sideways belongs to
-  that element; mark other sideways gestures with `data-no-tab-swipe`.
+  that element while it can still scroll that way; at its end (the last photo of a post) the
+  tabs take it. Mark other sideways gestures with `data-no-tab-swipe`.
 - **Every piece of work goes on the team board** (owner, 2026-11-28; spec 049,
   `docs/modules/team.md`). Create or pick up its task (`LP-<n>`) when you start, name `LP-<n>` in
   every commit message so the commit, its CI and its deploys link to it, and when it is pushed move
