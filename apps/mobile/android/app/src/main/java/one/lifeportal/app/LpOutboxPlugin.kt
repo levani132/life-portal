@@ -119,7 +119,7 @@ class LpOutboxPlugin : Plugin() {
                 context, 7, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.mipmap.ic_launcher_monochrome)
+                .setSmallIcon(R.drawable.ic_stat_lifeportal)
                 .setContentTitle("A change needs you")
                 .setContentText("Something you saved offline could not be sent. Open LifePortal to choose what to keep.")
                 .setContentIntent(open)

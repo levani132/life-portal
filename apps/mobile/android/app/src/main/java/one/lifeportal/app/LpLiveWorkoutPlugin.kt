@@ -204,7 +204,7 @@ class LpLiveWorkoutPlugin : Plugin() {
             val paused = state.optBoolean("paused", false)
             val resting = !paused && restEnd != null && restEnd > System.currentTimeMillis()
             val builder = NotificationCompat.Builder(context, CHANNEL_WORKOUT)
-                .setSmallIcon(R.mipmap.ic_launcher_monochrome)
+                .setSmallIcon(R.drawable.ic_stat_lifeportal)
                 // The app's own colours and icon: green while working, blue while resting, amber paused.
                 .setColor(if (paused) 0xFFFBBF24.toInt() else if (resting) 0xFF3BBBF8.toInt() else 0xFF37D69B.toInt())
                 .setLargeIcon(appIcon(context))
@@ -383,7 +383,7 @@ class LpLiveWorkoutPlugin : Plugin() {
             channels(context)
             if (!canNotify(context)) return
             val notification = NotificationCompat.Builder(context, CHANNEL_REST)
-                .setSmallIcon(R.mipmap.ic_launcher_monochrome)
+                .setSmallIcon(R.drawable.ic_stat_lifeportal)
                 .setContentTitle("Rest over")
                 .setContentText(next?.let { "Next: $it" } ?: "Time for the next set")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

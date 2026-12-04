@@ -32,7 +32,7 @@ class LpMessagingService : FirebaseMessagingService() {
         }
         val tap = PendingIntent.getActivity(this, tag.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, channel)
-            .setSmallIcon(R.mipmap.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_stat_lifeportal)
             .setColor(0xFF37D69B.toInt())
             .setContentTitle(title)
             .setContentText(body)
