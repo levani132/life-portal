@@ -122,15 +122,20 @@ export function Inbox() {
         loading={!friends.data && !friends.error}
       />
       <div className="wallpaper-glass">
-        {groupsOn && hasFriends && (
-          <div className="-mt-1 mb-1 flex justify-end">
-            <button type="button" className="btn-ghost px-2 text-sm text-accent" onClick={() => setNewGroup(true)}>
-              <Users size={16} aria-hidden /> New group
-            </button>
-          </div>
-        )}
         {groupsOn && <NewGroupSheet open={newGroup} onClose={() => setNewGroup(false)} friends={friends.data?.people ?? []} />}
         <AiChatRow />
+        {/* A row like the coach's, not a button in the card's corner (owner, 2026-12-04). */}
+        {groupsOn && hasFriends && (
+          <button type="button" className="-mx-2 mb-1 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-raised active:bg-surface-raised" onClick={() => setNewGroup(true)}>
+            <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-accent-solid/15 text-accent" aria-hidden>
+              <Users size={24} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">New group</span>
+              <span className="block truncate text-sm text-ink-muted">Chat with friends, start a challenge</span>
+            </span>
+          </button>
+        )}
         {inbox.isLoading ? (
           <Spinner />
         ) : inbox.error ? (
