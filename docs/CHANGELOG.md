@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Challenges in group chats (testing)
+
+- In a group's sheet, **New challenge**: protein days, on-target days, logging days or workouts,
+  for 7 to 30 days. Everyone is scored against their own targets and only ticks and totals are
+  shared. Its card in the chat has **Join**; **Share standings** drops a live leaderboard in.
+
 ## 2026-12-04: Group chats (testing)
 
 - For internal accounts first: **New group** in Messages makes a group chat with your friends,

@@ -828,6 +828,46 @@ export class NutritionService {
     return out;
   }
 
+  /**
+   * Spec 057: what a challenge scores, per day from `from` to `to`: how many meals were logged,
+   * calories and protein eaten, and that day's own calorie and protein targets (with followed
+   * plans' rules, as the badges work them out). Never leaves the challenges module as more than
+   * a hit or a miss.
+   */
+  async challengeDays(userId: string, from: string, to: string): Promise<{ day: string; entries: number; eatenKcal: number; proteinG: number; targetKcal?: number; proteinTargetG?: number }[]> {
+    const rows = await this.entries
+      .find({ userId, day: { $gte: from, $lte: to } })
+      .select('day amount facts')
+      .lean<{ day: string; amount: number; facts: MealEntryDto['facts'] }[]>();
+    if (!rows.length) return [];
+    const byDay = new Map<string, { entries: number; kcal: number; proteinMg: number }>();
+    for (const row of rows) {
+      const totals = entryTotals(row.amount, row.facts);
+      const day = byDay.get(row.day) ?? { entries: 0, kcal: 0, proteinMg: 0 };
+      day.entries += 1;
+      day.kcal += totals.energyKcal;
+      day.proteinMg += totals.proteinMg;
+      byDay.set(row.day, day);
+    }
+    const [profile, weighIns, plans] = await Promise.all([this.profile(userId), this.listWeighIns(userId), this.followedPlans(userId)]);
+    return [...byDay.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([day, eaten]) => {
+        const app = nutritionTargets({ profile, weighIns: weighIns.filter((row) => row.day <= day), today: day });
+        const planned = followedRulesOn(plans, day, true).length > 0;
+        const targets = planned ? this.applyPlans(app, profile, plans, day, true) : app;
+        return {
+          day,
+          entries: eaten.entries,
+          eatenKcal: Math.round(eaten.kcal),
+          proteinG: Math.round(eaten.proteinMg / 1000),
+          // A target the person set themselves counts even when the app cannot work one out.
+          ...(targets.energyKcal ? { targetKcal: Math.round(targets.energyKcal.value) } : {}),
+          ...(targets.proteinG ? { proteinTargetG: Math.round(targets.proteinG.value) } : {}),
+        };
+      });
+  }
+
   /** LP-143: the days from `from` to `to` with at least one entry. */
   async loggedDays(userId: string, from: string, to: string): Promise<string[]> {
     return (await this.entries.distinct('day', { userId, day: { $gte: from, $lte: to } })) as string[];

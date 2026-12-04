@@ -134,7 +134,7 @@ only with every podium member's agreement (or with others anonymised).
 1. **Groups and group chat** (this change): `groups` (name, emoji, members, admin), group
    conversations in Messages (text, photos, posts, read receipts, mute, notifications), create /
    add / remove / leave / rename, system lines. Feature switch `groups`.
-2. **Challenges, race format**: the metrics that read Nutrition and Training (protein days,
+2. **Challenges, race format** (built, docs/modules/challenges.md): the metrics that read Nutrition and Training (protein days,
    on-target days, logging days, workouts), the challenge card, Join, the live standings card and
    "Share standings", the challenge page, the start and final lines.
 3. **Survival and team goal**, evening nudges, weekly standings, badges for finishing and winning.

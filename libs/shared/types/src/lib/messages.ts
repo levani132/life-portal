@@ -6,6 +6,8 @@ export const MESSAGE_PAGE = 30;
 /** Sends allowed per member per minute. */
 export const MESSAGE_RATE_PER_MINUTE = 30;
 
+import type { ChallengeView } from './challenges';
+
 export interface ChatPerson {
   userId: string;
   displayName: string;
@@ -45,7 +47,7 @@ export interface ChatMessage {
    * 057): a line in a group chat ("Ana added Beka"), its words in `text`, already written for the
    * reader ("You", names).
    */
-  kind: 'text' | 'post' | 'media' | 'unsent' | 'event';
+  kind: 'text' | 'post' | 'media' | 'unsent' | 'event' | 'challenge';
   text?: string;
   post?: SharedPostCard;
   /** Signed, expiring links, for the two members only. */
@@ -54,6 +56,12 @@ export interface ChatMessage {
   byPerson?: boolean;
   /** Spec 057: in a group, who wrote it (absent on your own and on event lines). */
   sender?: ChatPerson;
+  /**
+   * Spec 057, slice 2: a challenge in the group chat, as it stands when read: `invite` when it
+   * was started (with Join), `standings` when someone shared the standings.
+   */
+  challenge?: ChallengeView;
+  card?: 'invite' | 'standings';
   createdAt: string;
 }
 

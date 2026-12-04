@@ -51,6 +51,17 @@ export class TrainingPortalService {
     return rows.map((row) => row.day);
   }
 
+  /** Spec 057: finished workouts per day from `from` to `to` (a challenge counts them). */
+  async workoutsPerDay(userId: string, from: string, to: string): Promise<Map<string, number>> {
+    const rows = await this.sessions
+      .find({ userId, status: 'finished', day: { $gte: from, $lte: to } })
+      .select('day')
+      .lean<{ day: string }[]>();
+    const out = new Map<string, number>();
+    for (const row of rows) out.set(row.day, (out.get(row.day) ?? 0) + 1);
+    return out;
+  }
+
   /** LP-143: weeks in a row with a workout (ours or another app's), for the phone's widget. */
   async weekStreak(userId: string, today: string): Promise<number> {
     const rows = await this.sessions

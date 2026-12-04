@@ -193,7 +193,7 @@ export const ROADMAP: Roadmap = {
       status: 'next',
       summary: 'Streaks and targets among friends; a challenge sees a score, never the diary. Plans make this easy: “follow this plan for 30 days”.',
       points: [
-        'Started: group chats with friends, behind the groups switch (spec 057, slice 1); challenges next',
+        'Started: group chats with friends and challenge races in them (protein, on-target, logging days, workouts) with live standings cards, behind the groups switch (spec 057, slices 1–2)',
         'Protein-target days, logging streaks, staying within calories, keeping to a plan',
         'Groups are people’s own (friends, family, a team) with chat that reuses messages; a page never joins one',
         'Challenges can be started by people and by pages, AI pages included, with their tools in the same change; an AI page hosts, it never takes part or posts a score',

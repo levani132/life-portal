@@ -9,6 +9,7 @@ import { revalidate } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { Avatar } from './avatar';
 import { ErrorNote, Input, Modal } from './ui';
+import { GroupChallenges } from './challenges';
 
 /**
  * Spec 057, slice 1: group chats. A group is you and some of your friends (up to 30), with a
@@ -189,6 +190,8 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
               </button>
             )
           )}
+          {/* Spec 057, slice 2. */}
+          <GroupChallenges groupId={id} />
           {error && <ErrorNote message={error} />}
           <button type="button" className="btn-ghost px-0 text-danger" onClick={() => setLeaving(true)}>
             Leave the group

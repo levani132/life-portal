@@ -30,6 +30,7 @@ import {
   type MessagesPage,
   type SharedPostCard,
   type SyncResult,
+  type ChallengeView,
 } from '@life-portal/shared-types';
 import {
   canMessage,
@@ -86,6 +87,48 @@ export class MessagesService implements OnModuleInit {
     /** Live updates (`live/live.ts`); absent in tests that build the service alone. */
     @Optional() private readonly live?: LiveHub,
   ) {}
+
+  /**
+   * Spec 057, slice 2: how a challenge card is drawn for a reader, and what happens to a group's
+   * challenges when the group is gone. Set by the challenges module, which owns them.
+   */
+  private challengeCard?: (viewerId: string, challengeId: string) => Promise<ChallengeView | undefined>;
+  private groupGone?: (groupId: string) => Promise<void>;
+  registerChallenges(hooks: { card: (viewerId: string, challengeId: string) => Promise<ChallengeView | undefined>; groupGone: (groupId: string) => Promise<void> }) {
+    this.challengeCard = hooks.card;
+    this.groupGone = hooks.groupGone;
+  }
+
+  /** Spec 057: a group's members, for someone in it (404 for anyone else, as for every lookup). */
+  async groupMembers(userId: string, groupId: string): Promise<string[]> {
+    return (await this.groupOf(userId, groupId)).memberIds;
+  }
+
+  /** Spec 057, slice 2: a challenge card posted into its group by a member, told to the others. */
+  async postChallengeCard(userId: string, groupId: string, challengeId: string, card: 'invite' | 'standings'): Promise<ChatMessage> {
+    const row = await this.groupOf(userId, groupId);
+    const requestId = randomUUID();
+    const filter = { conversationId: groupId, senderId: userId, requestId };
+    await this.messages.updateOne(filter, { $setOnInsert: { ...filter, kind: 'challenge', challengeId, card, createdAt: this.now() } }, { upsert: true });
+    const stored = await this.messages.findOne(filter).lean();
+    if (!stored) throw new NotFoundException('Message not found.');
+    this.live?.publish(row.memberIds, { type: 'chat', conversationId: groupId });
+    const actor = await this.social.own(userId);
+    const blocked = new Set(await this.graph.blockedUserIds(userId));
+    for (const otherId of this.others(row, userId).filter((other) => !blocked.has(other))) {
+      void this.notifications.notify({
+        type: 'message',
+        recipientId: otherId,
+        actorId: userId,
+        actorName: actor.displayName,
+        targetId: groupId,
+        messageKind: 'event',
+        messageText: card === 'invite' ? 'started a challenge' : 'shared the standings',
+        ...(row.title ? { groupTitle: row.title } : {}),
+      });
+    }
+    return this.dto(stored, userId, await this.people([userId]));
+  }
 
   /** The `message` notification type and the unread badge (docs/modules/notifications.md). */
   onModuleInit() {
@@ -293,6 +336,10 @@ export class MessagesService implements OnModuleInit {
       createdAt: row.createdAt.toISOString(),
     };
     if (row.kind === 'event' && row.event) return { ...base, kind: 'event', text: eventText(row.senderId, row.event, viewerId, people ?? new Map()) };
+    if (row.kind === 'challenge' && row.challengeId) {
+      const challenge = await this.challengeCard?.(viewerId, row.challengeId).catch(() => undefined);
+      return challenge ? { ...base, kind: 'challenge', challenge, card: row.card ?? 'invite' } : { ...base, kind: 'event', text: 'This challenge is no longer here.' };
+    }
     if (row.unsentAt) return { ...base, kind: 'unsent' };
     if (row.kind === 'post' && row.postId)
       return { ...base, kind: 'post', post: await this.card(viewerId, row.postId) };
@@ -447,7 +494,7 @@ export class MessagesService implements OnModuleInit {
           actorId: userId,
           actorName: actor.displayName,
           targetId: id,
-          messageKind: stored.kind === 'event' ? 'text' : stored.kind,
+          messageKind: stored.kind === 'event' || stored.kind === 'challenge' ? 'text' : stored.kind,
           ...(stored.text ? { messageText: stored.text } : {}),
           ...(row.kind === 'group' && row.title ? { groupTitle: row.title } : {}),
         });
@@ -743,6 +790,7 @@ export class MessagesService implements OnModuleInit {
     for (const message of withMedia) await this.mediaFiles.removeForPost(`msg:${String(message._id)}`);
     await this.messages.deleteMany({ conversationId: id });
     await this.conversations.deleteOne({ _id: id, kind: 'group' });
+    await this.groupGone?.(id).catch(() => undefined);
   }
 
   // ------------------------------------------------------------------ inbox
@@ -788,7 +836,9 @@ export class MessagesService implements OnModuleInit {
           const preview =
             last.kind === 'event' && last.event
               ? eventText(last.senderId, last.event, userId, people)
-              : `${fromMe ? 'You' : firstName(this.person(people, last.senderId).displayName)}: ${messagePreview({ kind: last.kind as 'text' | 'post' | 'media', text: last.text, unsent: !!last.unsentAt, fromMe: false })}`;
+              : last.kind === 'challenge'
+                ? `${fromMe ? 'You' : firstName(this.person(people, last.senderId).displayName)} ${last.card === 'standings' ? 'shared the standings' : 'started a challenge'}`
+                : `${fromMe ? 'You' : firstName(this.person(people, last.senderId).displayName)}: ${messagePreview({ kind: last.kind as 'text' | 'post' | 'media', text: last.text, unsent: !!last.unsentAt, fromMe: false })}`;
           return {
             id,
             other: { userId: '', displayName: title, username: '' },

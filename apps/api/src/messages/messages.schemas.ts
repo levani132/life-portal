@@ -52,7 +52,10 @@ export class Message {
   @Prop({ required: true }) conversationId!: string;
   @Prop({ required: true }) senderId!: string;
   @Prop({ required: true }) requestId!: string;
-  @Prop({ type: String, enum: ['text', 'post', 'media', 'event'], required: true }) kind!: 'text' | 'post' | 'media' | 'event';
+  @Prop({ type: String, enum: ['text', 'post', 'media', 'event', 'challenge'], required: true }) kind!: 'text' | 'post' | 'media' | 'event' | 'challenge';
+  /** Spec 057, slice 2: a challenge's card (`kind: 'challenge'`), drawn as it stands when read. */
+  @Prop() challengeId?: string;
+  @Prop({ type: String, enum: ['invite', 'standings'] }) card?: 'invite' | 'standings';
   /**
    * Spec 057: a group's line (`kind: 'event'`): what happened, by `senderId`, to `targetIds`.
    * Worded for each reader on read ("You added Beka").

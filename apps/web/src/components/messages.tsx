@@ -44,6 +44,7 @@ import { ByPersonMark, PageMark } from './identity-switcher';
 import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
 import { AiChatRow } from './ai-chat';
 import { GroupAvatar, GroupSheet, NewGroupSheet } from './groups';
+import { ChallengeCard } from './challenges';
 import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 import { clearNativeNotification } from '../lib/native-push';
 
@@ -615,6 +616,11 @@ export function Conversation({ id }: { id: string }) {
             {/* Spec 057: a group's lines ("Ana added Beka"), and who wrote each run of messages. */}
             {message.kind === 'event' ? (
               <p className="py-1.5 text-center text-xs text-ink-faint">{message.text}</p>
+            ) : message.kind === 'challenge' && message.challenge ? (
+              <>
+                {message.sender && <p className="ml-1 mt-2 text-xs font-medium text-ink-muted">{message.sender.displayName}</p>}
+                <ChallengeCard challenge={message.challenge} card={message.card ?? 'invite'} />
+              </>
             ) : (
               <>
                 {message.sender && messages[index - 1]?.sender?.userId !== message.sender.userId && (

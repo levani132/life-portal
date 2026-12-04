@@ -263,6 +263,9 @@ export class AccountService {
       await this.store.deleteMany('conversations', { _id: { $in: directRows.map((row) => row['_id']) } });
     }
     await this.store.updateMany('tournament_groups', { memberIds: userId }, { $pull: { memberIds: userId, results: { userId } } });
+    // Spec 057: out of every challenge, and its name off the ones it started.
+    await this.store.updateMany('challenges', { 'participants.userId': userId }, { $pull: { participants: { userId } } });
+    await this.store.updateMany('challenges', { createdBy: userId }, { $unset: { createdBy: '' } });
 
     // 4. Everything the account owns.
     for (const { collection, field } of ownedEntries()) await this.store.deleteMany(collection, { [field]: userId });

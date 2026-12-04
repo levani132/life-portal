@@ -60,3 +60,4 @@ export * from './lib/meal-guess';
 export * from './lib/ai';
 export * from './lib/ai-chat';
 export * from './lib/food-candidates';
+export * from './lib/challenges';

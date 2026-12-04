@@ -91,6 +91,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   workout_sets: owned,
   tournament_entries: owned,
   tournament_groups: { kind: 'custom', how: 'Shared by its members: the account and its frozen result are taken out of each group.' },
+  challenges: { kind: 'custom', how: 'Spec 057: shared by a group: the account is taken out of each challenge it joined, and its name off any it started.' },
   tournament_locks: noPerson('Which season was formed, per exercise.'),
   tournament_reminders: noPerson('Which reminder went out, per season.'),
   badge_awards: owned,
