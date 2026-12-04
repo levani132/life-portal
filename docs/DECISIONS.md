@@ -3793,3 +3793,21 @@ under the keyboard. `lib/native-keyboard.ts` adds Capacitor's `keyboardWillShow`
 height, which always arrives, and `visibleArea()` takes whichever of the two leaves less visible,
 so a web view that does shrink is never counted twice. The browser and Home Screen app are
 unchanged.
+
+## 2026-12-04: Feed pages carry their counts and read each author once (LP-156)
+
+Production's slow-call log (2026-12-04) showed the app's start as one burst the small server
+queues: each post card asked `GET /posts/:id/engagement` for its own likes, comments and reposts
+(about 20 queries each, a dozen at once), and every feed page re-read the same few authors' facts
+once per post (blocks, access, profile, the viewer's report: about 5 queries a post), so For You
+ran 145-160 queries a page. Calls needing 3 queries then waited 1-4 s behind them.
+
+- Feed pages (`/posts`, `/posts/for-you`, `/posts/explore`, `/posts/search`) now carry each post's
+  `engagement`, counted for the whole page in five queries (`PostEngagementService.attach`); a card
+  uses it and asks again only after a minute on screen, on focus, or after a change.
+- `readable()` takes a per-request cache of author facts and, where the page already read them,
+  the viewer's reports for its rows. Each post's own audience, hold and link grant are still
+  checked post by post: only what posts by the same author share is read once.
+
+Locally, with 24 posts by 4 authors: For You 145 → 61 queries, Explore 140 → 37, a Friends page
+of 12 posts 37 with no per-card calls after it.

@@ -101,39 +101,39 @@ class PostsController {
     // Through the app as a page: a person's hand (spec 045). The assistant calls the service.
     return this.posts.create(user.userId, dto, { byHand: !!user.actorId && user.actorId !== user.userId });
   }
-  @Get() list(
+  @Get() async list(
     @CurrentUser('userId') userId: string,
     @Query() query: PostListDto,
   ) {
-    return this.posts.list(userId, query);
+    return this.engagement.attach(userId, await this.posts.list(userId, query));
   }
   /**
    * Declared before `:id` so "for-you" is never read as a post id. Ranked with `forYouRanking`
    * (#9), otherwise the newest-first feed.
    */
-  @Get('for-you') forYou(
+  @Get('for-you') async forYou(
     @CurrentUser('userId') userId: string,
     @Query() query: ForYouDto,
   ) {
-    return this.forYouFeed.page(userId, query);
+    return this.engagement.attach(userId, await this.forYouFeed.page(userId, query));
   }
   /**
    * The Search tab's Explore grid (LP-38): the same public posts as For You, newest first, with
    * the same exclusions and reads, but without For You's ranked session, so opening Explore never
    * expires the pages Home has loaded.
    */
-  @Get('explore') explore(
+  @Get('explore') async explore(
     @CurrentUser('userId') userId: string,
     @Query() query: ForYouDto,
   ) {
-    return this.posts.forYou(userId, query);
+    return this.engagement.attach(userId, await this.posts.forYou(userId, query));
   }
   /** LP-38: public posts by words and filters (`PostsService.search`). Before `:id`, like for-you. */
-  @Get('search') search(
+  @Get('search') async search(
     @CurrentUser('userId') userId: string,
     @Query() query: PostSearchDto,
   ) {
-    return this.posts.search(userId, query);
+    return this.engagement.attach(userId, await this.posts.search(userId, query));
   }
   /** The viewer's own For You interests and reset time (#10). Private; For You only. */
   @Get('for-you/preferences') forYouPreferences(@CurrentUser('userId') userId: string) {

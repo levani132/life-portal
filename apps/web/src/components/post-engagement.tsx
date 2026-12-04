@@ -46,9 +46,12 @@ export function PostEngagement({
   // comment on your own post arrives at once over the live connection instead.
   const box = useRef<HTMLDivElement>(null);
   const inView = useInView(box);
+  // LP-156: a feed page brings the counts with it; the card asks again only after a minute on
+  // screen, when focused, or after a like or comment changed them.
   const stats = useApi<Engagement>(`/posts/${post.id}/engagement`, {
     refreshInterval: inView ? 60_000 : 0,
     revalidateOnFocus: inView,
+    ...(post.engagement ? { fallbackData: post.engagement, revalidateOnMount: false } : {}),
   });
   const [busy, setBusy] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(!!focusCommentId);

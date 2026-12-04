@@ -22,6 +22,12 @@ User-visible changes. Newest first.
 - A new message no longer adds to the bell's number: it is counted on the Messages tab, and on
   the app icon as before.
 
+## 2026-12-04: Faster feeds at app start
+
+- Feed pages bring their likes, comments and reposts counts with them instead of each post asking
+  on its own, and the server reads each author once per page instead of once per post. At start
+  the app sends far fewer requests, and the server does about a third of the work for a feed.
+
 ## 2026-12-04: Search posts, and filter them
 
 - Typing on the Search tab finds posts too: by their title, caption, the foods in them or the

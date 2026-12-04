@@ -15,6 +15,7 @@ import {
   type PostComment,
   type PostCommentsPage,
   type PostEngagement,
+  type PostPage,
 } from '@life-portal/shared-types';
 import type { ActivityRow } from '@life-portal/shared-domain';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -232,6 +233,36 @@ export class PostEngagementService implements OnModuleInit {
       this.posts.repostState(userId, postId),
     ]);
     return { likeCount, commentCount, liked: !!liked, ...reposts };
+  }
+  /**
+   * LP-156: every card on a feed page asked for its own counts (about 20 queries each, a dozen at
+   * once at app start). The page now carries them, counted together in five queries. Only for posts
+   * the page already let this viewer read.
+   */
+  async attach(userId: string, page: PostPage): Promise<PostPage> {
+    const ids = [...new Set(page.posts.map((post) => post.id))];
+    if (!ids.length) return page;
+    const [likes, comments, mine, reposts] = await Promise.all([
+      this.likes.aggregate<{ _id: string; n: number }>([{ $match: { postId: { $in: ids } } }, { $group: { _id: '$postId', n: { $sum: 1 } } }]),
+      this.comments.aggregate<{ _id: string; n: number }>([{ $match: { postId: { $in: ids }, deleted: false } }, { $group: { _id: '$postId', n: { $sum: 1 } } }]),
+      this.likes.find({ postId: { $in: ids }, userId }).select('postId').lean(),
+      this.posts.repostStates(userId, ids),
+    ]);
+    const likeCount = new Map(likes.map((row) => [row._id, row.n]));
+    const commentCount = new Map(comments.map((row) => [row._id, row.n]));
+    const liked = new Set(mine.map((row) => row.postId));
+    return {
+      ...page,
+      posts: page.posts.map((post) => ({
+        ...post,
+        engagement: {
+          likeCount: likeCount.get(post.id) ?? 0,
+          commentCount: commentCount.get(post.id) ?? 0,
+          liked: liked.has(post.id),
+          ...(reposts.get(post.id) ?? { repostCount: 0, reposted: false }),
+        },
+      })),
+    };
   }
   async stats(userId: string, postId: string) {
     // LP-156: only whether the viewer may read it (the same check as opening it), not the whole

@@ -276,6 +276,9 @@ export class ForYouService {
     const posts: FoodPost[] = [];
     const [filter, { interests }] = await Promise.all([this.feed.forYouFilter(userId), this.preferences(userId)]);
     let index = offset;
+    // LP-156: one read of each author's facts for the whole page.
+    const authorFacts: NonNullable<Parameters<PostsService['forYouCard']>[2]> = new Map();
+    const noneReported = new Set<string>();
     while (posts.length < pageSize && index < session.entries.length) {
       const chunk = session.entries.slice(index, index + pageSize * 2);
       const rows: PostRow[] = await this.posts
@@ -288,7 +291,8 @@ export class ForYouService {
       const cards = await Promise.all(
         chunk.map((entry) => {
           const row = eligible.get(entry.postId);
-          return row ? this.feed.forYouCard(userId, row) : Promise.resolve(null);
+          // `forYouEligible` just left out the viewer's reports: no second query per card.
+          return row ? this.feed.forYouCard(userId, row, authorFacts, noneReported) : Promise.resolve(null);
         }),
       );
       for (const [at, entry] of chunk.entries()) {

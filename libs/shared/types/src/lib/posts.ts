@@ -199,6 +199,11 @@ export interface FoodPost {
    * author and content), so likes, comments and shares go to the original.
    */
   repost?: PostRepost;
+  /**
+   * LP-156: likes, comments and reposts as of this page, counted for the whole page at once so a
+   * card does not ask for its own. Absent outside feed pages (a post's own page asks).
+   */
+  engagement?: PostEngagement;
 }
 export interface PostRepost {
   /** The repost row's id. Unique per card in a feed; never addressable as a post. */

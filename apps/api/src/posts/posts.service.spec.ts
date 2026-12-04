@@ -48,6 +48,15 @@ function fixture() {
     updateOne: jest.fn(),
     findById: jest.fn(),
     updateMany: jest.fn(),
+    // LP-156: a page reads the viewer's reports at once; answered from `exists` per post.
+    find: jest.fn((filter: { userId: string; postId: { $in: string[] } }) => ({
+      select: () => ({
+        lean: async () => {
+          const hits = await Promise.all(filter.postId.$in.map(async (postId) => ((await reports.exists({ userId: filter.userId, postId })) ? { postId } : null)));
+          return hits.filter((hit): hit is { postId: string } => hit !== null);
+        },
+      }),
+    })),
   };
   const access = {
     requireDeveloper: jest.fn(),
