@@ -34,10 +34,27 @@ public class LpShutterPlugin: CAPPlugin, CAPBridgedPlugin {
     private var interaction: UIInteraction?
     private var previousCategory: AVAudioSession.Category?
 
+    /// Audio session calls can block for a moment (Xcode flags them on the main thread as a hang
+    /// risk), so they run on their own queue; the views are added on the main thread after.
+    private let audioQueue = DispatchQueue(label: "one.lifeportal.shutter.audio")
+
     @objc func start(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
-            self.begin()
-            call.resolve()
+        audioQueue.async {
+            let session = AVAudioSession.sharedInstance()
+            // The volume is reported only while the app's audio session is active. The default
+            // category would stop the person's music, so that one is swapped for a mixing one (and
+            // put back); any other (the web view's, while it records) is left alone.
+            var swapped: AVAudioSession.Category?
+            if session.category == .soloAmbient {
+                swapped = session.category
+                try? session.setCategory(.ambient, options: [.mixWithOthers])
+            }
+            try? session.setActive(true, options: [])
+            let now = session.outputVolume
+            DispatchQueue.main.async {
+                self.begin(volume: now, swapped: swapped)
+                call.resolve()
+            }
         }
     }
 
@@ -48,23 +65,14 @@ public class LpShutterPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func begin() {
+    private func begin(volume now: Float, swapped: AVAudioSession.Category?) {
         guard observation == nil, let view = bridge?.viewController?.view else { return }
-        let session = AVAudioSession.sharedInstance()
-        // The volume is reported only while the app's audio session is active. The default category
-        // would stop the person's music, so that one is swapped for a mixing one (and put back);
-        // any other (the web view's, while it records) is left alone.
-        if session.category == .soloAmbient {
-            previousCategory = session.category
-            try? session.setCategory(.ambient, options: [.mixWithOthers])
-        }
-        try? session.setActive(true, options: [])
+        if previousCategory == nil { previousCategory = swapped }
         let volume = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 10, height: 10))
         volume.alpha = 0.01
         volume.isUserInteractionEnabled = false
         view.addSubview(volume)
         volumeView = volume
-        let now = session.outputVolume
         original = now
         if now <= 0.06 || now >= 0.94 {
             baseline = 0.5
@@ -72,7 +80,7 @@ public class LpShutterPlugin: CAPPlugin, CAPBridgedPlugin {
         } else {
             baseline = now
         }
-        observation = session.observe(\.outputVolume, options: [.new]) { [weak self] _, change in
+        observation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, change in
             let value = change.newValue ?? 0
             DispatchQueue.main.async { self?.changed(value) }
         }
@@ -117,7 +125,7 @@ public class LpShutterPlugin: CAPPlugin, CAPBridgedPlugin {
         if let original { put(original) }
         original = nil
         if let previousCategory {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            audioQueue.asyncAfter(deadline: .now() + 0.35) {
                 try? AVAudioSession.sharedInstance().setCategory(previousCategory)
             }
         }
