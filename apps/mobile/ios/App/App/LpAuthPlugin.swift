@@ -73,7 +73,8 @@ public class LpAuthPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationControlle
             call.reject("A url and a scheme are required.")
             return
         }
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { call.reject("The app closed the sign-in."); return }
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callback, error in
                 self?.session = nil
                 if let callback = callback {

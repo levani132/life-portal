@@ -32,7 +32,13 @@ export function useHardwareShutter(
   const press = useRef(onPress);
   press.current = onPress;
   useEffect(() => {
-    if (!enabled || !nativePluginAvailable('LpShutter')) return;
+    if (!enabled) return;
+    if (!nativePluginAvailable('LpShutter')) {
+      // Shows in Xcode's and Android Studio's consoles: this build has no shutter plugin.
+      if (typeof window !== 'undefined' && (window as Window & { Capacitor?: unknown }).Capacitor) console.info('[LpShutter] not in this build');
+      return;
+    }
+    console.info('[LpShutter] on');
     let handle: PluginListenerHandle | undefined;
     let stopped = false;
     let last = 0;
@@ -40,6 +46,7 @@ export function useHardwareShutter(
       const now = Date.now();
       if (now - last < DEBOUNCE_MS) return;
       last = now;
+      console.info('[LpShutter] shutter');
       press.current();
     }).then((h) => {
       if (stopped) void h.remove();

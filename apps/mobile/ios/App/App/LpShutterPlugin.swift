@@ -51,6 +51,7 @@ public class LpShutterPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             try? session.setActive(true, options: [])
             let now = session.outputVolume
+            print("[LpShutter] start: category \(session.category.rawValue), volume \(now)")
             DispatchQueue.main.async {
                 self.begin(volume: now, swapped: swapped)
                 call.resolve()
@@ -94,12 +95,14 @@ public class LpShutterPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func changed(_ value: Float) {
+        print("[LpShutter] volume now \(value) (baseline \(baseline), settling \(settling))")
         // Our own putting-back reports a change too: not a press.
         if settling {
             if abs(value - baseline) < 0.01 { settling = false }
             return
         }
         if abs(value - baseline) < 0.001 { return }
+        print("[LpShutter] press: volume \(value)")
         fire()
         settling = true
         settleTimer?.invalidate()
@@ -118,6 +121,7 @@ public class LpShutterPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func end() {
+        print("[LpShutter] stop")
         observation?.invalidate()
         observation = nil
         settleTimer?.invalidate()

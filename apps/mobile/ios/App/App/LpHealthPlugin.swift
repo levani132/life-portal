@@ -278,17 +278,43 @@ public class LpHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         return [HKMetadataKeySyncIdentifier: "lifeportal:\(id)", HKMetadataKeySyncVersion: NSNumber(value: version)]
     }
 
-    /// `workouts`: [{id, version, start, end, kcal?}], strength training.
+    /// `workouts`: [{id, version, start, end}], strength training, built with `HKWorkoutBuilder`
+    /// (the direct `HKWorkout` initializer is deprecated since iOS 17). The workout carries no
+    /// energy: a builder can only total energy from energy samples it saves, and saving our estimate
+    /// as samples would count toward the Activity rings and come back to us as "active energy"
+    /// when the food targets read it. One at a time, in order.
     @objc func writeWorkouts(_ call: CAPPluginCall) {
         let rows = call.getArray("workouts", JSObject.self) ?? []
-        var workouts: [HKWorkout] = []
+        var pending: [(start: Date, end: Date, metadata: [String: Any])] = []
         for row in rows {
             guard let id = row["id"] as? String, let start = Self.date(row["start"] as? String), let end = Self.date(row["end"] as? String), end > start else { continue }
             let version = (row["version"] as? NSNumber)?.intValue ?? 0
-            let energy = (row["kcal"] as? NSNumber).map { HKQuantity(unit: .kilocalorie(), doubleValue: $0.doubleValue) }
-            workouts.append(HKWorkout(activityType: .traditionalStrengthTraining, start: start, end: end, duration: end.timeIntervalSince(start), totalEnergyBurned: energy, totalDistance: nil, metadata: Self.sync(id, version)))
+            pending.append((start, end, Self.sync(id, version)))
         }
-        save(workouts, call)
+        guard !pending.isEmpty else { call.resolve(["saved": 0]); return }
+        var saved = 0
+        func next(_ index: Int) {
+            guard index < pending.count else { call.resolve(["saved": saved]); return }
+            let item = pending[index]
+            let configuration = HKWorkoutConfiguration()
+            configuration.activityType = .traditionalStrengthTraining
+            let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: nil)
+            builder.beginCollection(withStart: item.start) { began, error in
+                guard began, error == nil else { return call.reject(error?.localizedDescription ?? "Health did not start the workout.") }
+                builder.addMetadata(item.metadata) { _, error in
+                    if let error { return call.reject(error.localizedDescription) }
+                    builder.endCollection(withEnd: item.end) { _, error in
+                        if let error { return call.reject(error.localizedDescription) }
+                        builder.finishWorkout { workout, error in
+                            if let error { return call.reject(error.localizedDescription) }
+                            if workout != nil { saved += 1 }
+                            next(index + 1)
+                        }
+                    }
+                }
+            }
+        }
+        next(0)
     }
 
     /// `weights`: [{id, version, at, grams}], the weigh-ins typed in LifePortal.
