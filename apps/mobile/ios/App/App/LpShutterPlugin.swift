@@ -39,8 +39,23 @@ public class LpShutterPlugin: CAPPlugin, CAPBridgedPlugin {
     private let audioQueue = DispatchQueue(label: "one.lifeportal.shutter.audio")
 
     @objc func start(_ call: CAPPluginCall) {
+        print("[LpShutter] start called")
         audioQueue.async {
             let session = AVAudioSession.sharedInstance()
+            // The post camera keeps the microphone open (muted) so a hold records at once: WebKit
+            // then owns the session, in a recording category and already active. Reconfiguring or
+            // activating it from here can wait on WebKit indefinitely (no "start" ever printed), and
+            // it is not needed: an active session reports the volume as it is.
+            let recording = session.category == .playAndRecord || session.category == .record
+            if recording {
+                let now = session.outputVolume
+                print("[LpShutter] start: \(session.category.rawValue), left as it is, volume \(now)")
+                DispatchQueue.main.async {
+                    self.begin(volume: now, swapped: nil)
+                    call.resolve()
+                }
+                return
+            }
             // The volume is reported only while the app's audio session is active. The default
             // category would stop the person's music, so that one is swapped for a mixing one (and
             // put back); any other (the web view's, while it records) is left alone.
