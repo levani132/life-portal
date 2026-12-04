@@ -56,7 +56,8 @@ export function PeopleSearch() {
           <Spinner label="Searching…" />
         ) : (
           <>
-            <ul className="divide-y divide-border/60">
+            {/* One card behind the rows, like every other list over a wallpaper. */}
+            <ul className="card mx-3 divide-y divide-border/60 overflow-hidden p-0 sm:mx-0">
               {result.data?.people.map((person) => (
                 <li key={person.userId}>
                   <PersonRow person={person} />
@@ -64,7 +65,7 @@ export function PeopleSearch() {
               ))}
             </ul>
             {result.data?.people.length === 0 && (
-              <p className="px-4 py-6 text-sm text-ink-muted sm:px-0">
+              <p className="card mx-3 p-4 text-sm text-ink-muted sm:mx-0">
                 No one found. A friend may need to turn on “Let people find me” in their profile.
               </p>
             )}
@@ -108,9 +109,9 @@ function PersonRow({ person }: { person: SocialPerson }) {
     </>
   );
   if (person.relationship === 'blocked')
-    return <div className="flex items-center gap-3 px-4 py-2.5 opacity-60 sm:px-1">{body}</div>;
+    return <div className="flex items-center gap-3 px-3 py-2.5 opacity-60">{body}</div>;
   return (
-    <Link href={`/people/${person.userId}`} className="press flex items-center gap-3 px-4 py-2.5 hover:bg-ink/5 sm:px-1">
+    <Link href={`/people/${person.userId}`} className="press flex items-center gap-3 px-3 py-2.5 hover:bg-ink/5">
       {body}
     </Link>
   );
