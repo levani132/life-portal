@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Crash reports from the Android app
+
+- When the Android app crashes, a report (no account, nothing you entered) goes to Firebase
+  Crashlytics so the cause can be fixed. The privacy policy says so.
+
 ## 2026-12-04: Share photos to LifePortal on Android
 
 - In Photos or any app, Share → LifePortal: log a photo as a meal, or post photos and videos.

@@ -391,6 +391,16 @@ when `app/google-services.json` is in the build (`docs/runbooks/android-push.md`
 `status` answers `configured: false` and the page shows notifications as not available yet. The
 iPhone's APNs is LP-186.
 
+## Crash reports (LP-189)
+
+Android: Firebase Crashlytics (`firebase-crashlytics`, with its Gradle plugin applied whenever
+`google-services.json` is in the build, outside the `try` so a failure fails the build instead of
+an app that stops at launch without its build id). Reports carry no account: the app never sets a
+user id or custom keys. Read them in the Firebase console (project `lifeportal-b2688`) →
+Crashlytics. Errors in the web part keep going to our own error log (`docs/modules/errors.md`).
+The iPhone needs the Firebase SDK and the project's `GoogleService-Info.plist`; that is LP-189's
+second half.
+
 ## Sharing into the app on Android (LP-151)
 
 `MainActivity` takes `ACTION_SEND` / `ACTION_SEND_MULTIPLE` of `image/*` and `video/*`, so

@@ -81,6 +81,8 @@ dependencies {
     // LP-134: notifications. Firebase starts only when google-services.json is in the build.
     implementation platform("com.google.firebase:firebase-bom:33.7.0")
     implementation "com.google.firebase:firebase-messaging"
+    // LP-189: crash reports. No account, no user id and no custom keys are ever attached.
+    implementation "com.google.firebase:firebase-crashlytics"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
@@ -96,4 +98,11 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+// LP-189: crash reports, with Firebase. Outside the try above on purpose: if the plugin could not be
+// applied, the app would start without its build id and Crashlytics would stop it at launch, so a
+// failure here must fail the build instead.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.firebase.crashlytics'
 }
