@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "673321986210",
+    "project_id": "lifeportal-b2688",
+    "storage_bucket": "lifeportal-b2688.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:673321986210:android:0f0d38e59fcafd4d8b4ffb",
+        "android_client_info": {
+          "package_name": "one.lifeportal.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBWdniAvYowJ6Hd-04Ltzv52t_eI7XlFgs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
