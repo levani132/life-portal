@@ -240,6 +240,8 @@ export function CameraView({
         </div>
       )}
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-around px-6 pb-4 pt-6">
+        {/* Drawn by iOS as a glass button, like Switch camera (the web one elsewhere). */}
+        <NativeGlassButton id="camera-library" symbol="photo.on.rectangle" label="Add photos from library" dark disabled={!onLibrary || recording} size={44} onTap={() => onLibrary?.()}>
         <button
           type="button"
           aria-label="Add photos from library"
@@ -250,6 +252,7 @@ export function CameraView({
         >
           <Images size={21} />
         </button>
+        </NativeGlassButton>
         <button
           type="button"
           aria-label={canRecord ? 'Shutter: tap for a photo, hold to record' : 'Take photo'}

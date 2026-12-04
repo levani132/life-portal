@@ -322,6 +322,17 @@ Native glass buttons are drawn only when at least half of the button is on scree
 every container that clips it, so a button in a folded panel (the new post page's camera) is not
 drawn over the page.
 
+### Barcodes read by the phone (LP-150)
+
+In the app the food camera's barcode reader is `LpBarcode`: the web keeps its own camera on screen
+and hands the middle band of a frame (a JPEG, every 280 ms while scanning) to Apple's Vision
+(`LpBarcodePlugin.swift`) or Google's ML Kit with its bundled model
+(`com.google.mlkit:barcode-scanning`, `LpBarcodePlugin.kt`, so no Play services download and it
+works offline). Retail formats only (EAN-13, EAN-8, UPC-A, UPC-E); Vision's UPC-A comes back as a
+13-digit EAN with a leading zero and is returned as 12 digits, the form zxing gives, so a food
+saved from either reader is found by the other. Nothing leaves the phone. Builds without the plugin
+and the website keep `BarcodeDetector` / zxing (`lib/barcode-reader.ts`).
+
 ## Builds (LP-145)
 
 `apps/mobile/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is

@@ -1,3 +1,6 @@
+import { registerPlugin } from '@capacitor/core';
+import { nativePluginAvailable } from './native';
+
 /**
  * Spec 051: reads a retail barcode (EAN-13, EAN-8, UPC-A, UPC-E) from a video frame.
  *
@@ -67,9 +70,26 @@ async function wasmReader(): Promise<Reader> {
   };
 }
 
+/**
+ * LP-150: in the app, the phone's own scanner (Vision on iPhone, ML Kit on Android) reads the
+ * frame: faster, and better in low light than the WebAssembly reader. The frame goes to it as a
+ * JPEG over the bridge and never leaves the phone. Older app builds without the plugin keep zxing.
+ */
+function appReader(): Reader | null {
+  if (!nativePluginAvailable('LpBarcode')) return null;
+  const plugin = registerPlugin<{ read(options: { image: string }): Promise<{ codes: string[] }> }>('LpBarcode');
+  return async (frame) => {
+    if (!(frame instanceof HTMLCanvasElement)) return null;
+    const image = frame.toDataURL('image/jpeg', 0.85);
+    const { codes } = await plugin.read({ image }).catch(() => ({ codes: [] as string[] }));
+    return codes.find(validRetailCode) ?? null;
+  };
+}
+
 /** The reader, loaded once. */
 export function barcodeReader(): Promise<Reader> {
-  reader ??= nativeReader().then((native) => native ?? wasmReader());
+  const app = appReader();
+  reader ??= app ? Promise.resolve(app) : nativeReader().then((native) => native ?? wasmReader());
   reader.catch(() => {
     reader = null;
   });

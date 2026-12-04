@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Barcodes read by the phone
+
+- In the app, barcodes on food packets are read by the phone's own scanner (Apple's on iPhone,
+  Google's on Android): quicker, and better in dim light. The photo-library button in the post
+  camera is an iOS glass button like Switch camera.
+
 ## 2026-12-04: A plan editor you can find your way around
 
 - The plan editor has Cancel and Save under the plan's name and again at the end, and
