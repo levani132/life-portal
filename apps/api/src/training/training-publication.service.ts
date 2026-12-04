@@ -319,6 +319,7 @@ export class TrainingPublicationService {
                   alternatives: exercise.alternatives.map((alternative) => ({
                     key: keyOf(alternative.exerciseId),
                     ...(alternative.targets?.length ? { targets: alternative.targets.map(toTarget) } : {}),
+                    ...(alternative.restSeconds != null ? { restSeconds: alternative.restSeconds } : {}),
                   })),
                   rotation: exercise.rotation ?? 'rotate',
                 }

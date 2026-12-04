@@ -478,7 +478,13 @@ export class PlansService {
           note: exercise.note?.trim() || undefined,
           targets: exercise.targets.map(toTarget),
           ...(exercise.alternatives
-            ? { alternatives: exercise.alternatives.map((alternative) => ({ exerciseId: alternative.exerciseId, ...(alternative.targets?.length ? { targets: alternative.targets.map(toTarget) } : {}) })) }
+            ? {
+                alternatives: exercise.alternatives.map((alternative) => ({
+                  exerciseId: alternative.exerciseId,
+                  ...(alternative.targets?.length ? { targets: alternative.targets.map(toTarget) } : {}),
+                  ...(alternative.restSeconds != null ? { restSeconds: alternative.restSeconds } : {}),
+                })),
+              }
             : {}),
         })),
       })),
@@ -546,16 +552,17 @@ export function toExerciseInput(exercise: StoredExercise) {
 }
 
 /** Spec 056: a slot's alternatives without Mongo's extras, or undefined for a plain slot. */
-export function alternativesOf(exercise: { alternatives?: readonly { exerciseId: string; targets?: readonly PlanTarget[] }[] }) {
+export function alternativesOf(exercise: { alternatives?: readonly { exerciseId: string; targets?: readonly PlanTarget[]; restSeconds?: number | null }[] }) {
   if (!exercise.alternatives?.length) return undefined;
   return exercise.alternatives.map((alternative) => ({
     exerciseId: alternative.exerciseId,
     ...(alternative.targets?.length ? { targets: alternative.targets.map(toTarget) } : {}),
+    ...(alternative.restSeconds != null ? { restSeconds: alternative.restSeconds } : {}),
   }));
 }
 
 /** Spec 056: `alternatives` and `rotation` to spread into a stored or input slot; nothing for a plain one. */
-export function rotationOf(exercise: { alternatives?: readonly { exerciseId: string; targets?: readonly PlanTarget[] }[]; rotation?: 'rotate' | 'pick' }) {
+export function rotationOf(exercise: { alternatives?: readonly { exerciseId: string; targets?: readonly PlanTarget[]; restSeconds?: number | null }[]; rotation?: 'rotate' | 'pick' }) {
   const alternatives = alternativesOf(exercise);
   return alternatives ? { alternatives, rotation: exercise.rotation ?? ('rotate' as const) } : {};
 }

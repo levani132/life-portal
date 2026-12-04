@@ -214,6 +214,7 @@ export class PlanAlternativeDto {
   @IsOptional() @IsArray() @ArrayMaxSize(PLAN_LIMITS.targetsMax)
   @ValidateNested({ each: true }) @Type(() => PlanTargetDto)
   targets?: PlanTargetDto[];
+  @IsOptional() @IsInt() @Min(0) @Max(PLAN_LIMITS.restMax) restSeconds?: number;
 }
 
 export class PlanExerciseDto {

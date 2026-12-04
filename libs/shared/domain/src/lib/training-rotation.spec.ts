@@ -1,4 +1,4 @@
-import { chosenOption, lastDoneOption, nextOption, optionTargets, slotOptions, type RotationSlot } from './training-rotation';
+import { chosenOption, lastDoneOption, nextOption, optionRest, optionTargets, slotOptions, type RotationSlot } from './training-rotation';
 
 const bench = 'bench';
 const press = 'press';
@@ -47,6 +47,13 @@ describe('spec 056: exercise rotation', () => {
     expect(optionTargets(slot, bench)).toEqual([{ type: 'working', reps: 8 }]);
     expect(optionTargets(slot, press)).toEqual([{ type: 'working', reps: 8 }]);
     expect(optionTargets(slot, incline)).toEqual([{ type: 'working', reps: 12 }]);
+  });
+
+  it('an option rests its own time, else the slot\u2019s', () => {
+    const timed: RotationSlot = { ...slot, restSeconds: 150, alternatives: [{ exerciseId: press, restSeconds: 90 }, { exerciseId: incline }] };
+    expect(optionRest(timed, bench)).toBe(150);
+    expect(optionRest(timed, press)).toBe(90);
+    expect(optionRest(timed, incline)).toBe(150);
   });
 
   it('two options alternate every time sets are logged (SC-001)', () => {

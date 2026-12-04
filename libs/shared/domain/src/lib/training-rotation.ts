@@ -8,6 +8,7 @@ export interface RotationSlot {
   id: string;
   exerciseId: string;
   targets: PlanTarget[];
+  restSeconds?: number;
   alternatives?: readonly PlanAlternativeInput[];
   rotation?: PlanRotation;
 }
@@ -44,6 +45,12 @@ export function optionTargets(slot: RotationSlot, exerciseId: string): PlanTarge
   if (exerciseId === slot.exerciseId) return slot.targets;
   const own = slot.alternatives?.find((alternative) => alternative.exerciseId === exerciseId)?.targets;
   return own?.length ? own : slot.targets;
+}
+
+/** The rest after a set of an option: its own, or the slot's. */
+export function optionRest(slot: RotationSlot, exerciseId: string): number | undefined {
+  if (exerciseId === slot.exerciseId) return slot.restSeconds;
+  return slot.alternatives?.find((alternative) => alternative.exerciseId === exerciseId)?.restSeconds ?? slot.restSeconds;
 }
 
 /** Whether an option needs its own targets: the slot's do not fit another measure. */

@@ -78,6 +78,8 @@ interface DraftAlternative {
   name: string;
   measure: Measure;
   own: DraftTarget[] | null;
+  /** Its own rest, `m:ss`; empty uses the slot's. */
+  rest: string;
 }
 
 interface DraftWorkout {
@@ -136,6 +138,7 @@ function fromPlan(plan: PlanDetail, unit: WeightUnit): Draft {
           name: alternative.exercise.name,
           measure: alternative.exercise.measure,
           own: alternative.targets?.length ? alternative.targets.map((target) => fromTarget(target, unit)) : null,
+          rest: alternative.restSeconds != null ? formatDuration(alternative.restSeconds) : '',
         })),
         rotation: exercise.rotation ?? 'rotate',
       })),
@@ -206,10 +209,14 @@ function toInput(draft: Draft, unit: WeightUnit): PlanInput {
           targets: exercise.targets.map((target) => toTarget(exercise.measure, target, unit)),
           ...(exercise.alternatives.length
             ? {
-                alternatives: exercise.alternatives.map((alternative) => ({
-                  exerciseId: alternative.exerciseId,
-                  ...(alternative.own ? { targets: alternative.own.map((target) => toTarget(alternative.measure, target, unit)) } : {}),
-                })),
+                alternatives: exercise.alternatives.map((alternative) => {
+                  const altRest = alternative.rest.trim() ? (parseDuration(alternative.rest) ?? unreadable) : undefined;
+                  return {
+                    exerciseId: alternative.exerciseId,
+                    ...(alternative.own ? { targets: alternative.own.map((target) => toTarget(alternative.measure, target, unit)) } : {}),
+                    ...(altRest !== undefined ? { restSeconds: altRest } : {}),
+                  };
+                }),
                 rotation: exercise.rotation,
               }
             : {}),
@@ -300,7 +307,13 @@ export function PlanEditor({
   const [serverError, setServerError] = useState<string[] | null>(null);
 
   const measures = useMemo(
-    () => new Map(draft.workouts.flatMap((w) => w.exercises.map((e) => [e.exerciseId, e.measure] as const))),
+    // Spec 056: the alternatives' measures too, or every alternative reads as "not available".
+    () =>
+      new Map(
+        draft.workouts.flatMap((w) =>
+          w.exercises.flatMap((e) => [[e.exerciseId, e.measure] as const, ...e.alternatives.map((a) => [a.exerciseId, a.measure] as const)]),
+        ),
+      ),
     [draft],
   );
   const problems: PlanProblem[] = useMemo(
@@ -604,6 +617,7 @@ export function PlanEditor({
                           measure: picked.measure,
                           // Measured differently, the slot's sets do not fit: it starts with its own.
                           own: picked.measure === current.measure ? null : newExercise(picked).targets,
+                          rest: '',
                         },
                       ],
                     },
@@ -785,6 +799,18 @@ function Alternatives({
                   }
                 />
                 {other ? 'Its own planned sets (measured differently)' : 'Its own planned sets'}
+              </label>
+              <label className="mt-2 flex items-center gap-2 text-xs text-ink-muted">
+                <span className="shrink-0">Rest</span>
+                <Input
+                  className="w-20"
+                  inputMode="text"
+                  value={alternative.rest}
+                  placeholder={exercise.rest || 'm:ss'}
+                  onChange={(event) => setAlternatives((items) => items.map((item, i) => (i === a ? { ...item, rest: event.target.value } : item)))}
+                  aria-label={`Rest after ${alternative.name}, minutes:seconds`}
+                />
+                <span className="text-ink-faint">{alternative.rest.trim() ? '' : 'same as above'}</span>
               </label>
               {alternative.own && (
                 <div className="mt-2">

@@ -30,7 +30,7 @@ import {
   isValidRpe,
   openTargets,
   sessionDurationSeconds,
-  validateSetValues, isPaused, type SessionPause, chosenOption, optionTargets, slotOptions } from '@life-portal/shared-domain';
+  validateSetValues, isPaused, type SessionPause, chosenOption, optionRest, optionTargets, slotOptions } from '@life-portal/shared-domain';
 import { CatalogueService } from './catalogue.service';
 import { WorkoutPhotosService } from './workout-photos';
 import { PlansService, toTarget } from './plans.service';
@@ -536,7 +536,8 @@ export class SessionsService {
     const planned = row.planned
       ? {
           planExerciseId: row.planned.planExerciseId,
-          ...(row.planned.restSeconds != null ? { restSeconds: row.planned.restSeconds } : {}),
+          // Spec 056: an option's own rest goes with it.
+          ...((option ? option.restSeconds : row.planned.restSeconds) != null ? { restSeconds: option ? option.restSeconds : row.planned.restSeconds } : {}),
           ...(row.planned.note ? { note: row.planned.note } : {}),
           targets: option
             ? option.targets.map(toTarget)
@@ -544,7 +545,14 @@ export class SessionsService {
               ? row.planned.targets.map(toTarget)
               : row.planned.targets.map((target) => ({ type: target.type ?? 'working' })),
           ...(row.planned.options?.length
-            ? { options: row.planned.options.map((candidate) => ({ exerciseId: candidate.exerciseId, name: candidate.name, targets: candidate.targets.map(toTarget) })) }
+            ? {
+                options: row.planned.options.map((candidate) => ({
+                  exerciseId: candidate.exerciseId,
+                  name: candidate.name,
+                  targets: candidate.targets.map(toTarget),
+                  ...(candidate.restSeconds != null ? { restSeconds: candidate.restSeconds } : {}),
+                })),
+              }
             : {}),
         }
       : undefined;
@@ -742,7 +750,7 @@ export class SessionsService {
         note?: string;
         superset?: string;
         targets: PlanTarget[];
-        alternatives?: { exerciseId: string; targets?: PlanTarget[] }[];
+        alternatives?: { exerciseId: string; targets?: PlanTarget[]; restSeconds?: number }[];
         rotation?: 'rotate' | 'pick';
       }[];
     },
@@ -765,12 +773,15 @@ export class SessionsService {
         const exercise = found[options.indexOf(exerciseId)] ?? (await this.catalogue.readable(userId, slot.exerciseId, { includeArchived: true }));
         const frozen =
           usable.length > 1
-            ? usable.map((id) => ({ exerciseId: id, name: (found[options.indexOf(id)] as { name: string }).name, targets: optionTargets(slot, id).map(toTarget) }))
+            ? usable.map((id) => {
+                const rest = optionRest(slot, id);
+                return { exerciseId: id, name: (found[options.indexOf(id)] as { name: string }).name, targets: optionTargets(slot, id).map(toTarget), ...(rest != null ? { restSeconds: rest } : {}) };
+              })
             : undefined;
-        return { slot, exercise, targets: optionTargets(slot, exerciseId), frozen };
+        return { slot, exercise, targets: optionTargets(slot, exerciseId), rest: optionRest(slot, exerciseId), frozen };
       }),
     );
-    for (const [order, { slot: planned, exercise, targets, frozen }] of rows.entries()) {
+    for (const [order, { slot: planned, exercise, targets, rest, frozen }] of rows.entries()) {
       try {
         await this.exercises.create({
           // Spec 028: derived, so a device that started this workout offline already knows it.
@@ -783,7 +794,7 @@ export class SessionsService {
           snapshot: snapshotOf(exercise),
           planned: {
             planExerciseId: planned.id,
-            ...(planned.restSeconds != null ? { restSeconds: planned.restSeconds } : {}),
+            ...(rest != null ? { restSeconds: rest } : {}),
             ...(planned.note ? { note: planned.note } : {}),
             targets: targets.map(toTarget),
             ...(frozen ? { options: frozen } : {}),
@@ -961,7 +972,14 @@ export class SessionsService {
           ...(row.planned.note ? { note: row.planned.note } : {}),
           targets: row.planned.targets.map(toTarget),
           ...(row.planned.options?.length
-            ? { options: row.planned.options.map((option) => ({ exerciseId: option.exerciseId, name: option.name, targets: option.targets.map(toTarget) })) }
+            ? {
+                options: row.planned.options.map((option) => ({
+                  exerciseId: option.exerciseId,
+                  name: option.name,
+                  targets: option.targets.map(toTarget),
+                  ...(option.restSeconds != null ? { restSeconds: option.restSeconds } : {}),
+                })),
+              }
             : {}),
         }
       : undefined;

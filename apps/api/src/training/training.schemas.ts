@@ -154,6 +154,7 @@ const PlanTargetSchema = SchemaFactory.createForClass(PlanTargetDoc);
 class PlanAlternativeDoc {
   @Prop({ required: true }) exerciseId!: string;
   @Prop({ type: [PlanTargetSchema], default: undefined }) targets?: PlanTargetDoc[];
+  @Prop(optionalInt(0, 900)) restSeconds?: number;
 }
 const PlanAlternativeSchema = SchemaFactory.createForClass(PlanAlternativeDoc);
 
@@ -252,6 +253,7 @@ class PlannedOptionDoc {
   @Prop({ required: true }) exerciseId!: string;
   @Prop({ required: true }) name!: string;
   @Prop({ type: [PlanTargetSchema], default: [] }) targets!: PlanTargetDoc[];
+  @Prop() restSeconds?: number;
 }
 const PlannedOptionSchema = SchemaFactory.createForClass(PlannedOptionDoc);
 

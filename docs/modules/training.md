@@ -202,7 +202,8 @@ the `{userId, 'plan.planId', day}` index.
 ## Exercise rotation (spec 056)
 
 A plan exercise (a *slot*) may have `alternatives`: up to 3 other exercises, in order, each with
-optional own `targets` (required when its measure differs from the slot's), and a `rotation`:
+optional own `targets` (required when its measure differs from the slot's) and own `restSeconds`
+(the slot's when absent, `optionRest`), and a `rotation`:
 `rotate` (default) or `pick`. The slot's options are its own exercise first, then the
 alternatives (`slotOptions`, `libs/shared/domain/src/lib/training-rotation.ts`).
 
@@ -218,8 +219,8 @@ alternatives (`slotOptions`, `libs/shared/domain/src/lib/training-rotation.ts`).
   option when it is one of the slot's, else applies the rule itself. Pick slots are asked first in
   one sheet (`StartPickHost`, registered with `setStartPickPrompt`); backing out throws
   `StartCancelled`, which callers ignore. Where nothing can ask, pick slots rotate.
-- **Frozen into the workout**: `planned.targets` is the chosen option's targets and
-  `planned.options` lists every option with its name and targets, copied at start and never
+- **Frozen into the workout**: `planned.targets` and `planned.restSeconds` are the chosen option's,
+  and `planned.options` lists every option with its name, targets and rest, copied at start and never
   refreshed (the snapshot rule). The workout's "2 of 3" chip reads it; a swap to an option takes
   that option's targets and keeps the list.
 - **Not a plan change**: after the workout, a row on one of the slot's options is not proposed as

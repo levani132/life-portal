@@ -67,7 +67,8 @@ describe('spec 056: exercise rotation', () => {
             {
               exerciseId: bench,
               targets: [{ type: 'working', reps: 8 }],
-              alternatives: [{ exerciseId: press }, { exerciseId: plank, targets: [{ type: 'working', durationSeconds: 45 }] }],
+              restSeconds: 150,
+              alternatives: [{ exerciseId: press }, { exerciseId: plank, targets: [{ type: 'working', durationSeconds: 45 }], restSeconds: 60 }],
             },
           ],
         },
@@ -95,6 +96,9 @@ describe('spec 056: exercise rotation', () => {
     const swapped = await api.call<SessionDetail['exercises'][number]>(me, 'POST', `/training/sessions/${second.id}/exercises/${second.exercises[0].id}/swap`, { requestId: randomUUID(), exerciseId: plank });
     expect(swapped.status).toBeLessThan(300);
     expect(swapped.body.planned?.targets).toEqual([{ type: 'working', durationSeconds: 45 }]);
+    // Its own rest goes with it; the chest press rested the slot's.
+    expect(second.exercises[0].planned?.restSeconds).toBe(150);
+    expect(swapped.body.planned?.restSeconds).toBe(60);
     expect(swapped.body.planned?.options).toHaveLength(3);
     const done = (await api.call<SessionDetail>(me, 'GET', `/training/sessions/${second.id}`)).body;
     const row = done.exercises[0];

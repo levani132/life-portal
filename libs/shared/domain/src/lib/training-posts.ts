@@ -176,6 +176,7 @@ export function publishedPlanWorkouts(publication: TrainingPublication, exercise
                 alternatives: row.alternatives.map((alternative) => ({
                   exerciseId: exerciseIdOf(alternative.key),
                   ...(alternative.targets?.length ? { targets: alternative.targets.map((target) => ({ ...target })) } : {}),
+                  ...(alternative.restSeconds != null ? { restSeconds: alternative.restSeconds } : {}),
                 })),
                 rotation: row.rotation ?? 'rotate',
               }

@@ -149,6 +149,7 @@ export function planInputOf(plan: PlanDetail): PlanInput {
               alternatives: exercise.alternatives.map((alternative) => ({
                 exerciseId: alternative.exerciseId,
                 ...(alternative.targets?.length ? { targets: alternative.targets } : {}),
+                ...(alternative.restSeconds != null ? { restSeconds: alternative.restSeconds } : {}),
               })),
               rotation: exercise.rotation ?? 'rotate',
             }

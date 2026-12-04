@@ -494,6 +494,8 @@ export interface PlanAlternativeInput {
   exerciseId: string;
   /** Required when its measure differs from the slot's exercise; otherwise optional. */
   targets?: PlanTarget[];
+  /** Its own rest after a set; the slot's when absent. */
+  restSeconds?: number;
 }
 
 export interface PlanExerciseInput {
@@ -553,6 +555,7 @@ export interface PlanExerciseDetail {
     exerciseId: string;
     exercise: { name: string; measure: Measure; equipmentType: EquipmentType; archived: boolean };
     targets?: PlanTarget[];
+    restSeconds?: number;
   }[];
   rotation?: PlanRotation;
   /**
@@ -610,7 +613,7 @@ export interface PlannedExercise {
    * Spec 056: the slot's options as they were when the workout started (frozen, like `targets`):
    * each with the targets it is done with. What the "2 of 3" chip and a swap to an option read.
    */
-  options?: { exerciseId: string; name: string; targets: PlanTarget[] }[];
+  options?: { exerciseId: string; name: string; targets: PlanTarget[]; restSeconds?: number }[];
 }
 
 // ------------------------------------------------------------------ plan day update (issue #15)

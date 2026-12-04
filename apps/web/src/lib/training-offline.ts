@@ -16,7 +16,7 @@ import type {
   SetValues,
   SetType,
 } from '@life-portal/shared-types';
-import { chosenOption, hasAlternatives, optionTargets, type RotationSlot } from '@life-portal/shared-domain';
+import { chosenOption, hasAlternatives, optionRest, optionTargets, type RotationSlot } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from './api';
 import { revalidate, useApi } from './hooks';
 import { getWithOfflineCopy } from './offline/reads';
@@ -312,8 +312,15 @@ function rotationSlot(item: PlanDetail['workouts'][number]['exercises'][number])
     id: item.id,
     exerciseId: item.exerciseId,
     targets: item.targets,
+    ...(item.restSeconds != null ? { restSeconds: item.restSeconds } : {}),
     ...(item.alternatives?.length
-      ? { alternatives: item.alternatives.map((alternative) => ({ exerciseId: alternative.exerciseId, ...(alternative.targets ? { targets: alternative.targets } : {}) })) }
+      ? {
+          alternatives: item.alternatives.map((alternative) => ({
+            exerciseId: alternative.exerciseId,
+            ...(alternative.targets ? { targets: alternative.targets } : {}),
+            ...(alternative.restSeconds != null ? { restSeconds: alternative.restSeconds } : {}),
+          })),
+        }
       : {}),
     ...(item.rotation ? { rotation: item.rotation } : {}),
   };
@@ -364,7 +371,10 @@ async function plannedRows(
             { exerciseId: item.exerciseId, name: item.exercise.name },
             ...(item.alternatives ?? []).map((alternative) => ({ exerciseId: alternative.exerciseId, name: alternative.exercise.name })),
           ]
-            .map((option) => ({ ...option, targets: optionTargets(slot, option.exerciseId) }))
+            .map((option) => {
+              const rest = optionRest(slot, option.exerciseId);
+              return { ...option, targets: optionTargets(slot, option.exerciseId), ...(rest != null ? { restSeconds: rest } : {}) };
+            })
         : undefined;
       return {
         id: await plannedRowId(requestId, item.id),
@@ -377,7 +387,7 @@ async function plannedRows(
         },
         planned: {
           planExerciseId: item.id,
-          ...(item.restSeconds != null ? { restSeconds: item.restSeconds } : {}),
+          ...(optionRest(slot, exerciseId) != null ? { restSeconds: optionRest(slot, exerciseId) } : {}),
           ...(item.note ? { note: item.note } : {}),
           targets: optionTargets(slot, exerciseId),
           ...(options ? { options } : {}),
@@ -468,6 +478,7 @@ export const trainingWrites = {
     const planned: PlannedExercise | undefined = from.planned
       ? {
           ...from.planned,
+          ...(option ? { restSeconds: option.restSeconds } : {}),
           targets: option
             ? option.targets
             : exercise.measure === from.snapshot.measure

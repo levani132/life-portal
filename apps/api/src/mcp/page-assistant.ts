@@ -577,6 +577,7 @@ export class PageAssistantService {
                   .array(
                     z.object({
                       exerciseId: id.describe('From list_page_exercises; not the slot\u2019s own exercise or another alternative.'),
+                      restSeconds: z.number().int().min(0).max(900).optional().describe('Its own rest after a set; the slot\u2019s when left out.'),
                       targets: z.array(target).min(1).max(20).optional().describe('Its own planned sets. Required when it is measured differently from the slot\u2019s exercise; otherwise it uses the slot\u2019s.'),
                     }),
                   )

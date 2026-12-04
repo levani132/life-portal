@@ -146,6 +146,9 @@ export function validatePlan(
           return;
         }
         seenOptions.add(alternative.exerciseId);
+        if (alternative.restSeconds != null && (!isWhole(alternative.restSeconds) || alternative.restSeconds < 0 || alternative.restSeconds > PLAN_LIMITS.restMax)) {
+          push(`${alt}.restSeconds`, `Rest is between 0 and ${PLAN_LIMITS.restMax} seconds.`);
+        }
         const altMeasure = measureOf(alternative.exerciseId);
         if (!altMeasure) {
           push(`${alt}.exerciseId`, 'That exercise is not available.');
