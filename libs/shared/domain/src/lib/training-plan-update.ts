@@ -3,11 +3,14 @@ import {
   type Measure,
   type PlanDayChange,
   type PlanDayLine,
+  type PlanAlternativeInput,
   type PlanExerciseInput,
+  type PlanRotation,
   type PlanTarget,
   type SetType,
 } from '@life-portal/shared-types';
 import { setFieldsFor } from './training';
+import { slotOptions } from './training-rotation';
 
 /**
  * Issue #15: what a finished workout would change in the plan day it was started from. Pure: no
@@ -38,6 +41,9 @@ export interface PlanDayExercise {
   note?: string;
   superset?: string;
   targets: PlanTarget[];
+  /** Spec 056: kept as they are; doing one of them is not a replacement. */
+  alternatives?: PlanAlternativeInput[];
+  rotation?: PlanRotation;
 }
 
 /** A logged set, as far as a plan cares. */
@@ -229,7 +235,8 @@ export function planDayUpdate({ day, lookup, session, removed }: PlanDayUpdateIn
     let name = nameOf(exercise.exerciseId);
     let change: PlanDayLine['change'] = moved.has(exercise.id) ? 'moved' : undefined;
     if (row) {
-      if (row.exerciseId !== exercise.exerciseId) {
+      // Spec 056: one of the slot's own options is the plan working as meant, not a replacement.
+      if (row.exerciseId !== exercise.exerciseId && !slotOptions(exercise).includes(row.exerciseId)) {
         const targetsKept = planned?.measure === row.measure;
         if (!targetsKept) targets = targetsFromSets(row.measure, row.sets);
         changes.push({ kind: 'replaced', planExerciseId: exercise.id, fromName: name, toName: row.name, targetsKept });
@@ -265,6 +272,8 @@ export function planDayUpdate({ day, lookup, session, removed }: PlanDayUpdateIn
       ...(exercise.note ? { note: exercise.note } : {}),
       ...(superset ? { superset } : {}),
       targets,
+      ...(exercise.alternatives?.length ? { alternatives: exercise.alternatives } : {}),
+      ...(exercise.rotation ? { rotation: exercise.rotation } : {}),
     });
     afterLines.push(line(name, measure, targets, restSeconds, superset, change));
   }

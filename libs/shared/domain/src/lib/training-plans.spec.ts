@@ -74,6 +74,29 @@ describe('validatePlan', () => {
   });
   const paths = (input: PlanInput) => validatePlan(input, measureOf).map((p) => p.path);
 
+  it('spec 056: alternatives are distinct, available, at most 3, and bring own sets for another measure', () => {
+    const withAlternatives = (alternatives: NonNullable<PlanInput['workouts'][number]['exercises'][number]['alternatives']>, rotation?: string): PlanInput => ({
+      name: 'Plan',
+      workouts: [{ name: 'Push', exercises: [{ ...exercise(), alternatives, ...(rotation ? { rotation: rotation as 'rotate' } : {}) }] }],
+    });
+    measures['press'] = 'weight_reps';
+    measures['incline'] = 'weight_reps';
+    measures['fly'] = 'weight_reps';
+    expect(paths(withAlternatives([{ exerciseId: 'press' }]))).toEqual([]);
+    expect(paths(withAlternatives([{ exerciseId: 'press' }], 'pick'))).toEqual([]);
+    expect(paths(withAlternatives([{ exerciseId: 'press' }], 'sometimes'))).toEqual(['workouts.0.exercises.0.rotation']);
+    expect(paths(withAlternatives([{ exerciseId: 'bench' }]))).toEqual(['workouts.0.exercises.0.alternatives.0.exerciseId']);
+    expect(paths(withAlternatives([{ exerciseId: 'press' }, { exerciseId: 'press' }]))).toEqual(['workouts.0.exercises.0.alternatives.1.exerciseId']);
+    expect(paths(withAlternatives([{ exerciseId: 'gone' }]))).toEqual(['workouts.0.exercises.0.alternatives.0.exerciseId']);
+    expect(paths(withAlternatives([{ exerciseId: 'press' }, { exerciseId: 'incline' }, { exerciseId: 'fly' }, { exerciseId: 'plank', targets: [working({ durationSeconds: 30 })] }]))).toEqual([
+      'workouts.0.exercises.0.alternatives',
+    ]);
+    // A plank (time) cannot use the bench's reps: it needs its own, and they are checked as a plank's.
+    expect(paths(withAlternatives([{ exerciseId: 'plank' }]))).toEqual(['workouts.0.exercises.0.alternatives.0.targets']);
+    expect(paths(withAlternatives([{ exerciseId: 'plank', targets: [working({ reps: 8 })] }]))).toEqual(['workouts.0.exercises.0.alternatives.0.targets.0']);
+    expect(paths(withAlternatives([{ exerciseId: 'plank', targets: [working({ durationSeconds: 45 })] }]))).toEqual([]);
+  });
+
   it('allows an empty plan and empty workouts while building', () => {
     expect(paths(plan(0))).toEqual([]);
     expect(paths(plan(2, 0))).toEqual([]);

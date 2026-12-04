@@ -143,6 +143,16 @@ export function planInputOf(plan: PlanDetail): PlanInput {
         ...(exercise.note ? { note: exercise.note } : {}),
         ...(exercise.superset ? { superset: exercise.superset } : {}),
         targets: exercise.targets,
+        // Spec 056: sent back with the rest, or saving a change elsewhere would drop them.
+        ...(exercise.alternatives?.length
+          ? {
+              alternatives: exercise.alternatives.map((alternative) => ({
+                exerciseId: alternative.exerciseId,
+                ...(alternative.targets?.length ? { targets: alternative.targets } : {}),
+              })),
+              rotation: exercise.rotation ?? 'rotate',
+            }
+          : {}),
       })),
     })),
   };

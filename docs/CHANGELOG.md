@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Exercises that take turns
+
+- An exercise in a plan can have up to three alternatives, e.g. bench press and chest press on
+  push day. Each workout does the next one in turn, or asks you when you start ("Ask me"). In the
+  workout, a "1 of 2" chip switches to another option before you log a set. Records and progress
+  stay per exercise, and switching between your own options is never offered as a plan change.
+
 ## 2026-12-04: Tasks link to their builds
 
 - On the team board, a task's commits show one chip per workflow (CI, e2e, integration, Android,

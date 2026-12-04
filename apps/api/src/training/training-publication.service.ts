@@ -292,7 +292,10 @@ export class TrainingPublicationService {
     const workouts = row.workouts.filter((workout) => !wanted || wanted.has(workout.id));
     if (wanted && workouts.length !== wanted.size) throw new BadRequestException('A chosen workout is no longer in the plan.');
     if (!workouts.length) throw new BadRequestException('Choose at least one workout to share.');
-    const { exercises, keyOf } = await this.dictionary(userId, workouts.flatMap((workout) => workout.exercises.map((exercise) => exercise.exerciseId)));
+    const { exercises, keyOf } = await this.dictionary(
+      userId,
+      workouts.flatMap((workout) => workout.exercises.flatMap((exercise) => [exercise.exerciseId, ...(exercise.alternatives ?? []).map((alternative) => alternative.exerciseId)])),
+    );
     return {
       kind: 'plan',
       label: row.name,
@@ -310,6 +313,16 @@ export class TrainingPublicationService {
             ...(exercise.note ? { note: exercise.note } : {}),
             ...(exercise.superset ? { superset: exercise.superset } : {}),
             targets: exercise.targets.map(toTarget),
+            // Spec 056: a slot's alternatives are part of the plan the author shares.
+            ...(exercise.alternatives?.length
+              ? {
+                  alternatives: exercise.alternatives.map((alternative) => ({
+                    key: keyOf(alternative.exerciseId),
+                    ...(alternative.targets?.length ? { targets: alternative.targets.map(toTarget) } : {}),
+                  })),
+                  rotation: exercise.rotation ?? 'rotate',
+                }
+              : {}),
           })),
         })),
       },

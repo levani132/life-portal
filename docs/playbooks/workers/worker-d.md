@@ -150,7 +150,11 @@ B. Library. A page needs things to attach. Keep at least 12 foods and 6 recipes 
      Every food page keeps at least two meal plans, one of them rules only; a page about eating
      plans keeps at least four.
    - Plans: list_page_exercises to find exercises, then create_page_plan. Weights in grams
-     (60 kg = 60000), or leave weight out for bodyweight and beginner plans.
+     (60 kg = 60000), or leave weight out for bodyweight and beginner plans. A slot can have up
+     to 3 alternatives (e.g. bench press, then chest press on the next push day): give them as
+     `alternatives` on the exercise, with their own targets when they are measured differently,
+     and `rotation` "rotate" (next in turn each workout, the default) or "pick" (asked at start).
+     Use them where a reader would naturally vary the movement; most slots need none.
    - Programmes (pages about food and training together, and programme pages): a meal plan and
      a training plan that go together, paired with create_page_programme. Keep at least two.
    - Before creating, list what exists (list_page_foods, list_page_recipes, list_page_meal_plans,

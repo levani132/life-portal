@@ -1,5 +1,6 @@
 import {
   ArrayMaxSize,
+  IsObject,
   ArrayMinSize,
   IsBoolean,
   IsArray,
@@ -53,6 +54,11 @@ export class StartSessionDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(100) planWorkoutId?: string;
   @IsOptional() @IsMongoId() id?: string;
   @IsOptional() @IsISO8601({ strict: true }) startedAt?: string;
+  /**
+   * Spec 056: the option the device chose for each slot with alternatives, by plan exercise id.
+   * Checked in the service: a choice that is not one of the slot's options is ignored.
+   */
+  @IsOptional() @IsObject() choices?: Record<string, string>;
 }
 
 /**
@@ -202,6 +208,14 @@ export class PlanTargetDto {
   @IsOptional() @IsInt() distanceMeters?: number;
 }
 
+/** Spec 056: an alternative in a slot. */
+export class PlanAlternativeDto {
+  @IsMongoId() exerciseId!: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(PLAN_LIMITS.targetsMax)
+  @ValidateNested({ each: true }) @Type(() => PlanTargetDto)
+  targets?: PlanTargetDto[];
+}
+
 export class PlanExerciseDto {
   /** The id it was given; absent for a new exercise. */
   @IsOptional() @IsString() @MaxLength(100) id?: string;
@@ -212,6 +226,10 @@ export class PlanExerciseDto {
   @IsArray() @ArrayMinSize(PLAN_LIMITS.targetsMin) @ArrayMaxSize(PLAN_LIMITS.targetsMax)
   @ValidateNested({ each: true }) @Type(() => PlanTargetDto)
   targets!: PlanTargetDto[];
+  @IsOptional() @IsArray() @ArrayMaxSize(PLAN_LIMITS.alternatives)
+  @ValidateNested({ each: true }) @Type(() => PlanAlternativeDto)
+  alternatives?: PlanAlternativeDto[];
+  @IsOptional() @IsIn(['rotate', 'pick']) rotation?: 'rotate' | 'pick';
 }
 
 export class PlanWorkoutDto {

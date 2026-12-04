@@ -55,6 +55,7 @@ import { ProfileView } from './social';
 import { useBadgeCheckOnStart } from '../lib/badges';
 import { TabHost, type HostTab } from './tab-host';
 import { WorkoutBar } from './training/workout-bar';
+import { StartPickHost } from './training/start-pick-host';
 import { LoadProblem } from './load-problem';
 import { haptic } from '../lib/haptics';
 import { NativeTabBar, TAB_SYMBOLS, useNativeTabBar, type NativeTabItem } from './native-tab-bar';
@@ -241,6 +242,8 @@ function Portal({ children }: { children: ReactNode }) {
           </div>
           {/* Spec 025: while a workout is open. Inside the header, so it counts in --header-offset. */}
           <WorkoutBar enabled={!!portal.data.access.training && !isPage} push={!!portal.data.access.push} />
+          {/* Spec 056: the "pick when starting" sheet, asked by any plan start. */}
+          {portal.data.access.training && !isPage && <StartPickHost />}
           <ActAsLinks />
         </ScrollHeader>
       )}

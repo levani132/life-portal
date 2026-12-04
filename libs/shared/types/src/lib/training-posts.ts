@@ -77,6 +77,9 @@ export interface PublishedPlanExercise {
   note?: string;
   superset?: string;
   targets: PlanTarget[];
+  /** Spec 056: the slot's alternatives, by dictionary key, with their own targets when they have them. */
+  alternatives?: { key: string; targets?: PlanTarget[] }[];
+  rotation?: 'rotate' | 'pick';
 }
 
 interface PublicationBase {

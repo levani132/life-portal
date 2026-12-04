@@ -8,7 +8,7 @@ import { relativeDays } from '@life-portal/shared-domain';
 import { ErrorNote } from '../ui';
 import { useApi } from '../../lib/hooks';
 import { PLANS_KEY, useWorkoutDay } from '../../lib/training';
-import { trainingWrites } from '../../lib/training-offline';
+import { StartCancelled, trainingWrites } from '../../lib/training-offline';
 import { GROUP_STYLES, planGroup } from '../../lib/training-colors';
 
 /** `last done 3 days ago`, `last done today`, or `not done yet`. Display only. */
@@ -36,6 +36,7 @@ export function SuggestedPlans() {
       // Spec 028: started on the device from the cached plan; sent when there is a connection.
       await trainingWrites.start(workoutDay(), { planId: plan.id, planWorkoutId: plan.nextWorkout.id });
     } catch (caught) {
+      if (caught instanceof StartCancelled) return;
       setError(caught instanceof Error ? caught.message : 'Could not start the workout.');
     } finally {
       setStarting(null);

@@ -19,7 +19,7 @@ import {
   useWeightUnit,
   useWorkoutDay,
 } from '../../lib/training';
-import { trainingWrites, useCurrentSession } from '../../lib/training-offline';
+import { StartCancelled, trainingWrites, useCurrentSession } from '../../lib/training-offline';
 import { PlanEditor } from './plan-editor';
 import { lastDoneLabel } from './plan-suggestions';
 import { ShareTrainingLink } from './share-training';
@@ -232,6 +232,8 @@ function PlanView({
       await trainingWrites.start(workoutDay(), { planId: id, planWorkoutId });
       onStarted();
     } catch (caught) {
+      // Spec 056: backing out of the pick sheet starts nothing and is not an error.
+      if (caught instanceof StartCancelled) return;
       setStartError(caught instanceof Error ? caught.message : 'Could not start the workout.');
     } finally {
       setStarting(null);

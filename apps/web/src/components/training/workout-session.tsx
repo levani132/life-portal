@@ -56,6 +56,7 @@ import {
   discardRefusedTraining,
   hasUnsyncedWrites,
   OFFLINE_EXERCISES_KEY,
+  optionAsExercise,
   trainingWrites,
   useCurrentSession,
   useTrainingSync,
@@ -556,6 +557,9 @@ function ExerciseBlock({
   /** The exercise's details (how it is done, progress, rank, history), opened on a tab. */
   const [detail, setDetail] = useState<ExerciseDetailTab | null>(null);
   const [swapping, setSwapping] = useState(false);
+  const [choosingOption, setChoosingOption] = useState(false);
+  const options = exercise.planned?.options;
+  const optionIndex = Math.max(0, options?.findIndex((option) => option.exerciseId === exercise.exerciseId) ?? 0);
   const [editingRest, setEditingRest] = useState(false);
   /** A done exercise opened again, to look at it or add a set. Stays open until closed. */
   const [expanded, setExpanded] = useState(false);
@@ -629,6 +633,21 @@ function ExerciseBlock({
             >
               {exercise.snapshot.name}
             </button>
+            {/* Spec 056: a slot with alternatives: which option this is, and a tap to switch. */}
+            {options && options.length > 1 && (
+              <button
+                type="button"
+                data-press
+                className={clsx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums', style.tint, style.text)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setChoosingOption(true);
+                }}
+                aria-label={`Option ${optionIndex + 1} of ${options.length}. Switch exercise`}
+              >
+                {optionIndex + 1} of {options.length}
+              </button>
+            )}
             {state === 'current' && (
               <span className="shrink-0 rounded-full bg-train-pull-solid px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                 Now
@@ -717,6 +736,33 @@ function ExerciseBlock({
           </button>
         </div>
       </div>
+      <Modal open={choosingOption} onClose={() => setChoosingOption(false)} title="Switch exercise">
+        <div className="space-y-1.5">
+          {options?.map((option, index) => {
+            const current = option.exerciseId === exercise.exerciseId;
+            return (
+              <button
+                key={option.exerciseId}
+                type="button"
+                data-haptic
+                disabled={current || !canSwap || busy}
+                onClick={() => {
+                  setChoosingOption(false);
+                  void optionAsExercise(option, exercise).then(onSwap);
+                }}
+                className={clsx(
+                  'flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm disabled:cursor-default',
+                  current ? 'border-accent-solid bg-accent-solid/10 font-semibold' : 'border-border',
+                )}
+              >
+                <span className="truncate">{option.name}</span>
+                <span className="shrink-0 text-xs text-ink-faint">{current ? 'now' : `${index + 1} of ${options.length}`}</span>
+              </button>
+            );
+          })}
+          {!canSwap && <p className="pt-1 text-xs text-ink-muted">An exercise with logged sets can’t be switched. Add the other one instead.</p>}
+        </div>
+      </Modal>
       <Modal open={swapping} onClose={() => setSwapping(false)} title={`Swap ${exercise.snapshot.name}`} wide>
         <ExerciseSearch
           autoFocus

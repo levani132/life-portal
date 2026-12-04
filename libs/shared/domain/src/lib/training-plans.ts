@@ -1,5 +1,6 @@
 import {
   PLAN_LIMITS,
+  PLAN_ROTATIONS,
   PLAN_TARGET_TYPES,
   SET_VALUE_FIELDS,
   type Measure,
@@ -128,6 +129,40 @@ export function validatePlan(
       exercise.targets.forEach((target, t) => {
         const problem = validatePlanTarget(measure, target);
         if (problem) push(`${ex}.targets.${t}`, problem);
+      });
+      // Spec 056: alternatives, each a different exercise; another measure brings its own targets.
+      const alternatives = exercise.alternatives ?? [];
+      if (alternatives.length > PLAN_LIMITS.alternatives) {
+        push(`${ex}.alternatives`, `A slot has at most ${PLAN_LIMITS.alternatives} alternatives.`);
+      }
+      if (exercise.rotation != null && !(PLAN_ROTATIONS as readonly string[]).includes(exercise.rotation)) {
+        push(`${ex}.rotation`, 'Rotation is "rotate" or "pick".');
+      }
+      const seenOptions = new Set([exercise.exerciseId]);
+      alternatives.forEach((alternative, a) => {
+        const alt = `${ex}.alternatives.${a}`;
+        if (seenOptions.has(alternative.exerciseId)) {
+          push(`${alt}.exerciseId`, 'An exercise appears once in a slot.');
+          return;
+        }
+        seenOptions.add(alternative.exerciseId);
+        const altMeasure = measureOf(alternative.exerciseId);
+        if (!altMeasure) {
+          push(`${alt}.exerciseId`, 'That exercise is not available.');
+          return;
+        }
+        const own = alternative.targets ?? [];
+        if (!own.length) {
+          if (altMeasure !== measure) push(`${alt}.targets`, 'An alternative measured differently needs its own planned sets.');
+          return;
+        }
+        if (own.length > PLAN_LIMITS.targetsMax) {
+          push(`${alt}.targets`, `An exercise has ${PLAN_LIMITS.targetsMin} to ${PLAN_LIMITS.targetsMax} planned sets.`);
+        }
+        own.forEach((target, t) => {
+          const problem = validatePlanTarget(altMeasure, target);
+          if (problem) push(`${alt}.targets.${t}`, problem);
+        });
       });
     });
   });

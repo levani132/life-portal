@@ -76,6 +76,17 @@ describe('planDayUpdate', () => {
     expect(diff.exercises).toEqual(day.map((exercise) => ({ ...exercise })));
   });
 
+  it('spec 056: doing one of a slot\u2019s alternatives is no change, and the alternatives are kept', () => {
+    const rotating: PlanDayExercise[] = [{ ...day[0], alternatives: [{ exerciseId: 'fly' }], rotation: 'rotate' }, day[1]];
+    const done = planDayUpdate({ day: rotating, lookup, session: [asPlanned(rotating[0], { exerciseId: 'fly', name: 'Cable fly' }), asPlanned(rotating[1])], removed: [] });
+    expect(done.changes).toEqual([]);
+    expect(done.exercises[0]).toMatchObject({ id: 'p1', exerciseId: 'bench', alternatives: [{ exerciseId: 'fly' }], rotation: 'rotate' });
+    // A swap to something outside the options is still a replacement, and the options stay.
+    const swapped = planDayUpdate({ day: rotating, lookup, session: [asPlanned(rotating[0], { exerciseId: 'curl', name: 'Curl' }), asPlanned(rotating[1])], removed: [] });
+    expect(swapped.changes.map((change) => change.kind)).toEqual(['replaced']);
+    expect(swapped.exercises[0]).toMatchObject({ exerciseId: 'curl', alternatives: [{ exerciseId: 'fly' }] });
+  });
+
   it('keeps skipped and not-done exercises: only an explicit removal removes', () => {
     // p2 was skipped or never done, so finishing dropped its row; p3 was removed on purpose.
     const diff = planDayUpdate({ day, lookup, session: [asPlanned(day[0])], removed: ['p3'] });

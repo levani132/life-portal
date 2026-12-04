@@ -142,7 +142,8 @@ shows them.
   the original remains, the slot is ordinary again. A workout already started keeps its frozen
   snapshot, as today.
 - The last workout of the day was done on an exercise that is no longer an option (removed from
-  the slot since): rotation restarts at the first option.
+  the slot since): it does not count; the rotation continues from the newest workout done on an
+  option, or starts at the first when there is none.
 - Two workouts of the same plan day on one date: "last time" means the most recently finished.
 - A workout started from an older version of the plan (before alternatives were added) counts by
   which exercise it logged: if that exercise is an option now, the rotation continues after it.

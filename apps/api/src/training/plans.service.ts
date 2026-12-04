@@ -12,10 +12,10 @@ import {
   type PlanTarget,
   type NextPlanWorkout,
 } from '@life-portal/shared-types';
-import { addDays, planProgress, recentPlanIds, validatePlan, type PlanSessionRef } from '@life-portal/shared-domain';
+import { addDays, lastDoneOption, planProgress, recentPlanIds, slotOptions, validatePlan, type PlanSessionRef } from '@life-portal/shared-domain';
 import plansFile from './catalogue/plans.json';
 import type { PlansFile } from './plan.seeder';
-import { Exercise, TrainingPlan, WorkoutSession } from './training.schemas';
+import { Exercise, TrainingPlan, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
 
 export type PlanRow = TrainingPlan & { _id: unknown; createdAt?: Date; updatedAt?: Date };
 type ExerciseRow = Pick<Exercise, 'name' | 'measure' | 'equipmentType' | 'archived'> & { _id: unknown };
@@ -35,7 +35,46 @@ export class PlansService {
     @InjectModel(TrainingPlan.name) private readonly plans: Model<TrainingPlan>,
     @InjectModel(Exercise.name) private readonly exercises: Model<Exercise>,
     @Optional() @InjectModel(WorkoutSession.name) private readonly sessions?: Model<WorkoutSession>,
+    @Optional() @InjectModel(WorkoutExercise.name) private readonly workoutExercises?: Model<WorkoutExercise>,
+    @Optional() @InjectModel(WorkoutSet.name) private readonly workoutSets?: Model<WorkoutSet>,
   ) {}
+
+  /**
+   * Spec 056: for each slot with alternatives, the option on which sets were last logged in a
+   * finished workout of that slot (newest first). Derived every time; nothing is stored. Plan
+   * exercise ids are unique to their plan, so the slot id alone finds its workouts.
+   */
+  async lastDoneOptions(userId: string, slots: readonly { id: string; options: readonly string[] }[]): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    const rotating = slots.filter((slot) => slot.options.length > 1);
+    if (!rotating.length || !this.sessions || !this.workoutExercises || !this.workoutSets) return found;
+    type Row = { _id: unknown; sessionId: string; exerciseId: string; planned?: { planExerciseId: string } };
+    const rows = await this.workoutExercises
+      .find({ userId, 'planned.planExerciseId': { $in: rotating.map((slot) => slot.id) } })
+      .select('sessionId exerciseId planned.planExerciseId')
+      .sort({ createdAt: -1 })
+      .limit(400)
+      .lean<Row[]>();
+    if (!rows.length) return found;
+    const finished = await this.sessions
+      .find({ userId, status: 'finished', _id: { $in: [...new Set(rows.map((row) => row.sessionId))].filter(isValidObjectId) } })
+      .select('endedAt startedAt')
+      .lean<{ _id: unknown; endedAt?: Date; startedAt?: Date }[]>();
+    const endedAt = new Map(finished.map((row) => [String(row._id), new Date(row.endedAt ?? row.startedAt ?? 0).getTime()]));
+    const counted = rows.filter((row) => endedAt.has(row.sessionId));
+    const logged = new Set(
+      (await this.workoutSets.distinct('workoutExerciseId', { userId, workoutExerciseId: { $in: counted.map((row) => String(row._id)) } })).map(String),
+    );
+    counted.sort((a, b) => (endedAt.get(b.sessionId) ?? 0) - (endedAt.get(a.sessionId) ?? 0));
+    for (const slot of rotating) {
+      const history = counted
+        .filter((row) => row.planned?.planExerciseId === slot.id)
+        .map((row) => ({ exerciseId: row.exerciseId, logged: logged.has(String(row._id)) }));
+      const last = lastDoneOption(slot.options, history);
+      if (last) found.set(slot.id, last);
+    }
+    return found;
+  }
 
   /**
    * The caller's sessions that count for a plan, as progress reads them (research R8): those
@@ -122,7 +161,11 @@ export class PlansService {
 
   async detail(userId: string, id: string): Promise<PlanDetail> {
     const row = await this.readable(userId, id);
-    const ids = [...new Set(row.workouts.flatMap((workout) => workout.exercises.map((exercise) => exercise.exerciseId)))];
+    const ids = [...new Set(row.workouts.flatMap((workout) => workout.exercises.flatMap((exercise) => slotOptions(exercise))))];
+    const lastDone = await this.lastDoneOptions(
+      userId,
+      row.workouts.flatMap((workout) => workout.exercises.map((exercise) => ({ id: exercise.id, options: slotOptions(exercise) }))),
+    );
     const exercises = await this.exercises
       .find({ _id: { $in: ids.filter(isValidObjectId) }, $or: [{ userId: { $exists: false } }, { userId }] })
       .select('name measure equipmentType archived')
@@ -148,22 +191,33 @@ export class PlansService {
         ...(progress.lastDoneDay[workout.id] ? { lastDoneDay: progress.lastDoneDay[workout.id] } : {}),
         isNext: workout.id === progress.nextWorkoutId,
         exercises: workout.exercises.map((exercise) => {
-          const found = byId.get(exercise.exerciseId);
-          return {
-            id: exercise.id,
-            exerciseId: exercise.exerciseId,
-            exercise: found
+          const about = (exerciseId: string) => {
+            const found = byId.get(exerciseId);
+            return found
               ? {
                   name: found.name,
                   measure: found.measure as Measure,
                   equipmentType: found.equipmentType as EquipmentType,
                   archived: found.archived,
                 }
-              : { name: 'Exercise no longer available', measure: 'weight_reps', equipmentType: 'other', archived: true },
+              : { name: 'Exercise no longer available', measure: 'weight_reps' as Measure, equipmentType: 'other' as EquipmentType, archived: true };
+          };
+          const alternatives = alternativesOf(exercise);
+          return {
+            id: exercise.id,
+            exerciseId: exercise.exerciseId,
+            exercise: about(exercise.exerciseId),
             ...(exercise.restSeconds != null ? { restSeconds: exercise.restSeconds } : {}),
             ...(exercise.note ? { note: exercise.note } : {}),
             ...(exercise.superset ? { superset: exercise.superset } : {}),
             targets: exercise.targets.map(toTarget),
+            ...(alternatives
+              ? {
+                  alternatives: alternatives.map((alternative) => ({ ...alternative, exercise: about(alternative.exerciseId) })),
+                  rotation: exercise.rotation ?? 'rotate',
+                  ...(lastDone.get(exercise.id) ? { lastDoneExerciseId: lastDone.get(exercise.id) } : {}),
+                }
+              : {}),
           };
         }),
       })),
@@ -322,6 +376,7 @@ export class PlansService {
           ...(exercise.note ? { note: exercise.note } : {}),
           ...(exercise.superset ? { superset: exercise.superset } : {}),
           targets: exercise.targets.map(toTarget),
+          ...rotationOf(exercise),
         })),
       })),
     });
@@ -406,7 +461,7 @@ export class PlansService {
     knownWorkouts: Map<string, unknown>,
     knownExercises: Map<string, unknown>,
   ) {
-    const ids = [...new Set(input.workouts.flatMap((w) => w.exercises.map((e) => e.exerciseId)))].filter(isValidObjectId);
+    const ids = [...new Set(input.workouts.flatMap((w) => w.exercises.flatMap((e) => slotOptions(e))))].filter(isValidObjectId);
     const rows = await this.exercises
       .find({ _id: { $in: ids }, $or: [{ userId: { $exists: false } }, { userId }] })
       .select('measure')
@@ -422,6 +477,9 @@ export class PlansService {
           ...exercise,
           note: exercise.note?.trim() || undefined,
           targets: exercise.targets.map(toTarget),
+          ...(exercise.alternatives
+            ? { alternatives: exercise.alternatives.map((alternative) => ({ exerciseId: alternative.exerciseId, ...(alternative.targets?.length ? { targets: alternative.targets.map(toTarget) } : {}) })) }
+            : {}),
         })),
       })),
     };
@@ -449,6 +507,7 @@ export class PlansService {
           ...(exercise.note ? { note: exercise.note } : {}),
           ...(exercise.superset ? { superset: exercise.superset } : {}),
           targets: exercise.targets,
+          ...rotationOf(exercise),
         })),
       })),
     };
@@ -482,7 +541,23 @@ export function toExerciseInput(exercise: StoredExercise) {
     ...(exercise.note ? { note: exercise.note } : {}),
     ...(exercise.superset ? { superset: exercise.superset } : {}),
     targets: exercise.targets.map(toTarget),
+    ...rotationOf(exercise),
   };
+}
+
+/** Spec 056: a slot's alternatives without Mongo's extras, or undefined for a plain slot. */
+export function alternativesOf(exercise: { alternatives?: readonly { exerciseId: string; targets?: readonly PlanTarget[] }[] }) {
+  if (!exercise.alternatives?.length) return undefined;
+  return exercise.alternatives.map((alternative) => ({
+    exerciseId: alternative.exerciseId,
+    ...(alternative.targets?.length ? { targets: alternative.targets.map(toTarget) } : {}),
+  }));
+}
+
+/** Spec 056: `alternatives` and `rotation` to spread into a stored or input slot; nothing for a plain one. */
+export function rotationOf(exercise: { alternatives?: readonly { exerciseId: string; targets?: readonly PlanTarget[] }[]; rotation?: 'rotate' | 'pick' }) {
+  const alternatives = alternativesOf(exercise);
+  return alternatives ? { alternatives, rotation: exercise.rotation ?? ('rotate' as const) } : {};
 }
 
 /** A day's exercises as a comparable string: what a revision tracks (the name is not part of it). */

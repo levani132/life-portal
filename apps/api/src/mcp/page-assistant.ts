@@ -573,6 +573,17 @@ export class PageAssistantService {
                 restSeconds: z.number().int().min(0).max(3600).optional(),
                 note: z.string().max(300).optional(),
                 targets: z.array(target).min(1).max(20).describe('One per planned set.'),
+                alternatives: z
+                  .array(
+                    z.object({
+                      exerciseId: id.describe('From list_page_exercises; not the slot\u2019s own exercise or another alternative.'),
+                      targets: z.array(target).min(1).max(20).optional().describe('Its own planned sets. Required when it is measured differently from the slot\u2019s exercise; otherwise it uses the slot\u2019s.'),
+                    }),
+                  )
+                  .max(3)
+                  .optional()
+                  .describe('Spec 056: other exercises this slot rotates through (e.g. bench press, then chest press on the next workout).'),
+                rotation: z.enum(['rotate', 'pick']).optional().describe('With alternatives: "rotate" (default) takes the next in order each workout; "pick" asks the person when they start.'),
               }),
             )
             .max(40),

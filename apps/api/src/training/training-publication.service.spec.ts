@@ -167,6 +167,25 @@ describe('TrainingPublicationService.snapshot (spec 036)', () => {
       expect(publication.plan?.workouts[0].exercises[0]).toEqual({ key: '0', restSeconds: 90, targets: [{ type: 'working', reps: 8, weightGrams: 60_000 }] });
     });
 
+    it('spec 056: shares a slot\u2019s alternatives by key, with their own targets, and no history of the author\u2019s', async () => {
+      const rotating = {
+        ...plan,
+        workouts: [
+          { id: 'w1', name: 'Push', exercises: [{ id: 'e1', exerciseId: BENCH, targets: [{ type: 'working', reps: 8 }], alternatives: [{ exerciseId: MINE }, { exerciseId: PULLUP, targets: [{ type: 'working', reps: 5 }] }], rotation: 'pick' }] },
+        ],
+      };
+      const publication = await fixture({ plan: rotating }).service.snapshot(ME, { kind: 'plan', planId: id('9') });
+      expect(publication.exercises.map((exercise) => exercise.key)).toEqual(['0', '1', '2']);
+      expect(publication.plan?.workouts[0].exercises[0]).toEqual({
+        key: '0',
+        targets: [{ type: 'working', reps: 8 }],
+        alternatives: [{ key: '1' }, { key: '2', targets: [{ type: 'working', reps: 5 }] }],
+        rotation: 'pick',
+      });
+      // Which option the author did last is derived from their workouts and never leaves them.
+      expect(JSON.stringify(publication)).not.toMatch(/lastDone/);
+    });
+
     it('shares only the chosen workouts, in plan order, and says how many of how many', async () => {
       const publication = await fixture().service.snapshot(ME, { kind: 'plan', planId: id('9'), workoutIds: ['w3', 'w1'] });
       expect(publication.plan).toMatchObject({ includedWorkouts: 2, totalWorkouts: 3 });

@@ -16,6 +16,7 @@ import type {
   SetValues,
   SetType,
 } from '@life-portal/shared-types';
+import { chosenOption, hasAlternatives, optionTargets, type RotationSlot } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from './api';
 import { revalidate, useApi } from './hooks';
 import { getWithOfflineCopy } from './offline/reads';
@@ -284,31 +285,106 @@ async function offlineExercises(): Promise<ExerciseListItem[]> {
 }
 
 /**
+ * Spec 056: one of a slot's options as an exercise to swap to, from the exercises kept on the
+ * device; with only its frozen name, the details the device lacks are filled in on sync.
+ */
+export async function optionAsExercise(option: { exerciseId: string; name: string }, current: SessionExercise): Promise<ExerciseListItem> {
+  const known = (await offlineExercises()).find((exercise) => exercise.id === option.exerciseId);
+  return (
+    known ??
+    ({
+      id: option.exerciseId,
+      name: option.name,
+      equipmentType: current.snapshot.equipmentType,
+      measure: current.snapshot.measure,
+      primaryMuscles: [],
+    } as unknown as ExerciseListItem)
+  );
+}
+
+/**
  * The rows a plan start makes, with the ids the server will give them, from the plan as this
  * device has it. The server copies the plan as it is when the start arrives; its copy wins on sync.
  */
-async function plannedRows(plan: PlanDetail, planWorkoutId: string, requestId: string): Promise<OfflineRow[] | undefined> {
+/** Spec 056: a plan slot as the rotation reads it, from the plan as the device holds it. */
+function rotationSlot(item: PlanDetail['workouts'][number]['exercises'][number]): RotationSlot {
+  return {
+    id: item.id,
+    exerciseId: item.exerciseId,
+    targets: item.targets,
+    ...(item.alternatives?.length
+      ? { alternatives: item.alternatives.map((alternative) => ({ exerciseId: alternative.exerciseId, ...(alternative.targets ? { targets: alternative.targets } : {}) })) }
+      : {}),
+    ...(item.rotation ? { rotation: item.rotation } : {}),
+  };
+}
+
+/**
+ * Spec 056: what the "pick when starting" sheet needs. Registered by the app shell
+ * (`StartPickHost`); resolves with the chosen exercise per slot, or `null` when the person backs
+ * out (then nothing starts). Without a host, pick slots rotate like the others.
+ */
+export interface PickSlot {
+  id: string;
+  options: { exerciseId: string; name: string }[];
+  lastDoneExerciseId?: string;
+}
+let pickPrompt: ((slots: PickSlot[]) => Promise<Record<string, string> | null>) | null = null;
+export function setStartPickPrompt(prompt: typeof pickPrompt) {
+  pickPrompt = prompt;
+}
+
+/** Thrown when the person backs out of the pick sheet: a start that did not happen, not an error. */
+export class StartCancelled extends Error {
+  constructor() {
+    super('Start cancelled.');
+    this.name = 'StartCancelled';
+  }
+}
+
+async function plannedRows(
+  plan: PlanDetail,
+  planWorkoutId: string,
+  requestId: string,
+  choices: Record<string, string>,
+): Promise<OfflineRow[] | undefined> {
   const day = plan.workouts.find((workout) => workout.id === planWorkoutId);
   if (!day?.exercises.length) return undefined;
   const known = new Map((await offlineExercises()).map((exercise) => [exercise.id, exercise]));
   return Promise.all(
-    day.exercises.map(async (item) => ({
-      id: await plannedRowId(requestId, item.id),
-      exerciseId: item.exerciseId,
-      snapshot: {
-        name: item.exercise.name,
-        equipmentType: item.exercise.equipmentType,
-        measure: item.exercise.measure,
-        primaryMuscles: known.get(item.exerciseId)?.primaryMuscles ?? [],
-      },
-      planned: {
-        planExerciseId: item.id,
-        ...(item.restSeconds != null ? { restSeconds: item.restSeconds } : {}),
-        ...(item.note ? { note: item.note } : {}),
-        targets: item.targets,
-      },
-      ...(item.superset ? { superset: item.superset } : {}),
-    })),
+    day.exercises.map(async (item) => {
+      // Spec 056: the option this start uses, decided here (online or not) and sent as a choice,
+      // so the server freezes the same one.
+      const slot = rotationSlot(item);
+      const exerciseId = chosenOption(slot, { choice: choices[item.id], lastDone: item.lastDoneExerciseId });
+      if (hasAlternatives(slot)) choices[item.id] = exerciseId;
+      const about = exerciseId === item.exerciseId ? item.exercise : (item.alternatives?.find((alternative) => alternative.exerciseId === exerciseId)?.exercise ?? item.exercise);
+      const options = hasAlternatives(slot)
+        ? [
+            { exerciseId: item.exerciseId, name: item.exercise.name },
+            ...(item.alternatives ?? []).map((alternative) => ({ exerciseId: alternative.exerciseId, name: alternative.exercise.name })),
+          ]
+            .map((option) => ({ ...option, targets: optionTargets(slot, option.exerciseId) }))
+        : undefined;
+      return {
+        id: await plannedRowId(requestId, item.id),
+        exerciseId,
+        snapshot: {
+          name: about.name,
+          equipmentType: about.equipmentType,
+          measure: about.measure,
+          primaryMuscles: known.get(exerciseId)?.primaryMuscles ?? [],
+        },
+        planned: {
+          planExerciseId: item.id,
+          ...(item.restSeconds != null ? { restSeconds: item.restSeconds } : {}),
+          ...(item.note ? { note: item.note } : {}),
+          targets: optionTargets(slot, exerciseId),
+          ...(options ? { options } : {}),
+        },
+        ...(item.superset ? { superset: item.superset } : {}),
+      };
+    }),
   );
 }
 
@@ -332,7 +408,22 @@ export const trainingWrites = {
         if (!(caught instanceof ApiError) || (caught.status !== 404 && caught.status !== 400)) throw caught;
       }
     }
-    const rows = plan && from ? await plannedRows(plan, from.planWorkoutId, requestId) : undefined;
+    // Spec 056: slots set to "pick when starting" are asked first; backing out starts nothing.
+    const choices: Record<string, string> = {};
+    const planDay = plan && from ? plan.workouts.find((item) => item.id === from.planWorkoutId) : undefined;
+    const picks = (planDay?.exercises ?? []).filter((item) => item.rotation === 'pick' && item.alternatives?.length);
+    if (picks.length && pickPrompt) {
+      const answered = await pickPrompt(
+        picks.map((item) => ({
+          id: item.id,
+          options: [{ exerciseId: item.exerciseId, name: item.exercise.name }, ...(item.alternatives ?? []).map((alternative) => ({ exerciseId: alternative.exerciseId, name: alternative.exercise.name }))],
+          ...(item.lastDoneExerciseId ? { lastDoneExerciseId: item.lastDoneExerciseId } : {}),
+        })),
+      );
+      if (!answered) throw new StartCancelled();
+      Object.assign(choices, answered);
+    }
+    const rows = plan && from ? await plannedRows(plan, from.planWorkoutId, requestId, choices) : undefined;
     const workout = rows && plan?.workouts.find((item) => item.id === from?.planWorkoutId);
     const usePlan = Boolean(rows && workout && from);
     await write(
@@ -349,7 +440,7 @@ export const trainingWrites = {
       {
         method: 'POST',
         path: '/training/sessions',
-        body: { requestId, day, id: sessionId, startedAt, ...(usePlan && from ? from : {}) },
+        body: { requestId, day, id: sessionId, startedAt, ...(usePlan && from ? from : {}), ...(usePlan && Object.keys(choices).length ? { choices } : {}) },
       },
       usePlan && workout ? `Start workout · ${workout.name}` : 'Start workout',
       requestId,
@@ -372,11 +463,14 @@ export const trainingWrites = {
   swap(sessionId: string, from: SessionExercise, exercise: ExerciseListItem): Promise<void> {
     const requestId = crypto.randomUUID();
     const id = newObjectId();
+    // Spec 056: another of the slot's options brings its own planned sets, as the server does.
+    const option = from.planned?.options?.find((candidate) => candidate.exerciseId === exercise.id);
     const planned: PlannedExercise | undefined = from.planned
       ? {
           ...from.planned,
-          targets:
-            exercise.measure === from.snapshot.measure
+          targets: option
+            ? option.targets
+            : exercise.measure === from.snapshot.measure
               ? from.planned.targets
               : from.planned.targets.map((target) => ({ type: target.type })),
         }
@@ -580,6 +674,7 @@ export function useStartWorkout() {
         void revalidate('/dashboard');
         router.push('/training');
       } catch (caught) {
+        if (caught instanceof StartCancelled) return;
         setError(caught instanceof Error ? caught.message : 'Could not start the workout.');
       } finally {
         starting.current = false;

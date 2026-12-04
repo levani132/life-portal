@@ -30,7 +30,7 @@ import {
   isValidRpe,
   openTargets,
   sessionDurationSeconds,
-  validateSetValues, isPaused, type SessionPause } from '@life-portal/shared-domain';
+  validateSetValues, isPaused, type SessionPause, chosenOption, optionTargets, slotOptions } from '@life-portal/shared-domain';
 import { CatalogueService } from './catalogue.service';
 import { WorkoutPhotosService } from './workout-photos';
 import { PlansService, toTarget } from './plans.service';
@@ -140,6 +140,8 @@ export class SessionsService {
       id?: string;
       /** Spec 028: when it really started (offline). Spec 034: more than 14 days ago is refused. */
       startedAt?: string;
+      /** Spec 056: the option the device chose per slot with alternatives; checked against the plan. */
+      choices?: Record<string, string>;
     },
     nowMs = Date.now(),
   ): Promise<SessionDetail> {
@@ -148,7 +150,7 @@ export class SessionsService {
     }
     const retried = await this.sessions.findOne({ userId, requestId: input.requestId }).lean<SessionRow>();
     if (retried) {
-      await this.finishPlanStart(userId, retried);
+      await this.finishPlanStart(userId, retried, input.choices);
       return this.detailOf(userId, retried, nowMs);
     }
     const recorded = input.startedAt ? Date.parse(input.startedAt) : NaN;
@@ -183,7 +185,7 @@ export class SessionsService {
           : {}),
       });
       const row = created.toObject() as SessionRow;
-      if (fromPlan) await this.addPlanned(userId, row, fromPlan.workout);
+      if (fromPlan) await this.addPlanned(userId, row, fromPlan.workout, input.choices);
       return this.detailOf(userId, row, nowMs);
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
@@ -528,15 +530,22 @@ export class SessionsService {
       });
     }
     const exercise = await this.catalogue.readable(userId, input.exerciseId);
+    // Spec 056: switching to another of the slot's options takes that option's planned sets, as
+    // frozen at the start, and keeps the list so the chip can switch again.
+    const option = row.planned?.options?.find((candidate) => candidate.exerciseId === String(exercise._id));
     const planned = row.planned
       ? {
           planExerciseId: row.planned.planExerciseId,
           ...(row.planned.restSeconds != null ? { restSeconds: row.planned.restSeconds } : {}),
           ...(row.planned.note ? { note: row.planned.note } : {}),
-          targets:
-            exercise.measure === row.snapshot.measure
+          targets: option
+            ? option.targets.map(toTarget)
+            : exercise.measure === row.snapshot.measure
               ? row.planned.targets.map(toTarget)
               : row.planned.targets.map((target) => ({ type: target.type ?? 'working' })),
+          ...(row.planned.options?.length
+            ? { options: row.planned.options.map((candidate) => ({ exerciseId: candidate.exerciseId, name: candidate.name, targets: candidate.targets.map(toTarget) })) }
+            : {}),
         }
       : undefined;
     let created: ExerciseRow;
@@ -726,17 +735,42 @@ export class SessionsService {
     userId: string,
     session: SessionRow,
     workout: {
-      exercises: { id: string; exerciseId: string; restSeconds?: number; note?: string; superset?: string; targets: PlanTarget[] }[];
+      exercises: {
+        id: string;
+        exerciseId: string;
+        restSeconds?: number;
+        note?: string;
+        superset?: string;
+        targets: PlanTarget[];
+        alternatives?: { exerciseId: string; targets?: PlanTarget[] }[];
+        rotation?: 'rotate' | 'pick';
+      }[];
     },
+    choices?: Record<string, string>,
   ) {
     const sessionId = String(session._id);
-    const exercises = await Promise.all(
-      workout.exercises.map((planned) =>
-        this.catalogue.readable(userId, planned.exerciseId, { includeArchived: true }),
-      ),
+    // Spec 056: which option each slot with alternatives is done with. The device's choice when it
+    // is one of the slot's options (it decided offline, or the person picked), otherwise the
+    // rotation from the option last done; the same rule the device applies.
+    const slots = workout.exercises.map((planned) => ({ ...planned, targets: planned.targets.map(toTarget) }));
+    const lastDone = (await this.plans?.lastDoneOptions(userId, slots.map((slot) => ({ id: slot.id, options: slotOptions(slot) })))) ?? new Map<string, string>();
+    const readable = async (exerciseId: string) => this.catalogue.readable(userId, exerciseId, { includeArchived: true }).catch(() => null);
+    const rows = await Promise.all(
+      slots.map(async (slot) => {
+        const options = slotOptions(slot);
+        const found = await Promise.all(options.map(readable));
+        const usable = options.filter((_, index) => found[index]);
+        let exerciseId = chosenOption(slot, { choice: choices?.[slot.id], lastDone: lastDone.get(slot.id) });
+        if (!usable.includes(exerciseId)) exerciseId = slot.exerciseId;
+        const exercise = found[options.indexOf(exerciseId)] ?? (await this.catalogue.readable(userId, slot.exerciseId, { includeArchived: true }));
+        const frozen =
+          usable.length > 1
+            ? usable.map((id) => ({ exerciseId: id, name: (found[options.indexOf(id)] as { name: string }).name, targets: optionTargets(slot, id).map(toTarget) }))
+            : undefined;
+        return { slot, exercise, targets: optionTargets(slot, exerciseId), frozen };
+      }),
     );
-    for (const [order, planned] of workout.exercises.entries()) {
-      const exercise = exercises[order];
+    for (const [order, { slot: planned, exercise, targets, frozen }] of rows.entries()) {
       try {
         await this.exercises.create({
           // Spec 028: derived, so a device that started this workout offline already knows it.
@@ -751,7 +785,8 @@ export class SessionsService {
             planExerciseId: planned.id,
             ...(planned.restSeconds != null ? { restSeconds: planned.restSeconds } : {}),
             ...(planned.note ? { note: planned.note } : {}),
-            targets: planned.targets.map(toTarget),
+            targets: targets.map(toTarget),
+            ...(frozen ? { options: frozen } : {}),
           },
           // Spec 025: the superset is copied like the targets, but the person may change it.
           ...(planned.superset ? { superset: planned.superset } : {}),
@@ -763,12 +798,12 @@ export class SessionsService {
   }
 
   /** A retried plan start whose first attempt died before adding its exercises. */
-  private async finishPlanStart(userId: string, session: SessionRow) {
+  private async finishPlanStart(userId: string, session: SessionRow, choices?: Record<string, string>) {
     if (!session.plan || session.status !== 'open') return;
     if (await this.exercises.exists({ userId, sessionId: String(session._id) })) return;
     try {
       const { workout } = await this.planWorkout(userId, session.plan.planId, session.plan.planWorkoutId);
-      await this.addPlanned(userId, session, workout);
+      await this.addPlanned(userId, session, workout, choices);
     } catch {
       // The plan changed or went away in between: the workout stays as it is.
     }
@@ -925,6 +960,9 @@ export class SessionsService {
           ...(row.planned.restSeconds != null ? { restSeconds: row.planned.restSeconds } : {}),
           ...(row.planned.note ? { note: row.planned.note } : {}),
           targets: row.planned.targets.map(toTarget),
+          ...(row.planned.options?.length
+            ? { options: row.planned.options.map((option) => ({ exerciseId: option.exerciseId, name: option.name, targets: option.targets.map(toTarget) })) }
+            : {}),
         }
       : undefined;
     return {

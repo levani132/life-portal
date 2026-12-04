@@ -9,6 +9,7 @@ import {
   type Measure,
   type PlanDetail,
   type PlanInput,
+  type PlanRotation,
   type PlanTarget,
   type PlanTargetType,
   type WeightUnit,
@@ -65,6 +66,18 @@ interface DraftExercise {
   /** Spec 025: neighbours with the same key are a superset. */
   superset?: string;
   targets: DraftTarget[];
+  /** Spec 056: other exercises this slot rotates through, in order. */
+  alternatives: DraftAlternative[];
+  rotation: PlanRotation;
+}
+
+/** Spec 056: an alternative; `own` holds its own planned sets, or null to use the slot's. */
+interface DraftAlternative {
+  key: string;
+  exerciseId: string;
+  name: string;
+  measure: Measure;
+  own: DraftTarget[] | null;
 }
 
 interface DraftWorkout {
@@ -117,6 +130,14 @@ function fromPlan(plan: PlanDetail, unit: WeightUnit): Draft {
         note: exercise.note ?? '',
         ...(exercise.superset ? { superset: exercise.superset } : {}),
         targets: exercise.targets.map((target) => fromTarget(target, unit)),
+        alternatives: (exercise.alternatives ?? []).map((alternative) => ({
+          key: key(),
+          exerciseId: alternative.exerciseId,
+          name: alternative.exercise.name,
+          measure: alternative.exercise.measure,
+          own: alternative.targets?.length ? alternative.targets.map((target) => fromTarget(target, unit)) : null,
+        })),
+        rotation: exercise.rotation ?? 'rotate',
       })),
     })),
   };
@@ -140,6 +161,8 @@ function newExercise(exercise: ExerciseListItem): DraftExercise {
     rest: REP_MEASURES.includes(exercise.measure) ? '1:30' : '1:00',
     note: '',
     targets: Array.from({ length: count }, () => ({ ...first })),
+    alternatives: [],
+    rotation: 'rotate',
   };
 }
 
@@ -181,6 +204,15 @@ function toInput(draft: Draft, unit: WeightUnit): PlanInput {
           ...(exercise.note.trim() ? { note: exercise.note.trim() } : {}),
           ...(exercise.superset ? { superset: exercise.superset } : {}),
           targets: exercise.targets.map((target) => toTarget(exercise.measure, target, unit)),
+          ...(exercise.alternatives.length
+            ? {
+                alternatives: exercise.alternatives.map((alternative) => ({
+                  exerciseId: alternative.exerciseId,
+                  ...(alternative.own ? { targets: alternative.own.map((target) => toTarget(alternative.measure, target, unit)) } : {}),
+                })),
+                rotation: exercise.rotation,
+              }
+            : {}),
         };
       }),
     })),
@@ -192,10 +224,13 @@ function where(draft: Draft, path: string): string {
   const parts = path.split('.');
   const workout = parts[0] === 'workouts' && parts[1] !== undefined ? draft.workouts[Number(parts[1])] : undefined;
   const exercise = workout && parts[2] === 'exercises' && parts[3] !== undefined ? workout.exercises[Number(parts[3])] : undefined;
+  const alternative = exercise && parts[4] === 'alternatives' && parts[5] !== undefined ? exercise.alternatives[Number(parts[5])] : undefined;
   const label = [
     workout ? workout.name.trim() || `Workout ${Number(parts[1]) + 1}` : null,
     exercise?.name ?? null,
+    alternative ? `alternative ${alternative.name}` : null,
     exercise && parts[4] === 'targets' && parts[5] !== undefined ? `set ${Number(parts[5]) + 1}` : null,
+    alternative && parts[6] === 'targets' && parts[7] !== undefined ? `set ${Number(parts[7]) + 1}` : null,
   ].filter(Boolean);
   return label.length ? label.join(' · ') : path === 'name' ? 'Plan name' : path === 'description' ? 'Description' : 'Plan';
 }
@@ -226,6 +261,11 @@ function duplicateWorkout(workout: DraftWorkout, taken: readonly string[]): Draf
       ...exercise,
       key: key(),
       targets: exercise.targets.map((target) => ({ ...target })),
+      alternatives: exercise.alternatives.map((alternative) => ({
+        ...alternative,
+        key: key(),
+        own: alternative.own ? alternative.own.map((target) => ({ ...target })) : null,
+      })),
     })),
   };
 }
@@ -253,6 +293,8 @@ export function PlanEditor({
   // One id per editor, so a retried save never makes a second plan.
   const [requestId] = useState(() => crypto.randomUUID());
   const [picking, setPicking] = useState<number | null>(null);
+  /** Spec 056: the slot an alternative is being picked for. */
+  const [pickingAlternative, setPickingAlternative] = useState<{ w: number; e: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
   const [serverError, setServerError] = useState<string[] | null>(null);
@@ -460,6 +502,13 @@ export function PlanEditor({
                     />
                   </label>
                 </div>
+
+                <Alternatives
+                  exercise={exercise}
+                  unit={unit}
+                  onChange={(change) => updateExercise(w, e, change)}
+                  onAdd={() => setPickingAlternative({ w, e })}
+                />
               </div>
               {next && (
                 <div className="flex justify-center py-1">
@@ -536,6 +585,34 @@ export function PlanEditor({
         </div>
       </Panel>
 
+      <Modal open={pickingAlternative !== null} onClose={() => setPickingAlternative(null)} title="Add an alternative" wide>
+        <ExerciseSearch
+          autoFocus
+          onPick={(picked) => {
+            if (pickingAlternative) {
+              updateExercise(pickingAlternative.w, pickingAlternative.e, (current) =>
+                current.exerciseId === picked.id || current.alternatives.some((alternative) => alternative.exerciseId === picked.id)
+                  ? current
+                  : {
+                      ...current,
+                      alternatives: [
+                        ...current.alternatives,
+                        {
+                          key: key(),
+                          exerciseId: picked.id,
+                          name: picked.name,
+                          measure: picked.measure,
+                          // Measured differently, the slot's sets do not fit: it starts with its own.
+                          own: picked.measure === current.measure ? null : newExercise(picked).targets,
+                        },
+                      ],
+                    },
+              );
+            }
+            setPickingAlternative(null);
+          }}
+        />
+      </Modal>
       <Modal open={picking !== null} onClose={() => setPicking(null)} title="Add exercise" wide>
         <ExerciseSearch
           autoFocus
@@ -620,6 +697,111 @@ function TargetRows({
         onClick={() => onChange([...targets, { ...(targets[targets.length - 1] ?? { type: 'working', reps: '', weight: '', assist: '', duration: '', distance: '' }), type: 'working' }])}
       >
         <Plus className="h-3.5 w-3.5" /> Add set
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Spec 056: a slot's alternatives. Each is done in turn on the next workout ("Next in turn") or
+ * chosen when starting ("Ask me"). One measured like the slot uses its sets unless given its own;
+ * one measured differently always has its own.
+ */
+function Alternatives({
+  exercise,
+  unit,
+  onChange,
+  onAdd,
+}: {
+  exercise: DraftExercise;
+  unit: WeightUnit;
+  onChange: (change: (exercise: DraftExercise) => DraftExercise) => void;
+  onAdd: () => void;
+}) {
+  const setAlternatives = (change: (alternatives: DraftAlternative[]) => DraftAlternative[]) =>
+    onChange((current) => ({ ...current, alternatives: change(current.alternatives) }));
+  const full = exercise.alternatives.length >= PLAN_LIMITS.alternatives;
+  if (!exercise.alternatives.length) {
+    return (
+      <button type="button" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink" onClick={onAdd}>
+        <Plus className="h-3.5 w-3.5" /> Alternative
+      </button>
+    );
+  }
+  return (
+    <div className="mt-3 space-y-2 border-t border-border pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="label mb-0">Alternatives</span>
+        <div className="flex rounded-full bg-ink/5 p-0.5 text-xs font-semibold" role="radiogroup" aria-label="Which one each workout">
+          {(['rotate', 'pick'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={exercise.rotation === value}
+              className={clsx('rounded-full px-2.5 py-1', exercise.rotation === value ? 'bg-surface shadow-sm' : 'text-ink-muted')}
+              onClick={() => onChange((current) => ({ ...current, rotation: value }))}
+            >
+              {value === 'rotate' ? 'Next in turn' : 'Ask me'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="text-xs text-ink-faint">
+        {exercise.rotation === 'rotate'
+          ? `Each workout does the next one: ${[exercise.name, ...exercise.alternatives.map((alternative) => alternative.name)].join(', then ')}.`
+          : 'Starting this workout asks which one to do.'}
+      </p>
+      <ol className="space-y-2">
+        {exercise.alternatives.map((alternative, a) => {
+          const other = alternative.measure !== exercise.measure;
+          return (
+            <li key={alternative.key} className="rounded-lg bg-ink/5 p-2">
+              <div className="flex items-center gap-1">
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  <span className="mr-1.5 text-xs font-semibold tabular-nums text-ink-faint">{a + 2}</span>
+                  {alternative.name}
+                </span>
+                <IconButton label={`Move ${alternative.name} up`} disabled={a === 0} onClick={() => setAlternatives((items) => move(items, a, -1))}>
+                  <ArrowUp className="h-4 w-4" />
+                </IconButton>
+                <IconButton label={`Move ${alternative.name} down`} disabled={a === exercise.alternatives.length - 1} onClick={() => setAlternatives((items) => move(items, a, 1))}>
+                  <ArrowDown className="h-4 w-4" />
+                </IconButton>
+                <IconButton label={`Remove ${alternative.name}`} onClick={() => setAlternatives((items) => items.filter((_, i) => i !== a))}>
+                  <X className="h-4 w-4" />
+                </IconButton>
+              </div>
+              <label className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 shrink-0 accent-accent-solid"
+                  checked={alternative.own !== null}
+                  disabled={other}
+                  onChange={(event) =>
+                    setAlternatives((items) =>
+                      items.map((item, i) => (i === a ? { ...item, own: event.target.checked ? exercise.targets.map((target) => ({ ...target })) : null } : item)),
+                    )
+                  }
+                />
+                {other ? 'Its own planned sets (measured differently)' : 'Its own planned sets'}
+              </label>
+              {alternative.own && (
+                <div className="mt-2">
+                  <TargetRows
+                    measure={alternative.measure}
+                    unit={unit}
+                    targets={alternative.own}
+                    onChange={(own) => setAlternatives((items) => items.map((item, i) => (i === a ? { ...item, own } : item)))}
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink disabled:opacity-40" disabled={full} onClick={onAdd}>
+        <Plus className="h-3.5 w-3.5" /> Alternative
       </button>
     </div>
   );

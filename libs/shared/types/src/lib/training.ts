@@ -481,7 +481,20 @@ export const PLAN_LIMITS = {
   /** Spec 025: a superset key, opaque, `[A-Za-z0-9_-]`. */
   superset: 40,
   ownPlans: 100,
+  /** Spec 056: alternatives in one slot, besides its own exercise. */
+  alternatives: 3,
 } as const;
+
+/** Spec 056: how a slot with alternatives chooses: the next in order, or asked at the start. */
+export type PlanRotation = 'rotate' | 'pick';
+export const PLAN_ROTATIONS: readonly PlanRotation[] = ['rotate', 'pick'];
+
+/** Spec 056: another exercise a slot can be done with; its own targets, or the slot's. */
+export interface PlanAlternativeInput {
+  exerciseId: string;
+  /** Required when its measure differs from the slot's exercise; otherwise optional. */
+  targets?: PlanTarget[];
+}
 
 export interface PlanExerciseInput {
   id?: string;
@@ -491,6 +504,10 @@ export interface PlanExerciseInput {
   /** Spec 025: exercises next to each other with the same key are a superset. */
   superset?: string;
   targets: PlanTarget[];
+  /** Spec 056: other exercises this slot rotates through, in order after its own. */
+  alternatives?: PlanAlternativeInput[];
+  /** Spec 056: with alternatives; `rotate` when absent. */
+  rotation?: PlanRotation;
 }
 
 export interface PlanWorkoutInput {
@@ -531,6 +548,18 @@ export interface PlanExerciseDetail {
   note?: string;
   superset?: string;
   targets: PlanTarget[];
+  /** Spec 056: the slot's other options, in order. */
+  alternatives?: {
+    exerciseId: string;
+    exercise: { name: string; measure: Measure; equipmentType: EquipmentType; archived: boolean };
+    targets?: PlanTarget[];
+  }[];
+  rotation?: PlanRotation;
+  /**
+   * Spec 056, derived on read: the option on which sets were last logged in a finished workout of
+   * this slot. What the next start rotates from, on the device as on the server.
+   */
+  lastDoneExerciseId?: string;
 }
 
 export interface PlanWorkoutDetail {
@@ -577,6 +606,11 @@ export interface PlannedExercise {
   restSeconds?: number;
   note?: string;
   targets: PlanTarget[];
+  /**
+   * Spec 056: the slot's options as they were when the workout started (frozen, like `targets`):
+   * each with the targets it is done with. What the "2 of 3" chip and a swap to an option read.
+   */
+  options?: { exerciseId: string; name: string; targets: PlanTarget[] }[];
 }
 
 // ------------------------------------------------------------------ plan day update (issue #15)

@@ -149,6 +149,14 @@ class PlanTargetDoc {
 }
 const PlanTargetSchema = SchemaFactory.createForClass(PlanTargetDoc);
 
+/** Spec 056: one alternative in a slot; without targets it uses the slot's. */
+@Schema({ _id: false, versionKey: false })
+class PlanAlternativeDoc {
+  @Prop({ required: true }) exerciseId!: string;
+  @Prop({ type: [PlanTargetSchema], default: undefined }) targets?: PlanTargetDoc[];
+}
+const PlanAlternativeSchema = SchemaFactory.createForClass(PlanAlternativeDoc);
+
 @Schema({ _id: false, versionKey: false })
 class PlanExerciseDoc {
   /** Stable within the plan (research R2). */
@@ -159,6 +167,9 @@ class PlanExerciseDoc {
   /** Spec 025: neighbours with the same key are a superset. */
   @Prop({ maxlength: 40 }) superset?: string;
   @Prop({ type: [PlanTargetSchema], default: [] }) targets!: PlanTargetDoc[];
+  /** Spec 056: other exercises this slot rotates through; never stored empty. */
+  @Prop({ type: [PlanAlternativeSchema], default: undefined }) alternatives?: PlanAlternativeDoc[];
+  @Prop({ type: String, enum: ['rotate', 'pick'] }) rotation?: 'rotate' | 'pick';
 }
 const PlanExerciseSchema = SchemaFactory.createForClass(PlanExerciseDoc);
 
@@ -235,11 +246,21 @@ class PlanUpdateDoc {
 }
 
 /** A plan exercise's targets, copied onto a workout exercise at start. Never edited. */
+/** Spec 056: a slot's option frozen into a workout, with the targets it is done with. */
+@Schema({ _id: false, versionKey: false })
+class PlannedOptionDoc {
+  @Prop({ required: true }) exerciseId!: string;
+  @Prop({ required: true }) name!: string;
+  @Prop({ type: [PlanTargetSchema], default: [] }) targets!: PlanTargetDoc[];
+}
+const PlannedOptionSchema = SchemaFactory.createForClass(PlannedOptionDoc);
+
 class PlannedDoc {
   @Prop({ required: true }) planExerciseId!: string;
   @Prop() restSeconds?: number;
   @Prop() note?: string;
   @Prop({ type: [PlanTargetSchema], default: [] }) targets!: PlanTargetDoc[];
+  @Prop({ type: [PlannedOptionSchema], default: undefined }) options?: PlannedOptionDoc[];
 }
 
 // ------------------------------------------------------------------ sessions

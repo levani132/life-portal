@@ -171,6 +171,15 @@ export function publishedPlanWorkouts(publication: TrainingPublication, exercise
           ...(superset ? { superset } : {}),
           // A plan's weights are the author's to share: they wrote them into the plan they published.
           targets: row.targets.map((target) => ({ ...target })),
+          ...(row.alternatives?.length
+            ? {
+                alternatives: row.alternatives.map((alternative) => ({
+                  exerciseId: exerciseIdOf(alternative.key),
+                  ...(alternative.targets?.length ? { targets: alternative.targets.map((target) => ({ ...target })) } : {}),
+                })),
+                rotation: row.rotation ?? 'rotate',
+              }
+            : {}),
         };
       }),
     }));

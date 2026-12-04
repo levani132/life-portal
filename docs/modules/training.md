@@ -199,6 +199,36 @@ the `{userId, 'plan.planId', day}` index.
   returns it with `resumed: true` and adds nothing. A workout with no exercises answers 400
   `EMPTY_WORKOUT`.
 
+## Exercise rotation (spec 056)
+
+A plan exercise (a *slot*) may have `alternatives`: up to 3 other exercises, in order, each with
+optional own `targets` (required when its measure differs from the slot's), and a `rotation`:
+`rotate` (default) or `pick`. The slot's options are its own exercise first, then the
+alternatives (`slotOptions`, `libs/shared/domain/src/lib/training-rotation.ts`).
+
+- **Which option a start uses** is `chosenOption(slot, {choice, lastDone})`: a choice that is one
+  of the options, else the option after the one last done, wrapping; the first when nothing counts.
+- **Last done is derived, never stored**: `PlansService.lastDoneOptions` reads the slot's rows
+  (`planned.planExerciseId`) in finished workouts, newest first, and takes the first with a set
+  logged on one of the options (`lastDoneOption`). A skipped slot, and a swap to an exercise that
+  is not an option, do not count. Plan detail carries it per slot as `lastDoneExerciseId`, so the
+  device decides the same offline.
+- **The device decides and says so**: `trainingWrites.start` computes the rows from the cached plan
+  and sends `choices: {planExerciseId: exerciseId}` with `POST /sessions`; the server freezes that
+  option when it is one of the slot's, else applies the rule itself. Pick slots are asked first in
+  one sheet (`StartPickHost`, registered with `setStartPickPrompt`); backing out throws
+  `StartCancelled`, which callers ignore. Where nothing can ask, pick slots rotate.
+- **Frozen into the workout**: `planned.targets` is the chosen option's targets and
+  `planned.options` lists every option with its name and targets, copied at start and never
+  refreshed (the snapshot rule). The workout's "2 of 3" chip reads it; a swap to an option takes
+  that option's targets and keeps the list.
+- **Not a plan change**: after the workout, a row on one of the slot's options is not proposed as
+  "replaced", and `planDayUpdate` keeps `alternatives` and `rotation` as they are. A swap outside
+  the options is still a replacement.
+- **Everywhere a slot is copied**: plan copy, `planInputOf` (web), post snapshots and copies
+  (`PublishedPlanExercise.alternatives` by dictionary key; `lastDoneExerciseId` is never published)
+  and the page assistant's plan tools.
+
 ## Workout flow (spec 025)
 
 **Supersets.** A plan exercise and a workout exercise may carry a `superset` key
