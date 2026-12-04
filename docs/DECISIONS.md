@@ -3865,3 +3865,11 @@ moment instead of starting in the background: building a workout's sets (warm-up
 supersets, planned weights) lives in the web app, and a second copy in Swift and Kotlin would drift.
 The widget's − / + stay on the phone (applied to the planned sets the page sends, until the workout
 ends) rather than going through the page, which may be asleep; the sets they log carry the numbers.
+
+## 2026-12-04: The workout's lock-screen key lives in the App Group (LP-202)
+
+Set done on the home-screen widget logged the set only once the app was opened: the widget moved
+only after the server answered, and the workout's planned sets and key were in the app's own
+storage, which the widget's process cannot read. They are now in the App Group the app and the
+LiveWorkout extension share. The key is the per-workout one from `POST /training/live-workout/key`:
+it can only log sets of that workout, and it is dropped when the workout ends.

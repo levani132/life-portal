@@ -50,8 +50,11 @@ GET /widgets/today?today=  →  web app (lib/native-widgets.ts)  →  LpWidgets 
   passed to the page (`restMore` / `restLess`) so its own timer agrees. **− / +** never reach the
   page: the phone keeps the chosen weight and reps per workout exercise (`overrides`) and applies
   them to the planned sets the page sends, and to what the lock screen says, until the workout
-  ends. The planned sets and the workout's key are now kept in the app's own storage (never the
-  App Group), so the buttons work after the system closed the app.
+  ends. The planned sets and the workout's key are kept in the App Group (LP-202), so the buttons
+  work after the system closed the app and in whichever process iOS runs them; the key only logs
+  sets of that one workout. Set done moves the widget on at once (the rest and the next set) and
+  sends the set after; if it cannot be sent from the phone, the widget goes back and the app logs
+  it when it next runs.
 - **Start** and **+** open `/training?start=<planId>.<planWorkoutId>` and `/nutrition?log=1`.
   Training and Food are mounted tabs, so the shell also sends `WIDGET_START_EVENT` /
   `WIDGET_LOG_EVENT`. On iOS 17+ they are an `openAppWhenRun` intent (`LpOpenIntent`, which also

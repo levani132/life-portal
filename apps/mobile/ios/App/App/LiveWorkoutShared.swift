@@ -50,8 +50,8 @@ public struct LiveWorkoutLockScreen {
         self.unit = unit
     }
 
-    /// Kept in the app's own defaults (never the App Group: the key is this workout's), so the
-    /// widget's buttons still work after iOS has closed the app.
+    /// Kept in the App Group, so the widget's buttons work after iOS has closed the app and in
+    /// whichever process iOS runs them (LP-143). The key only logs sets of this one workout.
     var stored: [String: Any] { ["sessionId": sessionId, "url": url.absoluteString, "key": key, "steps": steps, "unit": unit] }
 
     init?(stored: [String: Any]) {
@@ -79,41 +79,35 @@ public enum LiveWorkoutBridge {
     /// Set by the plugin on each update; nil when the page has no key (offline, say). Kept across
     /// launches (LP-143), so a widget's button works after iOS has closed the app.
     public static var lockScreen: LiveWorkoutLockScreen? {
+        // Read every time: the app and the widget's process both write it.
         get {
-            if !loadedLock {
-                loadedLock = true
-                if let data = UserDefaults.standard.data(forKey: lockKey),
-                   let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-                    storedLock = LiveWorkoutLockScreen(stored: object)
-                }
-            }
-            return storedLock
+            guard let data = shared.data(forKey: lockKey),
+                  let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+            return LiveWorkoutLockScreen(stored: object)
         }
         set {
-            loadedLock = true
-            storedLock = newValue
             if let newValue, let data = try? JSONSerialization.data(withJSONObject: newValue.stored) {
-                UserDefaults.standard.set(data, forKey: lockKey)
+                shared.set(data, forKey: lockKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: lockKey)
+                shared.removeObject(forKey: lockKey)
             }
         }
     }
-    private static var storedLock: LiveWorkoutLockScreen?
-    private static var loadedLock = false
     private static let lockKey = "lp.liveWorkout.lock"
+    /// The App Group's defaults, shared by the app and the LiveWorkout extension.
+    private static var shared: UserDefaults { UserDefaults(suiteName: LpWidgetStore.group) ?? .standard }
 
     /// LP-143: weights and reps chosen with the widget, by workout exercise, for its remaining sets.
     public static var overrides: [String: LiveWorkoutOverride] {
         get {
-            guard let data = UserDefaults.standard.data(forKey: overridesKey) else { return [:] }
+            guard let data = shared.data(forKey: overridesKey) else { return [:] }
             return (try? JSONDecoder().decode([String: LiveWorkoutOverride].self, from: data)) ?? [:]
         }
         set {
             if newValue.isEmpty {
-                UserDefaults.standard.removeObject(forKey: overridesKey)
+                shared.removeObject(forKey: overridesKey)
             } else if let data = try? JSONEncoder().encode(newValue) {
-                UserDefaults.standard.set(data, forKey: overridesKey)
+                shared.set(data, forKey: overridesKey)
             }
         }
     }
@@ -133,9 +127,16 @@ public enum LiveWorkoutBridge {
             return
         }
         // iOS keeps the page asleep while the phone is locked, so Set done is logged from here.
-        if action == "setDone", await logSet(sessionId: sessionId) {
-            send("setLogged", sessionId)
-            return
+        if action == "setDone" {
+            // LP-143: the widget moves on at once (rest and the next set); the set is sent after.
+            let before = LpWidgetStore.readWorkout()
+            showNextSet(sessionId: sessionId)
+            if await logSet(sessionId: sessionId) {
+                send("setLogged", sessionId)
+                return
+            }
+            // Not sent from here (offline, no key): back as it was, and the page logs it.
+            if before?.sessionId == sessionId { LpWidgetStore.writeWorkout(before) }
         }
         send(action, sessionId)
         guard handle != nil else { return }
@@ -147,6 +148,24 @@ public enum LiveWorkoutBridge {
     }
 
     // MARK: LP-143, the home-screen widget's buttons
+
+    /// What the widget shows once the next planned set is done: its rest, then the set after it.
+    static func showNextSet(sessionId: String) {
+        guard let lock = lockScreen, lock.sessionId == sessionId, let step = lock.steps.first,
+              var shown = LpWidgetStore.readWorkout(), shown.sessionId == sessionId else { return }
+        let after = step["after"] as? [String: Any] ?? [:]
+        let rest = (after["restSeconds"] as? NSNumber)?.doubleValue ?? 0
+        var next = lock
+        next.steps.removeFirst()
+        shown.exercise = after["exercise"] as? String
+        shown.setLabel = after["setLabel"] as? String
+        shown.setDetail = nextDetail(next) ?? after["setDetail"] as? String
+        shown.restEndsAt = rest > 0 ? Date().addingTimeInterval(rest) : nil
+        shown.restStartedAt = rest > 0 ? Date() : nil
+        shown.canLogSet = !next.steps.isEmpty
+        (shown.weightAdjustable, shown.repsAdjustable) = adjustable(next)
+        LpWidgetStore.writeWorkout(shown)
+    }
 
     /// Lengthens or shortens a running rest by `seconds`: the Live Activity, the widget and the alarm.
     static func changeRest(sessionId: String, by seconds: TimeInterval) async {
