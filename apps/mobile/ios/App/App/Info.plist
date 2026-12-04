@@ -9,9 +9,9 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>LifePortal saves the share images you make to your photos when you ask it to.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>LifePortal reads your steps, active energy and body weight to adjust your daily food targets. Health data is never used for advertising or sold.</string>
+	<string>LifePortal reads your steps, active energy and body weight to adjust your daily food targets, and workouts from your other apps to show them in Training. Health data is never used for advertising or sold.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>LifePortal can save your workouts and weigh-ins to Apple Health when you allow it.</string>
+	<string>LifePortal can save your workouts, weigh-ins and meals to Apple Health when you switch that on.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>one.lifeportal.app.outbox</string>
