@@ -60,6 +60,7 @@ import { requestNotificationOffer } from './notifications';
 import { NativeGlassButton } from './native-glass-button';
 import { fetchStoredFile } from '../lib/stored-file';
 import { canPickNatively, pickNativePhotos } from '../lib/native-camera';
+import { nativePreviewAvailable } from '../lib/native-camera-preview';
 
 const audiences = {
   private: { label: 'Only me', icon: Lock },
@@ -524,12 +525,15 @@ export function PostComposer({
   const slotLabel = SLOT_LABELS[mealContextNow(dayStartHour).slot];
   const firstPhoto = attachments[0]?.media;
   const mergedPhoto = (newFood || (food && preview)) && attachments.length === 1;
+  const [nativeCamera] = useState(() => nativePreviewAvailable());
 
   return (
     <div
       ref={root}
       data-kb-frame
-      className="fixed inset-x-0 top-0 z-50 flex flex-col overflow-hidden bg-surface"
+      // LP-183: with the phone's camera behind the page, only the camera's window is clear.
+      className={clsx('fixed inset-x-0 top-0 z-50 flex flex-col overflow-hidden', nativeCamera ? 'bg-transparent' : 'bg-surface')}
+      data-native-camera
       style={{ height: viewport.height, transform: `translateY(${viewport.offsetTop}px)` }}
       role="dialog"
       aria-modal="true"
@@ -537,7 +541,7 @@ export function PostComposer({
       data-no-tab-swipe
     >
       <div
-        className={clsx('flex min-h-0 flex-1 flex-col', camera === 'full' && dragHeight === null && 'hidden')}
+        className={clsx('flex min-h-0 flex-1 flex-col bg-surface', camera === 'full' && dragHeight === null && 'hidden')}
         onFocusCapture={(event) => {
           // Typing needs the room the keyboard leaves: the camera steps aside.
           const target = event.target as HTMLElement;

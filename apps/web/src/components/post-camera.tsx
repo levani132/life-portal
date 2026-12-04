@@ -18,7 +18,8 @@ import {
 } from '../lib/camera-stream';
 import { haptic } from '../lib/haptics';
 import { NativeGlassButton } from './native-glass-button';
-import { isNativeApp } from '../lib/native';
+import { isNativeApp, nativePlatform } from '../lib/native';
+import { dialogOverCamera, nativePreview, nativePreviewAvailable, rectOf, seeThrough } from '../lib/native-camera-preview';
 
 /** Holding the shutter this long starts a video instead of taking a photo. */
 const HOLD_MS = 300;
@@ -59,10 +60,64 @@ export function CameraView({
   const [elapsed, setElapsed] = useState(0);
   const [busy, setBusy] = useState(false);
   const fallback = useRef<HTMLInputElement>(null);
-  const canRecord = !!recorderType();
+  // LP-183: in the app, the phone's own camera behind the page: real photos, video recorded by the
+  // phone, the Camera Control. Elsewhere, the browser's camera and MediaRecorder.
+  const [native] = useState(() => nativePreviewAvailable());
+  const box = useRef<HTMLDivElement>(null);
+  const nativeRecording = useRef(false);
+  const [nativeOn, setNativeOn] = useState(false);
+  const canRecord = native || !!recorderType();
+  const shutterRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
-    if (!active) return;
+    if (!native || !active) return;
+    let stopped = false;
+    seeThrough(true);
+    const shown = { rect: '', solid: false };
+    let frame = 0;
+    // Follows the panel as it is dragged, animated or moved by the keyboard, and turns solid
+    // while a page dialog is open over it (it would be hidden with the rest of the page).
+    const follow = () => {
+      const rect = rectOf(box.current);
+      const key = `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}`;
+      if (key !== shown.rect) {
+        shown.rect = key;
+        void nativePreview.setRect(rect);
+      }
+      const solid = dialogOverCamera();
+      if (solid !== shown.solid) {
+        shown.solid = solid;
+        seeThrough(!solid);
+        void nativePreview.setVisible(!solid);
+      }
+      frame = requestAnimationFrame(follow);
+    };
+    const shutter = nativePreview.onShutter(() => shutterRef.current());
+    void nativePreview
+      .start(rectOf(box.current), { facing: facing === 'user' ? 'front' : 'back', video: true, mirrorFront: true })
+      .then(() => {
+        if (stopped) return;
+        setNativeOn(true);
+        setFailed(null);
+        frame = requestAnimationFrame(follow);
+      })
+      .catch(() => !stopped && setFailed('Camera access was not allowed.'));
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      setNativeOn(false);
+      seeThrough(false);
+      void shutter.then((handle) => handle.remove());
+      void nativePreview.stop();
+    };
+    // The side is switched with `flip`, not by starting again: `facing` is left out on purpose.
+  }, [native, active]);
+  useEffect(() => {
+    if (native && nativeOn) void nativePreview.flip(facing === 'user' ? 'front' : 'back');
+  }, [native, nativeOn, facing]);
+
+  useEffect(() => {
+    if (!active || native) return;
     let cancelled = false;
     if (!navigator.mediaDevices?.getUserMedia) {
       setFailed('This browser cannot open the camera here.');
@@ -107,7 +162,10 @@ export function CameraView({
     const tick = () => {
       const ms = performance.now() - startedAt.current;
       setElapsed(ms);
-      if (ms >= MAX_VIDEO_SECONDS * 1000) recorder.current?.stop();
+      if (ms >= MAX_VIDEO_SECONDS * 1000) {
+        recorder.current?.stop();
+        if (nativeRecording.current) void stopNativeRecording();
+      }
       else frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -115,6 +173,17 @@ export function CameraView({
   }, [recording]);
 
   async function takePhoto() {
+    if (native) {
+      if (!nativeOn || busy) return;
+      setBusy(true);
+      try {
+        const photo = await nativePreview.takePhoto().catch(() => null);
+        if (photo) onCapture(await prepareImage(photo));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!video.current || !video.current.videoWidth || busy) return;
     setBusy(true);
     try {
@@ -124,9 +193,40 @@ export function CameraView({
     }
   }
 
-  useHardwareShutter(active && !recording, () => void takePhoto());
+  shutterRef.current = () => {
+    if (active && !recording) void takePhoto();
+  };
+  // On iPhone the native camera gets the volume buttons and the Camera Control itself (`shutter`).
+  useHardwareShutter(active && !recording && !(native && nativePlatform() === 'ios'), () => void takePhoto());
+
+  async function stopNativeRecording() {
+    if (!nativeRecording.current) return;
+    nativeRecording.current = false;
+    setRecording(false);
+    setBusy(true);
+    try {
+      const { blob, durationMs } = await nativePreview.stopRecording();
+      if (durationMs >= 500) onCapture(await prepareVideo(blob, Math.min(durationMs, MAX_VIDEO_SECONDS * 1000)));
+    } catch {
+      setFailed('Could not save the video.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function startRecording() {
+    if (native) {
+      if (!nativeOn) return;
+      await nativePreview.startRecording().catch(() => undefined);
+      nativeRecording.current = true;
+      // The finger lifted while the recording was starting: stop at once.
+      if (!holding.current) return void stopNativeRecording();
+      startedAt.current = performance.now();
+      setElapsed(0);
+      setRecording(true);
+      haptic('tap');
+      return;
+    }
     const type = recorderType();
     if (!stream.current || !type) return;
     // Normally granted when the camera opened; asked here only if that has not finished yet.
@@ -187,6 +287,10 @@ export function CameraView({
     event.stopPropagation();
     const wasHolding = holding.current;
     holding.current = false;
+    if (nativeRecording.current) {
+      void stopNativeRecording();
+      return;
+    }
     if (recorder.current) {
       recorder.current.stop();
       return;
@@ -200,14 +304,26 @@ export function CameraView({
 
   const progress = Math.min(1, elapsed / (MAX_VIDEO_SECONDS * 1000));
   return (
-    <div className="relative h-full w-full overflow-hidden bg-black text-white" data-no-tab-swipe>
-      <video
-        ref={video}
-        playsInline
-        muted
-        autoPlay
-        className={`absolute inset-0 h-full w-full object-cover ${facing === 'user' ? '-scale-x-100' : ''}`}
-      />
+    <div
+      ref={box}
+      className={`relative h-full w-full overflow-hidden text-white ${native && nativeOn ? 'bg-transparent' : 'bg-black'}`}
+      data-no-tab-swipe
+      onClick={(event) => {
+        // A tap on the picture focuses there (the phone's camera only).
+        if (!native || !nativeOn || event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        void nativePreview.focus(event.clientX - rect.left, event.clientY - rect.top);
+      }}
+    >
+      {!native && (
+        <video
+          ref={video}
+          playsInline
+          muted
+          autoPlay
+          className={`absolute inset-0 h-full w-full object-cover ${facing === 'user' ? '-scale-x-100' : ''}`}
+        />
+      )}
       {top}
       {recording && (
         <span className="absolute left-1/2 top-10 -translate-x-1/2 rounded-full bg-danger-solid px-3 py-1 text-xs font-semibold tabular-nums">

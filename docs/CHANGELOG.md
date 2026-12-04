@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: The post camera uses the phone's camera
+
+- In the app, the post camera shows the phone's own camera too: full-quality photos, videos
+  recorded by the phone, switching between front and back, tap to focus, and the volume buttons or
+  the Camera Control take the photo.
+
 ## 2026-12-04: The food camera uses the phone's camera
 
 - In the app, the food camera shows the phone's own camera: full-quality meal photos, quicker

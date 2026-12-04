@@ -34,6 +34,8 @@ class BundleWebViewClient extends BridgeWebViewClient {
         Uri local = Uri.parse(bridge.getLocalUrl());
         if (url.getHost() != null && url.getHost().equalsIgnoreCase(local.getHost()) && url.getScheme() != null && url.getScheme().equalsIgnoreCase(local.getScheme())) {
             String path = url.getPath() == null ? "/" : url.getPath();
+            // LP-183: a file the app hands the page (a recorded video) is Capacitor's to serve.
+            if (path.startsWith(Bridge.CAPACITOR_FILE_START)) return super.shouldInterceptRequest(view, request);
             String base = bridge.getServerBasePath();
             String resolved = BundleRoutes.resolve(path, file -> exists(base, file));
             if (!resolved.equals(path)) {

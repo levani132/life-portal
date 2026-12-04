@@ -14,7 +14,7 @@ import Vision
 ///
 /// Registered by `MainViewController.capacitorDidLoad()`.
 @objc(LpCameraPreviewPlugin)
-public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoDataOutputSampleBufferDelegate {
+public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureFileOutputRecordingDelegate {
     public let identifier = "LpCameraPreviewPlugin"
     public let jsName = "LpCameraPreview"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -24,7 +24,19 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         CAPPluginMethod(name: "takePhoto", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "focus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "flip", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startRecording", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopRecording", returnType: CAPPluginReturnPromise),
     ]
+
+    // LP-183: the post camera records video (hold the shutter) and mirrors front photos as seen.
+    private let movieOutput = AVCaptureMovieFileOutput()
+    private var audioInput: AVCaptureDeviceInput?
+    private var video = false
+    private var mirrorFront = false
+    private var front = false
+    private var stopping: CAPPluginCall?
+    private var finished: [String: Any]?
 
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "one.lifeportal.preview")
@@ -46,6 +58,8 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         let rect = Self.rect(call)
         let front = (call.getString("facing") ?? "back") == "front"
         readBarcodes = call.getBool("barcodes") ?? false
+        video = call.getBool("video") ?? false
+        mirrorFront = call.getBool("mirrorFront") ?? false
         AVCaptureDevice.requestAccess(for: .video) { granted in
             DispatchQueue.main.async {
                 guard granted else { return call.reject("Camera access was not allowed.", "DENIED") }
@@ -138,8 +152,10 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
     // MARK: Camera
 
     private func configure(front: Bool) {
+        self.front = front
         session.beginConfiguration()
-        session.sessionPreset = .photo
+        // Video needs a video format; photos then come at that format's best still size.
+        session.sessionPreset = video ? .high : .photo
         if let current = input { session.removeInput(current) }
         let position: AVCaptureDevice.Position = front ? .front : .back
         let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
@@ -155,6 +171,13 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
             session.addOutput(photoOutput)
             photoOutput.maxPhotoQualityPrioritization = .quality
         }
+        if video, !session.outputs.contains(movieOutput), session.canAddOutput(movieOutput) {
+            session.addOutput(movieOutput)
+            movieOutput.maxRecordedDuration = CMTime(seconds: 31, preferredTimescale: 600)
+        }
+        if #available(iOS 16.0, *), let format = input?.device.activeFormat, let biggest = format.supportedMaxPhotoDimensions.last {
+            photoOutput.maxPhotoDimensions = biggest
+        }
         if readBarcodes, !session.outputs.contains(frames), session.canAddOutput(frames) {
             frames.alwaysDiscardsLateVideoFrames = true
             frames.setSampleBufferDelegate(self, queue: frameQueue)
@@ -163,8 +186,16 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         if let connection = photoOutput.connection(with: .video) {
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
-                connection.isVideoMirrored = false
+                // The post camera keeps a selfie as it was seen on screen; otherwise as others see it.
+                connection.isVideoMirrored = front && mirrorFront
             }
+            if #available(iOS 17.0, *) {
+                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+            } else if connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+        }
+        if let connection = movieOutput.connection(with: .video) {
             if #available(iOS 17.0, *) {
                 if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
             } else if connection.isVideoOrientationSupported {
@@ -173,6 +204,69 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         }
         session.commitConfiguration()
         if !session.isRunning { session.startRunning() }
+    }
+
+    @objc func flip(_ call: CAPPluginCall) {
+        let next = (call.getString("facing") ?? (front ? "back" : "front")) == "front"
+        sessionQueue.async {
+            self.configure(front: next)
+            DispatchQueue.main.async { call.resolve() }
+        }
+    }
+
+    // MARK: Video (LP-183)
+
+    @objc func startRecording(_ call: CAPPluginCall) {
+        AVCaptureDevice.requestAccess(for: .audio) { allowed in
+            self.sessionQueue.async {
+                guard self.video, !self.movieOutput.isRecording else { return call.reject("Not recording video here.") }
+                // The microphone joins only while recording, so the mic indicator is off otherwise.
+                if allowed, self.audioInput == nil, let mic = AVCaptureDevice.default(for: .audio), let added = try? AVCaptureDeviceInput(device: mic) {
+                    self.session.beginConfiguration()
+                    if self.session.canAddInput(added) {
+                        self.session.addInput(added)
+                        self.audioInput = added
+                    }
+                    self.session.commitConfiguration()
+                }
+                self.finished = nil
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("lp-recorded-\(UUID().uuidString).mov")
+                self.movieOutput.startRecording(to: url, recordingDelegate: self)
+                DispatchQueue.main.async { call.resolve() }
+            }
+        }
+    }
+
+    @objc func stopRecording(_ call: CAPPluginCall) {
+        sessionQueue.async {
+            if let finished = self.finished {
+                self.finished = nil
+                return call.resolve(finished)
+            }
+            guard self.movieOutput.isRecording else { return call.reject("Not recording.") }
+            self.stopping = call
+            self.movieOutput.stopRecording()
+        }
+    }
+
+    public func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
+        let seconds = CMTimeGetSeconds(output.recordedDuration)
+        let result: [String: Any] = ["path": outputFileURL.absoluteString, "durationMs": Int((seconds.isFinite ? seconds : 0) * 1000), "type": "video/quicktime"]
+        sessionQueue.async {
+            if let audio = self.audioInput {
+                self.session.beginConfiguration()
+                self.session.removeInput(audio)
+                self.session.commitConfiguration()
+                self.audioInput = nil
+            }
+            if let call = self.stopping {
+                self.stopping = nil
+                call.resolve(result)
+            } else {
+                // Stopped by the length limit before the page asked: kept for its stopRecording.
+                self.finished = result
+            }
+        }
     }
 
     @objc func focus(_ call: CAPPluginCall) {

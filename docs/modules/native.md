@@ -369,6 +369,15 @@ volume buttons and the Camera Control arrive as `shutter` (`AVCaptureEventIntera
 covers the camera the picture pauses and the page is solid again. Builds without the plugin and the
 website keep `getUserMedia`.
 
+The post camera (LP-183) uses the same view with `video: true`: photos, `flip` between the cameras
+(the front photo mirrored with `mirrorFront`, as the screen showed it), and video recorded by the
+phone (`startRecording`/`stopRecording`, at most 30 s; iOS `AVCaptureMovieFileOutput` to a
+QuickTime file, the microphone joined only while recording so the volume buttons keep working;
+Android CameraX `Recorder` to MP4). The file path is read back with `Capacitor.convertFileSrc` and
+`fetch`, then goes through `prepareVideo` like a browser recording; Android's
+`BundleWebViewClient` lets `/_capacitor_file_` through to Capacitor. Start and stop are queued in
+the page so the food camera's stop never lands after the post camera's start (Food → Post).
+
 ## Builds (LP-145)
 
 `apps/mobile/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is
