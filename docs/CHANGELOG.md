@@ -22,6 +22,12 @@ User-visible changes. Newest first.
 - A new message no longer adds to the bell's number: it is counted on the Messages tab, and on
   the app icon as before.
 
+## 2026-12-04: Start and follow the coach's plans from the card
+
+- A training plan card: **Save and start** begins its first workout; once saved, **Open plan**
+  shows it in Training.
+- A meal plan card: **Save and follow** follows it from today.
+
 ## 2026-12-04: The AI coach knows your training and makes plans
 
 - The coach reads your workouts, plans, exercise history, records and strength rank, so you can

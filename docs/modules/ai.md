@@ -155,6 +155,11 @@ person's Training screens show them and nothing of anyone else's.
   editor's by `proposedTargets()`: 1–10 working sets, the weight only for weight×reps exercises);
   `propose_meal_plan` (days of `own:`/`world:` refs with grams → `AiMealPlanCard`, each day's kcal
   and protein shown). Up to 7 workouts or days; unknown refs are left out and said so.
+- **On the card (web)**: a training plan offers **Save and start** (saves, then starts its first
+  workout through `trainingWrites.start`, like Plans → Start, with the pick sheet and the one-open-
+  workout rule) and, once saved, **Open plan** (Training's Plans tab at `?plan=`, `OPEN_PLAN_EVENT`);
+  a meal plan offers **Save and follow** (saves, then `PUT /nutrition/meal-plans/:id/follow` from
+  today). **Save only** and **Not now** stay.
 - **Save** (the card's `log` route): claimed first, so twice is once; a training plan through
   `PlansService.create` (its own validation), a meal plan through `MealPlansService.create` after
   database foods are added to the person's foods (`addWorldFood`). The card keeps `planId` /

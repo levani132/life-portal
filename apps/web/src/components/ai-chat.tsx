@@ -16,6 +16,7 @@ import {
   type MealScan,
   type MealScansPage,
   type MyPlan,
+  type PlanDetail,
   type PortalState,
 } from '@life-portal/shared-types';
 import { mgToG } from '@life-portal/shared-domain';
@@ -30,6 +31,10 @@ import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { ErrorNote, Modal, Spinner } from './ui';
 import { PlusInvite } from './plus-invite';
+import { useRouter } from 'next/navigation';
+import { StartCancelled, trainingWrites, useCurrentSession } from '../lib/training-offline';
+import { planKey, useWorkoutDay } from '../lib/training';
+import { openTrainingPlan } from '../lib/training-workout';
 
 export const AI_CHAT_PATH = '/messages/ai';
 
@@ -203,7 +208,65 @@ function targetsText(targets: AiTrainingPlanCard['plan']['workouts'][number]['ex
 function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: AiTrainingPlanCard | AiMealPlanCard; onChange: (next: AiChatMessage) => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<'started' | 'following' | null>(null);
   const training = card.kind === 'trainingPlan';
+  const router = useRouter();
+  const workoutDay = useWorkoutDay();
+  const { data: openWorkout } = useCurrentSession();
+  const savedId = card.kind === 'trainingPlan' ? card.planId : card.mealPlanId;
+  /** Save if not yet saved, then the next step; the saved plan's id either way. */
+  const save = async (): Promise<string | undefined> => {
+    if (savedId) return savedId;
+    const next = await api.post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/log`);
+    onChange(next);
+    void revalidate(training ? '/training/plans' : '/nutrition/meal-plans');
+    const saved = next.cards?.find((each) => each.id === card.id);
+    return saved?.kind === 'trainingPlan' ? saved.planId : saved?.kind === 'mealPlan' ? saved.mealPlanId : undefined;
+  };
+  /** LP-120: the plan's first workout, started like Training → Plans → Start does. */
+  const start = () => {
+    setPending(true);
+    setError(null);
+    void (async () => {
+      try {
+        if (openWorkout) {
+          setError('A workout is already open: finish it first, or open Training.');
+          return;
+        }
+        const planId = await save();
+        if (!planId) throw new Error('That plan could not be saved.');
+        const plan = await api.get<PlanDetail>(planKey(planId));
+        const first = plan.workouts[0];
+        if (!first) throw new Error('That plan has no workouts.');
+        await trainingWrites.start(workoutDay(), { planId, planWorkoutId: first.id });
+        setDone('started');
+        router.push('/training');
+      } catch (caught) {
+        if (caught instanceof StartCancelled) return;
+        setError(errorText(caught, 'The workout could not be started.'));
+      } finally {
+        setPending(false);
+      }
+    })();
+  };
+  /** LP-121: follow the meal plan from today, like Food → Meal plans → Follow. */
+  const follow = () => {
+    setPending(true);
+    setError(null);
+    void (async () => {
+      try {
+        const id = await save();
+        if (!id) throw new Error('That plan could not be saved.');
+        await api.put(`/nutrition/meal-plans/${id}/follow`, { today: todayLocal() });
+        await Promise.all([revalidate('/nutrition/meal-plans'), revalidate('/nutrition')]);
+        setDone('following');
+      } catch (caught) {
+        setError(errorText(caught, 'That plan could not be followed.'));
+      } finally {
+        setPending(false);
+      }
+    })();
+  };
   const act = (what: 'log' | 'dismiss') => {
     setPending(true);
     setError(null);
@@ -260,22 +323,46 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
             ))}
       </div>
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-      {card.status === 'proposed' ? (
-        <div className="mt-3 flex gap-2">
-          <button type="button" className="btn-primary" disabled={pending} onClick={() => act('log')}>
-            {pending ? 'Saving…' : 'Save plan'}
-          </button>
-          <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('dismiss')}>
-            Not now
-          </button>
-        </div>
-      ) : card.status === 'logged' ? (
-        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
-          <Check size={14} className="text-success" aria-hidden /> Saved to your plans ·{' '}
-          <Link href={training ? '/training' : '/nutrition'} className="text-accent">
-            {training ? 'Open Training' : 'Open Food'}
-          </Link>
-        </p>
+      {card.status === 'proposed' || card.status === 'logged' ? (
+        <>
+          {card.status === 'logged' && (
+            <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
+              <Check size={14} className="text-success" aria-hidden />
+              {done === 'started' ? 'Saved, and its first workout started' : done === 'following' ? 'Saved, and followed from today' : 'Saved to your plans'}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {training ? (
+              <button type="button" className="btn-primary" disabled={pending} onClick={start}>
+                {pending ? 'Starting…' : card.status === 'logged' ? 'Start first workout' : 'Save and start'}
+              </button>
+            ) : (
+              <button type="button" className="btn-primary" disabled={pending || done === 'following'} onClick={follow}>
+                {pending ? 'Saving…' : card.status === 'logged' ? 'Follow from today' : 'Save and follow'}
+              </button>
+            )}
+            {card.status === 'proposed' ? (
+              <>
+                <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('log')}>
+                  Save only
+                </button>
+                <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('dismiss')}>
+                  Not now
+                </button>
+              </>
+            ) : (
+              training && savedId ? (
+                <button type="button" className="btn-ghost" onClick={() => openTrainingPlan((path) => router.push(path), savedId)}>
+                  Open plan
+                </button>
+              ) : (
+                <Link href="/nutrition" className="btn-ghost">
+                  Open Food
+                </Link>
+              )
+            )}
+          </div>
+        </>
       ) : (
         <p className="mt-2 text-xs font-medium text-ink-muted">Not saved</p>
       )}

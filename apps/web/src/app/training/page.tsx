@@ -21,7 +21,7 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { formatDuration, useWorkoutDay } from '../../lib/training';
 import { useHistoryPage, useSessionDetail } from '../../lib/training-offline';
-import { OPEN_WORKOUT_EVENT, setWorkoutOnScreen } from '../../lib/training-workout';
+import { OPEN_PLAN_EVENT, OPEN_WORKOUT_EVENT, setWorkoutOnScreen } from '../../lib/training-workout';
 
 const TABS: readonly { id: 'workout' | 'plans' | 'history' | 'exercises'; label: string; icon: LucideIcon }[] = [
   { id: 'workout', label: 'Workout', icon: Dumbbell },
@@ -40,7 +40,14 @@ export default function TrainingPage() {
 }
 
 function Training() {
+  // LP-120: opened at a plan (the coach's "Open plan"): the Plans tab.
   const [tab, setTab] = useState<Tab>('workout');
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('plan')) setTab('plans');
+    const open = () => setTab('plans');
+    window.addEventListener(OPEN_PLAN_EVENT, open);
+    return () => window.removeEventListener(OPEN_PLAN_EVENT, open);
+  }, []);
   const [settings, setSettings] = useState(false);
   const today = useWorkoutDay()();
   // The same summary the hero reads. On the Workout tab an open workout's header replaces the hero.

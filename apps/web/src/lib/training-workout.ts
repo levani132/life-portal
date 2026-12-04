@@ -184,3 +184,14 @@ export function useWorkoutOnScreen(): boolean {
 
 /** Asks an already-open Training page to show its Workout tab (the bar's tap on `/training`). */
 export const OPEN_WORKOUT_EVENT = 'training:open-workout';
+
+/**
+ * LP-120: open Training on its Plans tab at the plan in the address (`/training?plan=<id>`). The
+ * Training page stays mounted (a tab root), so a link alone would not change its tab.
+ */
+export const OPEN_PLAN_EVENT = 'lp:open-training-plan';
+export function openTrainingPlan(push: (path: string) => void, planId: string): void {
+  push(`/training?plan=${planId}`);
+  // After the address has changed, so the Plans screen reads the plan from it.
+  window.setTimeout(() => window.dispatchEvent(new Event(OPEN_PLAN_EVENT)), 50);
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { OPEN_PLAN_EVENT } from '../../lib/training-workout';
 import { actingPageId } from '../../lib/identity';
 import { useEffect, useRef, useState } from 'react';
 import { mutate } from 'swr';
@@ -55,7 +56,13 @@ export function Plans({ onStarted }: { onStarted: () => void }) {
       setView(next);
     };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    // LP-120: already on Plans when the coach's "Open plan" changed the address.
+    const openPlan = () => setView(viewFromUrl());
+    window.addEventListener(OPEN_PLAN_EVENT, openPlan);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener(OPEN_PLAN_EVENT, openPlan);
+    };
   }, []);
   const go = (next: View, mode: 'push' | 'replace' = 'push') => {
     if (typeof window !== 'undefined') {
