@@ -17,8 +17,11 @@ Numbers, themes and Team integrations stay the developer's.
 
 ## Work, CI and deploys
 
-`team_commits` holds one row per commit sha: `message`, `taskNumbers` (every `LP-<n>` in it), `ci`
-(GitHub Actions: pending/success/failure, a failure sticks across workflows), `web` (Vercel's
+`team_commits` holds one row per commit sha: `message`, `taskNumbers` (every `LP-<n>` in it),
+`checks` (LP-174: each GitHub Actions workflow's newest run, by run id then attempt, with its
+link, from `team/commit-checks.ts`), `ci` (derived from them: failed if any failed, pending if any
+is running, else passed; a re-run or a later run of the failed workflow replaces its failure),
+`webUrl` and `apiUrl` (the Vercel deployment's and the Render deploy's pages), `web` (Vercel's
 production deployment status through GitHub: building/ready/failed) and `api` (Render: building/
 live/failed). The webhook (`POST /api/team/github`) needs the events Pushes, Workflow runs and
 Deployment statuses, content type JSON and the secret from Menu → Team integrations. Render is

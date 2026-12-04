@@ -51,6 +51,19 @@ export interface TeamTaskCommit {
   web?: 'building' | 'ready' | 'failed';
   /** Render (the API), from Render's own deploy list. */
   api?: 'building' | 'live' | 'failed';
+  /** LP-174: each GitHub Actions workflow's latest run for this commit; a re-run replaces its earlier attempt. */
+  checks?: TeamCommitCheck[];
+  /** Vercel's page for the deployment. */
+  webUrl?: string;
+  /** Render's page for the deploy. */
+  apiUrl?: string;
+}
+
+/** LP-174: one workflow's latest run for a commit (CI, e2e, integration, android, ios…). */
+export interface TeamCommitCheck {
+  name: string;
+  state: 'pending' | 'success' | 'failure';
+  url?: string;
 }
 
 /** What the app knew when a bug was reported: never an account's data, only where and on what. */
@@ -75,7 +88,7 @@ export interface TeamTaskSummary {
   assignee?: TeamPerson;
   updatedAt: string;
   /** The latest commit's state, so a card can show it without opening. */
-  latestCommit?: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api'>;
+  latestCommit?: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api' | 'checks'>;
   commentCount: number;
 }
 

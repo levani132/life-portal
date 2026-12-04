@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Tasks link to their builds
+
+- On the team board, a task's commits show one chip per workflow (CI, e2e, integration, Android,
+  iOS…) plus Web and API, each a link to that run or deploy. A workflow that failed and then
+  passed on a re-run, or after a fix, turns green instead of staying red.
+
 ## 2026-12-04: Fewer requests in the background
 
 - Posts refresh their likes and comments only while you can see them, and right away when

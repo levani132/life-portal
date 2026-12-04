@@ -38,6 +38,7 @@ import {
   type TeamIntegrations,
   type TeamPerson,
   type TeamTask,
+  type TeamCommitCheck,
   type TeamTaskCommit,
   type TeamTaskKind,
   type TeamTaskPriority,
@@ -45,6 +46,7 @@ import {
   type TeamTaskSummary,
 } from '@life-portal/shared-types';
 import { AccessService } from '../access/access.module';
+import { ciOf, mergeRun, type StoredCheck, type WorkflowRunEvent } from './commit-checks';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
@@ -118,6 +120,10 @@ export class TeamCommitRecord {
   @Prop({ type: String }) ci?: TeamTaskCommit['ci'];
   @Prop({ type: String }) web?: TeamTaskCommit['web'];
   @Prop({ type: String }) api?: TeamTaskCommit['api'];
+  /** LP-174: each workflow's newest run (`commit-checks.ts`); `ci` is derived from them. */
+  @Prop({ type: [Object], default: undefined }) checks?: StoredCheck[];
+  @Prop() webUrl?: string;
+  @Prop() apiUrl?: string;
 }
 export const TeamCommitSchema = SchemaFactory.createForClass(TeamCommitRecord);
 
@@ -525,7 +531,7 @@ export class TeamService implements OnModuleInit {
         headers: { authorization: `Bearer ${this.open(row.renderKey)}`, accept: 'application/json' },
       });
       if (!response.ok) throw new Error(`Render answered ${response.status}`);
-      const deploys = (await response.json()) as { deploy?: { status?: string; commit?: { id?: string; message?: string; createdAt?: string } } }[];
+      const deploys = (await response.json()) as { deploy?: { id?: string; status?: string; commit?: { id?: string; message?: string; createdAt?: string } } }[];
       // Newest first: a commit's newest deploy decides its state.
       const seen = new Set<string>();
       for (const { deploy } of deploys) {
@@ -537,7 +543,13 @@ export class TeamService implements OnModuleInit {
         const message = deploy?.commit?.message ?? '';
         await this.commits.updateOne(
           { sha },
-          { $set: { api: state }, $setOnInsert: { message, at: deploy?.commit?.createdAt ? new Date(deploy.commit.createdAt) : new Date(), taskNumbers: taskNumbersIn(message) } },
+          {
+            $set: {
+              api: state,
+              // LP-174: the deploy's own page in Render's dashboard.
+              ...(deploy?.id && /^[\w-]+$/.test(deploy.id) ? { apiUrl: `https://dashboard.render.com/web/${row.renderServiceId}/deploys/${deploy.id}` } : {}),
+            },
+            $setOnInsert: { message, at: deploy?.commit?.createdAt ? new Date(deploy.commit.createdAt) : new Date(), taskNumbers: taskNumbersIn(message) } },
           { upsert: true },
         );
       }
@@ -569,19 +581,26 @@ export class TeamService implements OnModuleInit {
         );
       }
     } else if (event === 'workflow_run') {
-      const run = payload['workflow_run'] as { head_sha?: string; status?: string; conclusion?: string | null } | undefined;
+      const run = payload['workflow_run'] as (WorkflowRunEvent & { head_sha?: string }) | undefined;
       if (run?.head_sha) {
-        const current = (await this.commits.findOne({ sha: run.head_sha }).select('ci').lean())?.ci;
-        const state: TeamTaskCommit['ci'] =
-          run.status !== 'completed' ? (current === 'failure' ? 'failure' : 'pending') : run.conclusion === 'success' || run.conclusion === 'skipped' ? (current === 'failure' ? 'failure' : 'success') : 'failure';
-        await this.commits.updateOne({ sha: run.head_sha }, { $set: { ci: state }, $setOnInsert: { message: '', at: new Date(), taskNumbers: [] } }, { upsert: true });
+        // LP-174: per workflow, newest run wins, so a re-run or a fix clears a failure. Two
+        // deliveries at once could race; the next delivery for the commit puts it right.
+        const current = (await this.commits.findOne({ sha: run.head_sha }).select('checks').lean())?.checks ?? [];
+        const checks = mergeRun(current, run);
+        await this.commits.updateOne(
+          { sha: run.head_sha },
+          { $set: { checks, ci: ciOf(checks) }, $setOnInsert: { message: '', at: new Date(), taskNumbers: [] } },
+          { upsert: true },
+        );
       }
     } else if (event === 'deployment_status') {
       const deployment = payload['deployment'] as { sha?: string; environment?: string } | undefined;
-      const status = (payload['deployment_status'] as { state?: string } | undefined)?.state;
+      const deploymentStatus = payload['deployment_status'] as { state?: string; target_url?: string; log_url?: string } | undefined;
+      const status = deploymentStatus?.state;
       if (deployment?.sha && /production/i.test(deployment.environment ?? '')) {
         const web: TeamTaskCommit['web'] = status === 'success' ? 'ready' : status === 'failure' || status === 'error' ? 'failed' : 'building';
-        await this.commits.updateOne({ sha: deployment.sha }, { $set: { web }, $setOnInsert: { message: '', at: new Date(), taskNumbers: [] } }, { upsert: true });
+        const webUrl = httpsUrl(deploymentStatus?.log_url) ?? httpsUrl(deploymentStatus?.target_url);
+        await this.commits.updateOne({ sha: deployment.sha }, { $set: { web, ...(webUrl ? { webUrl } : {}) }, $setOnInsert: { message: '', at: new Date(), taskNumbers: [] } }, { upsert: true });
       }
     }
     return { ok: true };
@@ -736,7 +755,17 @@ function commitView(row: TeamCommitRecord): TeamTaskCommit {
     ...(row.ci ? { ci: row.ci } : {}),
     ...(row.web ? { web: row.web } : {}),
     ...(row.api ? { api: row.api } : {}),
+    ...(row.checks?.length ? { checks: row.checks.map(checkView) } : {}),
+    ...(row.webUrl ? { webUrl: row.webUrl } : {}),
+    ...(row.apiUrl ? { apiUrl: row.apiUrl } : {}),
   };
+}
+function checkView(check: StoredCheck): TeamCommitCheck {
+  return { name: check.name, state: check.state, ...(check.url ? { url: check.url } : {}) };
+}
+/** Links from a webhook are only kept when they are plain https addresses. */
+function httpsUrl(value: string | undefined): string | undefined {
+  return value && /^https:\/\/[^\s"<>]+$/.test(value) && value.length < 500 ? value : undefined;
 }
 function summaryView(
   row: TeamTaskRecord & { _id: Types.ObjectId | string },
@@ -755,7 +784,17 @@ function summaryView(
     ...(row.epicId ? { epicId: row.epicId } : {}),
     ...(row.assigneeId && personOf.get(row.assigneeId) ? { assignee: personOf.get(row.assigneeId) } : {}),
     updatedAt: isoOf(row.updatedAt),
-    ...(latest ? { latestCommit: { sha: latest.sha, ...(latest.ci ? { ci: latest.ci } : {}), ...(latest.web ? { web: latest.web } : {}), ...(latest.api ? { api: latest.api } : {}) } } : {}),
+    ...(latest
+      ? {
+          latestCommit: {
+            sha: latest.sha,
+            ...(latest.ci ? { ci: latest.ci } : {}),
+            ...(latest.web ? { web: latest.web } : {}),
+            ...(latest.api ? { api: latest.api } : {}),
+            ...(latest.checks?.length ? { checks: latest.checks.map(checkView) } : {}),
+          },
+        }
+      : {}),
     commentCount,
   };
 }

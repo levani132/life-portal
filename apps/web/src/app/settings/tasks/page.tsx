@@ -224,24 +224,38 @@ function Card({ task, epic, onOpen }: { task: TeamTaskSummary; epic?: string; on
   );
 }
 
-/** A commit's checks and deploys: CI (GitHub), web (Vercel), API (Render). */
-function CommitBadges({ commit, small = false }: { commit: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api'>; small?: boolean }) {
-  const part = (label: string, state: string | undefined, good: string[], bad: string[]) =>
-    state ? (
-      <span
-        key={label}
-        title={`${label}: ${state}`}
-        className={clsx('rounded px-1 font-semibold', good.includes(state) ? 'bg-success-solid/15 text-success' : bad.includes(state) ? 'bg-danger-solid/15 text-danger' : 'bg-warning-solid/15 text-warning')}
-      >
+/**
+ * A commit's checks and deploys: CI (GitHub), web (Vercel), API (Render). In the task's sheet each
+ * one is a link to its run or deploy, and CI opens into one chip per workflow (LP-174); on a
+ * board card (inside the card's own button) they are labels only.
+ */
+function CommitBadges({ commit, small = false }: { commit: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api' | 'checks' | 'webUrl' | 'apiUrl'>; small?: boolean }) {
+  const tone = (state: string, good: string[], bad: string[]) =>
+    good.includes(state) ? 'bg-success-solid/15 text-success' : bad.includes(state) ? 'bg-danger-solid/15 text-danger' : 'bg-warning-solid/15 text-warning';
+  const part = (label: string, state: string | undefined, good: string[], bad: string[], url?: string, title?: string) => {
+    if (!state) return null;
+    const className = clsx('rounded px-1 font-semibold', tone(state, good, bad), url && !small && 'underline-offset-2 hover:underline');
+    const text = title ?? `${label}: ${state}`;
+    return url && !small ? (
+      <a key={label} href={url} target="_blank" rel="noreferrer" title={`${text}. Open`} className={className}>
+        {label}
+      </a>
+    ) : (
+      <span key={label} title={text} className={className}>
         {label}
       </span>
-    ) : null;
+    );
+  };
+  const checks = commit.checks ?? [];
+  const failing = checks.filter((check) => check.state === 'failure').map((check) => check.name);
   return (
-    <span className={clsx('ml-auto flex shrink-0 items-center gap-1', small ? 'text-[10px]' : 'text-[11px]')}>
+    <span className={clsx('ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1', small ? 'text-[10px]' : 'text-[11px]')}>
       {!small && <span className="font-mono text-ink-faint">{commit.sha.slice(0, 7)}</span>}
-      {part('CI', commit.ci, ['success'], ['failure'])}
-      {part('Web', commit.web, ['ready'], ['failed'])}
-      {part('API', commit.api, ['live'], ['failed'])}
+      {small || !checks.length
+        ? part('CI', commit.ci, ['success'], ['failure'], undefined, failing.length ? `CI failed: ${failing.join(', ')}` : undefined)
+        : checks.map((check) => part(check.name, check.state, ['success'], ['failure'], check.url))}
+      {part('Web', commit.web, ['ready'], ['failed'], commit.webUrl)}
+      {part('API', commit.api, ['live'], ['failed'], commit.apiUrl)}
     </span>
   );
 }

@@ -117,6 +117,25 @@ describe('the team board', () => {
     const read = (await api.call<TeamTask>(tester, 'GET', `/team/tasks/${task.ref}`)).body;
     expect(read.commits[0]).toMatchObject({ sha: 'abc1234', ci: 'success', web: 'ready' });
     expect((await api.call<TeamBoard>(tester, 'GET', '/team/board')).body.tasks.find((each) => each.ref === task.ref)?.latestCommit).toMatchObject({ sha: 'abc1234', ci: 'success' });
+
+    // LP-174: a failing workflow, then its re-run passing; each with its link.
+    const e2e = (attempt: number, status: string, conclusion: string | null) => ({
+      workflow_run: { head_sha: 'abc1234', name: 'e2e', id: 77, run_attempt: attempt, status, conclusion, html_url: `https://github.com/x/y/actions/runs/77/attempts/${attempt}` },
+    });
+    expect(await deliver('workflow_run', e2e(1, 'completed', 'failure'))).toBe(200);
+    expect(await deliver('deployment_status', { deployment: { sha: 'abc1234', environment: 'Production' }, deployment_status: { state: 'success', target_url: 'https://vercel.com/x/y/abc', log_url: 'javascript:alert(1)' } })).toBe(200);
+    let commit = (await api.call<TeamTask>(tester, 'GET', `/team/tasks/${task.ref}`)).body.commits[0];
+    expect(commit.ci).toBe('failure');
+    expect(commit.checks?.find((check) => check.name === 'e2e')).toEqual({ name: 'e2e', state: 'failure', url: 'https://github.com/x/y/actions/runs/77/attempts/1' });
+    // Only an https link is kept: the unsafe log link is ignored for the plain one.
+    expect(commit.webUrl).toBe('https://vercel.com/x/y/abc');
+    expect(await deliver('workflow_run', e2e(2, 'in_progress', null))).toBe(200);
+    expect(await deliver('workflow_run', e2e(2, 'completed', 'success'))).toBe(200);
+    // A late copy of the first attempt changes nothing.
+    expect(await deliver('workflow_run', e2e(1, 'completed', 'failure'))).toBe(200);
+    commit = (await api.call<TeamTask>(tester, 'GET', `/team/tasks/${task.ref}`)).body.commits[0];
+    expect(commit.ci).toBe('success');
+    expect(commit.checks?.find((check) => check.name === 'e2e')?.url).toContain('/attempts/2');
   });
 
   it('lets an assistant log work through the connector, for the team only', async () => {
