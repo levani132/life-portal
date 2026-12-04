@@ -22,6 +22,15 @@ User-visible changes. Newest first.
 - A new message no longer adds to the bell's number: it is counted on the Messages tab, and on
   the app icon as before.
 
+## 2026-12-04: The AI coach knows your training and makes plans
+
+- The coach reads your workouts, plans, exercise history, records and strength rank, so you can
+  ask "how is my bench going?" or "what should I do today?".
+- Ask for a training plan or a meal plan and the coach shows it as a card; **Save plan** makes it
+  one of your own plans (in Training or Food), and you can edit it like any other. Nothing is
+  saved until you tap Save.
+- The privacy policy says what training details go to the AI provider when the coach looks them up.
+
 ## 2026-12-04: Faster feeds at app start
 
 - Feed pages bring their likes, comments and reposts counts with them instead of each post asking

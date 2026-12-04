@@ -17,7 +17,9 @@ import {
   type AiFoodCard,
   type AiLogCard,
   type AiLogItem,
+  type AiMealPlanCard,
   type AiMemory,
+  type AiTrainingPlanCard,
   type MealGuessModel,
   type MealGuessProvider,
   type MealSlot,
@@ -35,6 +37,7 @@ import { MealScansService } from '../nutrition/meal-scans';
 import { MealGuessService } from '../nutrition/meal-guess';
 import { AiCoreService } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
+import { CoachTrainingTools, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 
 // ---------------------------------------------------------------- collections
 
@@ -53,13 +56,17 @@ class AiLogItemRow {
 @Schema({ _id: false, versionKey: false })
 class AiLogCardRow {
   @Prop({ required: true }) id!: string;
-  @Prop({ type: String }) kind?: 'log' | 'food';
+  @Prop({ type: String }) kind?: 'log' | 'food' | 'trainingPlan' | 'mealPlan';
   @Prop() day?: string;
   @Prop({ type: String }) slot?: MealSlot;
   @Prop({ type: [SchemaFactory.createForClass(AiLogItemRow)], default: [] }) items!: AiLogItemRow[];
   @Prop({ type: Object }) food?: AiFoodCard['food'];
   @Prop({ type: Object }) log?: AiFoodCard['log'];
   @Prop() foodId?: string;
+  /** LP-120/121: a proposed training plan or meal plan, and what Save made of it. */
+  @Prop({ type: Object }) plan?: AiTrainingPlanCard['plan'] | AiMealPlanCard['plan'];
+  @Prop() planId?: string;
+  @Prop() mealPlanId?: string;
   @Prop({ type: String, required: true, default: 'proposed' }) status!: AiLogCard['status'];
 }
 
@@ -114,12 +121,15 @@ export const AI_CHAT_MODELS = [
 
 /** Fixed for every person and turn, so the provider can cache it. */
 const SYSTEM = [
-  'You are the AI coach inside LifePortal, a private app where a person tracks their food, weight and training. You talk with one person about their own diary.',
+  'You are the AI coach inside LifePortal, a private app where a person tracks their food, weight and training. You talk with one person about their own diary and their own training.',
   'Be warm, brief and practical: usually two to five short sentences, plain text, no headings or tables. Use "-" for a short list when it helps. Use the units the diary uses (kcal, grams).',
   'Use the tools to look things up instead of guessing: get_day for one day, get_recent_days for a trend, get_weight for weigh-ins, search_foods before proposing anything to log.',
   'Your tools are the ones listed now: if an earlier message of yours said you could not do something, ignore that and use the tools. Say a card is ready only after propose_log or propose_food answered "A card is shown"; if it answered "No card was made", say so.',
   'You never log anything yourself. When the person wants something logged, find the foods with search_foods and call propose_log; the app shows a card and the person taps Log. Say that a card is ready, not that it is logged. Prefer the person\'s own foods (refs starting with "own:") over the world database.',
   'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food: the app shows a card and the person taps Add, so say a card is ready. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
+  'For training, look before you speak: get_training for their workouts and plans, get_workout for one workout\'s sets, get_exercise for one exercise\'s history, records and rank. Weights are in kg in the tools; speak in the unit the person uses.',
+  'You never save a plan yourself. To propose a training plan, find exercises with search_exercises (prefer ones they already do and equipment they have; ask about days a week, equipment and goal if you do not know), then call propose_workout_plan; to propose a meal plan, find foods with search_foods and call propose_meal_plan, aiming each day at their targets. The app shows a card and the person taps Save: say that a card is ready, not that it is saved. Starting weights come from their own history, never guessed high; when there is none, leave the weight at 0.',
+  'Training safety: progress gradually; for pain, injury, dizziness, a heart condition or anything that worries them, say plainly that a doctor or physiotherapist should advise before they train.',
   'Meal photos the person scanned are "scans": items numbered from 0, each matched to their food, the database, or the AI\'s estimate, and logged or not. To log items from a scan, call propose_log with refs "scan:<scan id>:<item number>" (amounts may be changed). Use look_at_scan only when the scan\'s text cannot answer the question: it costs the person a photo.',
   'You see only the recent messages and a summary of older ones. When the person refers to something said before that you cannot see, call search_past first instead of guessing. When they ask you to remember something from before, find it with search_past, then save it with remember.',
   'Remember a fact with remember only when it will help later and the person would expect it (a diet, an allergy, a dislike, a routine, a goal in their words). Never remember health conditions unless the person asks you to. If the person asks you to forget something, call forget.',
@@ -129,7 +139,7 @@ const SYSTEM = [
 ].join('\n');
 
 /** One fixed shape for each tool's input (strict: every field required, nothing else). */
-const TOOLS: ChatTool[] = [
+const NUTRITION_TOOLS: ChatTool[] = [
   {
     name: 'get_day',
     description: 'Everything logged on one day (each food with its amount and calories) and the day\'s totals against the targets.',
@@ -240,6 +250,9 @@ const TOOLS: ChatTool[] = [
   },
 ];
 
+/** LP-119/120/121: the coach also reads training and proposes training and meal plans. */
+const TOOLS: ChatTool[] = [...NUTRITION_TOOLS, ...TRAINING_TOOLS];
+
 /** LP-82: folding older messages into the summary waits until at least this many have left the window. */
 const SUMMARY_BATCH = 16;
 const SUMMARY_SYSTEM =
@@ -247,10 +260,10 @@ const SUMMARY_SYSTEM =
 
 /** LP-104: an answer that tells the person to look at a card. */
 export function claimsCard(text: string): boolean {
-  return /\b(card|tap (log|add))\b/i.test(text) && !/\bno card\b/i.test(text);
+  return /\b(card|tap (log|add|save))\b/i.test(text) && !/\bno card\b/i.test(text);
 }
 const REPAIR_NOTE =
-  '(This note is from the app, not the person.) Your last answer says a card is ready, but no card was shown: propose_log or propose_food was not called, or it refused. Call the right one now, with the details from your answer, and reply in one short line. If it cannot be made, say plainly that no card was made and why. If your answer only spoke of cards from earlier messages, reply with just: OK';
+  '(This note is from the app, not the person.) Your last answer says a card is ready, but no card was shown: propose_log, propose_food, propose_workout_plan or propose_meal_plan was not called, or it refused. Call the right one now, with the details from your answer, and reply in one short line. If it cannot be made, say plainly that no card was made and why. If your answer only spoke of cards from earlier messages, reply with just: OK';
 
 /** About 2,000 tokens of earlier conversation goes with each message. */
 const WINDOW_CHARS = 8000;
@@ -284,6 +297,7 @@ export class AiChatService {
     private readonly scans: MealScansService,
     private readonly guess: MealGuessService,
     private readonly storage: StorageService,
+    private readonly training: CoachTrainingTools,
     @Inject(CONFIG) private readonly config: AppConfig,
     anthropic: AnthropicChat,
     openai: OpenAiChat,
@@ -497,6 +511,7 @@ export class AiChatService {
     }
     const card = claimed.cards!.find((each) => each.id === cardId)!;
     if (card.kind === 'food') return this.addFood(userId, messageId, claimed, card);
+    if (card.kind === 'trainingPlan' || card.kind === 'mealPlan') return this.savePlan(userId, messageId, claimed, card);
     try {
       const fromScans = new Map<string, { indexes: number[]; entryIds: string[] }>();
       for (const item of card.items) {
@@ -564,6 +579,26 @@ export class AiChatService {
       if (card.log) await this.nutrition.createEntry(userId, { day: card.log.day, slot: card.log.slot, foodId: made.id, amount: card.log.amount, note: ENTRY_NOTE });
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.foodId': made.id } });
       card.foodId = made.id;
+    } catch (error) {
+      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.status': 'proposed' } });
+      throw error;
+    }
+    return this.serialize(claimed);
+  }
+
+  /**
+   * LP-120/121: the person tapped Save on a proposed plan: it becomes one of their own training or
+   * meal plans through the same writes as the editors. A failure puts the card back.
+   */
+  private async savePlan(userId: string, messageId: string, claimed: AiChatMessageRow & { _id: unknown }, card: AiLogCardRow): Promise<AiChatMessage> {
+    try {
+      const field = card.kind === 'trainingPlan' ? 'planId' : 'mealPlanId';
+      const id =
+        card.kind === 'trainingPlan'
+          ? await this.training.saveTrainingPlan(userId, { id: card.id, kind: 'trainingPlan', plan: card.plan as AiTrainingPlanCard['plan'], status: 'proposed' })
+          : await this.training.saveMealPlan(userId, { id: card.id, kind: 'mealPlan', plan: card.plan as AiMealPlanCard['plan'], status: 'proposed' });
+      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { [`cards.$.${field}`]: id } });
+      card[field] = id;
     } catch (error) {
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.status': 'proposed' } });
       throw error;
@@ -641,7 +676,9 @@ export class AiChatService {
   /** Earlier messages as the model reads them: a card becomes a line saying what happened to it. */
   private historyText(row: { _id?: unknown; role?: string; text: string; cards?: AiLogCardRow[]; photoSent?: boolean; scanId?: string }): string {
     const cards = (row.cards ?? []).map((card) =>
-      card.kind === 'food'
+      card.kind === 'trainingPlan' || card.kind === 'mealPlan'
+        ? `[${card.kind === 'trainingPlan' ? 'training plan' : 'meal plan'} card "${(card.plan as { name: string }).name}"; ${card.status === 'logged' ? 'saved' : card.status}]`
+        : card.kind === 'food'
         ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal per 100 ${card.food?.unit}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `added${card.foodId ? ` as own:${card.foodId}` : ''}` : card.status}]`
         : `[card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status}]`,
     );
@@ -654,13 +691,14 @@ export class AiChatService {
 
   /** What the model knows about this person this turn: today, targets, today's totals, memories. */
   private async context(userId: string, today: string): Promise<string> {
-    const [profile, targets, day, memories, scans, settings] = await Promise.all([
+    const [profile, targets, day, memories, scans, settings, training] = await Promise.all([
       this.nutrition.profile(userId).catch(() => undefined),
       this.nutrition.targets(userId, today).catch(() => undefined),
       this.nutrition.dayView(userId, today),
       this.memories.find({ userId }).sort({ _id: 1 }).lean(),
       this.scans.find(userId, { day: today, limit: 6 }).catch(() => []),
       this.settings.findOne({ userId }).lean(),
+      this.training.contextLine(userId, today),
     ]);
     const lines = [`Today is ${today} for the person.`];
     if (profile?.goal) lines.push(`Their goal: ${profile.goal}.`);
@@ -668,6 +706,7 @@ export class AiChatService {
       lines.push(`Daily targets: ${targets.energyKcal.value} kcal${targets.proteinG ? `, protein ${targets.proteinG.value} g` : ''}${targets.carbG ? `, carbohydrate ${targets.carbG.value} g` : ''}${targets.fatG ? `, fat ${targets.fatG.value} g` : ''}.`);
     } else lines.push('No calorie target yet (the profile is incomplete).');
     lines.push(`Logged today so far: ${day.totals.energyKcal} kcal, protein ${g(day.totals.proteinMg)}, in ${day.entryCount} entries.`);
+    lines.push(training);
     if (scans.length) lines.push(`Meal photos scanned today (newest first; refs "scan:<id>:<item number>" work in propose_log):\n${scans.map((row) => MealScansService.line(row)).join('\n')}`);
     if (settings?.summary) lines.push(`Earlier in your conversation (a summary; search_past finds the exact words):\n${settings.summary}`);
     lines.push(memories.length ? `Remembered facts (id: fact):\n${memories.map((row) => `${String(row._id)}: ${row.text}`).join('\n')}` : 'Nothing remembered yet.');
@@ -774,6 +813,13 @@ export class AiChatService {
         }
         case 'propose_log':
           return await this.propose(userId, today, args, cards);
+        case 'get_training':
+        case 'get_workout':
+        case 'get_exercise':
+        case 'search_exercises':
+        case 'propose_workout_plan':
+        case 'propose_meal_plan':
+          return await this.training.run(userId, today, name, args, cards);
         case 'propose_food':
           return await this.proposeFood(userId, today, args, cards);
         case 'remember': {
@@ -908,7 +954,11 @@ export class AiChatService {
 
   private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; scanId?: string; createdAt: Date }): AiChatMessage {
     const card = (card: AiLogCardRow): AiCard =>
-      card.kind === 'food'
+      card.kind === 'trainingPlan'
+        ? { id: card.id, kind: 'trainingPlan', plan: card.plan as AiTrainingPlanCard['plan'], status: card.status, ...(card.planId ? { planId: card.planId } : {}) }
+        : card.kind === 'mealPlan'
+          ? { id: card.id, kind: 'mealPlan', plan: card.plan as AiMealPlanCard['plan'], status: card.status, ...(card.mealPlanId ? { mealPlanId: card.mealPlanId } : {}) }
+          : card.kind === 'food'
         ? { id: card.id, kind: 'food', food: card.food!, ...(card.log ? { log: card.log } : {}), status: card.status, ...(card.foodId ? { foodId: card.foodId } : {}) }
         : { id: card.id, kind: 'log', day: card.day!, slot: card.slot!, status: card.status, items: card.items.map((item) => ({ ref: item.ref, ...(item.scan ? { scan: item.scan } : {}), name: item.name, amount: item.amount, unit: item.unit, energyKcal: item.energyKcal, proteinMg: item.proteinMg })) };
     return {

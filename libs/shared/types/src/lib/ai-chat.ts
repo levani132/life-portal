@@ -1,6 +1,7 @@
 import type { Id, IsoDate } from './common';
 import type { MealGuessProvider } from './meal-guess';
 import type { MealSlot } from './nutrition';
+import type { PlanTarget } from './training';
 
 /**
  * LP-54 (spec 054): the AI chat. One conversation per person, on their own diary, with facts it
@@ -60,7 +61,42 @@ export interface AiFoodCard {
   foodId?: Id;
 }
 
-export type AiCard = AiLogCard | AiFoodCard;
+/**
+ * LP-120: a training plan the coach proposes, from exercises the person can use. Nothing is saved
+ * until they tap Save; then it is one of their own plans like any other (`planId`).
+ */
+export interface AiTrainingPlanCard {
+  id: string;
+  kind: 'trainingPlan';
+  plan: {
+    name: string;
+    description?: string;
+    workouts: {
+      name: string;
+      exercises: { exerciseId: Id; name: string; restSeconds?: number; note?: string; targets: PlanTarget[] }[];
+    }[];
+  };
+  status: 'proposed' | 'logged' | 'dismissed';
+  planId?: Id;
+}
+
+/**
+ * LP-121: a meal plan the coach proposes, from the person's foods and the food database (a
+ * database food becomes one of theirs when they save). Nothing is saved until they tap Save.
+ */
+export interface AiMealPlanCard {
+  id: string;
+  kind: 'mealPlan';
+  plan: {
+    name: string;
+    description?: string;
+    days: { name: string; entries: (AiLogItem & { slot: MealSlot })[] }[];
+  };
+  status: 'proposed' | 'logged' | 'dismissed';
+  mealPlanId?: Id;
+}
+
+export type AiCard = AiLogCard | AiFoodCard | AiTrainingPlanCard | AiMealPlanCard;
 
 export interface AiChatMessage {
   id: Id;

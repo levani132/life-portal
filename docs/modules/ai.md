@@ -137,6 +137,32 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   person's foods first (`addWorldFood`), then `createEntry` snapshots the facts as always.
 - Earlier messages go to the model as text; a card becomes one line with its outcome.
 
+### Training and plans in the coach (LP-119, LP-120, LP-121)
+
+`apps/api/src/ai/coach-training.ts` (`CoachTrainingTools`), reading only through Training's own
+services (the person's own sessions, plans, exercises, records, rank), so the coach sees what the
+person's Training screens show them and nothing of anyone else's.
+
+- **Context**: one line each turn: workouts this week, days since the last, their plans' names,
+  what is next.
+- **Read tools**: `get_training { days }` (unit, level, this week, own plans with last done and
+  next, finished workouts in the last 1–60 days with ids), `get_workout { id }` (every exercise
+  and set, `60 kg × 8`), `get_exercise { name }` (closest match: last 8 sessions with sets and
+  estimated 1RM, records, strength rank), `search_exercises { query, muscle, equipment }` (refs
+  `ex:<id>` from the shared catalogue and their own).
+- **Proposals**: `propose_workout_plan` (workouts of `ex:` refs with sets, reps or a range,
+  seconds, a starting weight, rest and a cue → `AiTrainingPlanCard`, targets built like the plan
+  editor's by `proposedTargets()`: 1–10 working sets, the weight only for weight×reps exercises);
+  `propose_meal_plan` (days of `own:`/`world:` refs with grams → `AiMealPlanCard`, each day's kcal
+  and protein shown). Up to 7 workouts or days; unknown refs are left out and said so.
+- **Save** (the card's `log` route): claimed first, so twice is once; a training plan through
+  `PlansService.create` (its own validation), a meal plan through `MealPlansService.create` after
+  database foods are added to the person's foods (`addWorldFood`). The card keeps `planId` /
+  `mealPlanId`; a failure puts it back to `proposed`.
+- The instructions: look before speaking, never save, starting weights only from their history
+  (else none), ask about days, equipment and goal when unknown, and send pain, injury or a heart
+  condition to a doctor or physiotherapist.
+
 ### Scans in the coach (LP-81)
 
 - **Context**: today's scans (up to 6) as one line each, from `MealScansService.line()`:

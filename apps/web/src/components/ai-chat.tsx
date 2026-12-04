@@ -11,6 +11,8 @@ import {
   type AiChatView,
   type AiFoodCard,
   type AiLogCard,
+  type AiMealPlanCard,
+  type AiTrainingPlanCard,
   type MealScan,
   type MealScansPage,
   type MyPlan,
@@ -188,6 +190,99 @@ function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: A
   );
 }
 
+/** "60 kg × 8", "3 × 8–12", "45 s": one exercise's sets as the plan editor would show them. */
+function targetsText(targets: AiTrainingPlanCard['plan']['workouts'][number]['exercises'][number]['targets']): string {
+  const first = targets[0];
+  if (!first) return '';
+  const what = first.durationSeconds != null ? `${first.durationSeconds} s` : `${first.reps ?? ''}${first.repsMax ? `–${first.repsMax}` : ''}`;
+  const weight = first.weightGrams ? ` @ ${Math.round(first.weightGrams / 100) / 10} kg` : '';
+  return `${targets.length} × ${what}${weight}`;
+}
+
+/** LP-120/121: a training plan or meal plan the coach proposes; Save makes it one of the person's own. */
+function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: AiTrainingPlanCard | AiMealPlanCard; onChange: (next: AiChatMessage) => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const training = card.kind === 'trainingPlan';
+  const act = (what: 'log' | 'dismiss') => {
+    setPending(true);
+    setError(null);
+    api
+      .post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/${what}`)
+      .then((next) => {
+        onChange(next);
+        if (what === 'log') void revalidate(training ? '/training/plans' : '/nutrition/meal-plans');
+      })
+      .catch((caught: unknown) => setError(errorText(caught, 'That plan could not be saved.')))
+      .finally(() => setPending(false));
+  };
+  return (
+    <div className={clsx('mt-2 w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-sm text-ink', card.status === 'dismissed' && 'opacity-60')}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{training ? 'Training plan' : 'Meal plan'}</p>
+      <p className="mt-1 font-semibold">{card.plan.name}</p>
+      {card.plan.description && <p className="mt-0.5 text-xs text-ink-muted">{card.plan.description}</p>}
+      <div className="mt-2 space-y-2">
+        {card.kind === 'trainingPlan'
+          ? card.plan.workouts.map((workout, at) => (
+              <div key={at} className="border-t border-border pt-1.5">
+                <p className="text-xs font-semibold">{workout.name}</p>
+                <ul className="mt-0.5 space-y-0.5">
+                  {workout.exercises.map((exercise, index) => (
+                    <li key={index} className="flex justify-between gap-3 text-xs">
+                      <span className="min-w-0 truncate">{exercise.name}</span>
+                      <span className="tabular shrink-0 text-ink-muted">{targetsText(exercise.targets)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          : card.plan.days.map((day, at) => (
+              <div key={at} className="border-t border-border pt-1.5">
+                <p className="flex justify-between text-xs font-semibold">
+                  <span>{day.name}</span>
+                  <span className="tabular text-ink-muted">
+                    {day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0)} kcal · P {mgToG(day.entries.reduce((sum, entry) => sum + entry.proteinMg, 0), 0)} g
+                  </span>
+                </p>
+                <ul className="mt-0.5 space-y-0.5">
+                  {day.entries.map((entry, index) => (
+                    <li key={index} className="flex justify-between gap-3 text-xs">
+                      <span className="min-w-0 truncate">
+                        {entry.name} <span className="text-ink-faint">· {SLOT_LABEL[entry.slot] ?? entry.slot}</span>
+                      </span>
+                      <span className="tabular shrink-0 text-ink-muted">
+                        {entry.amount} {entry.unit}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+      </div>
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+      {card.status === 'proposed' ? (
+        <div className="mt-3 flex gap-2">
+          <button type="button" className="btn-primary" disabled={pending} onClick={() => act('log')}>
+            {pending ? 'Saving…' : 'Save plan'}
+          </button>
+          <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('dismiss')}>
+            Not now
+          </button>
+        </div>
+      ) : card.status === 'logged' ? (
+        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
+          <Check size={14} className="text-success" aria-hidden /> Saved to your plans ·{' '}
+          <Link href={training ? '/training' : '/nutrition'} className="text-accent">
+            {training ? 'Open Training' : 'Open Food'}
+          </Link>
+        </p>
+      ) : (
+        <p className="mt-2 text-xs font-medium text-ink-muted">Not saved</p>
+      )}
+    </div>
+  );
+}
+
 function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
   const mine = message.role === 'user';
   const [viewing, setViewing] = useState(false);
@@ -221,7 +316,13 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
         {message.text}
       </span>
       {message.cards?.map((card) =>
-        card.kind === 'food' ? <FoodCard key={card.id} message={message} card={card} onChange={onChange} /> : <LogCard key={card.id} message={message} card={card} onChange={onChange} />,
+        card.kind === 'food' ? (
+          <FoodCard key={card.id} message={message} card={card} onChange={onChange} />
+        ) : card.kind === 'trainingPlan' || card.kind === 'mealPlan' ? (
+          <PlanCard key={card.id} message={message} card={card} onChange={onChange} />
+        ) : (
+          <LogCard key={card.id} message={message} card={card} onChange={onChange} />
+        ),
       )}
       {message.onStandard && <span className="mt-0.5 text-[11px] text-ink-faint">Answered by the standard model: this month’s AI is used up.</span>}
     </div>
@@ -472,7 +573,7 @@ function Consent({ provider, onAgreed }: { provider: 'anthropic' | 'openai'; onA
   return (
     <div className="space-y-2 py-1 text-sm">
       <p className="text-ink-muted">
-        Each message you send goes to {PROVIDER_NAME[provider]} with what the AI needs to answer: your targets, what you logged, your weigh-ins when it looks them up, the facts it remembers, and any photo you add. Not your name or email. Photos you add are kept 90 days in your own private storage. {PROVIDER_NAME[provider]} does not train on it.
+        Each message you send goes to {PROVIDER_NAME[provider]} with what the AI needs to answer: your targets, what you logged, your weigh-ins and workouts when it looks them up, the facts it remembers, and any photo you add. Not your name or email. Photos you add are kept 90 days in your own private storage. {PROVIDER_NAME[provider]} does not train on it.
       </p>
       <button
         type="button"
