@@ -5,6 +5,7 @@ import { api } from './api';
 import { isIOSDevice } from './ios-device';
 import { actingPageId } from './identity';
 import { isNativeApp } from './native';
+import { nativePushAvailable, unregisterNativePush } from './native-push';
 
 /**
  * Browser side of push notifications (specs/012-web-push-notifications).
@@ -23,8 +24,10 @@ export type PushSupport =
   | 'ios-tab'
   /** This browser has no Web Push at all. */
   | 'unsupported'
-  /** LP-70: inside the native app, whose notifications are native (LP-134), not web push. */
-  | 'native';
+  /** LP-70: inside the iPhone app, whose notifications wait for APNs (LP-186). */
+  | 'native'
+  /** LP-134: inside the Android app, notified through Firebase (`lib/native-push.ts`). */
+  | 'app';
 
 export function isStandalone(): boolean {
   return (
@@ -34,7 +37,7 @@ export function isStandalone(): boolean {
 }
 
 export function pushSupport(): PushSupport {
-  if (isNativeApp()) return 'native';
+  if (isNativeApp()) return nativePushAvailable() ? 'app' : 'native';
   const hasPush =
     'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   if (isIOSDevice(navigator) && !isStandalone()) return 'ios-tab';
@@ -159,6 +162,10 @@ export async function resyncSubscription(publicKey: string): Promise<void> {
 
 /** Sign-out: forget this device on the server first, then locally. Best-effort, bounded. */
 export async function unregisterThisDevice(): Promise<void> {
+  if (nativePushAvailable()) {
+    await Promise.race([unregisterNativePush(), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    return;
+  }
   if (!('serviceWorker' in navigator)) return;
   const work = (async () => {
     const reg = await navigator.serviceWorker.getRegistration();

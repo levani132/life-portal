@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Notifications in the Android app
+
+- The Android app can get notifications: likes, comments, friends, messages, badges. Turn them on
+  in Menu → Notifications; each kind has its own switch in the phone's settings, and tapping one
+  opens what it is about. It goes live once the Firebase setup is done.
+
 ## 2026-12-04: Swiping between tabs over a post's photos
 
 - A swipe that starts on a post's photo changes tabs when the post has one photo, or when you

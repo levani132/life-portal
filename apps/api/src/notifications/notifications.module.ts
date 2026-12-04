@@ -29,10 +29,11 @@ import {
   PushDeviceSchema,
 } from './notifications.schemas';
 import { NotificationsService } from './notifications.service';
-import { PushSender } from './push-sender';
+import { FCM_PREFIX, PushSender } from './push-sender';
 import {
   ActivityQueryDto,
   RegisterDeviceDto,
+  RegisterNativeDeviceDto,
   PageNotificationsDto,
   UnregisterDeviceDto,
   UpdateNotificationPreferencesDto,
@@ -93,6 +94,21 @@ export class NotificationsController {
     return this.notifications.registerDevice(
       userId,
       dto.subscription,
+      dto.label.trim(),
+      dto.enable === true,
+      dto.actingAs,
+    );
+  }
+  /** LP-134: the Android app's Firebase token, kept beside the browsers' subscriptions. */
+  @RequireModule('push')
+  @Post('devices/native')
+  registerNativeDevice(
+    @CurrentUser('userId') userId: string,
+    @Body() dto: RegisterNativeDeviceDto,
+  ) {
+    return this.notifications.registerDevice(
+      userId,
+      { endpoint: `${FCM_PREFIX}${dto.token}`, platform: dto.platform },
       dto.label.trim(),
       dto.enable === true,
       dto.actingAs,

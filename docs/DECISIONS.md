@@ -3746,3 +3746,20 @@ haptic only for `.btn-primary`, `data-haptic` and `data-haptic-only` (the tab ba
 itself). Marking a button is one attribute, so new screens get it by using `btn-primary` or
 adding `data-haptic`. Controls that already buzz on success (a set's tick, the food and post
 shutters) are `data-press` only, so they never buzz twice.
+
+## 2026-12-04: Android notifications are Firebase data messages the app draws (LP-134)
+
+The Android app gets its notifications from FCM as **data-only** messages, drawn by
+`LpMessagingService`, not as FCM "notification" messages. A notification message is drawn by the
+system only while the app is in the background and handed silently to the page in the
+foreground, and its look (channel, tag, tap) is limited to what FCM offers; data messages are
+drawn the same way in every state, go to the right channel (messages, people and posts, badges
+and tournaments, reminders), and replace an older one with the same tag. They are high priority
+with a day to live, like Web Push. The cost: unlike Web Push, an FCM message is not encrypted
+end to end, so Google can read the notification's text. The text is what the lock screen shows
+anyway (names and what happened; previews only when the person turned them on), and the privacy
+policy says so. Devices stay one collection: an app's token is stored as `endpoint: "fcm:<token>"`
+with `platform: 'fcm'`, so the unique index, eviction, sign-out and "gone" cleanup are shared.
+The rest-over reminder is not sent to an Android phone, which rings its own (LP-136). Our own
+small plugin (`LpPush`), not `@capacitor/push-notifications`, because we draw the notifications
+ourselves and keep the iPhone's APNs work (LP-186) separate.

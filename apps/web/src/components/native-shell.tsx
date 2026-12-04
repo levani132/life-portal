@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { onNativePushTap } from '../lib/native-push';
 import { usePathname, useRouter } from 'next/navigation';
 import { inAppPath } from '../lib/app-links';
 import { nativePlatform } from '../lib/native';
@@ -43,6 +44,9 @@ export function NativeShell() {
       void remove?.();
     };
   }, [router]);
+
+  // LP-134: a tapped notification in the Android app opens its screen.
+  useEffect(() => onNativePushTap((path) => router.push(path)), [router]);
 
   // LP-152: the phone's text size, on iPhone (app and Safari) and in the Android app.
   useEffect(() => startTextScale(), []);

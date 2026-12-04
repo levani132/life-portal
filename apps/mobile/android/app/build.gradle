@@ -78,6 +78,9 @@ dependencies {
     implementation "androidx.camera:camera-video:1.4.2"
     // CameraX hands back ListenableFuture; Kotlin needs the class on the compile path.
     implementation "com.google.guava:guava:33.3.1-android"
+    // LP-134: notifications. Firebase starts only when google-services.json is in the build.
+    implementation platform("com.google.firebase:firebase-bom:33.7.0")
+    implementation "com.google.firebase:firebase-messaging"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

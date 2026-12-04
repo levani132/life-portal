@@ -27,6 +27,7 @@ import { badgeEarnedText } from '@life-portal/shared-domain';
 import { postTimeLabel } from '../lib/post-time';
 import { EmptyState, ErrorNote, Modal, Panel, Spinner } from './ui';
 import { NativeGlassButton } from './native-glass-button';
+import { enableNativePush, nativePushStatus, onNativePushToken, resyncNativePush } from '../lib/native-push';
 import { useRouter } from 'next/navigation';
 
 const OFFER_EVENT = 'lp:notification-offer';
@@ -48,13 +49,24 @@ function pushAccess(access: PortalState['access'] | undefined): boolean {
 }
 
 /** Client-only: the browser's capabilities are unknown during server rendering. */
-function useSupport(): { support: PushSupport; granted: boolean } | null {
+function useSupport(): { support: PushSupport; granted: boolean; blocked: boolean } | null {
   const [state, setState] = useState<{
     support: PushSupport;
     granted: boolean;
+    blocked: boolean;
   } | null>(null);
   useEffect(() => {
-    setState({ support: pushSupport(), granted: permission() === 'granted' });
+    const support = pushSupport();
+    if (support !== 'app') {
+      setState({ support, granted: permission() === 'granted', blocked: permission() === 'denied' });
+      return;
+    }
+    // LP-134: the Android app answers for itself; a build without Firebase is like the iPhone app.
+    void nativePushStatus()
+      .then(({ configured, permission: answer }) =>
+        setState(configured ? { support, granted: answer === 'granted', blocked: answer === 'denied' } : { support: 'native', granted: false, blocked: false }),
+      )
+      .catch(() => setState({ support: 'native', granted: false, blocked: false }));
   }, []);
   return state;
 }
@@ -79,9 +91,16 @@ export function NotificationsBridge({
   });
   const publicKey = config.data?.publicKey;
 
+  const native = !!config.data?.native;
   useEffect(() => {
     if (publicKey) void resyncSubscription(publicKey).catch(() => undefined);
   }, [publicKey]);
+  // LP-134: the Android app re-sends its token on start and whenever Firebase replaces it.
+  useEffect(() => {
+    if (!native) return;
+    void resyncNativePush().catch(() => undefined);
+    return onNativePushToken();
+  }, [native]);
   useEffect(() => {
     if (unseen.data) setBadge(unseen.data.count);
   }, [unseen.data]);
@@ -92,6 +111,7 @@ export function NotificationsBridge({
 function NotificationOffer() {
   const [open, setOpen] = useState(false);
   const prefs = useApi<NotificationPreferences>('/notifications/preferences');
+  const config = useApi<NotificationsConfig>('/notifications/config');
   const support = useSupport();
 
   useEffect(() => {
@@ -104,7 +124,7 @@ function NotificationOffer() {
       )
         return;
       if (data.enabled && support.granted) return;
-      if (permission() === 'denied') return;
+      if (support.blocked) return;
       setOpen(true);
     };
     window.addEventListener(OFFER_EVENT, onOffer);
@@ -119,14 +139,16 @@ function NotificationOffer() {
       .catch(() => undefined);
   }, [prefs]);
 
-  // LP-70: the native app asks for notifications its own way (LP-134).
+  // LP-70: the iPhone app waits for its own notifications (LP-186); the Android app asks here.
   if (!open || !support || support.support === 'native') return null;
+  if (support.support === 'app' && !config.data?.native) return null;
   return (
     <Modal open title="Get notified" onClose={dismiss}>
       {support.support === 'ios-tab' ? (
         <AddToHomeScreen />
       ) : (
         <EnableButton
+          app={support.support === 'app'}
           onDone={() => {
             setOpen(false);
             void prefs.mutate();
@@ -163,7 +185,7 @@ function AddToHomeScreen() {
 }
 
 /** The only place the permission prompt can appear, and only from this button's tap. */
-function EnableButton({ onDone }: { onDone: () => void }) {
+function EnableButton({ onDone, app = false }: { onDone: () => void; app?: boolean }) {
   const [state, setState] = useState<'idle' | 'pending' | 'denied' | 'error'>(
     'idle',
   );
@@ -174,7 +196,7 @@ function EnableButton({ onDone }: { onDone: () => void }) {
         Notifications show names and what happened — never your food, weight or
         money.
       </p>
-      {state === 'denied' && <BlockedHelp />}
+      {state === 'denied' && <BlockedHelp app={app} />}
       {state === 'error' && (
         <ErrorNote message="Notifications could not be turned on. Try again in a moment." />
       )}
@@ -184,7 +206,7 @@ function EnableButton({ onDone }: { onDone: () => void }) {
         disabled={state === 'pending'}
         onClick={() => {
           setState('pending');
-          enablePush()
+          (app ? enableNativePush() : enablePush())
             .then((result) => {
               if (result === 'granted') onDone();
               else setState(result === 'denied' ? 'denied' : 'idle');
@@ -199,12 +221,13 @@ function EnableButton({ onDone }: { onDone: () => void }) {
   );
 }
 
-function BlockedHelp() {
+function BlockedHelp({ app = false }: { app?: boolean }) {
   return (
     <p className="rounded-lg border border-warning-solid/40 bg-warning-solid/10 px-3 py-2 text-xs text-warning">
       Notifications are blocked for {APP_NAME} on this device. Allow them in
-      your device’s settings (on iPhone: Settings › Notifications › {APP_NAME}),
-      then come back here.
+      your device’s settings (
+      {app ? `Settings › Apps › ${APP_NAME} › Notifications` : `on iPhone: Settings › Notifications › ${APP_NAME}`}
+      ), then come back here.
     </p>
   );
 }
@@ -390,7 +413,8 @@ export function NotificationSettings() {
       setError(caught instanceof ApiError ? caught.message : 'Could not save.');
     }
   };
-  const blocked = permission() === 'denied';
+  const blocked = support.blocked;
+  const app = support.support === 'app';
   const thisDevice = thisDeviceId();
   const onThisDevice =
     !!devices.data?.some((d) => d.id === thisDevice) && support.granted;
@@ -399,7 +423,7 @@ export function NotificationSettings() {
     <div className="space-y-4">
       {error && <ErrorNote message={error} />}
       <Panel title="This device">
-        {support.support === 'native' ? (
+        {support.support === 'native' || (app && !config.data?.native) ? (
           <p className="text-sm text-ink-muted">
             Notifications on this phone come with an update of the app. Until
             then they arrive in the browser or Home Screen app where you turned
@@ -413,13 +437,14 @@ export function NotificationSettings() {
             or Safari, or the {APP_NAME} app on your Home Screen.
           </p>
         ) : blocked ? (
-          <BlockedHelp />
+          <BlockedHelp app={app} />
         ) : onThisDevice ? (
           <p className="text-sm text-ink-muted">
             This device receives your notifications.
           </p>
         ) : (
           <EnableButton
+            app={app}
             onDone={() => {
               void prefs.mutate();
               void devices.mutate();

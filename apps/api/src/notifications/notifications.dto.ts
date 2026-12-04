@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsBoolean,
   IsDefined,
   IsISO8601,
@@ -69,6 +70,16 @@ export class RegisterDeviceDto {
   /** Spec 045: the page this device is using the app as; absent or null for the person. */
   @IsOptional() @Matches(/^[0-9a-f]{24}$/) actingAs?: string | null;
   /** true when the member just tapped "Turn on notifications"; false for a background re-sync. */
+  @IsOptional() @IsBoolean() enable?: boolean;
+}
+
+/** LP-134: the Android app's Firebase token. */
+export class RegisterNativeDeviceDto {
+  @IsIn(['fcm']) platform!: 'fcm';
+  // An FCM registration token: about 160 characters of base64url with a colon.
+  @IsString() @Matches(/^[A-Za-z0-9_:-]+$/) @MinLength(20) @MaxLength(1000) token!: string;
+  @IsString() @MinLength(1) @MaxLength(60) label!: string;
+  @IsOptional() @Matches(/^[0-9a-f]{24}$/) actingAs?: string | null;
   @IsOptional() @IsBoolean() enable?: boolean;
 }
 

@@ -130,7 +130,11 @@ export class NotificationsService {
     if (!this.sender.configured) return { available: false };
     const access = await this.accessFor(userId);
     return access?.push && access.social
-      ? { available: true, publicKey: this.sender.publicKey }
+      ? {
+          available: true,
+          ...(this.sender.publicKey ? { publicKey: this.sender.publicKey } : {}),
+          ...(this.sender.nativeConfigured ? { native: true } : {}),
+        }
       : { available: false };
   }
 
@@ -219,7 +223,7 @@ export class NotificationsService {
 
   async registerDevice(
     userId: string,
-    subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
+    subscription: { endpoint: string; keys?: { p256dh: string; auth: string }; platform?: 'fcm' },
     label: string,
     enable: boolean,
     actingAs?: string | null,
@@ -233,7 +237,14 @@ export class NotificationsService {
       .findOneAndUpdate(
         { endpoint: subscription.endpoint },
         {
-          $set: { userId, keys: subscription.keys, label, lastUsedAt: now, ...(acting ? { actingAs: acting } : {}) },
+          $set: {
+            userId,
+            label,
+            lastUsedAt: now,
+            ...(subscription.keys ? { keys: subscription.keys } : {}),
+            ...(subscription.platform ? { platform: subscription.platform } : {}),
+            ...(acting ? { actingAs: acting } : {}),
+          },
           $setOnInsert: { endpoint: subscription.endpoint },
           ...(acting ? {} : { $unset: { actingAs: '' } }),
         },
@@ -410,7 +421,9 @@ export class NotificationsService {
     await Promise.all(
       devices.map(async (device) => {
         const payload = { ...shown, tag, badge: badges.get(device.userId) ?? 0 };
-        const result = await this.sender.send(device, payload);
+        // Android draws a rest-over alarm itself (LP-136): the server's would ring twice.
+        if (device.platform === 'fcm' && event.type === 'restOver') return;
+        const result = await this.sender.send(device, payload, notificationChannel(event.type));
         if (result === 'gone')
           await this.devices.deleteOne({ _id: device._id, endpoint: device.endpoint });
         else if (result === 'ok')
@@ -533,4 +546,15 @@ export class NotificationsService {
     );
     return { count: await this.badgeCount(userId) };
   }
+}
+
+/**
+ * LP-134: the Android notification channel a type goes to, each switchable in the phone's
+ * settings: messages, people and posts, training (badges, tournaments), and reminders.
+ */
+export function notificationChannel(type: NotificationType): 'messages' | 'social' | 'training' | 'reminders' {
+  if (type === 'message') return 'messages';
+  if (type === 'restOver' || type === 'aiUsage') return 'reminders';
+  if (type === 'badgeEarned' || type.startsWith('tournament')) return 'training';
+  return 'social';
 }

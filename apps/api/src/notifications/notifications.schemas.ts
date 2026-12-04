@@ -10,14 +10,19 @@ import type { NotificationType } from '@life-portal/shared-types';
 @Schema({ collection: 'push_devices', timestamps: true, versionKey: false })
 export class PushDevice {
   @Prop({ required: true, index: true }) userId!: string;
-  /** Capability URL for this device. Never returned in a response or written to a log. */
+  /**
+   * Capability URL for this device, or (LP-134) `fcm:<token>` for the Android app. Either way it
+   * addresses one phone: never returned in a response or written to a log.
+   */
   @Prop({ required: true, unique: true, maxlength: 1024 }) endpoint!: string;
+  /** Web Push only. */
   @Prop({
     type: { p256dh: { type: String, required: true }, auth: { type: String, required: true } },
-    required: true,
     _id: false,
   })
-  keys!: { p256dh: string; auth: string };
+  keys?: { p256dh: string; auth: string };
+  /** LP-134: absent for Web Push; `fcm` for the Android app. */
+  @Prop({ type: String, enum: ['fcm'] }) platform?: 'fcm';
   @Prop({ required: true, maxlength: 60 }) label!: string;
   @Prop({ required: true }) lastUsedAt!: Date;
   @Prop() lastSuccessAt?: Date;

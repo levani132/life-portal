@@ -76,6 +76,11 @@ export interface AppConfig {
    */
   push?: { publicKey: string; privateKey: string; subject: string };
   /**
+   * LP-134: Firebase Cloud Messaging (the Android app's notifications), from a service account
+   * allowed to send (`FCM_SERVICE_ACCOUNT_JSON`). Absent: the app's notifications stay off.
+   */
+  fcm?: FcmConfig;
+  /**
    * S3-compatible object storage (Cloudflare R2) for post photos and videos. All four or none:
    * absent hides media in posts; a partial set refuses to boot.
    */
@@ -359,6 +364,29 @@ export function appleConfig(env: NodeJS.ProcessEnv, web: string | undefined): Ap
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
+export interface FcmConfig {
+  projectId: string;
+  clientEmail: string;
+  privateKey: string;
+}
+
+/** See `AppConfig.fcm`. The whole service-account JSON Firebase gives, in one variable. */
+export function fcmConfig(env: NodeJS.ProcessEnv): FcmConfig | undefined {
+  const raw = env['FCM_SERVICE_ACCOUNT_JSON']?.trim();
+  if (!raw) return undefined;
+  let parsed: { project_id?: unknown; client_email?: unknown; private_key?: unknown };
+  try {
+    parsed = JSON.parse(raw) as typeof parsed;
+  } catch {
+    throw new Error('FCM_SERVICE_ACCOUNT_JSON must be the service account JSON file, as one line.');
+  }
+  const { project_id: projectId, client_email: clientEmail, private_key: privateKey } = parsed;
+  if (typeof projectId !== 'string' || typeof clientEmail !== 'string' || typeof privateKey !== 'string' || !privateKey.includes('PRIVATE KEY')) {
+    throw new Error('FCM_SERVICE_ACCOUNT_JSON needs project_id, client_email and private_key.');
+  }
+  return { projectId, clientEmail, privateKey };
+}
+
 /** See `AppConfig.push`. Exported for its unit test. */
 export function pushConfig(env: NodeJS.ProcessEnv): AppConfig['push'] {
   const values = {
@@ -466,6 +494,7 @@ export function loadConfig(): AppConfig {
     openaiApiKey: process.env['OPENAI_API_KEY']?.trim() || undefined,
     disableSchedules: process.env['DISABLE_SCHEDULES'] === 'true',
     push: pushConfig(process.env),
+    fcm: fcmConfig(process.env),
     storage: storageConfig(process.env),
     webBaseUrl: web,
     mail: mailConfig(process.env, web),

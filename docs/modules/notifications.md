@@ -19,6 +19,24 @@ Spec, research and contracts: [specs/012-web-push-notifications](../../specs/012
   - **Changing the keys invalidates every subscription.** Each app re-registers on its next
     start (`resyncSubscription`), so it recovers, but only after each device opens the app.
 
+## The Android app (LP-134)
+
+- **Firebase Cloud Messaging.** `FCM_SERVICE_ACCOUNT_JSON` (the service account JSON, one
+  variable) turns it on; `GET /config` then says `native: true`. Web Push and FCM are
+  independent: either, both or neither. Setup: `docs/runbooks/android-push.md`.
+- The app registers with `POST /devices/native` `{platform: 'fcm', token, label, enable?, actingAs?}`.
+  The device is stored as `endpoint: "fcm:<token>"`, `platform: 'fcm'`, so everything below
+  (one row per address, 10 per member, `unregister`, removal when the service says it is gone)
+  applies unchanged. The token is never returned or logged.
+- `push-sender.ts` sends a **data-only** message (`fcmMessage()`): title, body, url, tag, badge
+  and `channel` (`notificationChannel()`: `messages`, `social`, `training`, `reminders`), high
+  priority, 24 h to live. The app's `LpMessagingService` draws it in that channel, replacing an
+  older one with the same tag; a tap opens `url`. A 404 or `UNREGISTERED` answer removes the
+  device. Why data-only, and what Google can read: `docs/DECISIONS.md` (2026-12-04).
+- `restOver` is never sent to an Android phone: the app rings its own rest alarm (LP-136).
+- The web side is `lib/native-push.ts`: permission only from a tap (`enableNativePush`), the token
+  re-sent on every start and when Firebase replaces it, the token forgotten at sign-out.
+
 ## Collections
 
 The schemas are in `apps/api/src/notifications/notifications.schemas.ts`. Every collection

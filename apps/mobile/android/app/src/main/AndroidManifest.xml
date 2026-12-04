@@ -76,6 +76,13 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- LP-134: notifications from the API through Firebase Cloud Messaging. -->
+        <service android:name=".LpMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- LP-136: the workout notification's buttons and the rest alarm. -->
         <receiver android:name=".LpLiveWorkoutReceiver" android:exported="false" />
 

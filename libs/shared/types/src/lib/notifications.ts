@@ -111,7 +111,10 @@ export interface PushDeviceSummary {
 
 export interface NotificationsConfig {
   available: boolean;
+  /** Web Push's key; absent when only the apps can be reached. */
   publicKey?: string;
+  /** LP-134: the Android app can receive notifications. */
+  native?: boolean;
 }
 
 /** Push service hosts a subscription endpoint may point at. Anything else is refused. */
