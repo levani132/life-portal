@@ -20,7 +20,7 @@ import {
   useWorkoutDay,
 } from '../../lib/training';
 import { StartCancelled, trainingWrites, useCurrentSession } from '../../lib/training-offline';
-import { PlanEditor } from './plan-editor';
+import { hasUnsavedPlanEdit, PlanEditor } from './plan-editor';
 import { lastDoneLabel } from './plan-suggestions';
 import { ShareTrainingLink } from './share-training';
 
@@ -38,10 +38,21 @@ export function Plans({ onStarted }: { onStarted: () => void }) {
   const [view, setView] = useState<View>(() => viewFromUrl());
   /** Steps this screen added to the history, so "back" can go back to them instead of adding more. */
   const pushed = useRef(0);
+  /** The editor's address while it is open, to put back when the person keeps editing. */
+  const editingUrl = useRef<string | null>(null);
+  useEffect(() => {
+    editingUrl.current = view.kind === 'edit' ? urlFor(view) : null;
+  }, [view]);
   useEffect(() => {
     const onPop = () => {
+      const next = viewFromUrl();
+      // LP-178: leaving the editor with unsaved changes asks first; "no" puts its step back.
+      if (next.kind !== 'edit' && editingUrl.current && hasUnsavedPlanEdit() && !window.confirm('Discard your changes to this plan?')) {
+        window.history.pushState(null, '', editingUrl.current);
+        return;
+      }
       pushed.current = Math.max(0, pushed.current - 1);
-      setView(viewFromUrl());
+      setView(next);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);

@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronLeft, CopyPlus, Link2, Plus, Trash2, Unlink, X } from 'lucide-react';
 import {
   PLAN_LIMITS,
@@ -285,6 +285,10 @@ function move<T>(items: T[], index: number, by: -1 | 1): T[] {
   return next;
 }
 
+/** LP-178: whether the editor on screen has changes that leaving would lose. Read by `Plans` on back. */
+let unsavedPlanEdit: () => boolean = () => false;
+export const hasUnsavedPlanEdit = () => unsavedPlanEdit();
+
 export function PlanEditor({
   plan,
   onDone,
@@ -297,6 +301,29 @@ export function PlanEditor({
   const [draft, setDraft] = useState<Draft>(() =>
     plan ? fromPlan(plan, unit) : { name: '', description: '', workouts: [{ key: key(), name: 'Workout A', exercises: [] }] },
   );
+  // LP-178: what was loaded, to tell whether anything would be lost by leaving.
+  const [loaded] = useState(() => JSON.stringify(toInput(draft, unit)));
+  const dirty = JSON.stringify(toInput(draft, unit)) !== loaded;
+  /** Set once saved: the editor is on its way out and has nothing left to lose. */
+  const saved = useRef(false);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty && !saved.current;
+  const confirmDiscard = () => !dirtyRef.current || window.confirm('Discard your changes to this plan?');
+  // Back asks first too: the Plans screen, which owns the history steps, reads this
+  // (`setUnsavedPlanEdit`). Reloading or closing the page asks as well.
+  useEffect(() => {
+    unsavedPlanEdit = () => dirtyRef.current;
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      unsavedPlanEdit = () => false;
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, []);
   // One id per editor, so a retried save never makes a second plan.
   const [requestId] = useState(() => crypto.randomUUID());
   const [picking, setPicking] = useState<number | null>(null);
@@ -340,11 +367,14 @@ export function PlanEditor({
     setServerError(null);
     try {
       const body = toInput(draft, unit);
-      const saved = plan
+      const result = plan
         ? await api.put<PlanDetail>(`/training/plans/${plan.id}`, body)
         : await api.post<PlanDetail>('/training/plans', { requestId, ...body });
-      await Promise.all([mutate(PLANS_KEY), mutate(planKey(saved.id), saved, { revalidate: false })]);
-      onDone(saved.id);
+      await Promise.all([mutate(PLANS_KEY), mutate(planKey(result.id), result, { revalidate: false })]);
+      // Saved: nothing to lose, so leaving does not ask.
+      saved.current = true;
+      dirtyRef.current = false;
+      onDone(result.id);
     } catch (caught) {
       setServerError(
         caught instanceof ApiError ? (caught.details ?? [caught.message]) : ['Could not reach the server. Try again.'],
@@ -406,7 +436,13 @@ export function PlanEditor({
         </div>
       )}
       <div className="flex items-center justify-end gap-2">
-        <button type="button" className="btn-ghost" onClick={() => onDone(plan?.id)}>
+        <button type="button" className="btn-ghost" onClick={() => {
+            if (!confirmDiscard()) return;
+            // Confirmed: the step back that follows must not ask again.
+            saved.current = true;
+            dirtyRef.current = false;
+            onDone(plan?.id);
+          }}>
           Cancel
         </button>
         <button

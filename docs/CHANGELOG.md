@@ -6,7 +6,8 @@ User-visible changes. Newest first.
 
 - The plan editor has Cancel and Save under the plan's name and again at the end, and
   "+ Add exercise" after the day's exercises. Back (the arrow, a swipe, Android's back) now goes
-  from the editor to the plan and from the plan to the list, instead of leaving Training.
+  from the editor to the plan and from the plan to the list, instead of leaving Training. With
+  unsaved changes, leaving asks "Discard your changes to this plan?" first.
 - One workout day at a time, chosen from tabs (Push · Pull · Legs · + Day).
 - Exercises are one line each (sets, rest, options) until you tap one to edit it; Expand all /
   Collapse all. A new exercise opens by itself.
