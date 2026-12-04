@@ -429,6 +429,7 @@ class LpLiveWorkoutReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_ACTION) ?: return
         LpLiveWorkoutPlugin.restore(context)
+        if (action != "restOver") LpWidgetData.tick(context)
         // LP-143: the home-screen widget's − / + on the next set: the phone's own.
         if (action in setOf("weightUp", "weightDown", "repsUp", "repsDown")) {
             LpWorkoutAdjust.adjust(context, action, intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_SESSION))

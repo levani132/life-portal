@@ -139,6 +139,9 @@ public enum LiveWorkoutBridge {
             if before?.sessionId == sessionId { LpWidgetStore.writeWorkout(before) }
         }
         send(action, sessionId)
+        // The rest's ±15 s / +30 s are already shown: nothing to wait for (iOS redraws the widget
+        // only once this returns).
+        if action == "addRest" || action == "restMore" || action == "restLess" { return }
         guard handle != nil else { return }
         let before = updates
         // Up to 4 s for the page to act and send what to show next.
@@ -169,14 +172,16 @@ public enum LiveWorkoutBridge {
 
     /// Lengthens or shortens a running rest by `seconds`: the Live Activity, the widget and the alarm.
     static func changeRest(sessionId: String, by seconds: TimeInterval) async {
+        // The widget first: it is what was tapped.
+        if var shown = LpWidgetStore.readWorkout(), shown.sessionId == sessionId, let end = shown.restEndsAt, end > Date() {
+            let moved = end.addingTimeInterval(seconds)
+            shown.restEndsAt = moved > Date() ? moved : Date()
+            LpWidgetStore.writeWorkout(shown)
+            LiveWorkoutAlerts.schedule(at: shown.restEndsAt, next: shown.exercise ?? shown.title)
+        }
         if #available(iOS 16.2, *) {
             await LiveWorkoutActivities.addRest(sessionId: sessionId, seconds: seconds)
         }
-        guard var shown = LpWidgetStore.readWorkout(), shown.sessionId == sessionId, let end = shown.restEndsAt, end > Date() else { return }
-        let moved = end.addingTimeInterval(seconds)
-        shown.restEndsAt = moved > Date() ? moved : Date()
-        LpWidgetStore.writeWorkout(shown)
-        LiveWorkoutAlerts.schedule(at: shown.restEndsAt, next: shown.exercise ?? shown.title)
     }
 
     /// The step of the next set's weight: 2.5 kg, or 5 lb.

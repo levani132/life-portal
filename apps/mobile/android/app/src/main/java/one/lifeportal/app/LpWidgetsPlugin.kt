@@ -51,6 +51,7 @@ class LpWidgetsPlugin : Plugin() {
 class LpWidgetReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_QUICK_LOG) return
+        LpWidgetData.tick(context)
         val food = LpWidgetData.QuickFood(
             intent.getStringExtra("foodId") ?: return,
             intent.getStringExtra("name") ?: "Food",

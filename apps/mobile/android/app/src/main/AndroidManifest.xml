@@ -131,6 +131,8 @@
 
     <!-- Permissions -->
 
+    <!-- LP-143: a light tick when a widget button is pressed. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- LP-131: the Food and Post cameras (asked for the first time they open). -->
     <uses-permission android:name="android.permission.CAMERA" />

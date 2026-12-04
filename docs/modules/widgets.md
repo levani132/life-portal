@@ -59,6 +59,10 @@ GET /widgets/today?today=  →  web app (lib/native-widgets.ts)  →  LpWidgets 
   Training and Food are mounted tabs, so the shell also sends `WIDGET_START_EVENT` /
   `WIDGET_LOG_EVENT`. On iOS 17+ they are an `openAppWhenRun` intent (`LpOpenIntent`, which also
   works in the small size); the app hands the path over with `widgetOpen`.
+- **Feedback**: widgets cannot vibrate on iOS; what a button changes (the countdown, the set, Set
+  done, the rings) is marked `invalidatableContent()`, which iOS 17 dims until the redraw, and the
+  rest buttons return without waiting for the page so the redraw comes at once. On Android the
+  receivers give a light tick (`LpWidgetData.tick`, `VIBRATE`) and the buttons darken while pressed.
 - **Colours** come from the theme on screen (`WidgetColours`, read from the CSS roles and sent
   with the snapshot by the app, never by the API).
 

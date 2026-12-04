@@ -144,6 +144,19 @@ private struct OpenButton<Label: View>: View {
     }
 }
 
+extension View {
+    /// iOS 17: what a button is about to change dims until the widget redraws, so a tap is seen
+    /// at once (widgets cannot vibrate).
+    @ViewBuilder
+    func lpChanging() -> some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            invalidatableContent()
+        } else {
+            self
+        }
+    }
+}
+
 /// A workout button (Set done, ±15 s, − / +): iOS 17 runs it in the app; before, it only opens Training.
 private struct WorkoutButton<Label: View>: View {
     let action: String
@@ -346,7 +359,7 @@ private struct SmallFood: View {
             FoodHeader(food: food, palette: palette, compact: true)
             HStack(spacing: 8) {
                 VStack(spacing: 2) {
-                    Ring(value: food.eatenKcal, target: food.targetKcal, unit: "kcal", color: palette.kcal, danger: palette.danger, size: 56)
+                    Ring(value: food.eatenKcal, target: food.targetKcal, unit: "kcal", color: palette.kcal, danger: palette.danger, size: 56).lpChanging()
                     Text(left(food.eatenKcal, food.targetKcal)).font(.system(size: 9).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                 }
                 VStack(spacing: 6) {
@@ -394,7 +407,7 @@ private struct MediumFood: View {
         let palette = entry.palette
         VStack(spacing: 6) {
             FoodHeader(food: food, palette: palette)
-            FourRings(food: food, palette: palette, size: entry.quickFoods.isEmpty ? 52 : 44)
+            FourRings(food: food, palette: palette, size: entry.quickFoods.isEmpty ? 52 : 44).lpChanging()
                 .frame(maxHeight: .infinity)
             if !entry.quickFoods.isEmpty {
                 HStack(spacing: 5) {
@@ -417,7 +430,7 @@ private struct LargeFood: View {
         let palette = entry.palette
         VStack(alignment: .leading, spacing: 10) {
             FoodHeader(food: food, palette: palette)
-            FourRings(food: food, palette: palette, size: 60)
+            FourRings(food: food, palette: palette, size: 60).lpChanging()
             Divider()
             Text("Quick log · \(slotNames[entry.quickSlot] ?? "Snack")").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             if entry.quickFoods.isEmpty {
@@ -660,14 +673,14 @@ private struct WorkoutAction: View {
             HStack(spacing: 6) {
                 WorkoutButton(action: "restLess", sessionId: workout.sessionId) { Step(text: "−15", hue: palette.training) }
                 VStack(spacing: -2) {
-                    Countdown(end: end, now: now).font(.system(size: 20, weight: .bold, design: .rounded)).multilineTextAlignment(.center)
+                    Countdown(end: end, now: now).font(.system(size: 20, weight: .bold, design: .rounded)).multilineTextAlignment(.center).lpChanging()
                     Text("rest").font(.system(size: 9)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 WorkoutButton(action: "restMore", sessionId: workout.sessionId) { Step(text: "+15", hue: palette.training) }
             }
         } else if workout.canLogSet {
-            WorkoutButton(action: "setDone", sessionId: workout.sessionId) { SetDoneTile(hue: palette.training) }
+            WorkoutButton(action: "setDone", sessionId: workout.sessionId) { SetDoneTile(hue: palette.training).lpChanging() }
         } else {
             Text(workout.exercise == nil ? "All sets done" : "Open to log").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 32)
         }
@@ -684,7 +697,7 @@ private struct SmallWorkout: View {
             WorkoutTop(workout: workout, palette: palette)
             Spacer(minLength: 0)
             Text(workout.exercise ?? "Workout").font(.system(size: 14, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
-            Text([workout.setLabel, workout.setDetail].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text([workout.setLabel, workout.setDetail].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).lpChanging()
             Spacer(minLength: 0)
             WorkoutAction(workout: workout, now: now, palette: palette)
         }
@@ -704,7 +717,7 @@ private struct MediumWorkout: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(workout.exercise ?? "Workout").font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                     if let label = workout.setLabel { Text(label).font(.system(size: 11)).foregroundStyle(.secondary) }
-                    if let detail = workout.setDetail { Text(detail).font(.system(size: 17, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7) }
+                    if let detail = workout.setDetail { Text(detail).font(.system(size: 17, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).lpChanging() }
                     if !workout.paused, workout.weightAdjustable || workout.repsAdjustable {
                         HStack(spacing: 4) {
                             if workout.weightAdjustable {

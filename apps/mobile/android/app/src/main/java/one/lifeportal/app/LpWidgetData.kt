@@ -7,6 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -172,6 +176,21 @@ object LpWidgetData {
     }
 
     fun number(value: Int): String = NumberFormat.getIntegerInstance().format(value)
+
+    /** A light tick when a widget button is pressed, like a button in the app. */
+    fun tick(context: Context) {
+        val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Vibrator::class.java)
+        }
+        if (vibrator?.hasVibrator() != true) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 29) vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+            else vibrator.vibrate(VibrationEffect.createOneShot(15, 80))
+        }
+    }
 
     // ------------------------------------------------------------------ quick log
 
