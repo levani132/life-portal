@@ -81,9 +81,24 @@ export class PushSender {
     }
   }
 
+  /**
+   * LP-196: takes a notification back from an Android phone (data only: the app removes the one
+   * with this tag). Never sent to a browser: Web Push must show something for every push, so a
+   * browser keeps what it showed; its Activity no longer lists what was undone.
+   */
+  async retract(target: PushTarget, tag: string): Promise<SendResult> {
+    if (target.platform !== 'fcm') return 'ok';
+    return this.postFcm({ message: { token: target.endpoint.slice(FCM_PREFIX.length), data: { retract: tag }, android: { priority: 'high', ttl: `${TTL_SECONDS}s` } } });
+  }
+
   private async sendFcm(token: string, payload: PushPayload, channel: string, replyTo?: string): Promise<SendResult> {
+    if (!token) return 'failed';
+    return this.postFcm(fcmMessage(token, payload, channel, replyTo));
+  }
+
+  private async postFcm(message: unknown): Promise<SendResult> {
     const fcm = this.config.fcm;
-    if (!fcm || !token) return 'failed';
+    if (!fcm) return 'failed';
     this.fcmAuth ??= new JWT({ email: fcm.clientEmail, key: fcm.privateKey, scopes: ['https://www.googleapis.com/auth/firebase.messaging'] });
     try {
       const { token: access } = await this.fcmAuth.getAccessToken();
@@ -91,7 +106,7 @@ export class PushSender {
       const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(fcm.projectId)}/messages:send`, {
         method: 'POST',
         headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
-        body: JSON.stringify(fcmMessage(token, payload, channel, replyTo)),
+        body: JSON.stringify(message),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (response.ok) return 'ok';

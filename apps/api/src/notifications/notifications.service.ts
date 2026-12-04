@@ -317,6 +317,34 @@ export class NotificationsService {
   }
 
   /**
+   * LP-196: someone undid what a notification was about (unliked, deleted their comment or reply,
+   * unsent their message). If the notification last shown for it was about them alone, it is
+   * taken back from the recipient's Android phones. One that also named others ("Ana and 2
+   * others liked") stays. Like `notify()`, never awaited and never throws.
+   */
+  async retract(event: Pick<NotificationEvent, 'type' | 'recipientId' | 'actorId' | 'targetId' | 'commentId'>): Promise<void> {
+    try {
+      const def = this.types.get(event.type);
+      if (!def || !this.sender.nativeConfigured || event.actorId === event.recipientId) return;
+      const key = def.collapseKey(event as NotificationEvent);
+      const shown = await this.deliveries
+        .findOneAndUpdate(
+          { recipientId: event.recipientId, type: event.type, collapseKey: key, shownActorId: event.actorId, shownOthers: 0, shownAt: { $gte: new Date(this.now().getTime() - 24 * 60 * 60 * 1000) } },
+          { $unset: { shownActorId: '', shownAt: '', shownOthers: '' } },
+        )
+        .lean();
+      if (!shown) return;
+      const page = (await this.pageOf?.(event.recipientId)) ?? null;
+      const holders = page ? page.managers : [event.recipientId];
+      const devices = await this.devices.find({ userId: { $in: holders }, platform: 'fcm' }).lean();
+      const tag = notificationTag(event.type, page ? `${event.recipientId}:${key}` : key);
+      await Promise.all(devices.map((device) => this.sender.retract(device, tag)));
+    } catch (error) {
+      this.logger.warn(`Notification ${event.type} not taken back: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
+  }
+
+  /**
    * A personal reminder (a `personal` type) to its recipient. Like `notify()`, callers do not
    * await it and it never rejects.
    */
@@ -434,6 +462,12 @@ export class NotificationsService {
             { $set: { lastSuccessAt: this.now() } },
           );
       }),
+    );
+    // LP-196: what is now on the phones, so an undo by this person can take it back.
+    await this.deliveries.updateOne(
+      { recipientId: event.recipientId, type: event.type, collapseKey: key },
+      { $set: { shownActorId: event.actorId, shownAt: this.now(), shownOthers: others }, $setOnInsert: { lastSentAt: this.now(), suppressed: 0 } },
+      { upsert: true },
     );
   }
 

@@ -256,7 +256,11 @@ export class PostEngagementService implements OnModuleInit {
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
       }
-    } else await this.likes.deleteOne({ postId, userId });
+    } else {
+      const removed = await this.likes.deleteOne({ postId, userId });
+      // LP-196: the like's notification goes from the owner's phone too.
+      if (removed?.deletedCount) void this.notifications.retract({ type: 'postLike', recipientId: post.author.userId, actorId: userId, targetId: post.id });
+    }
     return this.counts(userId, postId);
   }
   async setRepost(userId: string, postId: string, reposted: boolean) {
@@ -268,6 +272,8 @@ export class PostEngagementService implements OnModuleInit {
       }
     } else {
       await this.posts.unrepost(userId, postId);
+      const post = await this.posts.detail(userId, postId).catch(() => null);
+      if (post) void this.notifications.retract({ type: 'postRepost', recipientId: post.author.userId, actorId: userId, targetId: post.id });
     }
     return this.counts(userId, postId);
   }
@@ -473,7 +479,10 @@ export class PostEngagementService implements OnModuleInit {
       } catch (error) {
         if ((error as { code?: number }).code !== 11000) throw error;
       }
-    } else await this.commentLikes.deleteOne({ commentId, userId });
+    } else {
+      const removed = await this.commentLikes.deleteOne({ commentId, userId });
+      if (removed?.deletedCount) void this.notifications.retract({ type: 'commentLike', recipientId: comment.userId, actorId: userId, targetId: post.id, commentId });
+    }
     const [likeCount, mine] = await Promise.all([this.commentLikes.countDocuments({ commentId }), this.commentLikes.exists({ commentId, userId })]);
     return { likeCount, liked: !!mine };
   }
@@ -482,6 +491,7 @@ export class PostEngagementService implements OnModuleInit {
     const post = await this.posts.detail(userId, postId);
     if (!isValidObjectId(commentId))
       throw new NotFoundException('Comment not found.');
+    const removing = await this.comments.findOne({ _id: commentId, postId, deleted: false, ...(!post.isOwner ? { userId } : {}) }).lean();
     const result = await this.comments.updateOne(
       {
         _id: commentId,
@@ -491,6 +501,7 @@ export class PostEngagementService implements OnModuleInit {
       },
       { $set: { deleted: true, text: '' } },
     );
+    if (result.matchedCount && removing && post.author) void this.retractComment(post.author.userId, post.id, removing);
     // A removed comment takes its replies with it.
     if (result.matchedCount) await this.comments.updateMany({ postId, parentId: commentId, deleted: false }, { $set: { deleted: true, text: '' } });
     if (!result.matchedCount) {
@@ -504,5 +515,15 @@ export class PostEngagementService implements OnModuleInit {
       if (!gone) throw new NotFoundException('Comment not found.');
     }
     return { success: true };
+  }
+
+  /** LP-196: a removed comment's notification, and a reply's to the comment it answered. */
+  private async retractComment(ownerId: string, postId: string, row: PostCommentRecord & { _id: unknown }) {
+    const commentId = String(row._id);
+    void this.notifications.retract({ type: 'postComment', recipientId: ownerId, actorId: row.userId, targetId: postId, commentId });
+    if (row.parentId) {
+      const parent = await this.comments.findOne({ _id: row.parentId }).select('userId').lean();
+      if (parent) void this.notifications.retract({ type: 'commentReply', recipientId: parent.userId, actorId: row.userId, targetId: postId, commentId });
+    }
   }
 }

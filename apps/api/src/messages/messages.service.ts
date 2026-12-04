@@ -464,6 +464,10 @@ export class MessagesService implements OnModuleInit {
     // LP-84: an unsent photo is gone for both: its files too.
     await this.mediaFiles.removeForPost(`msg:${messageId}`);
     const row = await this.mine(userId, id);
+    // LP-196: the newest message unsent: its notification goes from the other phone too. (An older
+    // one was replaced on the phone by a newer message's notification already.)
+    const newest = await this.messages.findOne({ conversationId: id }).sort({ createdAt: -1, _id: -1 }).select('_id').lean();
+    if (newest && String(newest._id) === messageId) void this.notifications.retract({ type: 'message', recipientId: this.other(row, userId), actorId: userId, targetId: id });
     this.live?.publish(row.memberIds ?? [userId, this.other(row, userId)], { type: 'chat', conversationId: id });
     return { success: true };
   }

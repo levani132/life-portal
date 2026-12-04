@@ -61,6 +61,14 @@ export class NotificationDelivery {
   @Prop({ required: true }) collapseKey!: string;
   @Prop({ required: true }) lastSentAt!: Date;
   @Prop({ required: true }) suppressed!: number;
+  /**
+   * LP-196: who the notification last shown on the phones was about, when, and how many others it
+   * named ("and 2 others"). An undo by that person (an unlike, a deleted comment, an unsent
+   * message) takes the notification back when it named no one else.
+   */
+  @Prop() shownActorId?: string;
+  @Prop() shownAt?: Date;
+  @Prop() shownOthers?: number;
 }
 export const NotificationDeliverySchema =
   SchemaFactory.createForClass(NotificationDelivery);

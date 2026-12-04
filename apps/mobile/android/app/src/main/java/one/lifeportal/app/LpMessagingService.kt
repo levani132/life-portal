@@ -15,6 +15,7 @@ import com.google.firebase.messaging.RemoteMessage
  * a tag, so a newer notification about the same thing replaces the older one. A tap opens the app
  * at the notification's path (`LpPushPlugin.EXTRA_URL`). A message can be answered from the
  * notification (`replyTo`, `LpReplyReceiver`). Two or more in one channel fold under a summary.
+ * A `retract` message takes one back by its tag (LP-196) and shows nothing.
  * Every message is shown: what not to send is decided on the server.
  */
 class LpMessagingService : FirebaseMessagingService() {
@@ -25,6 +26,11 @@ class LpMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
+        // LP-196: what it was about was undone (an unlike, a deleted comment, an unsent message).
+        data["retract"]?.let { tag ->
+            clear(this, tag)
+            return
+        }
         val title = data["title"] ?: return
         show(
             this,

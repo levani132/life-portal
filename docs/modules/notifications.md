@@ -39,6 +39,13 @@ Spec, research and contracts: [specs/012-web-push-notifications](../../specs/012
   background key (LP-138), whose token may `POST /messages/conversations/:id/messages` and nothing
   else in Messages (`NOTIFICATION_REPLY_PATH` in `auth/outbox-sync.ts`). The text is never stored
   on the phone; a failed send brings the notification back saying so.
+- **Taken back (LP-196).** `retract()`, never awaited, after an unlike (post or comment), an
+  un-repost, a removed comment or reply, or the newest message unsent. It sends a data-only
+  `{retract: tag}` to the recipient's Android phones, which remove that notification, but only when
+  the notification last shown for it named that person alone (`notification_deliveries.shownActorId`,
+  `shownOthers: 0`, within a day): "Ana and 2 others liked" stays. Browsers keep what they showed
+  (Web Push must show something for every push), and Activity never lists what was undone, since
+  it is built from the rows that still exist.
 - **Grouping.** Notifications share a group per channel; with two or more showing, a summary
   ("3 new", the latest lines) sits above them and never rings itself. Opening a chat clears its
   notification (`LpPush.clear`, from the chat's sync).

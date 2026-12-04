@@ -90,4 +90,40 @@ describe('Android notifications', () => {
     expect((await api.call(phone, 'POST', '/messages/conversations', { userId: beka.id })).status).toBe(403);
     expect((await api.call(phone, 'POST', `/messages/conversations/${conversation}/sync`, {})).status).toBe(403);
   });
+
+  it('takes a notification back from the phone when what it was about is undone', async () => {
+    const ana = await api.account('undo-ana');
+    const beka = await api.account('undo-beka');
+    await api.call(ana, 'GET', '/social/me');
+    await api.call(beka, 'GET', '/social/me');
+    await api.call(ana, 'POST', '/notifications/devices/native', { platform: 'fcm', token: `${TOKEN}u`, label: 'Android app', enable: true });
+    const { PushSender } = await import('../apps/api/src/notifications/push-sender');
+    const sender = api.app.get(PushSender);
+    sender.send = (async () => 'ok') as never;
+    const taken: string[] = [];
+    sender.retract = (async (_target: unknown, tag: string) => {
+      taken.push(tag);
+      return 'ok';
+    }) as never;
+
+    const post = (await api.call<FoodPost>(ana, 'POST', '/posts', { requestId: randomUUID(), title: 'Soup', caption: '', audience: 'public' })).body;
+    await api.call(beka, 'PUT', `/posts/${post.id}/like`);
+    await wait(400);
+    await api.call(beka, 'DELETE', `/posts/${post.id}/like`);
+    await wait(400);
+    expect(taken).toEqual([`postLike:${post.id}`]);
+
+    // Only once: liking and unliking again within the window sent nothing new to take back.
+    await api.call(beka, 'PUT', `/posts/${post.id}/like`);
+    await api.call(beka, 'DELETE', `/posts/${post.id}/like`);
+    await wait(400);
+    expect(taken).toHaveLength(1);
+
+    // A comment removed by its writer.
+    const comment = (await api.call<{ id: string }>(beka, 'POST', `/posts/${post.id}/comments`, { text: 'Recipe?', requestId: randomUUID() })).body;
+    await wait(400);
+    await api.call(beka, 'DELETE', `/posts/${post.id}/comments/${comment.id}`);
+    await wait(400);
+    expect(taken).toEqual([`postLike:${post.id}`, `postComment:${post.id}`]);
+  });
 });

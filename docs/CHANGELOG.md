@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Undone things leave the phone's notifications
+
+- On Android, a notification goes away when what it was about is undone: an unlike, a removed
+  comment or reply, a cancelled repost, or an unsent message. One that also named other people
+  ("and 2 others") stays.
+
 ## 2026-12-04: The bell counts only Activity
 
 - A new message no longer adds to the bell's number: it is counted on the Messages tab, and on
