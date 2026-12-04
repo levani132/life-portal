@@ -6,18 +6,20 @@ import {
   CHALLENGE_LENGTHS,
   CHALLENGE_METRICS,
   CHALLENGE_METRIC_TEXT,
+  CHALLENGE_RULE_LIMITS,
   type ChallengeMetric,
+  type ChallengeRules,
   type ChallengeStanding,
   type ChallengeTick,
   type ChallengeView,
 } from '@life-portal/shared-types';
-import { addDays } from '@life-portal/shared-domain';
+import { addDays, challengeReadsText, challengeRules, challengeRuleText } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { useApi } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { todayLocal } from '../lib/local-day';
 import { Avatar } from './avatar';
-import { ErrorNote, Modal } from './ui';
+import { ErrorNote, Input, Modal } from './ui';
 
 /**
  * Spec 057, slice 2: challenges in a group chat. A card when one starts (with Join), a live
@@ -81,7 +83,6 @@ export function ChallengeCard({ challenge, card, onChanged }: { challenge: Chall
       setBusy(false);
     }
   };
-  const text = CHALLENGE_METRIC_TEXT[current.metric];
   const top = card === 'standings' ? current.standings.slice(0, 5) : current.standings.slice(0, 3);
   return (
     <>
@@ -91,7 +92,7 @@ export function ChallengeCard({ challenge, card, onChanged }: { challenge: Chall
             <Trophy size={13} aria-hidden /> {card === 'standings' ? 'Standings' : 'Challenge'} · {when(current)}
           </p>
           <p className="mt-1 font-semibold">{current.title}</p>
-          <p className="text-xs text-ink-muted">{text.rule}</p>
+          <p className="text-xs text-ink-muted">{challengeRuleText(current.metric, current.rules)}</p>
           {top.length > 0 && current.status !== 'upcoming' && (
             <ul className="mt-2">
               {top.map((standing) => (
@@ -103,7 +104,7 @@ export function ChallengeCard({ challenge, card, onChanged }: { challenge: Chall
         </button>
         {!current.joined && current.canJoin && (
           <div className="mt-2 border-t border-border pt-2">
-            <p className="mb-2 text-[11px] text-ink-faint">Joining shares {text.reads}, as a tick and a total. Nothing you eat or lift is shown.</p>
+            <p className="mb-2 text-[11px] text-ink-faint">Joining shares {challengeReadsText(current.metric, current.rules)}, as a tick and a total. Nothing you eat or lift is shown.</p>
             <button type="button" className="btn-primary w-full" disabled={busy} onClick={() => void join()}>
               {busy ? 'Joining…' : 'Join'}
             </button>
@@ -139,7 +140,7 @@ export function ChallengeSheet({ id, onClose, onChanged }: { id: string; onClose
       {view && (
         <div className="space-y-3">
           <p className="text-sm text-ink-muted">
-            {CHALLENGE_METRIC_TEXT[view.metric].rule} {when(view)} · {view.days} days, ends {new Date(`${view.endDay}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}.
+            {challengeRuleText(view.metric, view.rules)} {when(view)} · {view.days} days, ends {new Date(`${view.endDay}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}.
           </p>
           {view.standings.length > 0 ? (
             <ul className="divide-y divide-border/60">
@@ -205,7 +206,7 @@ export function GroupChallenges({ groupId }: { groupId: string }) {
           ))}
         </ul>
       ) : (
-        <p className="mb-2 text-sm text-ink-muted">None yet. Protein days, logging days, workouts: pick one and race.</p>
+        <p className="mb-2 text-sm text-ink-muted">None yet. Protein, a calorie deficit or surplus, logging days, workouts: pick one and race.</p>
       )}
       <button type="button" className="btn-ghost px-0 text-accent" onClick={() => setCreating(true)}>
         + New challenge
@@ -221,14 +222,25 @@ function NewChallengeSheet({ groupId, onClose, onCreated }: { groupId: string; o
   const [metric, setMetric] = useState<ChallengeMetric>('protein');
   const [days, setDays] = useState<(typeof CHALLENGE_LENGTHS)[number]>(7);
   const [tomorrow, setTomorrow] = useState(false);
+  const [draft, setDraft] = useState<Record<keyof ChallengeRules, string>>({
+    proteinG: '',
+    deficitKcal: String(CHALLENGE_RULE_LIMITS.deficitKcal.default),
+    floorKcal: String(CHALLENGE_RULE_LIMITS.floorKcal.default),
+    surplusMinKcal: String(CHALLENGE_RULE_LIMITS.surplusKcal.defaultMin),
+    surplusMaxKcal: String(CHALLENGE_RULE_LIMITS.surplusKcal.defaultMax),
+  });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // What the creator typed, checked by the same rule the server uses.
+  const typed = Object.fromEntries(Object.entries(draft).filter(([, value]) => value.trim() !== '').map(([key, value]) => [key, Number(value)])) as ChallengeRules;
+  const rules = challengeRules(metric, typed);
   const start = async () => {
+    if (typeof rules === 'string') return setError(rules);
     setBusy(true);
     setError(null);
     try {
       const today = todayLocal();
-      await api.post(`/challenges?today=${today}`, { groupId, metric, days, startDay: tomorrow ? addDays(today, 1) : today });
+      await api.post(`/challenges?today=${today}`, { groupId, metric, days, startDay: tomorrow ? addDays(today, 1) : today, rules });
       onCreated();
       onClose();
     } catch (caught) {
@@ -245,11 +257,13 @@ function NewChallengeSheet({ groupId, onClose, onCreated }: { groupId: string; o
             <li key={each}>
               <button type="button" aria-pressed={each === metric} className={clsx('press w-full rounded-xl border p-2.5 text-left', each === metric ? 'border-accent-solid bg-accent-solid/10' : 'border-border')} onClick={() => setMetric(each)}>
                 <span className="block text-sm font-semibold">{CHALLENGE_METRIC_TEXT[each].name}</span>
-                <span className="block text-xs text-ink-muted">{CHALLENGE_METRIC_TEXT[each].rule}</span>
+                <span className="block text-xs text-ink-muted">{each === metric && typeof rules !== 'string' ? challengeRuleText(each, rules) : CHALLENGE_METRIC_TEXT[each].rule}</span>
               </button>
             </li>
           ))}
         </ul>
+        <RuleFields metric={metric} draft={draft} onChange={(key, value) => setDraft((now) => ({ ...now, [key]: value }))} />
+        {typeof rules === 'string' && <p className="text-xs text-danger">{rules}</p>}
         <div className="flex flex-wrap gap-1.5">
           {CHALLENGE_LENGTHS.map((each) => (
             <button key={each} type="button" aria-pressed={each === days} className={clsx('press rounded-full px-3 py-1.5 text-sm', each === days ? 'bg-accent-solid text-on-accent' : 'bg-surface-raised')} onClick={() => setDays(each)}>
@@ -269,4 +283,46 @@ function NewChallengeSheet({ groupId, onClose, onCreated }: { groupId: string; o
       </div>
     </Modal>
   );
+}
+
+/** The numbers the creator decides: grams of protein, the deficit and its floor, the surplus range. */
+function RuleFields({ metric, draft, onChange }: { metric: ChallengeMetric; draft: Record<keyof ChallengeRules, string>; onChange: (key: keyof ChallengeRules, value: string) => void }) {
+  const field = (key: keyof ChallengeRules, label: string, placeholder?: string) => (
+    <label className="block min-w-0 flex-1">
+      <span className="mb-1 block text-xs text-ink-muted">{label}</span>
+      <Input inputMode="numeric" pattern="[0-9]*" placeholder={placeholder} value={draft[key]} onChange={(event) => onChange(key, event.target.value.replace(/[^0-9]/g, ''))} />
+    </label>
+  );
+  const limits = CHALLENGE_RULE_LIMITS;
+  if (metric === 'protein') {
+    return (
+      <div className="space-y-1">
+        {field('proteinG', 'Grams of protein a day (optional)', 'Each person’s own target')}
+        <p className="text-[11px] text-ink-faint">Leave it empty and everyone aims for their own target, which is fairer across bodies.</p>
+      </div>
+    );
+  }
+  if (metric === 'deficit') {
+    return (
+      <div className="space-y-1">
+        <div className="flex gap-2">
+          {field('deficitKcal', `Under maintenance, kcal (${limits.deficitKcal.min}–${limits.deficitKcal.max})`)}
+          {field('floorKcal', `Never under, kcal (${limits.floorKcal.min.toLocaleString()}+)`)}
+        </div>
+        <p className="text-[11px] text-ink-faint">Maintenance is each person’s own, from their profile. A day under the floor never counts, so nobody wins by starving.</p>
+      </div>
+    );
+  }
+  if (metric === 'surplus') {
+    return (
+      <div className="space-y-1">
+        <div className="flex gap-2">
+          {field('surplusMinKcal', 'At least, kcal over')}
+          {field('surplusMaxKcal', 'At most, kcal over')}
+        </div>
+        <p className="text-[11px] text-ink-faint">Over each person’s own maintenance, from their profile.</p>
+      </div>
+    );
+  }
+  return null;
 }

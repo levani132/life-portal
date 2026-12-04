@@ -1,6 +1,6 @@
 # Spec 057: Groups and challenges (LP-39)
 
-Status: draft for the owner's review (2026-12-04). Slice 1 (groups and group chat) is built
+Status: answered by the owner (2026-12-04); slices 1 and 2 built. Slice 1 (groups and group chat) is built
 behind the `groups` feature switch (docs/modules/messages.md, "Group chats"): on for the developer, team and internal accounts, off
 for everyone else until the owner turns it on.
 
@@ -18,8 +18,10 @@ opposite: people you know, any habit, mostly fair to everyone whatever their siz
 
 1. **A challenge sees a score, never the diary.** Members see ticks (hit / missed / not yet) and
    totals. Never what was eaten, a weight lifted, a body weight, a calorie target or a weigh-in.
-2. **Fair across bodies.** Scores are against each person's *own* targets and plans ("hit your
-   protein", "stay within your calories"), never absolute numbers ("most protein", "most kg").
+2. **Fair across bodies.** Scores are against each person's *own* targets, plans and maintenance
+   ("hit your protein", "300 kcal under your maintenance"), never "most protein" or "most kg". The
+   one fixed number a creator may set is grams of protein a day, as a bar everyone reaches, never
+   a race to eat the most (owner, 2026-12-04).
 3. **No weight-loss races.** Nothing scores body weight or weight change. It is health
    information and a race on it rewards the wrong thing.
 4. **Groups are people's own.** Friends, family, a team. A page never joins a group. Pages may
@@ -34,10 +36,12 @@ opposite: people you know, any habit, mostly fair to everyone whatever their siz
 
 ## Groups
 
-- **Create** from Messages: name (and an emoji), then pick friends. 2 to 30 people.
+- **Create** from Messages: name (and an emoji), then pick friends. 2 to 100 people (owner: go
+  straight to 100; *clusters* for big public challenges, brackets of about 20 by level, later).
 - **Members** are accepted friends of whoever adds them (no strangers, no invite links in slice
-  1). Anyone in the group can add their own friends; the creator (admin) can remove people and
-  rename. Anyone can leave. A block between two members hides each from the other's messages and
+  1). The admin chooses **open** or **closed** (owner): open, anyone adds their own friends and
+  removes people (never the admin); closed, only the admin adds and removes. Only the admin
+  renames. Anyone can always leave. A block between two members hides each from the other's messages and
   standings but does not remove anyone (the admin decides).
 - **The group chat** is a conversation of kind `group`: the same messages as a direct chat (text,
   photos, shared posts, forwarding), the same read receipts ("Seen by 3"), typing, mute, and
@@ -55,13 +59,21 @@ Each is a yes / no per day (or a count), against the person's own data:
 
 | Metric | A day counts when | Reads |
 |---|---|---|
-| **Protein days** | protein eaten ≥ your protein target | Nutrition day totals and targets |
+| **Protein days** | protein eaten ≥ your protein target, or ≥ grams the creator set | Nutrition day totals and targets |
+| **Calorie deficit** | a logged day at least N kcal under your maintenance (creator: 200–1,000, default 300) and never under the floor (creator: 1,200 or more, default 1,200) | Nutrition day totals and maintenance |
+| **Calorie surplus** | a logged day between +min and +max kcal over your maintenance (creator, default +200 to +700) | same |
 | **On-target days** | calories within ±10% of your target | Nutrition (`isOnTarget`, as the badge) |
 | **Logging days** | at least 3 meals or 1,200 kcal logged (a real day, not one snack) | Nutrition |
 | **Workouts** | a finished workout (count) | Training sessions |
 | **Plan days** | the followed meal plan's day kept (its lines eaten), or a planned workout done | Meal plans, training plans |
 | **Steps** | steps ≥ a goal set for the challenge (e.g. 8,000), from Apple Health / Health Connect | Health activity |
 | **Records** | a new personal record (count) | Training progress |
+
+**The type defines a correct day** (owner, 2026-12-04): whoever starts a challenge picks what a
+correct day is, and its numbers within safe limits. A deficit challenge's floor exists so it
+never rewards eating too little: the creator may raise it, never put it under 1,200 kcal. The
+rule is written on the card, so everyone sees it before joining. Maintenance is each person's own
+(the app's estimate from their profile); without one there is no deficit or surplus day.
 
 Not in the list on purpose: body weight, calories eaten as a number, volume in kg, anything a
 bigger or heavier person wins by being bigger.
@@ -75,7 +87,8 @@ bigger or heavier person wins by being bigger.
   game. Example: "Log every day, 21 days".
 - **Team goal** (together): the group's combined count against a target. Everyone wins or nobody
   does. Example: "40 workouts together in January". The friendliest; good for families.
-- **Head to head** (later): two people, a week.
+- **Duel**: any of the above between two friends in their direct chat, without a group (owner:
+  yes; built).
 
 ### When
 
@@ -141,11 +154,13 @@ only with every podium member's agreement (or with others anonymised).
 4. **Steps and plan days**, podium share to the feed, page-hosted public challenges (pages host,
    never play), head to head.
 
-## Open questions for the owner
+## The owner's answers (2026-12-04)
 
-1. Should anyone in a group be able to add their friends, or only the creator? (Draft: anyone
-   adds their own friends; only the creator removes.)
-2. Group size: 30 enough for slice 1?
-3. Should challenges also be possible between two friends without making a group (a "duel")?
-4. Is "logging days" a real day at 3 meals / 1,200 kcal, or any one entry?
-5. Badges for challenges: one "Finisher" badge with tiers by count, and a "Winner" badge?
+1. Adding people: the admin chooses open (anyone adds or removes, never the admin) or closed
+   (admin only). Anyone can always leave.
+2. Size: 100 from the start. Clusters for big public challenges later.
+3. Duels: yes.
+4. A logging day is a real day: 3 meals or 1,200 kcal.
+5. Badges: yes, a tiered Finisher badge and a Winner badge.
+6. Types: protein (own target or set grams), calorie deficit and calorie surplus, each defining
+   what a correct day is; the creator decides the deficit's floor (never under 1,200 kcal).

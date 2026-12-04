@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Calorie deficit, surplus and set-protein challenges (testing)
+
+- Two new challenges: **Calorie deficit** (a day counts at least 300 kcal under your own
+  maintenance, never under 1,200 kcal, on a fully logged day) and **Calorie surplus** (200 to
+  700 kcal over it). Whoever starts one sets the numbers: the deficit (200 to 1,000 kcal), a
+  floor they can raise but never put under 1,200 kcal, and the surplus range. A **protein**
+  challenge can also set a number of grams for everyone instead of each person's own target. The
+  rule is written on the card before anyone joins.
+
 ## 2026-12-04: Challenges in group chats (testing)
 
 - In a group's sheet, **New challenge**: protein days, on-target days, logging days or workouts,

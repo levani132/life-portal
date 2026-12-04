@@ -834,7 +834,7 @@ export class NutritionService {
    * plans' rules, as the badges work them out). Never leaves the challenges module as more than
    * a hit or a miss.
    */
-  async challengeDays(userId: string, from: string, to: string): Promise<{ day: string; entries: number; eatenKcal: number; proteinG: number; targetKcal?: number; proteinTargetG?: number }[]> {
+  async challengeDays(userId: string, from: string, to: string): Promise<{ day: string; entries: number; eatenKcal: number; proteinG: number; targetKcal?: number; proteinTargetG?: number; maintenanceKcal?: number }[]> {
     const rows = await this.entries
       .find({ userId, day: { $gte: from, $lte: to } })
       .select('day amount facts')
@@ -864,6 +864,8 @@ export class NutritionService {
           // A target the person set themselves counts even when the app cannot work one out.
           ...(targets.energyKcal ? { targetKcal: Math.round(targets.energyKcal.value) } : {}),
           ...(targets.proteinG ? { proteinTargetG: Math.round(targets.proteinG.value) } : {}),
+          // Maintenance is the app's own estimate: a plan changes the target, not the body.
+          ...(app.tdee ? { maintenanceKcal: Math.round(app.tdee.value) } : {}),
         };
       });
   }

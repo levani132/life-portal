@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, OnModuleInit, Param, Post, Query, UseInterceptors } from '@nestjs/common';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { IsIn, IsOptional, IsString, Matches, MaxLength, IsMongoId } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, IsMongoId, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { isValidObjectId, type Model } from 'mongoose';
 import {
@@ -8,11 +8,12 @@ import {
   CHALLENGE_METRICS,
   CHALLENGE_METRIC_TEXT,
   type ChallengeMetric,
+  type ChallengeRules,
   type ChallengeView,
   type ChatMessage,
   type ChatPerson,
 } from '@life-portal/shared-types';
-import { addDays, challengeDayNumber, challengeDays, challengeStandings, challengeStatus, type ChallengeDayFacts } from '@life-portal/shared-domain';
+import { addDays, challengeDayNumber, challengeDays, challengeRules, challengeStandings, challengeStatus, type ChallengeDayFacts } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
@@ -39,6 +40,9 @@ export class ChallengeRecord {
   @Prop() createdBy?: string;
   @Prop({ required: true, maxlength: 60 }) title!: string;
   @Prop({ type: String, enum: CHALLENGE_METRICS, required: true }) metric!: ChallengeMetric;
+  /** What a correct day is, as the creator set it (defaults filled in at creation). */
+  @Prop({ type: { _id: false, proteinG: Number, deficitKcal: Number, floorKcal: Number, surplusMinKcal: Number, surplusMaxKcal: Number } })
+  rules?: ChallengeRules;
   @Prop({ required: true }) startDay!: string;
   @Prop({ required: true }) endDay!: string;
   @Prop({ required: true }) days!: number;
@@ -55,12 +59,22 @@ const START_WITHIN_DAYS = 14;
 /** A card's standings are worked out at most this often per reader. */
 const CARD_CACHE_MS = 15_000;
 
+/** Checked in full by `challengeRules()`; here only their shape. */
+class ChallengeRulesDto implements ChallengeRules {
+  @IsOptional() @IsInt() proteinG?: number;
+  @IsOptional() @IsInt() deficitKcal?: number;
+  @IsOptional() @IsInt() floorKcal?: number;
+  @IsOptional() @IsInt() surplusMinKcal?: number;
+  @IsOptional() @IsInt() surplusMaxKcal?: number;
+}
+
 class CreateChallengeDto {
   @IsMongoId() groupId!: string;
   @IsIn(CHALLENGE_METRICS) metric!: ChallengeMetric;
   @Type(() => Number) @IsIn(CHALLENGE_LENGTHS) days!: (typeof CHALLENGE_LENGTHS)[number];
   @Matches(/^\d{4}-\d{2}-\d{2}$/) startDay!: string;
   @IsOptional() @IsString() @MaxLength(60) title?: string;
+  @IsOptional() @ValidateNested() @Type(() => ChallengeRulesDto) rules?: ChallengeRulesDto;
 }
 class ListQuery {
   @IsMongoId() groupId!: string;
@@ -115,6 +129,8 @@ export class ChallengesService implements OnModuleInit {
     await this.messages.groupMembers(userId, input.groupId);
     const duel = await this.messages.isDirect(input.groupId);
     if (input.startDay < today || input.startDay > addDays(today, START_WITHIN_DAYS)) throw new BadRequestException(`Start today or within ${START_WITHIN_DAYS} days.`);
+    const rules = challengeRules(input.metric, { ...input.rules });
+    if (typeof rules === 'string') throw new BadRequestException(rules);
     const days = challengeDays(input.startDay, input.days);
     const created = await this.challenges.create({
       groupId: input.groupId,
@@ -122,6 +138,7 @@ export class ChallengesService implements OnModuleInit {
       createdBy: userId,
       title: input.title?.replace(/\s+/g, ' ').trim().slice(0, 60) || `${CHALLENGE_METRIC_TEXT[input.metric].name}, ${input.days} days`,
       metric: input.metric,
+      ...(Object.keys(rules).length ? { rules } : {}),
       startDay: input.startDay,
       endDay: days[days.length - 1],
       days: input.days,
@@ -196,6 +213,7 @@ export class ChallengesService implements OnModuleInit {
       duel: row.duel === true,
       title: row.title,
       metric: row.metric,
+      rules: row.rules ?? {},
       format: 'race',
       startDay: row.startDay,
       endDay: row.endDay,
@@ -206,7 +224,7 @@ export class ChallengesService implements OnModuleInit {
       joined: row.participants.some((participant) => participant.userId === viewerId),
       canJoin: today <= row.startDay,
       participants: shown.map(person),
-      standings: challengeStandings(row.metric, challengeDays(row.startDay, row.days), last, members).map(({ userId, ...rest }) => ({ person: person(userId), ...rest })),
+      standings: challengeStandings(row.metric, challengeDays(row.startDay, row.days), last, members, row.rules ?? {}).map(({ userId, ...rest }) => ({ person: person(userId), ...rest })),
     };
   }
 }

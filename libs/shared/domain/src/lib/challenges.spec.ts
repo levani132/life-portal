@@ -1,4 +1,4 @@
-import { challengeDayNumber, challengeDays, challengeStandings, challengeStatus, dayPoints, dayTick, type ChallengeDayFacts } from './challenges';
+import { challengeDayNumber, challengeDays, challengeRules, challengeRuleText, challengeStandings, challengeStatus, dayPoints, dayTick, type ChallengeDayFacts } from './challenges';
 
 const day = (facts: Partial<ChallengeDayFacts>): ChallengeDayFacts => ({ entries: 0, eatenKcal: 0, proteinG: 0, workouts: 0, ...facts });
 
@@ -15,6 +15,43 @@ describe('challenges (spec 057)', () => {
     expect(dayPoints('logging', day({ entries: 2, eatenKcal: 900 }))).toBe(0);
     expect(dayPoints('workouts', day({ workouts: 2 }))).toBe(2);
     expect(dayPoints('protein', undefined)).toBe(0);
+  });
+
+  it('lets the creator set the grams of protein', () => {
+    expect(dayPoints('protein', day({ proteinG: 140, proteinTargetG: 180 }), { proteinG: 140 })).toBe(1);
+    expect(dayPoints('protein', day({ proteinG: 139 }), { proteinG: 140 })).toBe(0);
+  });
+
+  it('counts a deficit day under maintenance and over the floor, on a fully logged day', () => {
+    const rules = { deficitKcal: 500, floorKcal: 1500 };
+    expect(dayPoints('deficit', day({ entries: 3, eatenKcal: 2000, maintenanceKcal: 2500 }), rules)).toBe(1);
+    expect(dayPoints('deficit', day({ entries: 3, eatenKcal: 2100, maintenanceKcal: 2500 }), rules)).toBe(0);
+    // Under the creator's floor: not a win, however big the deficit.
+    expect(dayPoints('deficit', day({ entries: 3, eatenKcal: 1400, maintenanceKcal: 2500 }), rules)).toBe(0);
+    // The floor never goes under 1,200 kcal, even if a rule says so.
+    expect(dayPoints('deficit', day({ entries: 3, eatenKcal: 1000, maintenanceKcal: 2500 }), { deficitKcal: 300, floorKcal: 800 })).toBe(0);
+    // One snack is not a deficit day, and nothing counts without a maintenance.
+    expect(dayPoints('deficit', day({ entries: 1, eatenKcal: 300, maintenanceKcal: 1400 }), { deficitKcal: 200, floorKcal: 200 })).toBe(0);
+    expect(dayPoints('deficit', day({ entries: 3, eatenKcal: 1800 }), rules)).toBe(0);
+  });
+
+  it('counts a surplus day inside the range', () => {
+    const rules = { surplusMinKcal: 200, surplusMaxKcal: 700 };
+    expect(dayPoints('surplus', day({ entries: 4, eatenKcal: 2900, maintenanceKcal: 2500 }), rules)).toBe(1);
+    expect(dayPoints('surplus', day({ entries: 4, eatenKcal: 2650, maintenanceKcal: 2500 }), rules)).toBe(0);
+    expect(dayPoints('surplus', day({ entries: 4, eatenKcal: 3300, maintenanceKcal: 2500 }), rules)).toBe(0);
+  });
+
+  it('fills in defaults and refuses rules out of bounds', () => {
+    expect(challengeRules('deficit')).toEqual({ deficitKcal: 300, floorKcal: 1200 });
+    expect(challengeRules('surplus')).toEqual({ surplusMinKcal: 200, surplusMaxKcal: 700 });
+    expect(challengeRules('protein')).toEqual({});
+    expect(challengeRules('protein', { proteinG: 150 })).toEqual({ proteinG: 150 });
+    expect(challengeRules('logging', { proteinG: 150 })).toEqual({});
+    expect(typeof challengeRules('deficit', { floorKcal: 1000 })).toBe('string');
+    expect(typeof challengeRules('deficit', { deficitKcal: 1500 })).toBe('string');
+    expect(typeof challengeRules('surplus', { surplusMinKcal: 600, surplusMaxKcal: 650 })).toBe('string');
+    expect(challengeRuleText('deficit', { deficitKcal: 500, floorKcal: 1500 })).toContain('500 kcal under your maintenance, never under 1,500 kcal');
   });
 
   it('leaves today open until it is reached, never a miss', () => {

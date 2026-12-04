@@ -103,3 +103,29 @@ it('duels two friends in their direct chat', async () => {
   expect(card?.challenge).toMatchObject({ id: started.id, duel: true });
   expect((await api.call<ChallengeView>(beka, 'POST', `/challenges/${started.id}/join?today=${today}`)).body.participants).toHaveLength(2);
 });
+
+it('runs a calorie deficit with the creator’s deficit and floor, against each person’s maintenance', async () => {
+  const [ana, beka] = await Promise.all(['fa', 'fb'].map((name) => api.account(`deficit-${name}`)));
+  for (const who of [ana, beka]) {
+    await api.call(who, 'GET', '/social/me');
+    await api.call(who, 'PUT', '/nutrition/profile', { sex: 'male', heightCm: 185, birthDate: '1990-01-01' });
+    await api.call(who, 'PUT', '/nutrition/weigh-ins', { day: addDays(today, -1), weightGrams: 90_000 });
+  }
+  await befriend(ana, beka);
+  const group = (await api.call<{ id: string }>(ana, 'POST', '/messages/groups', { title: 'Cut', memberIds: [beka.id] })).body.id;
+  // The floor may be raised but never set under 1,200 kcal.
+  const low = await api.call(ana, 'POST', `/challenges?today=${today}`, { groupId: group, metric: 'deficit', days: 7, startDay: today, rules: { deficitKcal: 300, floorKcal: 1000 } });
+  expect(low.status).toBe(400);
+  const started = (await api.call<{ challenge: ChallengeView }>(ana, 'POST', `/challenges?today=${today}`, { groupId: group, metric: 'deficit', days: 7, startDay: today, rules: { deficitKcal: 400, floorKcal: 1300 } })).body.challenge;
+  expect(started.rules).toEqual({ deficitKcal: 400, floorKcal: 1300 });
+  await api.call(beka, 'POST', `/challenges/${started.id}/join?today=${today}`);
+  // Ana eats 1,600 kcal: in the deficit, over the floor. Beka eats 1,240: under the floor.
+  await api.call(ana, 'POST', '/nutrition/entries', { day: today, slot: 'lunch', foodId: await food(ana), amount: 400 });
+  await api.call(beka, 'POST', '/nutrition/entries', { day: today, slot: 'lunch', foodId: await food(beka), amount: 310 });
+  const view = (await api.call<ChallengeView>(beka, 'GET', `/challenges/${started.id}?today=${today}`)).body;
+  expect(view.standings.map((standing) => [standing.person.userId, standing.total])).toEqual([
+    [ana.id, 1],
+    [beka.id, 0],
+  ]);
+  expect(JSON.stringify(view)).not.toMatch(/1600|1240|maintenance|eatenKcal/);
+});

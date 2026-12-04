@@ -184,12 +184,14 @@ Behind the **`groups`** feature switch (on for the developer, team and internal 
 group is a conversation of `kind: 'group'` with `title` (40), `emoji` and `adminId`; no `pair`.
 
 - **Who**: the creator and their accepted friends (no block, `messages` and `groups` on, never a
-  page), 2 to 30 people (`GROUP_LIMITS`). Any member adds their own friends; the admin renames and
-  removes; anyone leaves. An admin who leaves hands it to the longest-standing member; the last
+  page), 2 to 100 people (`GROUP_LIMITS`). The admin sets the group **open** (any member adds
+  their own friends and removes anyone but the admin) or **closed** (only the admin adds and
+  removes); only the admin renames; anyone leaves. An admin who leaves hands it to the longest-standing member; the last
   one out deletes it with its messages and photos.
 - **Routes**: `POST /messages/groups {title, emoji?, memberIds}`, `PATCH /messages/groups/:id
-  {title?, emoji?}` (admin), `POST /messages/groups/:id/members {userIds}`, `DELETE
-  /messages/groups/:id/members/:userId` (admin, or yourself to leave). Everything else is the
+  {title?, emoji?, open?}` (admin), `POST /messages/groups/:id/members {userIds}` (admin, or
+  anyone in an open group), `DELETE /messages/groups/:id/members/:userId` (admin, anyone in an
+  open group except for the admin, or yourself to leave). Everything else is the
   conversation routes as for a direct chat.
 - **Writing** needs only membership and the switches (`cannotSendIn`); friendship was checked when
   someone was added.

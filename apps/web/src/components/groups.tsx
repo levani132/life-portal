@@ -12,8 +12,8 @@ import { ErrorNote, Input, Modal } from './ui';
 import { GroupChallenges } from './challenges';
 
 /**
- * Spec 057, slice 1: group chats. A group is you and some of your friends (up to 30), with a
- * name and an emoji; anyone adds their own friends, the admin renames and removes, anyone leaves.
+ * Spec 057, slice 1: group chats. A group is you and some of your friends (up to 100), with a
+ * name and an emoji; open (anyone adds and removes) or closed (the admin does), anyone leaves.
  */
 
 const EMOJIS = ['👥', '💪', '🏋️', '🏃', '🥗', '🔥', '🏆', '⛷️', '🚴', '❤️'];

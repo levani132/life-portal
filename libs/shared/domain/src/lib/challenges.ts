@@ -1,4 +1,4 @@
-import type { ChallengeMetric, ChallengeTick } from '@life-portal/shared-types';
+import { CHALLENGE_METRIC_TEXT, CHALLENGE_RULE_LIMITS, type ChallengeMetric, type ChallengeRules, type ChallengeTick } from '@life-portal/shared-types';
 import { addDays } from './dates';
 import { isOnTarget } from './badges';
 
@@ -14,22 +14,90 @@ export interface ChallengeDayFacts {
   proteinG: number;
   targetKcal?: number;
   proteinTargetG?: number;
+  /** The person's maintenance (TDEE) that day, from their profile; unknown without one. */
+  maintenanceKcal?: number;
   workouts: number;
 }
 
 /** A logged day is 3 meals or 1,200 kcal: a real day, not one snack. */
 export const LOGGING_DAY = { entries: 3, kcal: 1200 } as const;
 
+const loggedDay = (facts: ChallengeDayFacts) => facts.entries >= LOGGING_DAY.entries || facts.eatenKcal >= LOGGING_DAY.kcal;
+
+/**
+ * A challenge's rules with the defaults filled in, keeping only what its metric uses, or the
+ * reason they cannot be used. The floor is never under 1,200 kcal.
+ */
+export function challengeRules(metric: ChallengeMetric, input: ChallengeRules = {}): ChallengeRules | string {
+  const limits = CHALLENGE_RULE_LIMITS;
+  const within = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
+  if (metric === 'protein') {
+    if (input.proteinG === undefined) return {};
+    return within(input.proteinG, limits.proteinG.min, limits.proteinG.max) ? { proteinG: input.proteinG } : `Protein is ${limits.proteinG.min} to ${limits.proteinG.max} g.`;
+  }
+  if (metric === 'deficit') {
+    const deficitKcal = input.deficitKcal ?? limits.deficitKcal.default;
+    const floorKcal = input.floorKcal ?? limits.floorKcal.default;
+    if (!within(deficitKcal, limits.deficitKcal.min, limits.deficitKcal.max)) return `The deficit is ${limits.deficitKcal.min} to ${limits.deficitKcal.max} kcal.`;
+    if (!within(floorKcal, limits.floorKcal.min, limits.floorKcal.max)) return `The floor is ${limits.floorKcal.min.toLocaleString('en')} kcal or more.`;
+    return { deficitKcal, floorKcal };
+  }
+  if (metric === 'surplus') {
+    const surplusMinKcal = input.surplusMinKcal ?? limits.surplusKcal.defaultMin;
+    const surplusMaxKcal = input.surplusMaxKcal ?? limits.surplusKcal.defaultMax;
+    const { min, max } = limits.surplusKcal;
+    if (!within(surplusMinKcal, min, max) || !within(surplusMaxKcal, min, max)) return `The surplus is ${min} to ${max} kcal.`;
+    if (surplusMaxKcal - surplusMinKcal < 100) return 'Leave at least 100 kcal between the smallest and largest surplus.';
+    return { surplusMinKcal, surplusMaxKcal };
+  }
+  return {};
+}
+
+const kcal = (value: number) => `${value.toLocaleString('en')} kcal`;
+
+/** The rule in words, as the card and the join line say it. */
+export function challengeRuleText(metric: ChallengeMetric, rules: ChallengeRules = {}): string {
+  if (metric === 'protein' && rules.proteinG) return `A day counts when you eat at least ${rules.proteinG} g of protein.`;
+  if (metric === 'deficit' && rules.deficitKcal && rules.floorKcal) {
+    return `A day counts when you eat at least ${kcal(rules.deficitKcal)} under your maintenance, never under ${kcal(rules.floorKcal)}, on a fully logged day.`;
+  }
+  if (metric === 'surplus' && rules.surplusMinKcal && rules.surplusMaxKcal) {
+    return `A day counts when you eat ${rules.surplusMinKcal} to ${kcal(rules.surplusMaxKcal)} over your maintenance.`;
+  }
+  return CHALLENGE_METRIC_TEXT[metric].rule;
+}
+
+/** What joining lets the challenge read, for the join line. */
+export function challengeReadsText(metric: ChallengeMetric, rules: ChallengeRules = {}): string {
+  if (metric === 'protein' && rules.proteinG) return `whether you ate ${rules.proteinG} g of protein each day`;
+  return CHALLENGE_METRIC_TEXT[metric].reads;
+}
+
 /** Points for one day, and whether it counts as reached. */
-export function dayPoints(metric: ChallengeMetric, facts: ChallengeDayFacts | undefined): number {
+export function dayPoints(metric: ChallengeMetric, facts: ChallengeDayFacts | undefined, rules: ChallengeRules = {}): number {
   if (!facts) return 0;
   switch (metric) {
-    case 'protein':
-      return facts.proteinTargetG && facts.proteinG >= facts.proteinTargetG ? 1 : 0;
+    case 'protein': {
+      const target = rules.proteinG ?? facts.proteinTargetG;
+      return target && facts.proteinG >= target ? 1 : 0;
+    }
+    case 'deficit': {
+      // Without a maintenance there is no deficit to measure; a half-logged day is not one either.
+      if (!facts.maintenanceKcal || !loggedDay(facts)) return 0;
+      const deficit = rules.deficitKcal ?? CHALLENGE_RULE_LIMITS.deficitKcal.default;
+      const floor = Math.max(CHALLENGE_RULE_LIMITS.floorKcal.min, rules.floorKcal ?? 0);
+      return facts.eatenKcal <= facts.maintenanceKcal - deficit && facts.eatenKcal >= floor ? 1 : 0;
+    }
+    case 'surplus': {
+      if (!facts.maintenanceKcal || !loggedDay(facts)) return 0;
+      const min = rules.surplusMinKcal ?? CHALLENGE_RULE_LIMITS.surplusKcal.defaultMin;
+      const max = rules.surplusMaxKcal ?? CHALLENGE_RULE_LIMITS.surplusKcal.defaultMax;
+      return facts.eatenKcal >= facts.maintenanceKcal + min && facts.eatenKcal <= facts.maintenanceKcal + max ? 1 : 0;
+    }
     case 'onTarget':
       return isOnTarget({ day: '', eatenKcal: facts.eatenKcal, ...(facts.targetKcal ? { targetKcal: facts.targetKcal } : {}) }) ? 1 : 0;
     case 'logging':
-      return facts.entries >= LOGGING_DAY.entries || facts.eatenKcal >= LOGGING_DAY.kcal ? 1 : 0;
+      return loggedDay(facts) ? 1 : 0;
     case 'workouts':
       return facts.workouts;
   }
@@ -67,10 +135,11 @@ export function challengeStandings(
   days: string[],
   today: string,
   members: { userId: string; facts: Map<string, ChallengeDayFacts> }[],
+  rules: ChallengeRules = {},
 ): { userId: string; total: number; rank: number; ticks: ChallengeTick[] }[] {
   const sofar = days.filter((day) => day <= today);
   const rows = members.map(({ userId, facts }) => {
-    const points = sofar.map((day) => dayPoints(metric, facts.get(day)));
+    const points = sofar.map((day) => dayPoints(metric, facts.get(day), rules));
     return {
       userId,
       total: points.reduce((sum, value) => sum + value, 0),
