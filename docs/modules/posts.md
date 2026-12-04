@@ -440,3 +440,13 @@ likes, comments, reposts and saves (distinct people with a food copied from the 
 Web: Menu → Manage pages → the page, or "Insights and settings" in All pages at a glance.
 Tested in `integration/page-insights.integration.ts`.
 
+## Videos from the library (LP-181)
+
+A post may take a video from the phone's library as well as one recorded in the app, held to the
+same limits (`MAX_VIDEO_SECONDS`, `MEDIA_LIMITS.video`): `prepareLibraryVideo` reads its length on
+the device and refuses a longer, larger or unsupported one with a message, before any upload. It is
+not re-encoded, so it is never uploaded as it came: `videoWithoutLocation` (`lib/video-metadata.ts`)
+renames every `udta` and `meta` box inside `moov` and its tracks to `free`, the same size, so no
+offset moves and players skip them. That is where iPhones and Android phones keep the place a video
+was filmed. On iPhone the library opens with `LpCamera.pickPhotos({videos: true})`; a video comes
+back as a temporary file read through Capacitor's file address (too large for the bridge as text).

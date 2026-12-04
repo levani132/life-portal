@@ -1,6 +1,8 @@
 'use client';
 import {
   MAX_IMAGE_EDGE,
+  MAX_VIDEO_SECONDS,
+  MEDIA_LIMITS,
   type MediaKind,
   type MediaUploadRequest,
   type MediaUploadTicket,
@@ -8,6 +10,7 @@ import {
 } from '@life-portal/shared-types';
 import { fitWithin } from '@life-portal/shared-domain';
 import { api } from './api';
+import { videoWithoutLocation } from './video-metadata';
 
 /** A photo or video ready to upload: re-encoded, measured, and with a local preview. */
 export interface PreparedMedia {
@@ -253,6 +256,45 @@ export async function prepareVideo(blob: Blob, durationMs: number): Promise<Prep
     poster: poster.blob,
     previewUrl: url,
   };
+}
+
+/**
+ * LP-181: a video chosen from the library, held to the same limits as one recorded in the app:
+ * at most `MAX_VIDEO_SECONDS` long and `MEDIA_LIMITS.video.maxBytes`, in a type the posts accept.
+ * Its length is read here, on the device, before anything is uploaded; the server checks again.
+ */
+export async function prepareLibraryVideo(file: Blob): Promise<PreparedMedia> {
+  const type = file.type.split(';')[0] || 'video/mp4';
+  if (!(MEDIA_LIMITS.video.types as readonly string[]).includes(type)) throw new Error('That video’s format can’t be posted. Try an MP4 or a video from the camera.');
+  if (file.size > MEDIA_LIMITS.video.maxBytes) throw new Error(`That video is too large (over ${Math.round(MEDIA_LIMITS.video.maxBytes / 1024 / 1024)} MB). Choose a shorter one.`);
+  const seconds = await videoSeconds(file);
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('That video could not be read.');
+  if (seconds > MAX_VIDEO_SECONDS + 0.5) throw new Error(`Videos can be up to ${MAX_VIDEO_SECONDS} seconds; that one is ${Math.round(seconds)}.`);
+  // Never the place it was filmed (photos lose theirs by being re-drawn; see video-metadata.ts).
+  return prepareVideo(await videoWithoutLocation(file), Math.min(seconds, MAX_VIDEO_SECONDS) * 1000);
+}
+
+/** A video's length in seconds, from its metadata. */
+function videoSeconds(blob: Blob): Promise<number> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    const done = (value: number) => {
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    video.onloadedmetadata = () => {
+      if (Number.isFinite(video.duration)) return done(video.duration);
+      // WebM can say "Infinity" until it is read to the end.
+      video.ondurationchange = () => Number.isFinite(video.duration) && done(video.duration);
+      video.currentTime = 1e9;
+    };
+    video.onerror = () => done(Number.NaN);
+    setTimeout(() => done(Number.NaN), 10_000);
+    video.src = url;
+  });
 }
 
 /** The recording type this browser supports, best first. Safari records MP4, Chrome WebM. */

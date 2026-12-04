@@ -1,6 +1,6 @@
 'use client';
 
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { nativePlatform, nativePluginAvailable } from './native';
 
 /**
@@ -19,7 +19,11 @@ interface LpCameraPlugin {
     timer: number;
     guideOpacity: number;
   }): Promise<{ result: 'photo' | 'cancel' | 'denied'; dataUrl?: string }>;
-  pickPhotos(options: { limit: number }): Promise<{ photos: string[] }>;
+  pickPhotos(options: { limit: number; videos?: boolean }): Promise<{
+    photos: string[];
+    /** LP-181: in order; a video is a file the page reads through Capacitor's file address. */
+    items?: { kind: 'image' | 'video'; dataUrl?: string; path?: string; type?: string }[];
+  }>;
 }
 
 const LpCamera = registerPlugin<LpCameraPlugin>('LpCamera');
@@ -48,7 +52,22 @@ export function canPickNatively(): boolean {
   return nativePlatform() === 'ios' && nativePluginAvailable('LpCamera');
 }
 
-export async function pickNativePhotos(limit: number): Promise<File[]> {
-  const { photos } = await LpCamera.pickPhotos({ limit }).catch(() => ({ photos: [] as string[] }));
-  return photos.map((dataUrl, index) => new File([dataUrlToBlob(dataUrl)], `photo-${index + 1}.jpg`, { type: 'image/jpeg' }));
+export async function pickNativePhotos(limit: number, options: { videos?: boolean } = {}): Promise<File[]> {
+  const answer = await LpCamera.pickPhotos({ limit, ...(options.videos ? { videos: true } : {}) }).catch(() => ({ photos: [] as string[], items: undefined }));
+  // An app build from before videos answers only `photos`.
+  const items = answer.items ?? answer.photos.map((dataUrl) => ({ kind: 'image' as const, dataUrl }));
+  const files = await Promise.all(
+    items.map(async (item, index): Promise<File | null> => {
+      if (item.kind === 'image' && item.dataUrl) return new File([dataUrlToBlob(item.dataUrl)], `photo-${index + 1}.jpg`, { type: 'image/jpeg' });
+      if (item.kind === 'video' && item.path) {
+        const blob = await fetch(Capacitor.convertFileSrc(item.path))
+          .then((response) => (response.ok ? response.blob() : null))
+          .catch(() => null);
+        const type = item.type ?? 'video/quicktime';
+        return blob ? new File([blob], `video-${index + 1}.${type === 'video/mp4' ? 'mp4' : 'mov'}`, { type }) : null;
+      }
+      return null;
+    }),
+  );
+  return files.filter((file): file is File => file !== null);
 }

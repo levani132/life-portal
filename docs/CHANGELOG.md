@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Videos from your library in posts
+
+- A post can take a video from your phone's library, up to 30 seconds and 60 MB like one recorded
+  in the app. The place it was filmed is removed on your phone before it is sent; a longer or
+  larger video is refused with a message.
+
 ## 2026-12-04: Progress photos with the phone's own camera
 
 - In the app, progress photos are taken by the phone's own camera: full-quality photos, tap to

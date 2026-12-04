@@ -36,7 +36,7 @@ import { api, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
 import { mealContextNow } from '../lib/local-day';
-import { prepareImage, uploadMedia, type PreparedMedia } from '../lib/media';
+import { prepareImage, prepareLibraryVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { splitPostDraft } from '../lib/post-draft';
 import { draftProblem } from '../lib/offline/post-drafts';
 import { keepPostDraft } from '../lib/post-drafts';
@@ -277,7 +277,7 @@ export function PostComposer({
   /** The library: on iPhone the system picker directly (LP-180), elsewhere the file input. */
   const openLibrary = () => {
     if (!canPickNatively()) return library.current?.click();
-    void pickNativePhotos(Math.max(1, MAX_POST_MEDIA - attachments.length)).then((files) => {
+    void pickNativePhotos(Math.max(1, MAX_POST_MEDIA - attachments.length), { videos: true }).then((files) => {
       if (files.length) void addFiles(files);
     });
   };
@@ -285,9 +285,18 @@ export function PostComposer({
   async function addFiles(files: FileList | File[] | null) {
     if (!files) return;
     const room = MAX_POST_MEDIA - attachments.length;
-    const chosen = Array.from(files).filter((file) => file.type.startsWith('image/') || !file.type);
+    const chosen = Array.from(files).filter((file) => file.type.startsWith('image/') || file.type.startsWith('video/') || !file.type);
     if (chosen.length > room) setError(`A post can have up to ${MAX_POST_MEDIA} photos and videos.`);
     for (const file of chosen.slice(0, room)) {
+      // LP-181: a video from the library, within the same 30 seconds as one recorded here.
+      if (file.type.startsWith('video/')) {
+        try {
+          add(await prepareLibraryVideo(file));
+        } catch (caught) {
+          setError(caught instanceof Error ? caught.message : 'That video could not be read.');
+        }
+        continue;
+      }
       try {
         add(await prepareImage(file));
       } catch {
@@ -888,11 +897,11 @@ export function PostComposer({
           />
         </div>
       )}
-      {/* Photos only: a video from the library has no known length or origin. */}
+      {/* Photos and videos (LP-181); a video is held to the same 30 seconds as a recorded one. */}
       <input
         ref={library}
         type="file"
-        accept="image/*"
+        accept="image/*,video/mp4,video/quicktime,video/webm"
         multiple
         className="hidden"
         onChange={(event) => {

@@ -3,6 +3,7 @@ import AVKit
 import Capacitor
 import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// LP-179: the progress-photo camera, native. The web camera grabbed a frame from a video stream
 /// (about video quality, no focus or exposure for a still); this takes a real photo with the
@@ -30,14 +31,17 @@ public class LpCameraPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Files" menu), for the camera's glass library button. `{photos: [dataUrl]}`, JPEG, at most
     /// 2400 px on the long edge; none when the person cancels.
     @objc func pickPhotos(_ call: CAPPluginCall) {
-        let limit = max(1, min(call.getInt("limit") ?? 1, 10))
+        let limit = max(1, min(call.getInt("limit") ?? 1, 16))
+        let videos = call.getBool("videos") ?? false
         DispatchQueue.main.async {
             var configuration = PHPickerConfiguration()
-            configuration.filter = .images
+            configuration.filter = videos ? .any(of: [.images, .videos]) : .images
             configuration.selectionLimit = limit
+            // The original file for a video, not a re-encoded copy.
+            configuration.preferredAssetRepresentationMode = .current
             let controller = PHPickerViewController(configuration: configuration)
-            let picker = LpPhotoPicker { photos in
-                call.resolve(["photos": photos])
+            let picker = LpPhotoPicker { items in
+                call.resolve(["photos": items.compactMap { $0["dataUrl"] }, "items": items])
                 self.picker = nil
             }
             self.picker = picker
@@ -461,32 +465,63 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
     }
 }
 
-/// LP-180: collects the chosen photos as JPEG data URLs, in the order picked.
+/// LP-180: collects the chosen photos as JPEG data URLs and (LP-181) videos as files the page reads
+/// through Capacitor's file address (too large to send over the bridge as text), in the order
+/// picked. A video is copied out of the picker's temporary file, which is gone after the callback.
 final class LpPhotoPicker: NSObject, PHPickerViewControllerDelegate {
-    private let done: ([String]) -> Void
+    private let done: ([[String: String]]) -> Void
 
-    init(done: @escaping ([String]) -> Void) {
+    init(done: @escaping ([[String: String]]) -> Void) {
         self.done = done
     }
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
-        let providers = results.map(\.itemProvider).filter { $0.canLoadObject(ofClass: UIImage.self) }
-        if providers.isEmpty { return done([]) }
-        var photos = [String?](repeating: nil, count: providers.count)
+        if results.isEmpty { return done([]) }
+        LpPhotoPicker.clearOldVideos()
+        var items = [[String: String]?](repeating: nil, count: results.count)
         let lock = NSLock()
         let group = DispatchGroup()
-        for (index, provider) in providers.enumerated() {
+        for (index, result) in results.enumerated() {
+            let provider = result.itemProvider
             group.enter()
-            provider.loadObject(ofClass: UIImage.self) { object, _ in
-                let encoded = (object as? UIImage).flatMap(LpPhotoPicker.jpeg)
+            let store: ([String: String]?) -> Void = { item in
                 lock.lock()
-                photos[index] = encoded
+                items[index] = item
                 lock.unlock()
                 group.leave()
             }
+            if provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
+                provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { url, _ in
+                    guard let url else { return store(nil) }
+                    let ext = url.pathExtension.isEmpty ? "mov" : url.pathExtension.lowercased()
+                    let copy = FileManager.default.temporaryDirectory.appendingPathComponent("lp-picked-\(UUID().uuidString).\(ext)")
+                    do {
+                        try FileManager.default.copyItem(at: url, to: copy)
+                        store(["kind": "video", "path": copy.absoluteString, "type": ext == "mp4" || ext == "m4v" ? "video/mp4" : "video/quicktime"])
+                    } catch {
+                        store(nil)
+                    }
+                }
+            } else if provider.canLoadObject(ofClass: UIImage.self) {
+                provider.loadObject(ofClass: UIImage.self) { object, _ in
+                    let encoded = (object as? UIImage).flatMap(LpPhotoPicker.jpeg)
+                    store(encoded.map { ["kind": "image", "dataUrl": $0] })
+                }
+            } else {
+                store(nil)
+            }
         }
-        group.notify(queue: .main) { self.done(photos.compactMap { $0 }) }
+        group.notify(queue: .main) { self.done(items.compactMap { $0 }) }
+    }
+
+    /// Videos handed to the page earlier: read by now, so not kept.
+    private static func clearOldVideos() {
+        let folder = FileManager.default.temporaryDirectory
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix("lp-picked-") {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 
     static func jpeg(_ image: UIImage) -> String? {
