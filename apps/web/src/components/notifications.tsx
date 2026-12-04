@@ -13,6 +13,7 @@ import type {
   PushDeviceSummary,
 } from '@life-portal/shared-types';
 import { api, ApiError } from '../lib/api';
+import { useLiveConnected } from '../lib/live';
 import { useApi } from '../lib/hooks';
 import {
   enablePush,
@@ -85,9 +86,12 @@ export function NotificationsBridge({
     enabled ? '/notifications/config' : null,
   );
   const available = !!config.data?.available;
+  // LP-156: new Activity arrives over the live connection (app-shell re-reads it); with that up
+  // the count is only checked every 5 minutes, as a safety net.
+  const liveUp = useLiveConnected();
   const unseen = useApi<{ count: number; badge?: number }>(available ? UNSEEN_KEY : null, {
     revalidateOnFocus: true,
-    refreshInterval: 60000,
+    refreshInterval: liveUp ? 300_000 : 60_000,
   });
   const publicKey = config.data?.publicKey;
 
@@ -236,6 +240,7 @@ function BlockedHelp({ app = false }: { app?: boolean }) {
 /** Header bell with the unseen Activity count. */
 export function ActivityBell({ access }: { access: PortalState['access'] }) {
   const router = useRouter();
+  const liveUp = useLiveConnected();
   const config = useApi<NotificationsConfig>(
     pushAccess(access) ? '/notifications/config' : null,
   );
@@ -243,7 +248,7 @@ export function ActivityBell({ access }: { access: PortalState['access'] }) {
     config.data?.available ? UNSEEN_KEY : null,
     {
       revalidateOnFocus: true,
-      refreshInterval: 60000,
+      refreshInterval: liveUp ? 300_000 : 60_000,
     },
   );
   if (!config.data?.available) return null;

@@ -55,10 +55,29 @@ export class SharedWidgetsService {
       viewerAccess,
       friends,
     );
+    // LP-156: every permitted widget is built at once (each is several queries, and one after
+    // another they took seconds), together with Home's cards for them; then they are taken in
+    // display order until the preview is full, an all-private Food card using no slot.
+    const share = this.dashboard && this.training ? this.training.shares(ownerId) : Promise.resolve({ workouts: false, records: false });
+    const [built, cards] = await Promise.all([
+      Promise.all(ids.map((id) => this.widget(id, ownerId, today, settings))),
+      this.dashboard && ids.length
+        ? share.then((shares) => this.dashboard!.portalCards(ownerId, today, ids, shares)).catch(() => new Map())
+        : Promise.resolve(new Map()),
+    ]);
     const widgets: SharedWidget[] = [];
-    // Fetch in display order until the permitted preview is full; an all-private Food card
-    // does not consume a slot, and later widgets are not fetched needlessly.
-    for (const id of ids) {
+    for (const widget of built) {
+      if (!widget) continue;
+      const card = cards.get(widget.module);
+      widgets.push(card ? { ...widget, card } : widget);
+      if (widgets.length >= limit) break;
+    }
+    return widgets;
+  }
+
+  /** One widget's preview, or null when it has nothing to show yet. */
+  private async widget(id: SharedWidget['module'], ownerId: string, today: string, settings: Awaited<ReturnType<SharedWidgetsService['sharingContext']>>['settings']): Promise<SharedWidget | null> {
+    {
       let title = '';
       let stats: SharedStat[] = [];
       let hasDiary = false;
@@ -67,8 +86,7 @@ export class SharedWidgetsService {
         title = 'Food';
         const profile = await this.nutrition.profile(ownerId);
         hasDiary = profile.shareDiary === true;
-        stats = await this.nutrition.sharedStats(ownerId, today, profile);
-        food = await this.nutrition.portalFood(ownerId, today, profile);
+        [stats, food] = await Promise.all([this.nutrition.sharedStats(ownerId, today, profile), this.nutrition.portalFood(ownerId, today, profile)]);
       }
       let training: PortalTraining | undefined;
       if (id === 'training' && this.training) {
@@ -194,29 +212,18 @@ export class SharedWidgetsService {
         ];
       }
       // Food and Training show their own parts even before there is a figure to put in a stat.
-      if (stats.length || hasDiary || food || training)
-        widgets.push({
-          module: id,
-          title,
-          audience: settings.moduleVisibility![id]!,
-          stats,
-          ...(hasDiary ? { hasDiary: true } : {}),
-          size: portalSize(settings.portalSizes?.[id], id).size,
-          ...(food ? { food } : {}),
-          ...(training ? { training } : {}),
-        });
-      if (widgets.length >= limit) break;
+      if (!(stats.length || hasDiary || food || training)) return null;
+      return {
+        module: id,
+        title,
+        audience: settings.moduleVisibility![id]!,
+        stats,
+        ...(hasDiary ? { hasDiary: true } : {}),
+        size: portalSize(settings.portalSizes?.[id], id).size,
+        ...(food ? { food } : {}),
+        ...(training ? { training } : {}),
+      };
     }
-    // Spec 046: each widget also carries Home's own card, minus what is not shared.
-    if (this.dashboard && widgets.length) {
-      const share = this.training ? await this.training.shares(ownerId) : { workouts: false, records: false };
-      const cards = await this.dashboard.portalCards(ownerId, today, widgets.map((widget) => widget.module), share).catch(() => new Map());
-      for (const widget of widgets) {
-        const card = cards.get(widget.module);
-        if (card) widget.card = card;
-      }
-    }
-    return widgets;
   }
   private async sharingContext(
     ownerId: string,

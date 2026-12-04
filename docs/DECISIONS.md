@@ -3811,3 +3811,9 @@ ran 145-160 queries a page. Calls needing 3 queries then waited 1-4 s behind the
 
 Locally, with 24 posts by 4 authors: For You 145 → 61 queries, Explore 140 → 37, a Friends page
 of 12 posts 37 with no per-card calls after it.
+
+LP-156, the second pass (same day): your own portal (`/social/me`, about 3 s in production) built
+each shared widget one after another and then Home's card for each; they are now built at once,
+with the cards alongside, and taken in display order as before. The bell's count re-read every
+minute although the live connection already announces new Activity; with it connected the count
+is a five-minute safety check, like the friend-request count (LP-173).
