@@ -1,7 +1,8 @@
 'use client';
-import { registerPlugin } from '@capacitor/core';
-import type { WidgetSnapshot } from '@life-portal/shared-types';
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { WidgetColours, WidgetSnapshot } from '@life-portal/shared-types';
 import { api, onSuccessfulWrite, tokens } from './api';
+import { revalidate } from './hooks';
 import { todayLocal } from './local-day';
 import { nativePluginAvailable } from './native';
 
@@ -13,9 +14,16 @@ import { nativePluginAvailable } from './native';
 interface LpWidgetsPlugin {
   update(options: { snapshot: string }): Promise<void>;
   clear(): Promise<void>;
+  /** A food was logged with a widget's button: what is on screen is fetched again. */
+  addListener(event: 'widgetLogged', listener: () => void): Promise<PluginListenerHandle>;
+  /** Start or + on a widget: open this screen (an app path, e.g. `/nutrition?log=1`). */
+  addListener(event: 'widgetOpen', listener: (data: { path: string }) => void): Promise<PluginListenerHandle>;
 }
 const LpWidgets = registerPlugin<LpWidgetsPlugin>('LpWidgets');
 const available = () => nativePluginAvailable('LpWidgets');
+
+/** LP-143: the food widget's + opens `/nutrition?log=1`; Food, already mounted, is told too. */
+export const WIDGET_LOG_EVENT = 'lp:widget-log-food';
 
 let running: Promise<void> | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -25,7 +33,7 @@ export function refreshWidgets(): Promise<void> {
   if (!available() || !tokens.present) return Promise.resolve();
   running ??= api
     .get<WidgetSnapshot>(`/widgets/today?today=${todayLocal()}`)
-    .then((snapshot) => LpWidgets.update({ snapshot: JSON.stringify(snapshot) }))
+    .then((snapshot) => LpWidgets.update({ snapshot: JSON.stringify({ ...snapshot, colours: themeColours() }) }))
     .catch(() => undefined)
     .finally(() => {
       running = null;
@@ -46,9 +54,18 @@ export function clearWidgets(): void {
 }
 
 /** Starts the refreshing; returns the way to stop it. Mounted once by the native shell. */
-export function startWidgetSync(): () => void {
+export function startWidgetSync(open: (path: string) => void): () => void {
   if (!available()) return () => undefined;
   void refreshWidgets();
+  const handles = [
+    LpWidgets.addListener('widgetLogged', () => {
+      void revalidate('/nutrition');
+      soon();
+    }),
+    LpWidgets.addListener('widgetOpen', ({ path }) => {
+      if (path.startsWith('/') && !path.startsWith('//')) open(path);
+    }),
+  ];
   const visibility = () => void refreshWidgets();
   document.addEventListener('visibilitychange', visibility);
   const stopWrites = onSuccessfulWrite((_method, path) => {
@@ -59,5 +76,23 @@ export function startWidgetSync(): () => void {
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', visibility);
     stopWrites();
+    for (const handle of handles) void handle.then((h) => h.remove()).catch(() => undefined);
   };
+}
+
+/** The theme's colours on screen now, as `r g b`, so the widgets match the app (LP-143). */
+function themeColours(): WidgetColours | undefined {
+  const style = getComputedStyle(document.documentElement);
+  const read = (name: string) => style.getPropertyValue(name).trim();
+  const colours = {
+    accent: read('--accent'),
+    kcal: read('--macro-kcal'),
+    protein: read('--macro-protein'),
+    carb: read('--macro-carbs'),
+    fat: read('--macro-fat'),
+    food: read('--train-legs-solid'),
+    training: read('--train-arms-solid'),
+    danger: read('--danger-solid'),
+  };
+  return Object.values(colours).every((value) => /^\d{1,3} \d{1,3} \d{1,3}$/.test(value)) ? colours : undefined;
 }

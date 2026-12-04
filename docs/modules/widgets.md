@@ -1,8 +1,14 @@
 # Widgets (LP-143)
 
-The phone's home-screen and lock-screen widgets: **Today's food** (calories left as a ring,
-protein, the logging streak; on a wide Android widget or the iPhone's medium size also the next
-workout) and **Next workout** (the next planned workout, this week's count, the week streak).
+The phone's home-screen and lock-screen widgets, laid out like the app's Home cards:
+
+- **Food**: the four rings (calories, protein, carbs, fat) in the theme's macro colours (narrow:
+  the calories ring and three bars, like the half-width card), **+** to open the app's log sheet,
+  and one-tap **quick-log** buttons for the foods most logged at the current meal.
+- **Training**: with no workout open, the next plan workout, the week and **Start** (opens the app,
+  which builds the workout's sets and starts it, then the widget takes over). While a workout is
+  open: the exercise and set, **− / +** on the next set's weight (2.5 kg / 5 lb) and reps, **Set
+  done**, and the rest counting down with **−15 / +15 s**, until the workout ends.
 
 ## Data flow
 
@@ -30,17 +36,47 @@ GET /widgets/today?today=  →  web app (lib/native-widgets.ts)  →  LpWidgets 
 - Taps open `https://lifeportal.one/nutrition` or `/training`, which the app routes like any link
   to its own site (`appUrlOpen`, `inAppPath`).
 
+## Buttons
+
+- **Quick log** sends `POST /nutrition/entries` from the phone with the offline outbox's key (a
+  token that may only write Food, Training and Social), with a device id and an idempotency key.
+  The widget adds the food to its numbers at once; a send that fails is kept and sent again when
+  the app opens or on the next tap, never twice. The app is then told (`widgetLogged`) to refresh.
+  The foods come from `GET /widgets/today`'s `quickLog` (`NutritionService.quickLog()`: the three
+  most logged per meal in 30 days, the amount last logged, archived foods left out); the meal is
+  picked by the time of day like the app's `defaultSlot`.
+- **Workout buttons** reuse the Live Activity / workout notification machinery (LP-135/136):
+  Set done logs the next planned set with the workout's key; ±15 s moves the rest end and is
+  passed to the page (`restMore` / `restLess`) so its own timer agrees. **− / +** never reach the
+  page: the phone keeps the chosen weight and reps per workout exercise (`overrides`) and applies
+  them to the planned sets the page sends, and to what the lock screen says, until the workout
+  ends. The planned sets and the workout's key are now kept in the app's own storage (never the
+  App Group), so the buttons work after the system closed the app.
+- **Start** and **+** open `/training?start=<planId>.<planWorkoutId>` and `/nutrition?log=1`.
+  Training and Food are mounted tabs, so the shell also sends `WIDGET_START_EVENT` /
+  `WIDGET_LOG_EVENT`. On iOS 17+ they are an `openAppWhenRun` intent (`LpOpenIntent`, which also
+  works in the small size); the app hands the path over with `widgetOpen`.
+- **Colours** come from the theme on screen (`WidgetColours`, read from the CSS roles and sent
+  with the snapshot by the app, never by the API).
+
 ## Native
 
 - **iOS**: the widgets live in the existing `LiveWorkout` extension's bundle
   (`LiveWorkout/LpHomeWidgets.swift`); `App/LpWidgetData.swift` (both targets) holds the snapshot
-  type and the App Group store `group.one.lifeportal.app` (entitlement on the app and the
-  extension); `App/LpWidgetsPlugin.swift` writes it and reloads timelines only when it changed.
-  Families: small, medium, and the lock screen's circular, rectangular and inline.
-- **Android**: `LpTodayWidget` and `LpWorkoutWidget` (`AppWidgetProvider`, `RemoteViews`), the ring
-  drawn as a bitmap, colours in `res/values(-night)/lp_widgets.xml` so they follow dark mode;
-  `LpWidgetData` stores and parses the snapshot; `LpWidgetsPlugin` writes it and redraws. Android
-  phones have no lock-screen widgets.
+  and open-workout types, the App Group store `group.one.lifeportal.app` (entitlement on the app
+  and the extension) and the intents; `App/LpWidgetsPlugin.swift` writes the snapshot and sends
+  quick logs (`LpQuickLog`). Buttons are `LiveActivityIntent`s so they run in the app's process,
+  which holds the keys; `AppDelegate` wires them. Buttons need iOS 17; on 16 the widgets show
+  without them. Food: small, medium, large and the three lock-screen families; Training: small,
+  medium and the lock screen. The timeline adds entries when a rest ends and when the meal
+  changes.
+- **Android**: `LpTodayWidget` and `LpWorkoutWidget` (`AppWidgetProvider`, `RemoteViews`); the
+  rings and bars are drawn as one bitmap, the clocks are `Chronometer`s the system ticks, colours
+  in `res/values(-night)/lp_widgets.xml` follow dark mode. `LpWidgetData` stores the snapshot and
+  sends quick logs (`LpWidgetReceiver`); the workout buttons go to `LpLiveWorkoutReceiver`, with
+  `LpWorkoutAdjust` for − / + and ±15 s; the workout notification's state is kept in preferences
+  and redraws the widget on every change. − / + show from two columns wide. Android phones have
+  no lock-screen widgets.
 
 ## Privacy
 

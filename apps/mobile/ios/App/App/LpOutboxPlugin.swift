@@ -136,27 +136,49 @@ enum LpOutboxSender {
         }
     }
 
-    /// True when nothing is left for later (all sent, or something needs the person).
-    static func send() async -> Bool {
-        guard let tokenText = defaults.string(forKey: "lp.outbox.tokenUrl"), let tokenUrl = URL(string: tokenText),
-              let apiBase = defaults.string(forKey: "lp.outbox.apiBase"), let key = keychainRead() else { return true }
-        var items = load()
-        if items.isEmpty { return true }
+    enum TokenAnswer {
+        case token(String, apiBase: String)
+        /// No key on this phone, or the key was refused (signed out): nothing can be sent.
+        case none
+        /// No answer (offline) or a server error: try later.
+        case later
+    }
 
+    /// Trades the key for a short token that may only send Training, Food and Social writes.
+    /// Also used by the widgets' buttons (LP-143).
+    static func accessToken() async -> TokenAnswer {
+        guard let tokenText = defaults.string(forKey: "lp.outbox.tokenUrl"), let tokenUrl = URL(string: tokenText),
+              let apiBase = defaults.string(forKey: "lp.outbox.apiBase"), let key = keychainRead() else { return .none }
         var tokenRequest = URLRequest(url: tokenUrl, timeoutInterval: 20)
         tokenRequest.httpMethod = "POST"
         tokenRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         tokenRequest.setValue(key, forHTTPHeaderField: "x-sync-key")
         tokenRequest.httpBody = Data("{}".utf8)
         guard let (tokenData, tokenResponse) = try? await URLSession.shared.data(for: tokenRequest),
-              let tokenStatus = (tokenResponse as? HTTPURLResponse)?.statusCode else { return false }
+              let tokenStatus = (tokenResponse as? HTTPURLResponse)?.statusCode else { return .later }
         if tokenStatus == 401 {
             // Signed out: nothing more from here until the app gives a new key.
             keychainRemove()
-            return true
+            return .none
         }
         guard tokenStatus == 200,
-              let token = (try? JSONSerialization.jsonObject(with: tokenData) as? [String: Any])?["accessToken"] as? String else { return false }
+              let token = (try? JSONSerialization.jsonObject(with: tokenData) as? [String: Any])?["accessToken"] as? String else { return .later }
+        return .token(token, apiBase: apiBase)
+    }
+
+    /// True when nothing is left for later (all sent, or something needs the person).
+    static func send() async -> Bool {
+        var items = load()
+        if items.isEmpty { return true }
+        let token: String
+        let apiBase: String
+        switch await accessToken() {
+        case .none: return true
+        case .later: return false
+        case let .token(value, base):
+            token = value
+            apiBase = base
+        }
 
         while let item = items.first, !Task.isCancelled {
             guard let path = item["path"] as? String, let url = URL(string: apiBase + path), let id = item["id"] as? String else {

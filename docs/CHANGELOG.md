@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-04: Widgets you can use, not just look at
+
+- **Food** now looks like the app's card: calories, protein, carbs and fat as rings in your
+  theme's colours, **+** to log, and one-tap buttons for the foods you log most at this meal.
+- **Training** has **Start**, and once a workout is going it becomes the workout: **Set done**, the
+  rest counting down with **−15 / +15 s**, and **− / +** to change the next set's weight and reps
+  (kept for the rest of that exercise). The lock screen follows along.
+
 ## 2026-12-04: Widgets on your home screen and lock screen
 
 - **Today's food**: calories left as a ring, protein and your logging streak (and, on a wider

@@ -13,6 +13,8 @@ import { TrainingSummaryService } from '../training/summary.service';
 
 /** A streak longer than this shows as this (the query looks back a year). */
 const STREAK_LOOKBACK_DAYS = 400;
+/** Quick-log buttons come from the foods logged in this many days. */
+const QUICK_LOG_DAYS = 30;
 
 /**
  * LP-143: the numbers for the phone's widgets, in one small read. Only the person's own figures,
@@ -40,7 +42,11 @@ export class WidgetsService {
   }
 
   private async food(userId: string, today: string): Promise<WidgetSnapshot['food']> {
-    const [summary, days] = await Promise.all([this.nutrition.summary(userId, today), this.nutrition.loggedDays(userId, addDays(today, -STREAK_LOOKBACK_DAYS), today)]);
+    const [summary, days, quickLog] = await Promise.all([
+      this.nutrition.summary(userId, today),
+      this.nutrition.loggedDays(userId, addDays(today, -STREAK_LOOKBACK_DAYS), today),
+      this.nutrition.quickLog(userId, addDays(today, -QUICK_LOG_DAYS), today),
+    ]);
     const loggedToday = days.includes(today);
     // An empty morning does not break the streak yet: it counts up to yesterday until today is logged.
     const streak = loggingStreak(days, loggedToday ? today : addDays(today, -1)).current;
@@ -49,8 +55,13 @@ export class WidgetsService {
       ...(summary.targetKcal ? { targetKcal: Math.round(summary.targetKcal) } : {}),
       proteinEatenG: Math.round(summary.proteinEatenG),
       ...(summary.proteinTargetG ? { proteinTargetG: Math.round(summary.proteinTargetG) } : {}),
+      carbEatenG: Math.round(summary.carbEatenG),
+      ...(summary.carbTargetG ? { carbTargetG: Math.round(summary.carbTargetG) } : {}),
+      fatEatenG: Math.round(summary.fatEatenG),
+      ...(summary.fatTargetG ? { fatTargetG: Math.round(summary.fatTargetG) } : {}),
       loggingStreakDays: streak,
       loggedToday,
+      quickLog,
     };
   }
 
@@ -60,7 +71,7 @@ export class WidgetsService {
       workoutsThisWeek: summary.workoutsThisWeek,
       streakWeeks,
       inProgress: Boolean(summary.openSessionId),
-      ...(summary.nextPlanWorkout ? { next: { planName: summary.nextPlanWorkout.planName, workoutName: summary.nextPlanWorkout.workoutName } } : {}),
+      ...(summary.nextPlanWorkout ? { next: { ...summary.nextPlanWorkout } } : {}),
     };
   }
 }

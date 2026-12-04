@@ -95,6 +95,7 @@ import { unsavedCount } from '../../lib/offline/nutrition-overlay';
 import { revalidate, useAction, useApi } from '../../lib/hooks';
 import { mealContextNow } from '../../lib/local-day';
 import { newPostHref } from '../../lib/new-post';
+import { WIDGET_LOG_EVENT } from '../../lib/native-widgets';
 
 const SLOT_LABELS: Record<MealSlot, string> = {
   breakfast: 'Breakfast',
@@ -156,6 +157,14 @@ function Nutrition() {
       setLogging({ slot: mealContextNow().slot });
       window.history.replaceState(null, '', window.location.pathname);
     }
+    // LP-143: the food widget's + while Food is already mounted (tabs never unmount).
+    const openLog = () => {
+      setTab('today');
+      setLogging({ slot: mealContextNow().slot });
+      window.history.replaceState(null, '', window.location.pathname);
+    };
+    window.addEventListener(WIDGET_LOG_EVENT, openLog);
+    return () => window.removeEventListener(WIDGET_LOG_EVENT, openLog);
   }, []);
 
   useEffect(() => {

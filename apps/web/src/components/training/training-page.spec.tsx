@@ -26,6 +26,7 @@ jest.mock('../../lib/training-offline', () => ({
     isLoading: false,
   }),
   useSessionDetail: (id: string) => ({ data: { id } }),
+  useStartWorkout: () => ({ start: jest.fn(), error: null }),
 }));
 jest.mock('../../lib/training', () => ({
   ...jest.requireActual('../../lib/training'),

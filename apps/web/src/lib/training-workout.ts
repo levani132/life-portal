@@ -190,6 +190,15 @@ export const OPEN_WORKOUT_EVENT = 'training:open-workout';
  * Training page stays mounted (a tab root), so a link alone would not change its tab.
  */
 export const OPEN_PLAN_EVENT = 'lp:open-training-plan';
+/**
+ * LP-143: the phone's workout widget's Start opens `/training?start=<planId>.<planWorkoutId>`;
+ * the Training page starts that workout (as Home's Play does) and drops the parameter.
+ */
+export const WIDGET_START_EVENT = 'lp:widget-start-workout';
+export function widgetStartFrom(search: string): { planId: string; planWorkoutId: string } | null {
+  const [planId, planWorkoutId] = (new URLSearchParams(search).get('start') ?? '').split('.');
+  return planId && planWorkoutId && /^[a-z0-9-]{6,64}$/i.test(planId) && /^[a-z0-9-]{6,64}$/i.test(planWorkoutId) ? { planId, planWorkoutId } : null;
+}
 export function openTrainingPlan(push: (path: string) => void, planId: string): void {
   push(`/training?plan=${planId}`);
   // After the address has changed, so the Plans screen reads the plan from it.

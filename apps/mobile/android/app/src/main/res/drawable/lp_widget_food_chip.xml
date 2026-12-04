@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LP-143: a quick-log food and the + on the Food widget. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/lp_widget_food_chip" />
+    <corners android:radius="14dp" />
+</shape>

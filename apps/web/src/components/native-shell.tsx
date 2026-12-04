@@ -9,7 +9,8 @@ import { NATIVE_BUILD, SITE_URL } from '../lib/native-build';
 import { startLiveUpdates } from '../lib/live-update';
 import { startTextScale } from '../lib/text-scale';
 import { startKeyboardReveal } from '../lib/keyboard-reveal';
-import { startWidgetSync } from '../lib/native-widgets';
+import { WIDGET_LOG_EVENT, startWidgetSync } from '../lib/native-widgets';
+import { WIDGET_START_EVENT } from '../lib/training-workout';
 
 /**
  * LP-70: inside the native app, marks the page (`<html data-native="ios|android">`, for styles;
@@ -26,7 +27,7 @@ export function NativeShell() {
     if (!nativePlatform()) return;
     const open = (address: string | undefined) => {
       const path = address ? inAppPath(address, SITE_URL) : null;
-      if (path) router.push(path);
+      if (path) openWidgetPath(router, path);
     };
     let removed = false;
     let remove: (() => Promise<void>) | undefined;
@@ -47,7 +48,7 @@ export function NativeShell() {
   }, [router]);
 
   // LP-143: the home-screen and lock-screen widgets are kept up to date while the app runs.
-  useEffect(() => startWidgetSync(), []);
+  useEffect(() => startWidgetSync((path) => openWidgetPath(router, path)), [router]);
 
   // LP-134: a tapped notification in the Android app opens its screen.
   useEffect(() => onNativePushTap((path) => router.push(path)), [router]);
@@ -124,4 +125,14 @@ export function androidBack(canGoBack: boolean, leave: () => void): void {
   }
   if (canGoBack && window.history.length > 1) window.history.back();
   else leave();
+}
+
+/**
+ * Opens one of the app's screens. LP-143: the widgets' Start and + open screens that are already
+ * mounted (tabs never unmount), so those are told as well.
+ */
+function openWidgetPath(router: { push: (path: string) => void }, path: string) {
+  router.push(path);
+  if (path.startsWith('/training?start=')) window.setTimeout(() => window.dispatchEvent(new Event(WIDGET_START_EVENT)), 50);
+  if (path.startsWith('/nutrition?log=1')) window.setTimeout(() => window.dispatchEvent(new Event(WIDGET_LOG_EVENT)), 50);
 }

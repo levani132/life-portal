@@ -9,8 +9,11 @@
     <color name="lp_widget_blue">#1E9BD7</color>
     <color name="lp_widget_red">#E25555</color>
     <color name="lp_widget_amber">#D9930B</color>
-    <string name="lp_widget_today_label">Today’s food</string>
-    <string name="lp_widget_today_description">Calories left, protein and your logging streak</string>
-    <string name="lp_widget_workout_label">Next workout</string>
-    <string name="lp_widget_workout_description">Your next planned workout and week streak</string>
+    <string name="lp_widget_today_label">Food</string>
+    <string name="lp_widget_today_description">Today’s calories and macros, with one-tap logging of the foods you eat most</string>
+    <string name="lp_widget_workout_label">Training</string>
+    <string name="lp_widget_workout_description">Start your next workout, then log sets and run your rest from here</string>
+    <color name="lp_widget_training">#7C3AED</color>
+    <color name="lp_widget_chip">#1A7C3AED</color>
+    <color name="lp_widget_food_chip">#1A047857</color>
 </resources>

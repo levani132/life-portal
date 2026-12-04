@@ -9,7 +9,9 @@ import { nativePluginAvailable } from './native';
  * Dynamic Island), on Android an ongoing notification (a Live Update on Android 16). The web app
  * decides what it says (`liveWorkoutState`) and sends it on every change; the phone draws it and
  * ticks the clocks itself (elapsed time, the rest countdown), and sends the buttons back:
- * `setDone`, `addRest` (+30 s) and `open`.
+ * `setDone`, `addRest` (+30 s), `restMore` / `restLess` (±15 s, LP-143's widget) and `open`. The
+ * widget's weight and reps − / + are kept by the phone for the rest of that exercise's sets and
+ * never reach the page: the sets they log say what was lifted.
  */
 export interface LiveWorkoutState {
   sessionId: string;
@@ -34,12 +36,23 @@ export interface LiveWorkoutState {
    * The phone logs Set done itself (the page is asleep while the phone is locked): where, with
    * this workout's key, and the next sets as planned. Without it, Set done is handed to the page.
    */
-  lockScreen?: { url: string; key: string; steps: LiveWorkoutStep[] };
+  lockScreen?: {
+    url: string;
+    key: string;
+    steps: LiveWorkoutStep[];
+    /** LP-143: how the phone writes a weight it changed with the widget's − / + ("62.5 kg"). */
+    unit?: 'kg' | 'lb';
+  };
 }
 
 /** One press of Set done, worked out ahead (`lockScreenSteps`). */
 export interface LiveWorkoutStep {
   workoutExerciseId: string;
+  /**
+   * LP-143: what the set records, so the phone's widget offers − / + for weight only on
+   * weight × reps sets and for reps only where there are reps.
+   */
+  measure?: string;
   /** The set, as `POST /training/live-workout/sets` takes it; the phone adds `loggedAt`. */
   body: Record<string, unknown> & { requestId: string; id: string };
   /** What the lock screen shows once it is logged. */
@@ -50,7 +63,10 @@ export interface LiveWorkoutStep {
  * `setLogged`: the phone logged a set itself; the page only needs to fetch the workout again.
  * `setDone`: the phone could not (no key, or offline), so the page logs it.
  */
-export type LiveWorkoutAction = 'setDone' | 'setLogged' | 'addRest' | 'open';
+export type LiveWorkoutAction = 'setDone' | 'setLogged' | 'addRest' | 'restMore' | 'restLess' | 'open';
+
+/** LP-143: the home-screen widget's ±15 s on a running rest (the in-app timer's steps). */
+export const WIDGET_REST_STEP = 15;
 
 interface LpLiveWorkoutPlugin {
   update(state: LiveWorkoutState): Promise<void>;

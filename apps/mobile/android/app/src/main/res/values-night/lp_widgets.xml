@@ -8,4 +8,7 @@
     <color name="lp_widget_blue">#3BBBF8</color>
     <color name="lp_widget_red">#F87171</color>
     <color name="lp_widget_amber">#FBBF24</color>
+    <color name="lp_widget_training">#8B5CF6</color>
+    <color name="lp_widget_chip">#338B5CF6</color>
+    <color name="lp_widget_food_chip">#3337D69B</color>
 </resources>

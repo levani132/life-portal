@@ -72,25 +72,32 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
             return plain
         }
         let firstRequest = (steps.first?["body"] as? [String: Any])?["requestId"] as? String
+        let unit = lockObject?["unit"] as? String ?? "kg"
         let lock: LiveWorkoutLockScreen? = {
             guard let lockObject, let text = lockObject["url"] as? String, let url = URL(string: text),
                   let key = lockObject["key"] as? String else { return nil }
-            return LiveWorkoutLockScreen(sessionId: sessionId, url: url, key: key, steps: steps)
+            return LiveWorkoutLockScreen(sessionId: sessionId, url: url, key: key, steps: steps, unit: unit)
         }()
+        let startedAt = Self.date(call.getString("startedAt")) ?? Date()
+        let paused = call.getBool("paused") ?? false
+        let elapsedSeconds = call.getInt("elapsedSeconds")
+        let setLabel = call.getString("setLabel")
+        let restStartedAt = Self.date(call.getString("restStartedAt"))
+        let canLogSet = call.getBool("canLogSet") ?? false
         askForAlertsOnce(resting: restEndsAt != nil)
         let state: Any? = {
             guard #available(iOS 16.2, *) else { return nil }
             return LiveWorkoutAttributes.ContentState(
                 title: title,
-                startedAt: Self.date(call.getString("startedAt")) ?? Date(),
+                startedAt: startedAt,
                 exercise: exercise,
-                setLabel: call.getString("setLabel"),
+                setLabel: setLabel,
                 restEndsAt: restEndsAt,
-                canLogSet: call.getBool("canLogSet") ?? false,
-                paused: call.getBool("paused"),
-                elapsedSeconds: call.getInt("elapsedSeconds"),
+                canLogSet: canLogSet,
+                paused: paused,
+                elapsedSeconds: elapsedSeconds,
                 setDetail: call.getString("setDetail"),
-                restStartedAt: Self.date(call.getString("restStartedAt"))
+                restStartedAt: restStartedAt
             )
         }()
         Task { @MainActor in
@@ -100,11 +107,23 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["shown": true])
                 return
             }
-            LiveWorkoutBridge.lockScreen = lock
+            // LP-143: weights and reps chosen on the widget stay on that exercise's planned sets.
+            if LiveWorkoutBridge.lockScreen?.sessionId != sessionId { LiveWorkoutBridge.overrides = [:] }
+            var adjusted = lock
+            if let planned = lock { adjusted?.steps = LiveWorkoutBridge.applyOverrides(planned.steps, unit: planned.unit) }
+            LiveWorkoutBridge.lockScreen = adjusted
+            let setDetail = adjusted.flatMap { LiveWorkoutBridge.nextDetail($0) } ?? call.getString("setDetail")
             LiveWorkoutAlerts.schedule(at: restEndsAt, next: exercise ?? title)
-            if #available(iOS 16.2, *), let state = state as? LiveWorkoutAttributes.ContentState {
+            if #available(iOS 16.2, *), var state = state as? LiveWorkoutAttributes.ContentState {
+                state.setDetail = setDetail
                 await LiveWorkoutActivities.show(sessionId: sessionId, state: state)
             }
+            let (weightAdjustable, repsAdjustable) = LiveWorkoutBridge.adjustable(adjusted)
+            LpWidgetStore.writeWorkout(LpWidgetWorkout(
+                sessionId: sessionId, title: title, startedAt: startedAt, paused: paused, elapsedSeconds: elapsedSeconds,
+                exercise: exercise, setLabel: setLabel, setDetail: setDetail, restEndsAt: restEndsAt, restStartedAt: restStartedAt,
+                canLogSet: canLogSet, weightAdjustable: weightAdjustable, repsAdjustable: repsAdjustable
+            ))
             LiveWorkoutBridge.updates += 1
             call.resolve(["shown": state != nil])
         }
@@ -115,6 +134,8 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
         Task { @MainActor in
             LiveWorkoutBridge.lockScreen = nil
             LiveWorkoutBridge.logged = []
+            LiveWorkoutBridge.overrides = [:]
+            LpWidgetStore.writeWorkout(nil)
             if #available(iOS 16.2, *) { await LiveWorkoutActivities.endAll() }
             call.resolve()
         }

@@ -1,6 +1,6 @@
 import { HealthService } from './health.service';
 import { activityTargets, applyPlanTargets, combinePlanRules, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
-import type { PlanRule } from '@life-portal/shared-types';
+import type { PlanRule, WidgetQuickFood } from '@life-portal/shared-types';
 
 /** The fields of a followed meal plan these targets read. */
 interface FollowedPlanRow {
@@ -786,6 +786,48 @@ export class NutritionService {
    * once per (weigh-in in effect, age) pair, not once per day. Empty when nothing was logged, and
    * then no profile is read or created.
    */
+  /**
+   * LP-143: the foods most logged at each meal from `from` to `to`, at most `limit` each, with the
+   * amount last logged and what that comes to (from the food's numbers at that log). Archived and
+   * deleted foods are left out.
+   */
+  async quickLog(userId: string, from: string, to: string, limit = 3): Promise<Partial<Record<'breakfast' | 'lunch' | 'dinner' | 'snack', WidgetQuickFood[]>>> {
+    const rows = await this.entries
+      .find({ userId, day: { $gte: from, $lte: to }, slot: { $in: ['breakfast', 'lunch', 'dinner', 'snack'] } })
+      .sort({ day: -1, createdAt: -1 })
+      .select('slot foodId amount unit facts')
+      .limit(2000)
+      .lean<{ slot: 'breakfast' | 'lunch' | 'dinner' | 'snack'; foodId: string; amount: number; unit: 'g' | 'ml'; facts: MealEntryDto['facts'] }[]>();
+    if (!rows.length) return {};
+    const names = new Map(
+      (await this.foods.find({ _id: { $in: [...new Set(rows.map((row) => row.foodId))] }, userId, archived: { $ne: true } }).select('name').lean<{ _id: unknown; name: string }[]>()).map(
+        (food) => [String(food._id), food.name],
+      ),
+    );
+    const live = new Set(names.keys());
+    const bySlot = new Map<string, Map<string, { count: number; latest: (typeof rows)[number] }>>();
+    for (const row of rows) {
+      if (!live.has(row.foodId)) continue;
+      const slot = bySlot.get(row.slot) ?? new Map();
+      bySlot.set(row.slot, slot);
+      const seen = slot.get(row.foodId);
+      // Rows come newest first, so the first one seen is the amount last logged.
+      if (seen) seen.count += 1;
+      else slot.set(row.foodId, { count: 1, latest: row });
+    }
+    const out: Partial<Record<'breakfast' | 'lunch' | 'dinner' | 'snack', WidgetQuickFood[]>> = {};
+    for (const [slot, foods] of bySlot) {
+      out[slot as 'breakfast'] = [...foods.entries()]
+        .sort((a, b) => b[1].count - a[1].count)
+        .slice(0, limit)
+        .map(([foodId, { latest }]) => {
+          const totals = entryTotals(latest.amount, latest.facts);
+          return { foodId, name: names.get(foodId) ?? 'Food', amount: latest.amount, unit: latest.unit, energyKcal: Math.round(totals.energyKcal), proteinMg: Math.round(totals.proteinMg), carbMg: Math.round(totals.carbMg), fatMg: Math.round(totals.fatMg) };
+        });
+    }
+    return out;
+  }
+
   /** LP-143: the days from `from` to `to` with at least one entry. */
   async loggedDays(userId: string, from: string, to: string): Promise<string[]> {
     return (await this.entries.distinct('day', { userId, day: { $gte: from, $lte: to } })) as string[];

@@ -54,7 +54,8 @@ class LpLiveWorkoutPlugin : Plugin() {
 
     @PluginMethod
     fun update(call: PluginCall) {
-        val state = call.data
+        // LP-143: weights and reps chosen on the widget stay on that exercise's planned sets.
+        val state = LpWorkoutAdjust.apply(context, call.data)
         // A page that has not caught up with a set logged from here would undo it on screen.
         val first = state.optJSONObject("lockScreen")?.optJSONArray("steps")?.optJSONObject(0)?.optJSONObject("body")?.optString("requestId")
         if (first != null && first in logged) {
@@ -84,8 +85,10 @@ class LpLiveWorkoutPlugin : Plugin() {
         NotificationManagerCompat.from(context).cancel(ONGOING)
         cancelRestAlarm(context)
         stopRestTimer()
-        lastState = null
+        remember(context, null)
         logged.clear()
+        LpWorkoutAdjust.clear(context)
+        LpWorkoutWidget.redraw(context)
         call.resolve()
     }
 
@@ -133,8 +136,29 @@ class LpLiveWorkoutPlugin : Plugin() {
 
     companion object {
         var instance: LpLiveWorkoutPlugin? = null
-        /** What the page last sent, so a set logged from here can be drawn without it. */
+        /**
+         * What the page last sent, so a set logged from here can be drawn without it. Kept in the
+         * app's own preferences (LP-143), so the widget's buttons work after Android closed the app:
+         * call [restore] first where the process may be new.
+         */
         @Volatile var lastState: JSObject? = null
+        @Volatile private var restored = false
+
+        private fun statePrefs(context: Context) = context.getSharedPreferences("lp_live_workout", Context.MODE_PRIVATE)
+
+        fun restore(context: Context) {
+            if (restored) return
+            restored = true
+            if (lastState == null) {
+                lastState = statePrefs(context).getString("state", null)?.let { runCatching { JSObject(it) }.getOrNull() }
+            }
+        }
+
+        fun remember(context: Context, state: JSObject?) {
+            restored = true
+            lastState = state
+            statePrefs(context).edit().apply { if (state == null) remove("state") else putString("state", state.toString()) }.apply()
+        }
         /** Sets logged from here (their requestId), until the page has them. */
         val logged: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
         const val ONGOING = 4101
@@ -191,7 +215,8 @@ class LpLiveWorkoutPlugin : Plugin() {
         }
 
         fun show(context: Context, state: JSObject) {
-            lastState = state
+            remember(context, state)
+            LpWorkoutWidget.redraw(context)
             channels(context)
             if (!canNotify(context)) return
             val sessionId = state.getString("sessionId")
@@ -320,7 +345,9 @@ class LpLiveWorkoutPlugin : Plugin() {
                 // Finished or discarded elsewhere.
                 NotificationManagerCompat.from(context).cancel(ONGOING)
                 cancelRestAlarm(context)
-                lastState = null
+                remember(context, null)
+                LpWorkoutAdjust.clear(context)
+                LpWorkoutWidget.redraw(context)
                 return true
             }
             if (status !in 200..299) return false
@@ -401,6 +428,18 @@ class LpLiveWorkoutPlugin : Plugin() {
 class LpLiveWorkoutReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_ACTION) ?: return
+        LpLiveWorkoutPlugin.restore(context)
+        // LP-143: the home-screen widget's − / + on the next set: the phone's own.
+        if (action in setOf("weightUp", "weightDown", "repsUp", "repsDown")) {
+            LpWorkoutAdjust.adjust(context, action, intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_SESSION))
+            return
+        }
+        // ±15 s on a running rest: shown at once, and the page (if running) changes its own rest too.
+        if (action == "restMore" || action == "restLess") {
+            LpWorkoutAdjust.changeRest(context, if (action == "restMore") 15 else -15, intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_SESSION))
+            LpLiveWorkoutPlugin.instance?.emit(action, intent.getStringExtra(LpLiveWorkoutPlugin.EXTRA_SESSION))
+            return
+        }
         if (action == "restOver") {
             LpLiveWorkoutPlugin.restEnded(context, intent.getStringExtra("next"))
             return

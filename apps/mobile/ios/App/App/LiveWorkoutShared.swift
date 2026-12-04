@@ -39,13 +39,32 @@ public struct LiveWorkoutLockScreen {
     public var url: URL
     public var key: String
     public var steps: [[String: Any]]
+    /// LP-143: "kg" or "lb", for a weight the widget's − / + changed.
+    public var unit: String
 
-    public init(sessionId: String, url: URL, key: String, steps: [[String: Any]]) {
+    public init(sessionId: String, url: URL, key: String, steps: [[String: Any]], unit: String = "kg") {
         self.sessionId = sessionId
         self.url = url
         self.key = key
         self.steps = steps
+        self.unit = unit
     }
+
+    /// Kept in the app's own defaults (never the App Group: the key is this workout's), so the
+    /// widget's buttons still work after iOS has closed the app.
+    var stored: [String: Any] { ["sessionId": sessionId, "url": url.absoluteString, "key": key, "steps": steps, "unit": unit] }
+
+    init?(stored: [String: Any]) {
+        guard let sessionId = stored["sessionId"] as? String, let text = stored["url"] as? String, let url = URL(string: text),
+              let key = stored["key"] as? String, let steps = stored["steps"] as? [[String: Any]] else { return nil }
+        self.init(sessionId: sessionId, url: url, key: key, steps: steps, unit: stored["unit"] as? String ?? "kg")
+    }
+}
+
+/// LP-143: the weight and reps chosen with the widget's − / + for one exercise of the workout.
+public struct LiveWorkoutOverride: Codable, Equatable {
+    public var weightGrams: Int?
+    public var reps: Int?
 }
 
 /// The running Live Activities, and the button presses that reach the app before its page does.
@@ -57,16 +76,61 @@ public enum LiveWorkoutBridge {
     public static var pending: [(String, String)] = []
     /// Counts the page's updates, so a press can wait for the answer.
     public static var updates = 0
-    /// Set by the plugin on each update; nil when the page has no key (offline, say).
-    public static var lockScreen: LiveWorkoutLockScreen?
+    /// Set by the plugin on each update; nil when the page has no key (offline, say). Kept across
+    /// launches (LP-143), so a widget's button works after iOS has closed the app.
+    public static var lockScreen: LiveWorkoutLockScreen? {
+        get {
+            if !loadedLock {
+                loadedLock = true
+                if let data = UserDefaults.standard.data(forKey: lockKey),
+                   let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                    storedLock = LiveWorkoutLockScreen(stored: object)
+                }
+            }
+            return storedLock
+        }
+        set {
+            loadedLock = true
+            storedLock = newValue
+            if let newValue, let data = try? JSONSerialization.data(withJSONObject: newValue.stored) {
+                UserDefaults.standard.set(data, forKey: lockKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: lockKey)
+            }
+        }
+    }
+    private static var storedLock: LiveWorkoutLockScreen?
+    private static var loadedLock = false
+    private static let lockKey = "lp.liveWorkout.lock"
+
+    /// LP-143: weights and reps chosen with the widget, by workout exercise, for its remaining sets.
+    public static var overrides: [String: LiveWorkoutOverride] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: overridesKey) else { return [:] }
+            return (try? JSONDecoder().decode([String: LiveWorkoutOverride].self, from: data)) ?? [:]
+        }
+        set {
+            if newValue.isEmpty {
+                UserDefaults.standard.removeObject(forKey: overridesKey)
+            } else if let data = try? JSONEncoder().encode(newValue) {
+                UserDefaults.standard.set(data, forKey: overridesKey)
+            }
+        }
+    }
+    private static let overridesKey = "lp.liveWorkout.overrides"
     /// Sets this phone logged itself: a page that has not caught up yet must not offer them again.
     public static var logged: Set<String> = []
 
     public static func run(action: String, sessionId: String) async {
-        // The lock screen answers +30 s at once, even if the page is asleep; the page then adds
-        // the same 30 s to its own rest when it gets the press.
-        if #available(iOS 16.2, *), action == "addRest" {
-            await LiveWorkoutActivities.addRest(sessionId: sessionId, seconds: 30)
+        // The lock screen answers +30 s (and the widget ±15 s) at once, even if the page is asleep;
+        // the page then changes its own rest the same way when it gets the press.
+        if action == "addRest" || action == "restMore" || action == "restLess" {
+            await changeRest(sessionId: sessionId, by: action == "addRest" ? 30 : action == "restMore" ? 15 : -15)
+        }
+        // LP-143: − / + on the next set's weight or reps: the phone's own, the page never sees it.
+        if ["weightUp", "weightDown", "repsUp", "repsDown"].contains(action) {
+            await adjust(action, sessionId: sessionId)
+            return
         }
         // iOS keeps the page asleep while the phone is locked, so Set done is logged from here.
         if action == "setDone", await logSet(sessionId: sessionId) {
@@ -80,6 +144,107 @@ public enum LiveWorkoutBridge {
         for _ in 0..<20 where updates == before {
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
+    }
+
+    // MARK: LP-143, the home-screen widget's buttons
+
+    /// Lengthens or shortens a running rest by `seconds`: the Live Activity, the widget and the alarm.
+    static func changeRest(sessionId: String, by seconds: TimeInterval) async {
+        if #available(iOS 16.2, *) {
+            await LiveWorkoutActivities.addRest(sessionId: sessionId, seconds: seconds)
+        }
+        guard var shown = LpWidgetStore.readWorkout(), shown.sessionId == sessionId, let end = shown.restEndsAt, end > Date() else { return }
+        let moved = end.addingTimeInterval(seconds)
+        shown.restEndsAt = moved > Date() ? moved : Date()
+        LpWidgetStore.writeWorkout(shown)
+        LiveWorkoutAlerts.schedule(at: shown.restEndsAt, next: shown.exercise ?? shown.title)
+    }
+
+    /// The step of the next set's weight: 2.5 kg, or 5 lb.
+    private static func weightStep(_ unit: String) -> Int { unit == "lb" ? 2268 : 2500 }
+
+    /// Which of the next set's numbers the widget can change.
+    static func adjustable(_ lock: LiveWorkoutLockScreen?) -> (Bool, Bool) {
+        guard let first = lock?.steps.first else { return (false, false) }
+        let measure = first["measure"] as? String
+        return (measure == "weight_reps", measure == "weight_reps" || measure == "bodyweight_reps")
+    }
+
+    /// − / + on the next set: that exercise's remaining sets follow, until the page plans again.
+    static func adjust(_ action: String, sessionId: String) async {
+        guard var lock = lockScreen, lock.sessionId == sessionId, let first = lock.steps.first,
+              let exerciseId = first["workoutExerciseId"] as? String, let body = first["body"] as? [String: Any] else { return }
+        let (canWeight, canReps) = adjustable(lock)
+        var change = LiveWorkoutOverride(weightGrams: (body["weightGrams"] as? NSNumber)?.intValue, reps: (body["reps"] as? NSNumber)?.intValue)
+        switch action {
+        case "weightUp" where canWeight: change.weightGrams = (change.weightGrams ?? 0) + weightStep(lock.unit)
+        case "weightDown" where canWeight: change.weightGrams = max(0, (change.weightGrams ?? 0) - weightStep(lock.unit))
+        case "repsUp" where canReps: change.reps = min(999, (change.reps ?? 0) + 1)
+        case "repsDown" where canReps: change.reps = max(1, (change.reps ?? 1) - 1)
+        default: return
+        }
+        var all = overrides
+        all[exerciseId] = change
+        overrides = all
+        lock.steps = applyOverrides(lock.steps, unit: lock.unit)
+        lockScreen = lock
+        let detail = nextDetail(lock)
+        if #available(iOS 16.2, *), let activity = LiveWorkoutActivities.find(sessionId) {
+            var state = activity.content.state
+            state.setDetail = detail
+            await activity.update(ActivityContent(state: state, staleDate: nil))
+        }
+        if var shown = LpWidgetStore.readWorkout(), shown.sessionId == sessionId {
+            shown.setDetail = detail
+            LpWidgetStore.writeWorkout(shown)
+        }
+    }
+
+    /// The chosen weights and reps, applied to the planned sets the page sent, and what the
+    /// lock screen says after each set worked out again from them.
+    static func applyOverrides(_ steps: [[String: Any]], unit: String) -> [[String: Any]] {
+        let all = overrides
+        guard !all.isEmpty else { return steps }
+        var out = steps.map { step -> [String: Any] in
+            guard let exerciseId = step["workoutExerciseId"] as? String, let change = all[exerciseId], var body = step["body"] as? [String: Any] else { return step }
+            var copy = step
+            if step["measure"] as? String == "weight_reps", let weight = change.weightGrams { body["weightGrams"] = weight }
+            if let reps = change.reps, body["reps"] != nil || step["measure"] as? String == "weight_reps" { body["reps"] = reps }
+            copy["body"] = body
+            return copy
+        }
+        for index in out.indices.dropLast() {
+            guard let exerciseId = out[index + 1]["workoutExerciseId"] as? String, all[exerciseId] != nil,
+                  let detail = describe(out[index + 1], unit: unit), var after = out[index]["after"] as? [String: Any] else { continue }
+            after["setDetail"] = detail
+            out[index]["after"] = after
+        }
+        return out
+    }
+
+    /// What the next set says, when the widget changed it; nil leaves the words the page sent.
+    static func nextDetail(_ lock: LiveWorkoutLockScreen) -> String? {
+        guard let first = lock.steps.first, let exerciseId = first["workoutExerciseId"] as? String, overrides[exerciseId] != nil else { return nil }
+        return describe(first, unit: lock.unit)
+    }
+
+    /// "62.5 kg × 8", "+10 kg × 6", "12 reps": as the app writes a set (`describeSet`).
+    static func describe(_ step: [String: Any], unit: String) -> String? {
+        guard let body = step["body"] as? [String: Any] else { return nil }
+        let weight = (body["weightGrams"] as? NSNumber)?.intValue ?? 0
+        let reps = (body["reps"] as? NSNumber)?.intValue ?? 0
+        switch step["measure"] as? String {
+        case "weight_reps": return "\(formatWeight(weight, unit: unit)) × \(reps)"
+        case "bodyweight_reps": return weight > 0 ? "+\(formatWeight(weight, unit: unit)) × \(reps)" : "\(reps) reps"
+        default: return nil
+        }
+    }
+
+    static func formatWeight(_ grams: Int, unit: String) -> String {
+        let value = unit == "lb" ? Double(grams) / 453.59237 : Double(grams) / 1000
+        let rounded = (value * 100).rounded() / 100
+        let text = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%g", rounded)
+        return "\(text) \(unit == "lb" ? "lb" : "kg")"
     }
 
     private static func send(_ action: String, _ sessionId: String) {
@@ -123,15 +288,26 @@ public enum LiveWorkoutBridge {
         let rest = (after["restSeconds"] as? NSNumber)?.doubleValue ?? 0
         let restEnd = rest > 0 ? Date().addingTimeInterval(rest) : nil
         let exercise = after["exercise"] as? String
+        let setDetail = nextDetail(lock) ?? after["setDetail"] as? String
         if #available(iOS 16.2, *) {
             await LiveWorkoutActivities.afterSet(
                 sessionId: sessionId,
                 exercise: exercise,
                 setLabel: after["setLabel"] as? String,
-                setDetail: after["setDetail"] as? String,
+                setDetail: setDetail,
                 restEndsAt: restEnd,
                 canLogSet: !lock.steps.isEmpty
             )
+        }
+        if var shown = LpWidgetStore.readWorkout(), shown.sessionId == sessionId {
+            shown.exercise = exercise
+            shown.setLabel = after["setLabel"] as? String
+            shown.setDetail = setDetail
+            shown.restEndsAt = restEnd
+            shown.restStartedAt = restEnd == nil ? nil : Date()
+            shown.canLogSet = !lock.steps.isEmpty
+            (shown.weightAdjustable, shown.repsAdjustable) = adjustable(lock)
+            LpWidgetStore.writeWorkout(shown)
         }
         LiveWorkoutAlerts.schedule(at: restEnd, next: exercise ?? "Your workout")
         return true

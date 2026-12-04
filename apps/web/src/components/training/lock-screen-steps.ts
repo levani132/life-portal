@@ -47,6 +47,7 @@ export function lockScreenSteps(
     const following = after.current ? nextPlannedSet(after.current, unit) : undefined;
     steps.push({
       workoutExerciseId: current.id,
+      measure: current.snapshot.measure,
       body: { requestId, id, ...value },
       after: {
         ...(after.current ? { exercise: after.current.snapshot.name, setLabel: setLabel(after.current) } : {}),

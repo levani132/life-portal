@@ -15,9 +15,18 @@ export interface WidgetSnapshot {
     targetKcal?: number;
     proteinEatenG: number;
     proteinTargetG?: number;
+    carbEatenG: number;
+    carbTargetG?: number;
+    fatEatenG: number;
+    fatTargetG?: number;
     /** Days in a row with something logged, up to today (or yesterday while today is empty). */
     loggingStreakDays: number;
     loggedToday: boolean;
+    /**
+     * One-tap logging from the widget: the foods most logged at each meal in the last 30 days,
+     * at most three, with the amount last logged. The widget picks the meal by the time of day.
+     */
+    quickLog: Partial<Record<'breakfast' | 'lunch' | 'dinner' | 'snack', WidgetQuickFood[]>>;
   };
   training?: {
     workoutsThisWeek: number;
@@ -25,6 +34,33 @@ export interface WidgetSnapshot {
     streakWeeks: number;
     /** A workout is open now. */
     inProgress: boolean;
-    next?: { planName: string; workoutName: string };
+    next?: { planId: string; planWorkoutId: string; planName: string; workoutName: string };
   };
+}
+
+export interface WidgetQuickFood {
+  foodId: string;
+  name: string;
+  amount: number;
+  unit: 'g' | 'ml';
+  energyKcal: number;
+  proteinMg: number;
+  carbMg: number;
+  fatMg: number;
+}
+
+/**
+ * Colours the widgets use, from the theme on screen (`r g b` as the theme stores them), so they
+ * match the app. Sent by the app with the snapshot, never by the API.
+ */
+export interface WidgetColours {
+  accent: string;
+  kcal: string;
+  protein: string;
+  carb: string;
+  fat: string;
+  /** The Food and Training cards' own hues, for their icon tiles and buttons. */
+  food: string;
+  training: string;
+  danger: string;
 }

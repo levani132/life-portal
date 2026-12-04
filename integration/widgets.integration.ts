@@ -41,8 +41,11 @@ it('shows today, the logging streak and the training week', async () => {
   expect(finished.status).toBeLessThan(300);
 
   snapshot = (await api.call<WidgetSnapshot>(ana, 'GET', `/widgets/today?today=${today}`)).body;
-  expect(snapshot.food).toMatchObject({ eatenKcal: 600, proteinEatenG: 15, loggingStreakDays: 4, loggedToday: true });
-  expect(snapshot.training).toMatchObject({ inProgress: false, streakWeeks: 1, next: { planName: 'Widget plan', workoutName: 'Day B' } });
+  expect(snapshot.food).toMatchObject({ eatenKcal: 600, proteinEatenG: 15, carbEatenG: 90, fatEatenG: 8, loggingStreakDays: 4, loggedToday: true });
+  // Oats were breakfast three times and lunch once: one button at each, with the last amount.
+  expect(snapshot.food!.quickLog.breakfast).toEqual([{ foodId: oats, name: 'Widget oats', amount: 100, unit: 'g', energyKcal: 400, proteinMg: 10_000, carbMg: 60_000, fatMg: 5_000 }]);
+  expect(snapshot.food!.quickLog.lunch?.[0]).toMatchObject({ foodId: oats, amount: 150 });
+  expect(snapshot.training).toMatchObject({ inProgress: false, streakWeeks: 1, next: { planId: plan.id, planWorkoutId: plan.workouts[1].id, planName: 'Widget plan', workoutName: 'Day B' } });
   expect(snapshot.training!.workoutsThisWeek).toBeGreaterThanOrEqual(1);
 
   // Someone else sees only their own (empty) day.

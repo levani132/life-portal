@@ -12,6 +12,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         LpHealthBackground.shared.start()
         // LP-138: sending what waited offline while the app is closed; iOS needs it registered now.
         LpOutboxSender.register()
+        // LP-143: the widgets' buttons run here, in the app, which holds the keys.
+        LpWidgetActions.quickLog = { food, slot in await LpQuickLog.log(food, slot: slot) }
+        LpWidgetActions.open = { path in await LpWidgetOpen.open(path) }
         return true
     }
 

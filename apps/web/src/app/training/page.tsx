@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Camera, ChevronLeft, ChevronRight, ClipboardList, Dumbbell, History as HistoryIcon, Library, type LucideIcon } from 'lucide-react';
 import type { ExternalWorkout, SessionListItem, SessionPage, TrainingSummary } from '@life-portal/shared-types';
@@ -21,7 +21,8 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { formatDuration, useWorkoutDay } from '../../lib/training';
 import { useHistoryPage, useSessionDetail } from '../../lib/training-offline';
-import { OPEN_PLAN_EVENT, OPEN_WORKOUT_EVENT, setWorkoutOnScreen } from '../../lib/training-workout';
+import { OPEN_PLAN_EVENT, OPEN_WORKOUT_EVENT, WIDGET_START_EVENT, setWorkoutOnScreen, widgetStartFrom } from '../../lib/training-workout';
+import { useCurrentSession, useStartWorkout } from '../../lib/training-offline';
 
 const TABS: readonly { id: 'workout' | 'plans' | 'history' | 'exercises'; label: string; icon: LucideIcon }[] = [
   { id: 'workout', label: 'Workout', icon: Dumbbell },
@@ -48,6 +49,24 @@ function Training() {
     window.addEventListener(OPEN_PLAN_EVENT, open);
     return () => window.removeEventListener(OPEN_PLAN_EVENT, open);
   }, []);
+  // LP-143: Start on the phone's workout widget: the workout starts here, once per tap.
+  const { start: startWorkout } = useStartWorkout();
+  const { data: openSession } = useCurrentSession();
+  const openRef = useRef(openSession);
+  openRef.current = openSession;
+  useEffect(() => {
+    const fromWidget = () => {
+      const from = widgetStartFrom(window.location.search);
+      if (!from) return;
+      window.history.replaceState(null, '', '/training');
+      setTab('workout');
+      // A workout already open is the one to carry on with.
+      if (!openRef.current) void startWorkout(from);
+    };
+    fromWidget();
+    window.addEventListener(WIDGET_START_EVENT, fromWidget);
+    return () => window.removeEventListener(WIDGET_START_EVENT, fromWidget);
+  }, [startWorkout]);
   const [settings, setSettings] = useState(false);
   const today = useWorkoutDay()();
   // The same summary the hero reads. On the Workout tab an open workout's header replaces the hero.

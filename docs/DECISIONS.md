@@ -3855,3 +3855,13 @@ freshness: a meal logged from another device shows once this phone's app runs ag
 day's rollover is handled in the widget from `day` and `dayStartHour`, so a widget is never
 showing yesterday's eaten calories as today's. The iPhone widgets live in the existing LiveWorkout
 extension rather than a new target, so there is one extension to sign.
+
+## 2026-12-04: Widget buttons run in the app; Start opens it (LP-143)
+
+The widgets' buttons (quick log, Set done, ±15 s, − / +) run in the app's process (iOS Live
+Activity intents, Android broadcasts), with keys the widget never holds: quick log uses the
+offline outbox's write-only token, sets use the workout's own key. Start opens the app for a
+moment instead of starting in the background: building a workout's sets (warm-ups, rotations,
+supersets, planned weights) lives in the web app, and a second copy in Swift and Kotlin would drift.
+The widget's − / + stay on the phone (applied to the planned sets the page sends, until the workout
+ends) rather than going through the page, which may be asleep; the sets they log carry the numbers.

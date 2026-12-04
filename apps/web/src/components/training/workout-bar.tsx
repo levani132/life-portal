@@ -21,7 +21,7 @@ import {
 } from '../../lib/training-workout';
 import { useDraftsVersion } from '../../lib/training-drafts';
 import { trainingWrites } from '../../lib/training-offline';
-import { LOCK_SCREEN_EXTRA_REST, LpLiveWorkout, liveWorkoutAvailable, liveWorkoutState } from '../../lib/live-workout';
+import { LOCK_SCREEN_EXTRA_REST, LpLiveWorkout, WIDGET_REST_STEP, liveWorkoutAvailable, liveWorkoutState } from '../../lib/live-workout';
 import { nextPlannedSet } from './set-table';
 import { lockScreenSteps, stepIds } from './lock-screen-steps';
 
@@ -130,7 +130,7 @@ function LiveWorkoutSync({ session }: { session: SessionDetail }) {
       canLogSet: next !== undefined,
       now: Date.now(),
     }),
-    ...(lockKey && steps.length ? { lockScreen: { url: `${API_URL}/training/live-workout/sets`, key: lockKey, steps } } : {}),
+    ...(lockKey && steps.length ? { lockScreen: { url: `${API_URL}/training/live-workout/sets`, key: lockKey, steps, unit: profile.weightUnit } } : {}),
   };
   const message = JSON.stringify(state);
 
@@ -165,6 +165,10 @@ function LiveWorkoutSync({ session }: { session: SessionDetail }) {
       // +30 s only lengthens a rest that is still running, as on the lock screen.
       if (action === 'addRest') {
         if (now.state.restEndsAt && Date.parse(now.state.restEndsAt) > Date.now()) now.controls.adjust(LOCK_SCREEN_EXTRA_REST);
+      }
+      // LP-143: the widget's ±15 s, which the phone has already shown.
+      else if (action === 'restMore' || action === 'restLess') {
+        if (now.state.restEndsAt && Date.parse(now.state.restEndsAt) > Date.now()) now.controls.adjust(action === 'restMore' ? WIDGET_REST_STEP : -WIDGET_REST_STEP);
       }
       else if (action === 'setLogged') void revalidate(CURRENT_KEY);
       else if (action === 'setDone' && now.current && now.next) void trainingWrites.logSet(now.session.id, now.current, now.next).catch(() => undefined);
