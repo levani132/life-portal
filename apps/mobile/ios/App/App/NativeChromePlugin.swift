@@ -537,8 +537,10 @@ final class LpTabCell: UIControl {
             action.centerXAnchor.constraint(equalTo: centerXAnchor),
             action.centerYAnchor.constraint(equalTo: centerYAnchor),
 
-            badge.leadingAnchor.constraint(equalTo: centerXAnchor, constant: 6),
-            badge.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            // On the icon's top-right corner, so it moves with the icon when the tab's name shows
+            // under it (the open tab) and back down when it goes.
+            badge.leadingAnchor.constraint(equalTo: icon.centerXAnchor, constant: 6),
+            badge.centerYAnchor.constraint(equalTo: icon.topAnchor, constant: 2),
             badge.heightAnchor.constraint(equalToConstant: 16),
             badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 16),
         ])
