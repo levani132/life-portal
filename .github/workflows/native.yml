@@ -1,9 +1,10 @@
 # LP-70 / LP-145: builds the native apps (apps/mobile, Capacitor) so a broken native project is
 # caught without a Mac at hand. Each carries the web app's bundle as of that commit (LP-130; later
 # changes reach installed apps as live updates). Android gives a debug APK as an artifact,
-# installable on a phone straight away; iOS builds for the simulator, unsigned. Signed TestFlight and Play builds come
-# with the store accounts (LP-145). macOS minutes cost ten times Linux ones, so the check builds run
-# only when the native project changes; running the workflow by hand is a store release.
+# installable on a phone straight away; iOS builds for the simulator, unsigned. Store releases
+# (LP-145): Android to Google Play internal testing, iOS to TestFlight. macOS minutes cost ten times
+# Linux ones, so the check builds run only when the native project changes; running the workflow by
+# hand is a store release (both platforms, or the one chosen).
 name: native
 
 on:
@@ -14,18 +15,24 @@ on:
       - 'apps/web/scripts/build-native-bundle.mjs'
       - 'apps/web/next.config.js'
       - '.github/workflows/native.yml'
-    # A release tag pushed by hand builds that version (see android-release).
-    tags: ['android-v*']
-  # Running it by hand is a store release: it builds, then tags the commit android-v<version>.
+    # A release tag pushed by hand builds that version (see android-release, ios-release).
+    tags: ['android-v*', 'ios-v*']
+  # Running it by hand is a store release: it builds, then tags the commit <platform>-v<version>.
   workflow_dispatch:
     inputs:
       version:
-        description: 'Store version, e.g. 1.1.0 (empty: the last android-v tag with its last number + 1)'
+        description: 'Store version, e.g. 1.1.0 (empty: each platform''s last tag with its last number + 1)'
         required: false
         default: ''
+      platform:
+        description: 'Which store'
+        type: choice
+        options: [both, android, ios]
+        default: both
 
 concurrency:
-  group: native-${{ github.ref }}
+  # A push to main must never cancel a store release running from main.
+  group: native-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -66,7 +73,7 @@ jobs:
   # commit is tagged (unless a tag started it). Upload the artifact to a Play testing track;
   # automatic upload comes with the Play service account.
   android-release:
-    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    if: (github.event_name == 'workflow_dispatch' && inputs.platform != 'ios') || startsWith(github.ref, 'refs/tags/android-v')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -190,3 +197,85 @@ jobs:
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug
           -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build
+
+  # LP-145: an iOS store release, straight to TestFlight. Run by hand (platform both or ios) or by
+  # pushing a tag ios-v<x.y.z>. Signing is Xcode's automatic signing with the App Store Connect API
+  # key (no certificate or profile kept here): Xcode fetches or makes what team SV43ML6496 needs,
+  # and the export uploads the build. Secrets: APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID,
+  # APP_STORE_CONNECT_PRIVATE_KEY (docs/modules/native.md).
+  ios-release:
+    if: (github.event_name == 'workflow_dispatch' && inputs.platform != 'android') || startsWith(github.ref, 'refs/tags/ios-v')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      # To push the release tag.
+      contents: write
+    env:
+      NX_NO_CLOUD: 'true'
+      LP_BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide the version
+        env:
+          ASKED: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#ios-v}"; TAGGED=1
+          else
+            LAST=$(git tag -l 'ios-v*' --sort=-v:refname | head -1)
+            if [ -n "$ASKED" ]; then VERSION="$ASKED"
+            elif [ -n "$LAST" ]; then V="${LAST#ios-v}"; VERSION="${V%.*}.$(( ${V##*.} + 1 ))"
+            else VERSION="1.0.0"; fi
+            TAGGED=0
+            if git rev-parse -q --verify "refs/tags/ios-v$VERSION" >/dev/null; then
+              echo "::error::ios-v$VERSION was already released. Give a newer version."; exit 1
+            fi
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::'$VERSION' is not a version like 1.2.3"; exit 1; fi
+          echo "LP_APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "LP_TAGGED=$TAGGED" >> "$GITHUB_ENV"
+          echo "### iOS $VERSION (build $LP_BUILD_NUMBER)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: npm ci --no-audit --no-fund
+      - run: node apps/web/scripts/build-native-bundle.mjs --mobile
+      - run: npx cap sync ios
+        working-directory: apps/mobile
+      - name: Write the App Store Connect key
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER" ]; then echo "::error::APP_STORE_CONNECT_PRIVATE_KEY, _KEY_ID and _ISSUER_ID must be set (docs/modules/native.md)"; exit 1; fi
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "LP_ASC_AUTH=-allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/AuthKey.p8 -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER" >> "$GITHUB_ENV"
+      - name: Archive (signed)
+        working-directory: apps/mobile/ios/App
+        run: >-
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release
+          -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive"
+          $LP_ASC_AUTH DEVELOPMENT_TEAM=SV43ML6496 CODE_SIGN_STYLE=Automatic
+          MARKETING_VERSION="$LP_APP_VERSION" CURRENT_PROJECT_VERSION="$LP_BUILD_NUMBER" archive
+      - name: Upload to TestFlight
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist ExportOptions.plist -exportPath "$RUNNER_TEMP/export" $LP_ASC_AUTH
+          echo "Uploaded to App Store Connect: it shows in TestFlight once Apple has processed it (usually 5 to 30 minutes)." >> "$GITHUB_STEP_SUMMARY"
+      - run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+        if: always()
+      # A tag made with the workflow's own token never starts another run, so this cannot loop.
+      - name: Tag the release
+        if: env.LP_TAGGED == '0'
+        run: |
+          git tag "ios-v$LP_APP_VERSION" "$GITHUB_SHA"
+          git push origin "ios-v$LP_APP_VERSION"
+          echo "Tagged ios-v$LP_APP_VERSION" >> "$GITHUB_STEP_SUMMARY"

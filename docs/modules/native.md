@@ -453,7 +453,24 @@ Upload it to a Play testing track. Play App
 Signing re-signs it with Google's key, so a lost upload key can be reset by Google. The key is
 written to the runner's temp folder only for the build and deleted after.
 
-Still to come: automatic upload to Play and TestFlight, iOS signing, crash reports.
+**iOS to TestFlight.** The `ios-release` job (Actions → native → Run workflow with platform `both`
+or `ios`, or a pushed tag `ios-v<x.y.z>`; versions as for Android, starting at 1.0.0, tags
+`ios-v*`). Team **SV43ML6496**; App Store Connect app "LifePortal: Life in One Place" (bundle id
+`one.lifeportal.app`; the home screen still says LifePortal, `CFBundleDisplayName`). Signing is
+Xcode's automatic signing with an **App Store Connect API key**, so no certificate or profile is
+kept in the repository or secrets: `-allowProvisioningUpdates` lets Xcode fetch or create what the
+team needs, and `apps/mobile/ios/ExportOptions.plist` (method `app-store-connect`, destination
+`upload`) signs for the App Store and uploads. Repository secrets: `APP_STORE_CONNECT_KEY_ID`,
+`APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY` (the whole `.p8`). The key file
+exists on the runner only for the job. `MARKETING_VERSION` is the version and
+`CURRENT_PROJECT_VERSION` the run number, for the app and its widget extension alike.
+`ITSAppUsesNonExemptEncryption` is false (HTTPS only), so builds skip the export-compliance
+question. Each CI machine is new, so Xcode may make itself a development certificate per run for
+the archive step; if Certificates, Identifiers & Profiles fills up with "Created via API" ones,
+revoke the old ones (installed apps are not affected). The concurrency group includes the event,
+so a push to `main` never cancels a release running from `main`.
+
+Still to come: automatic Play production promotion, crash reports on iOS.
 The sandbox Claude works in cannot reach Google's Android repositories, so Android is built only
 in CI.
 

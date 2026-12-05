@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: iPhone builds go to TestFlight
+
+- The iPhone app can now be released to TestFlight from GitHub (Actions → native → Run workflow),
+  like Android to Google Play, so testers install it from TestFlight instead of Xcode.
+
 ## 2026-12-05: lifeportal.one links open in the iPhone app (testing)
 
 - With the Apple developer team in place, links to posts, portals, chats and sign-up emails open
