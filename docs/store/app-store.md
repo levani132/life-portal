@@ -127,7 +127,9 @@ Android only), add Diagnostics: Crash Data (not linked).
 | | Messaging and chat | Yes (direct and group chats) |
 | | Shared location | No (photos lose their location; becomes Yes if GPS routes can be shared, LP-72) |
 | | Advertising | No (becomes Yes with promoted posts, LP-42) |
-| 2 Mature themes | Profanity, horror/fear, alcohol/tobacco/drugs, mature or suggestive themes | None (members' posts are covered by user-generated content and the Community Rules) |
+| 2 Mature themes | Profanity or crude humour, horror/fear | None (members' posts are covered by user-generated content and the Community Rules) |
+| | Alcohol, tobacco or drug use or references | **Infrequent** (beer, wine and spirits are in the food database and can be logged or posted) |
+| | Dating and relationships | No |
 | 3 Medical or wellness | Medical or treatment information | None (no diagnosis or treatment; the coach refers to a doctor) |
 | | Health or wellness topics | Yes (calories, weight, training) |
 | 4 Sexuality or nudity | all | None (the photo check holds nudity back) |
