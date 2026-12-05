@@ -89,6 +89,15 @@ ones (`google-play.md`, "Graphics"): `node e2e/store/compose.mjs` writes both si
   tracking with general guidance; no diagnosis, treatment or monitoring of a condition, and the
   terms say it is not medical advice.
 
+## Accessibility (Accessibility Nutrition Labels)
+
+Voluntary; a feature is declared only when the common tasks (sign up, log food, log a workout,
+post, message) work with it. Declared now: **Dark Interface** (every screen has light and dark).
+Not yet: VoiceOver, Voice Control, Larger Text (capped at 130%, LP-152; Apple expects up to
+200%), Sufficient Contrast, Differentiate Without Color Alone, Reduced Motion (partly done, not
+audited), Captions and Audio Descriptions (members' videos have none). The pass that lets most of
+these be declared is LP-207.
+
 ## App Review Information
 
 - **Sign-in required: yes.** A review account, never the owner's: create it in the app with an
