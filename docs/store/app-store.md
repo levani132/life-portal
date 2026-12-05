@@ -20,7 +20,7 @@ owner); app record "LifePortal: Life in One Place", bundle id `one.lifeportal.ap
 
 ## Pricing and Availability
 
-**Free.** All countries. Plus is not sold in the iPhone app yet: in-app purchases come with
+**Free.** All countries except China mainland (see App Compliance). Plus is not sold in the iPhone app yet: in-app purchases come with
 RevenueCat (LP-71). Until then the app must neither sell Plus nor point to buying it elsewhere
 (guideline 3.1.1): the checkout is hidden in the apps (`lib/plus-checkout.ts`) and so is the
 Pricing link of the legal pages (`data-web-only`). Do not mention prices or "buy on the web" in
@@ -75,6 +75,19 @@ address; `apps/web/src/app/support`).
 2868), uploaded in their numbered order; App Store Connect scales them for smaller iPhones. iPad:
 not needed while the app is iPhone only. Made from the real app with a demo account, as the Play
 ones (`google-play.md`, "Graphics"): `node e2e/store/compose.mjs` writes both sizes.
+
+## App Compliance
+
+- **China mainland** (Security Assessment, AI Generated or Synthetic Content): not distributed
+  there. Pricing and Availability → untick China mainland: a social app with AI features needs
+  Chinese filings (ICP, security assessment, AI service registration) and our AI providers are not
+  offered there. Hong Kong, Macao and Taiwan stay.
+- **Digital Services Act:** declared a **trader** (Plus is sold), so Apple verifies and shows in
+  EU storefronts an address, a phone number and `support@lifeportal.one`. Without it the app is
+  removed from the EU.
+- **Regulated medical device:** declared **No** (Health & Fitness asks): food and training
+  tracking with general guidance; no diagnosis, treatment or monitoring of a condition, and the
+  terms say it is not medical advice.
 
 ## App Review Information
 
