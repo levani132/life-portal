@@ -135,7 +135,9 @@ Android only), add Diagnostics: Crash Data (not linked).
 | 4 Sexuality or nudity | all | None (the photo check holds nudity back) |
 | 5 Violence | all | None |
 | 6 Chance-based | gambling, simulated gambling, contests, loot boxes | None (challenges among friends have no prizes) |
-| 7 Rating | calculated rating | Expect 13+ or 16+; set **16+** if a higher one can be chosen (terms: 16 and over) |
+| 7 Additional information | calculated rating | 13+ (2026-12-05) |
+| | Age categories and override | **Override to Higher Age Rating: 16+** (required: the terms set a minimum age of 16, and Apple asks the rating to match a EULA's minimum) |
+| | Age suitability URL | `https://lifeportal.one/terms` (optional) |
 
 ## Export compliance
 
