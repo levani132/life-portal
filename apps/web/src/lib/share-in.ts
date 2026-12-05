@@ -5,8 +5,8 @@ import { nativePluginAvailable } from './native';
 import { readNativeFile } from './native-camera';
 
 /**
- * LP-151: photos and videos shared to LifePortal from another app. The Android app copies them
- * (`LpShare`) and hands their files here; `ShareIn` asks what to do with them and opens the food
+ * LP-151 / LP-187: photos and videos shared to LifePortal from another app. The Android app and
+ * the iPhone's share extension copy them (`LpShare`) and hand their files here; `ShareIn` asks what to do with them and opens the food
  * camera or the new post page, which take them with `takeShared()`. The files stay on the phone
  * until then; nothing is uploaded before the person chooses.
  */

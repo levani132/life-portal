@@ -434,7 +434,18 @@ ends with the intent) and emits `shared` `{items: [{path, type}]}`, kept until t
 asks what to do: **Log it as a meal** (one photo, with Food and not as a page) opens `/log`, whose
 food camera reads it as if taken there (the meal guess's usual consent); **Post it** opens `/new`
 with them attached as from the library (videos within the same 30 s and 60 MB). Nothing is sent
-until a choice is made. The iPhone's share extension is LP-187 (needs the Apple account).
+until a choice is made.
+
+**On the iPhone (LP-187)** a share extension (target `Share`, `one.lifeportal.app.Share`, App
+Group `group.one.lifeportal.app`) takes up to 16 photos and videos. Photos are re-saved as JPEG
+through ImageIO (upright, at most 4096 px, no metadata, light on the extension's small memory);
+videos are copied. They go to `share-in/<id>/` in the App Group with `share-in/pending.json`
+(`{at, folder, items: [{path, type}]}`), then the extension opens `one.lifeportal.app://share` (the
+scheme is registered in `Info.plist`) through the app object on its responder chain, since share
+extensions have no public way to open their app. `LpSharePlugin` (same `LpShare` name and `shared`
+event as Android) reads the manifest when it loads and whenever the app comes to the front, so
+the photos are not lost if opening did not work; a share is taken once, within an hour, and
+folders older than an hour are removed.
 
 ## Builds (LP-145)
 

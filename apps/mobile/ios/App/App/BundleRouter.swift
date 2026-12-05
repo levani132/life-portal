@@ -74,5 +74,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(LpCameraPlugin())
         bridge?.registerPluginInstance(LpCameraPreviewPlugin())
         bridge?.registerPluginInstance(LpPushPlugin())
+        bridge?.registerPluginInstance(LpSharePlugin())
     }
 }

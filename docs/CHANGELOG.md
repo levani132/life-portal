@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: Share photos into LifePortal on the iPhone (testing)
+
+- LifePortal is in the iPhone's share sheet: share photos or videos from Photos or another app
+  and choose **Log it as a meal** or **Post it**, as on Android.
+
 ## 2026-12-05: Sign in with Apple, ready on the iPhone (testing)
 
 - **Sign in with Apple** is switched on in the iPhone app, Hide My Email included. If you stop
