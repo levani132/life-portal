@@ -72,6 +72,12 @@ Reasons: `nudity`, `violence`, `child_safety`, `spam`, `harassment`, `privacy`, 
 - The developer gets an email when a post is flagged, hidden by reports, or first reported. It
   names no post and no person.
 
+## Apparent child abuse material
+
+Never **Remove** it (that erases the evidence): leave it held, suspend the account with a neutral
+reason, preserve for 90 days and report to NCMEC and Georgia's police. The full procedure:
+`docs/runbooks/csam-reporting.md`.
+
 ## Suspension (developer only)
 
 `POST /auth/accounts/:id/suspend {reason}` and `/unsuspend`; `GET /auth/accounts/suspended` lists

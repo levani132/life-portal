@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: How child abuse material is handled, in the privacy policy
+
+- The privacy policy now says what happens when something appears to sexually abuse or exploit
+  a child: it stays hidden, it and the account's details are kept for 90 days, it is reported to
+  NCMEC and the Georgian police, and the account is closed.
+
 ## 2026-12-05: Older messages load again in long chats
 
 - Scrolling up in a chat with more than 30 messages now brings in the older ones. Since group
