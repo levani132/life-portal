@@ -146,6 +146,7 @@ const PLUS: AiTierSettings = {
   maxReplyTokens: 700,
   photoEffort: 'low',
   chatEffort: 'low',
+  webSearchesPerMessage: 3,
   budgetMicros: 1_000_000,
   features: { mealGuess: true, questions: true, chat: true, labels: true },
 };
@@ -170,6 +171,8 @@ export function defaultAiSettings(photoModel?: string): AiSettings {
         chatMessagesPerDay: 5,
         chatTokensPerMonth: 150_000,
         maxReplyTokens: 400,
+        // Free never searches the web: each search costs about a cent.
+        webSearchesPerMessage: 0,
         budgetMicros: 50_000,
       },
     },
@@ -235,6 +238,7 @@ export function checkAiSettings(input: AiSettings): AiSettings {
       maxReplyTokens: int(row.maxReplyTokens, 100, 8000, `${tier}.maxReplyTokens`),
       photoEffort: effort(row.photoEffort, `${tier}.photoEffort`),
       chatEffort: effort(row.chatEffort, `${tier}.chatEffort`),
+      webSearchesPerMessage: int(row.webSearchesPerMessage ?? 0, 0, 5, `${tier}.webSearchesPerMessage`),
       budgetMicros: int(row.budgetMicros, 0, 100_000_000, `${tier}.budgetMicros`),
       features: {
         mealGuess: row.features?.mealGuess !== false,
@@ -417,7 +421,7 @@ export class AiCoreService implements OnModuleInit {
       value = defaultAiSettings(typeof legacy?.['model'] === 'string' ? legacy['model'] : undefined);
     }
     // Settings saved before a field existed get its default.
-    value = { ...value, plusYearPriceCents: value.plusYearPriceCents ?? { ...PLUS_PRICE_DEFAULT.year }, tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier, { photoEffort: 'low', chatEffort: 'low', ...value!.tiers[tier] }])) as AiSettings['tiers'] };
+    value = { ...value, plusYearPriceCents: value.plusYearPriceCents ?? { ...PLUS_PRICE_DEFAULT.year }, tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier, { photoEffort: 'low', chatEffort: 'low', webSearchesPerMessage: tier === 'free' ? 0 : PLUS.webSearchesPerMessage, ...value!.tiers[tier] }])) as AiSettings['tiers'] };
     this.cache = { at: Date.now(), value };
     return value;
   }

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { MEAL_GUESS_MODELS } from '@life-portal/shared-types';
 import type { AppConfig } from '../config/configuration';
-import { AnthropicChat, CHAT_TOOL_ROUNDS, OpenAiChat, type ChatTurn } from './chat-providers';
+import { AnthropicChat, CHAT_TOOL_ROUNDS, chatSources, OpenAiChat, WEB_SEARCH_MICROS, type ChatTurn } from './chat-providers';
 
 const haiku = MEAL_GUESS_MODELS.find((model) => model.id === 'claude-haiku-5-5')!;
 const luna = MEAL_GUESS_MODELS.find((model) => model.id === 'gpt-6-luna')!;
@@ -87,5 +87,71 @@ describe('the AI coach’s providers (LP-54)', () => {
       { type: 'function_call_output', call_id: 'c1', output: 'protein 92 g' },
     ]);
     expect(result.usage.inputTokens).toBe(1850);
+  });
+
+  it('Anthropic: searches the web when the tier allows, resumes a paused turn in its container, cites and charges', async () => {
+    const requests: Anthropic.MessageCreateParams[] = [];
+    const answers = [
+      { stop_reason: 'pause_turn', container: { id: 'box1' }, content: [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'big mac protein' } }], usage: { input_tokens: 100, output_tokens: 10, server_tool_use: { web_search_requests: 1 } } },
+      {
+        stop_reason: 'end_turn',
+        container: null,
+        content: [
+          { type: 'text', text: 'About 26 g', citations: [{ type: 'web_search_result_location', url: 'https://www.mcdonalds.com/nutrition', title: 'Nutrition', cited_text: '', encrypted_index: '' }] },
+          { type: 'text', text: ' of protein.', citations: [{ type: 'web_search_result_location', url: 'https://www.mcdonalds.com/nutrition', title: 'Nutrition', cited_text: '', encrypted_index: '' }] },
+        ],
+        usage: { input_tokens: 200, output_tokens: 20, server_tool_use: { web_search_requests: 1 } },
+      },
+    ];
+    jest.spyOn(Anthropic.Messages.prototype, 'create').mockImplementation(((params: Anthropic.MessageCreateParams) => {
+      requests.push(structuredClone(params));
+      return Promise.resolve(answers.shift());
+    }) as never);
+    const chat = new AnthropicChat({ anthropicApiKey: 'k', anthropicFederation: false } as AppConfig);
+    const result = await chat.turn(haiku, { ...turn, webSearches: 3 }, async () => 'x');
+    expect(requests[0].tools?.at(-1)).toEqual({ type: 'web_search_20260318', name: 'web_search', max_uses: 3 });
+    expect(requests[0]).not.toHaveProperty('container');
+    // Resumed with the paused content as it was, no extra user message, in the same container.
+    expect(requests[1]).toMatchObject({ container: 'box1' });
+    expect(requests[1].messages.at(-1)).toMatchObject({ role: 'assistant', content: [{ type: 'server_tool_use', id: 's1' }] });
+    expect(result.text).toBe('About 26 g of protein.');
+    expect(result.sources).toEqual([{ url: 'https://www.mcdonalds.com/nutrition', title: 'Nutrition' }]);
+    expect(result.searches).toBe(2);
+    expect(result.usage.costMicros).toBe(Math.round(0.1 * 300 + 0.5 * 30) + 2 * WEB_SEARCH_MICROS);
+    // No search tool without the tier's allowance.
+    jest.spyOn(Anthropic.Messages.prototype, 'create').mockImplementation(((params: Anthropic.MessageCreateParams) => {
+      requests.push(structuredClone(params));
+      return Promise.resolve({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } });
+    }) as never);
+    await chat.turn(haiku, turn, async () => 'x');
+    expect(requests.at(-1)!.tools?.some((tool) => 'type' in tool && tool.type === 'web_search_20260318')).toBe(false);
+  });
+
+  it('OpenAI: adds the web search tool with a cap, counts searches and keeps the cited pages', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    jest.spyOn(globalThis, 'fetch').mockImplementation((async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body));
+      return new Response(
+        JSON.stringify({
+          output: [
+            { type: 'web_search_call', status: 'completed' },
+            { type: 'message', content: [{ type: 'output_text', text: 'About 26 g.', annotations: [{ type: 'url_citation', url: 'https://example.com/a', title: 'A' }, { type: 'url_citation', url: 'javascript:alert(1)', title: 'bad' }] }] },
+          ],
+          usage: { input_tokens: 100, output_tokens: 10 },
+        }),
+        { status: 200 },
+      );
+    }) as never);
+    const result = await new OpenAiChat({ openaiApiKey: 'k' } as AppConfig).turn(luna, { ...turn, webSearches: 2 }, async () => 'x');
+    expect((bodies[0]['tools'] as unknown[]).at(-1)).toEqual({ type: 'web_search' });
+    expect(bodies[0]['max_tool_calls']).toBe(2);
+    expect(result.searches).toBe(1);
+    expect(result.sources).toEqual([{ url: 'https://example.com/a', title: 'A' }]);
+    expect(result.usage.costMicros).toBeGreaterThanOrEqual(WEB_SEARCH_MICROS);
+  });
+
+  it('keeps only web links, each once, titled by host when untitled', () => {
+    expect(chatSources([{ url: 'https://www.a.com/x' }, { url: 'https://www.a.com/x', title: 'again' }, { url: 'ftp://b' }, { url: 'nope' }])).toEqual([{ url: 'https://www.a.com/x', title: 'a.com' }]);
+    expect(chatSources([])).toBeUndefined();
   });
 });

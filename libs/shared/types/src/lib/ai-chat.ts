@@ -190,6 +190,8 @@ export interface AiChatMessage {
   scanId?: Id;
   /** LP-123: the app's request for the weekly look-back, shown as a marker, not a bubble. */
   review?: true;
+  /** Pages from the web the answer drew on, shown under it. */
+  sources?: { url: string; title: string }[];
   createdAt: string;
 }
 

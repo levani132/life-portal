@@ -33,12 +33,50 @@ export interface ChatTurn {
   maxReplyTokens: number;
   /** The tier's chat effort (spec 053). */
   effort: AiEffort;
+  /**
+   * The most web searches this turn may make (the tier's `webSearchesPerMessage`); 0 or unset
+   * sends no search tool. The provider runs them; the model writes the queries.
+   */
+  webSearches?: number;
+}
+
+/** A page an answer drew on, shown under it. */
+export interface ChatSource {
+  url: string;
+  title: string;
 }
 
 export interface ChatTurnResult {
   text: string;
   usage: { inputTokens: number; outputTokens: number; costMicros: number };
   refused?: true;
+  /** Pages the answer cited, in order, each once. */
+  sources?: ChatSource[];
+  /** Web searches run, counted in `costMicros` already. */
+  searches?: number;
+}
+
+/** Both providers charge $10 per 1,000 searches, on top of the tokens the results add. */
+export const WEB_SEARCH_MICROS = 10_000;
+/** A paused server-side turn is resumed at most this many times. */
+const PAUSE_RESUMES = 3;
+
+/** Only http(s) links, each once, at most 8, with a title (the host when there is none). */
+export function chatSources(found: { url?: string | null; title?: string | null }[]): ChatSource[] | undefined {
+  const out: ChatSource[] = [];
+  for (const each of found) {
+    if (!each.url || out.length >= 8 || out.some((source) => source.url === each.url)) continue;
+    let host: string;
+    try {
+      const url = new URL(each.url);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') continue;
+      host = url.hostname.replace(/^www\./, '');
+    } catch {
+      continue;
+    }
+    out.push({ url: each.url.slice(0, 2000), title: (each.title?.trim() || host).slice(0, 200) });
+  }
+  return out.length ? out : undefined;
 }
 
 export type ToolExecutor = (name: string, input: unknown) => Promise<string>;
@@ -72,12 +110,14 @@ export class AnthropicChat implements ChatProvider {
 
   async turn(model: MealGuessModel, turn: ChatTurn, execute: ToolExecutor): Promise<ChatTurnResult> {
     this.client ??= new Anthropic({ ...(this.config.anthropicApiKey ? { apiKey: this.config.anthropicApiKey } : {}), timeout: 60_000, maxRetries: 1 });
-    const tools: Anthropic.Tool[] = turn.tools.map((tool) => ({
+    const tools: Anthropic.ToolUnion[] = turn.tools.map((tool) => ({
       name: tool.name,
       description: tool.description,
       input_schema: tool.parameters as Anthropic.Tool.InputSchema,
       strict: tool.strict ?? true,
     }));
+    // Run by Anthropic, not by `execute`; capped per turn.
+    if (turn.webSearches) tools.push({ type: 'web_search_20260318', name: 'web_search', max_uses: turn.webSearches });
     const messages: Anthropic.MessageParam[] = turn.history.map((entry) =>
       entry.image && entry.role === 'user'
         ? { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: entry.image } }, { type: 'text', text: entry.text }] }
@@ -86,10 +126,17 @@ export class AnthropicChat implements ChatProvider {
     const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0 };
     // LP-126: priced by kind (the fixed brief is cached); `inputTokens` stays every input token.
     const kinds = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    let searches = 0;
+    let resumes = 0;
+    // The search's filtering runs in a container; a resumed turn must keep the same one.
+    let container: string | undefined;
+    const cited: { url?: string | null; title?: string | null }[] = [];
+    const done = (text: string) => ({ text, usage, ...(searches ? { searches } : {}), ...(chatSources(cited) ? { sources: chatSources(cited) } : {}) });
     try {
       for (let round = 0; ; round += 1) {
         const last = round >= CHAT_TOOL_ROUNDS;
         const response = await this.client.messages.create({
+          ...(container ? { container } : {}),
           model: model.id,
           // LP-120: room for a plan card's tool call (the answer itself is kept short by the brief).
           max_tokens: turn.maxReplyTokens + 3000,
@@ -110,11 +157,23 @@ export class AnthropicChat implements ChatProvider {
         kinds.outputTokens += response.usage.output_tokens;
         usage.inputTokens = kinds.inputTokens + kinds.cacheReadTokens + kinds.cacheWriteTokens;
         usage.outputTokens = kinds.outputTokens;
-        usage.costMicros = aiCallCostMicros(model, kinds);
+        searches += response.usage.server_tool_use?.web_search_requests ?? 0;
+        usage.costMicros = aiCallCostMicros(model, kinds) + searches * WEB_SEARCH_MICROS;
+        if (response.container?.id) container = response.container.id;
         if (response.stop_reason === 'refusal') return { text: '', usage, refused: true };
+        for (const block of response.content) {
+          if (block.type !== 'text') continue;
+          for (const citation of block.citations ?? []) if (citation.type === 'web_search_result_location') cited.push(citation);
+        }
+        // A long server-side search pauses: send it back unchanged and the server carries on.
+        if (response.stop_reason === 'pause_turn' && resumes < PAUSE_RESUMES) {
+          resumes += 1;
+          messages.push({ role: 'assistant', content: response.content });
+          continue;
+        }
         const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
         const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('').trim();
-        if (response.stop_reason !== 'tool_use' || calls.length === 0) return { text, usage };
+        if (response.stop_reason !== 'tool_use' || calls.length === 0) return done(text);
         messages.push({ role: 'assistant', content: response.content });
         const results: Anthropic.ToolResultBlockParam[] = [];
         for (const call of calls) results.push({ type: 'tool_result', tool_use_id: call.id, content: await execute(call.name, call.input) });
@@ -138,7 +197,7 @@ interface OpenAiItem {
   call_id?: string;
   name?: string;
   arguments?: string;
-  content?: { type?: string; text?: string }[];
+  content?: { type?: string; text?: string; annotations?: { type?: string; url?: string; title?: string }[] }[];
 }
 
 /** OpenAI's Responses API by HTTP; nothing stored there (`store: false`). */
@@ -151,7 +210,11 @@ export class OpenAiChat implements ChatProvider {
   }
 
   async turn(model: MealGuessModel, turn: ChatTurn, execute: ToolExecutor): Promise<ChatTurnResult> {
-    const tools = turn.tools.map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters, strict: tool.strict ?? true }));
+    const tools: Record<string, unknown>[] = turn.tools.map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters, strict: tool.strict ?? true }));
+    // Run by OpenAI; `max_tool_calls` caps built-in tool calls, which is only this one.
+    if (turn.webSearches) tools.push({ type: 'web_search' });
+    let searches = 0;
+    const cited: { url?: string; title?: string }[] = [];
     const input: unknown[] = [
       { role: 'developer', content: turn.context },
       ...turn.history.map((entry) =>
@@ -174,6 +237,7 @@ export class OpenAiChat implements ChatProvider {
             instructions: turn.system,
             input,
             ...(tools.length ? { tools, ...(last ? { tool_choice: 'none' } : {}) } : {}),
+            ...(turn.webSearches ? { max_tool_calls: turn.webSearches } : {}),
             reasoning: { effort: turn.effort },
             // Reasoning is passed back between tool rounds without storing anything at OpenAI.
             include: ['reasoning.encrypted_content'],
@@ -204,13 +268,18 @@ export class OpenAiChat implements ChatProvider {
       openai.outputTokens += body.usage?.output_tokens ?? 0;
       usage.inputTokens = openai.inputTokens + openai.cacheReadTokens + openai.cacheWriteTokens;
       usage.outputTokens = openai.outputTokens;
-      usage.costMicros = aiCallCostMicros(model, openai);
       const output = body.output ?? [];
+      searches += output.filter((item) => item.type === 'web_search_call').length;
+      usage.costMicros = aiCallCostMicros(model, openai) + searches * WEB_SEARCH_MICROS;
       const parts = output.flatMap((item) => (item.type === 'message' ? (item.content ?? []) : []));
       if (parts.some((part) => part.type === 'refusal')) return { text: '', usage, refused: true };
+      for (const part of parts) for (const note of part.annotations ?? []) if (note.type === 'url_citation') cited.push(note);
       const calls = output.filter((item) => item.type === 'function_call');
       const text = parts.filter((part) => part.type === 'output_text').map((part) => part.text ?? '').join('').trim();
-      if (calls.length === 0) return { text, usage };
+      if (calls.length === 0) {
+        const sources = chatSources(cited);
+        return { text, usage, ...(searches ? { searches } : {}), ...(sources ? { sources } : {}) };
+      }
       input.push(...output);
       for (const call of calls) input.push({ type: 'function_call_output', call_id: call.call_id, output: await execute(call.name ?? '', parseArgs(call.arguments ?? '{}')) });
     }

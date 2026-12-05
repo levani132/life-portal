@@ -25,7 +25,9 @@ Developer-only (`GET/PUT /ai/admin/settings`, `@AsPerson`). Per tier (`AiTierSet
 `photoModel`, `photoFallbackModel`, `chatModel`, `chatFallbackModel`, `photosPerMonth`,
 `photosPerDay`, `followUpsPerDay`, `chatMessagesPerDay`, `chatTokensPerMonth`, `maxReplyTokens`,
 `budgetMicros`, `photoEffort` and `chatEffort` (`low`/`medium`/`high`: how hard the model
-thinks; settings saved before these existed read as `low`) and `features { mealGuess, questions,
+thinks; settings saved before these existed read as `low`), `webSearchesPerMessage` (LP-205: 0–5
+web searches the coach may run for one message; 0 = none; saved settings without it read as 3,
+Free as 0) and `features { mealGuess, questions,
 chat, labels }`. Global: `providers.<p>
 { enabled, monthlyCapMicros }`, `trialDays`, `plusYearPriceCents { usd, eur }` (LP-91, shown to buyers), `plusPriceCents { usd, eur }` (for the economics page
 only). Read through a 30-second cache, so a save applies within half a minute without a deploy.
@@ -34,8 +36,8 @@ Every save writes a readable diff (`describeChange()`, e.g. `free.photosPerMonth
 Defaults (`defaultAiSettings()`): Trial = Plus = photos on Sonnet (or the model chosen in the old
 meal-guess switch, carried over once), fallback Haiku, chat Haiku; 150 photos a month, 30 a day,
 30 follow-ups a day, 60 chat messages a day, 3M chat tokens a month, replies up to 700 tokens,
-$1 of AI a month. Free = 3 photos a month (3 a day), 5 follow-ups, 5 chat messages, 150k tokens,
-replies up to 400, 5¢ a month; same models. Each provider capped at $50 a month.
+3 web searches a message, $1 of AI a month. Free = 3 photos a month (3 a day), 5 follow-ups, 5 chat messages, 150k tokens,
+replies up to 400, no web search, 5¢ a month; same models. Each provider capped at $50 a month.
 
 ## The grant: `grant(userId, today, feature)` → `{ tier, settings, model, onStandard }`
 
@@ -136,6 +138,20 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   so a double tap logs once, and puts it back if a write fails; world foods are added to the
   person's foods first (`addWorldFood`), then `createEntry` snapshots the facts as always.
 - Earlier messages go to the model as text; a card becomes one line with its outcome.
+
+### Web search in the coach (LP-205)
+
+When the tier's `webSearchesPerMessage` is above 0, `ChatTurn.webSearches` adds the provider's
+own search tool, which the provider runs (not `execute`): Anthropic `web_search_20260318` with
+`max_uses`, OpenAI's Responses `web_search` with `max_tool_calls`. A paused Anthropic turn
+(`pause_turn`) is sent back unchanged, in the same `container`, at most 3 times. Searches are
+counted (`usage.server_tool_use.web_search_requests`; OpenAI's `web_search_call` items) and
+charged at `WEB_SEARCH_MICROS` (1¢) each inside the call's `costMicros`, so they count in the
+budget like tokens. The answer's citations (`web_search_result_location`, `url_citation`) become
+`sources` on the assistant message, up to 8, http(s) only, url and title only
+(`chatSources()`); the web lists them under the answer. The system brief says when to search
+(only what the diary and tools cannot answer) and that a query never carries the person's name,
+body, intake or health: queries go to the provider's search engine. Summaries never search.
 
 ### Training and plans in the coach (LP-119, LP-120, LP-121)
 

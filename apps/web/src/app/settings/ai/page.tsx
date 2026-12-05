@@ -116,6 +116,7 @@ function Settings() {
           {number('maxReplyTokens', 'Longest chat reply (tokens)')}
           {effort('photoEffort', 'Photo thinking', 'More reads small things better, costs more and takes longer.')}
           {effort('chatEffort', 'Chat thinking')}
+          {number('webSearchesPerMessage', 'Coach web searches per message', '0 turns web search off. About a cent each, counted in the budget.')}
           <Field label="Monthly AI budget ($)" hint={`Past it, the fallback models. Now ${dollars(current.budgetMicros)}.`}>
             <Input inputMode="decimal" value={String(current.budgetMicros / 1_000_000)} onChange={(event) => setTierValue('budgetMicros', Math.max(0, Math.round((Number(event.target.value) || 0) * 1_000_000)))} />
           </Field>

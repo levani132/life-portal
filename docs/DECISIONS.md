@@ -3880,3 +3880,15 @@ The count is everyone's to see. Names follow profile privacy: the author already
 their notifications, so the author's list is complete (blocked people excepted); anyone else sees
 only people whose profile is open to them (themselves, friends, pages, people who can be found),
 and the rest as a number. No setting hides one's likes; who viewed a post is not stored at all.
+
+## 2026-12-05: The coach searches with the provider's own tool, capped per tier (LP-205, owner)
+
+The coach uses the web search built into Anthropic's and OpenAI's APIs rather than a separate
+search service: no new company receives anything, and the query goes only to the provider that
+already gets the message. The cap is a tier setting (`webSearchesPerMessage`, Plus 3, Free 0)
+because a search costs about a cent, ten times a short chat turn; it is charged into the call's
+cost so the monthly budget and the fallback model still bound it. The model writes the queries,
+so the brief forbids anything about the person in them, and the privacy policy says so. Cited
+pages are kept as `sources` (url and title only) and shown under the answer, so a figure from
+the web can be checked. Costs: a search can still be worded badly; only the brief prevents it.
+

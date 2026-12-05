@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Brain, CalendarCheck, Check, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, CalendarCheck, Check, Globe, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
   type AiChatMessage,
@@ -66,6 +66,35 @@ export function AiChatRow() {
         <span className="block truncate text-sm text-ink-muted">Ask about your day, or say what you ate</span>
       </span>
     </Link>
+  );
+}
+
+/** The web pages an answer drew on, under it, so the person can check them. */
+function AnswerSources({ sources }: { sources: { url: string; title: string }[] }) {
+  const host = (url: string) => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      return url;
+    }
+  };
+  return (
+    <div className="mt-1 max-w-[85%] text-[11px] text-ink-faint">
+      <span className="flex items-center gap-1">
+        <Globe size={11} aria-hidden /> From the web
+      </span>
+      <ol className="mt-0.5 space-y-0.5">
+        {sources.map((source, index) => (
+          <li key={source.url} className="truncate">
+            {index + 1}.{' '}
+            <a href={source.url} target="_blank" rel="noreferrer noopener" className="text-accent underline-offset-2 hover:underline">
+              {source.title}
+            </a>{' '}
+            <span>· {host(source.url)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -428,6 +457,7 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
           <LogCard key={card.id} message={message} card={card} onChange={onChange} />
         ),
       )}
+      {message.sources?.length ? <AnswerSources sources={message.sources} /> : null}
       {message.onStandard && <span className="mt-0.5 text-[11px] text-ink-faint">Answered by the standard model: this month’s AI is used up.</span>}
     </div>
   );

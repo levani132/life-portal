@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: The AI coach can search the web (Plus)
+
+- On Plus, the coach looks things up on the web when your own data can't answer: a
+  restaurant's menu, a product's nutrition, a new study. The pages it used are listed under its
+  answer. It never puts anything about you in a search.
+
 ## 2026-12-04: Calorie deficit, surplus and set-protein challenges (testing)
 
 - Two new challenges: **Calorie deficit** (a day counts at least 300 kcal under your own

@@ -48,6 +48,11 @@ export interface AiTierSettings {
   /** How hard the model thinks before answering: more costs more and takes longer. */
   photoEffort: AiEffort;
   chatEffort: AiEffort;
+  /**
+   * The most web searches the coach may run for one message (0 = no web search). Each costs
+   * about a cent and counts in the month's budget.
+   */
+  webSearchesPerMessage: number;
   /** The month's AI budget in millionths of a dollar: past it, the fallback models. */
   budgetMicros: number;
   features: { mealGuess: boolean; questions: boolean; chat: boolean; labels: boolean };
