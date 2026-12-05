@@ -58,8 +58,11 @@ class FeaturePolicy {
   @Prop({ type: Object, default: {} }) overrides!: Partial<FeatureAccess>;
 }
 const FeaturePolicySchema = SchemaFactory.createForClass(FeaturePolicy);
-class FeatureOverridesDto {
+/** Every switch in `FEATURE_IDS`, or saving it is refused ("property … should not exist"); a test checks. */
+export class FeatureOverridesDto {
   @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() foodPosts?: boolean;
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() groups?: boolean;
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() epam?: boolean;
   @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() push?: boolean;
   @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() messages?: boolean;
   @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() postMedia?: boolean;

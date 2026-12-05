@@ -223,3 +223,15 @@ describe('module guard', () => {
     expect(g.access.require).toHaveBeenCalledWith(USER, 'social');
   });
 });
+
+describe('the feature switches the admin can save', () => {
+  it('accepts every switch there is (a new one must be added to FeatureOverridesDto)', async () => {
+    const { validate } = await import('class-validator');
+    const { plainToInstance } = await import('class-transformer');
+    const { FEATURE_IDS } = await import('@life-portal/shared-types');
+    const { FeatureOverridesDto } = await import('./access.module');
+    const overrides = Object.fromEntries(FEATURE_IDS.map((id) => [id, true]));
+    const errors = await validate(plainToInstance(FeatureOverridesDto, overrides), { whitelist: true, forbidNonWhitelisted: true });
+    expect(errors.map((error) => error.property)).toEqual([]);
+  });
+});
