@@ -489,7 +489,8 @@ written to the runner's temp folder only for the build and deleted after.
 
 **iOS to TestFlight.** The `ios-release` job (Actions → native → Run workflow with platform `both`
 or `ios`, or a pushed tag `ios-v<x.y.z>`; versions as for Android, starting at 1.0.0, tags
-`ios-v*`). Team **SV43ML6496**; App Store Connect app "LifePortal: Life in One Place" (bundle id
+`ios-v*`). Team **SV43ML6496**; **iPhone only** (`TARGETED_DEVICE_FAMILY = 1` on all three targets: the
+screens are made for phones, and iPad can be added later but not removed after release); App Store Connect app "LifePortal: Life in One Place" (bundle id
 `one.lifeportal.app`; the home screen still says LifePortal, `CFBundleDisplayName`). Signing is
 Xcode's automatic signing with an **App Store Connect API key**, so no certificate or profile is
 kept in the repository or secrets: `-allowProvisioningUpdates` lets Xcode fetch or create what the

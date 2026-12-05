@@ -2,7 +2,7 @@
  * LP-74: frames the raw phone screens (`raw/`, from store-shots.spec.ts) as store images: the
  * headline on the app's own dark colour and the screen below it in a rounded phone frame, running
  * off the bottom edge. Two sizes from the same screens: Google Play's phone size, 1080 × 1920
- * (9:16), and the App Store's 6.9-inch iPhone size, 1320 × 2868, which covers every iPhone.
+ * (9:16), and the App Store's 6.3-inch iPhone size, 1206 × 2622 (what App Store Connect asks for).
  *
  *   npm i --no-save sharp && node e2e/store/compose.mjs
  *
@@ -31,7 +31,7 @@ const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 /** Each store's size; everything else is drawn in proportion to the width (Play's 1080 is 1). */
 const TARGETS = [
   { folder: 'play-screens', W: 1080, H: 1920 },
-  { folder: 'appstore-screens', W: 1320, H: 2868 },
+  { folder: 'appstore-screens', W: 1206, H: 2622 },
 ];
 
 for (const { folder, W, H } of TARGETS) {

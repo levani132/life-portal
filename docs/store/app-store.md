@@ -80,9 +80,12 @@ middle so both crops show it.
 `apps/mobile/assets/store/appstore-search-3840x2560.png`: the title large and two bigger phones,
 made by the same script.
 
-**Screenshots:** 6.9-inch iPhone, `apps/mobile/assets/store/appstore-screens/` (seven, 1320 ×
-2868), uploaded in their numbered order; App Store Connect scales them for smaller iPhones. iPad:
-not needed while the app is iPhone only. Made from the real app with a demo account, as the Play
+**Screenshots:** "iPhone with Dynamic Island (medium display)", the 6.3-inch size App Store
+Connect asks for: `apps/mobile/assets/store/appstore-screens/` (seven, 1206 × 2622; it refused
+1320 × 2868 there), uploaded in their numbered order; Apple scales them for other iPhones. No iPad
+screenshots: the app is **iPhone only** (`TARGETED_DEVICE_FAMILY = 1` on every target, 2026-12-06),
+because its screens are made for phones and Apple lets iPad be added later but never removed once
+released. Made from the real app with a demo account, as the Play
 ones (`google-play.md`, "Graphics"): `node e2e/store/compose.mjs` writes both sizes.
 
 ## App Compliance
