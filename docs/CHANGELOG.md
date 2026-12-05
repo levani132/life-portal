@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: lifeportal.one links open in the iPhone app (testing)
+
+- With the Apple developer team in place, links to posts, portals, chats and sign-up emails open
+  in the installed iPhone app instead of Safari, and the iPhone can offer saved passwords for
+  lifeportal.one in the app.
+
 ## 2026-12-05: How child abuse material is handled, in the privacy policy
 
 - The privacy policy now says what happens when something appears to sexually abuse or exploit

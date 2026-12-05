@@ -268,10 +268,10 @@ the photo size the browser gives; a native capture and Vision / ML Kit barcodes 
 - **Links into the app**: `lifeportal.one` links (posts, portals, sign-up and email links,
   conversations: `APP_LINK_PATHS` in `lib/app-links.ts`) open in the installed app. Android: an
   `autoVerify` intent filter in the manifest, verified against `/.well-known/assetlinks.json`; iOS:
-  `/.well-known/apple-app-site-association` plus the Associated Domains capability
-  (`applinks:lifeportal.one`), which a paid Apple team adds in Xcode. Both files are served by the
-  website (`route.web.ts`) from `ANDROID_CERT_SHA256` and `APPLE_APP_IDS`, which stay empty (valid
-  files that claim nothing) until the Play app-signing fingerprint and the Apple Team ID are known.
+  `/.well-known/apple-app-site-association` plus the Associated Domains entitlement
+  (`applinks:lifeportal.one`, `webcredentials:lifeportal.one` in `App.entitlements`; team
+  SV43ML6496, LP-188). Both files are served by the website (`route.web.ts`) from
+  `ANDROID_CERT_SHA256` and `APPLE_APP_IDS` (`SV43ML6496.one.lifeportal.app`).
   `NativeShell` turns an opened link (and the launch link) into a router push (`inAppPath()`).
 - **Share out**: `lib/share.ts`: the system sheet in the app (`@capacitor/share`; Android's web
   view has no Web Share API), a share image written to the app's cache first

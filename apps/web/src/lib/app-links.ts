@@ -5,7 +5,7 @@
  * - `ANDROID_CERT_SHA256`: the SHA-256 fingerprints of the certificates Android apps are signed
  *   with: Play's app signing key (Play Console → Test and release → App integrity → App signing)
  *   and, for builds installed outside Play, the upload key.
- * - `APPLE_APP_IDS`: `<Team ID>.one.lifeportal.app`, once the Apple Developer team exists.
+ * - `APPLE_APP_IDS`: `<Team ID>.one.lifeportal.app` (Team ID SV43ML6496, the paid team, LP-185).
  *
  * Served at `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`; empty
  * lists serve valid files that claim nothing.
@@ -21,7 +21,7 @@ export const ANDROID_CERT_SHA256: string[] = [
   // Play's previous app signing key (first used 2026-12-03): builds already installed from Play.
   'BB:E8:D3:73:4C:13:65:C4:9B:64:D5:8A:FF:97:22:AD:C1:5D:29:8C:ED:9C:A4:E2:C8:6B:73:54:0D:CC:F7:4F',
 ];
-export const APPLE_APP_IDS: string[] = [];
+export const APPLE_APP_IDS: string[] = ['SV43ML6496.one.lifeportal.app'];
 
 /** The paths a link opens in the app. Anything else (the API, legal pages) stays in the browser. */
 export const APP_LINK_PATHS = ['/posts/*', '/@*', '/u/*', '/people/*', '/register', '/verify-email', '/reset-password', '/messages/*'];

@@ -5,9 +5,9 @@ Developer Program membership.
 
 ## 1. The app (Xcode)
 
-1. Open `apps/mobile/ios/App/App.xcodeproj`, target **App** → **Signing & Capabilities**.
-2. Choose the paid team, then **+ Capability** → **Sign in with Apple**. Xcode writes
-   `App.entitlements`; commit it.
+Done in the repository: the team is SV43ML6496 and `App.entitlements` carries
+`com.apple.developer.applesignin`. With automatic signing, Xcode turns the capability on for the
+App ID `one.lifeportal.app` the first time it builds for a device; if it asks, let it.
 
 ## 2. A key for the server
 
