@@ -23,6 +23,14 @@ App ID `one.lifeportal.app` the first time it builds for a device; if it asks, l
 
 The iPhone app's button appears once these are set (`GET /auth/capabilities` → `apple.native`).
 
+## 2b. Apple's notices (do this once)
+
+developer.apple.com → Identifiers → `one.lifeportal.app` → Sign in with Apple → **Edit** →
+Server-to-Server Notification Endpoint:
+`https://life-portal.onrender.com/api/auth/apple/notifications`. Apple then tells us when someone
+stops using Sign in with Apple for LifePortal, deletes their Apple account, or turns Hide My Email
+forwarding off or on (`docs/modules/auth-and-dashboard.md`, "Apple's notices").
+
 ## 3. The website and the Android app (optional)
 
 1. **Identifiers** → **+** → **Services IDs**: description "LifePortal web", identifier

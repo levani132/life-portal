@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: Sign in with Apple, ready on the iPhone (testing)
+
+- **Sign in with Apple** is switched on in the iPhone app, Hide My Email included. If you stop
+  using Sign in with Apple for LifePortal, you're signed out everywhere; if you delete your Apple
+  account and it was your only way in, your LifePortal account is deleted too (the privacy policy
+  says so).
+
 ## 2026-12-05: Survival and team-goal challenges, results and badges (testing)
 
 - A new challenge can be played three ways: **Race** (most points), **Survival** (miss a day and

@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
-import { appleClientSecret, openSecret, resetAppleKeysForTests, sealSecret, verifyAppleIdToken } from './apple-client';
+import { appleClientSecret, openSecret, resetAppleKeysForTests, sealSecret, verifyAppleIdToken, verifyAppleNotice } from './apple-client';
 import { nameFrom } from './apple-auth.service';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -66,4 +66,28 @@ it('reads the name Apple’s web page sends once', () => {
   expect(nameFrom(JSON.stringify({ name: { firstName: 'Ana', lastName: 'B' } }))).toBe('Ana B');
   expect(nameFrom('not json')).toBeUndefined();
   expect(nameFrom(undefined)).toBeUndefined();
+});
+
+describe('Apple’s server-to-server notices (LP-139)', () => {
+  const notice = (events: unknown, change: Record<string, unknown> = {}) =>
+    token({ iss: 'https://appleid.apple.com', aud: 'one.lifeportal.app', iat: now / 1000 - 5, events: JSON.stringify(events), ...change });
+
+  it('reads a notice Apple signed for us', async () => {
+    await expect(verifyAppleNotice(notice({ type: 'consent-revoked', sub: '001.abc', event_time: now }), { audiences: ['one.lifeportal.app'], now }, fakeFetch)).resolves.toEqual({ type: 'consent-revoked', sub: '001.abc' });
+  });
+
+  it.each([
+    ['another audience', { aud: 'com.someone.else' }],
+    ['another issuer', { iss: 'https://evil.example' }],
+    ['an old notice (a replay)', { iat: now / 1000 - 2 * 24 * 3600 }],
+  ])('refuses %s', async (_label, change) => {
+    await expect(verifyAppleNotice(notice({ type: 'account-delete', sub: '001.abc' }, change), { audiences: ['one.lifeportal.app'], now }, fakeFetch)).rejects.toThrow();
+  });
+
+  it('refuses an unknown event, and a notice signed by anyone else', async () => {
+    await expect(verifyAppleNotice(notice({ type: 'something-else', sub: '001.abc' }), { audiences: ['one.lifeportal.app'], now }, fakeFetch)).rejects.toThrow(/Unknown event/);
+    const forged = notice({ type: 'account-delete', sub: '001.abc' }).split('.');
+    forged[2] = sign('RSA-SHA256', Buffer.from(`${forged[0]}.${forged[1]}`), generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey).toString('base64url');
+    await expect(verifyAppleNotice(forged.join('.'), { audiences: ['one.lifeportal.app'], now }, fakeFetch)).rejects.toThrow(/signature/);
+  });
 });

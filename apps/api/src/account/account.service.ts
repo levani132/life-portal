@@ -134,6 +134,54 @@ export class AccountService {
     const email = String(user['email'] ?? '');
     const name = String(user['name'] ?? '');
     await this.confirm(user, dto, email);
+    await this.remove(userId);
+
+    await this.security.record('account_deleted', ctx);
+    if (this.mailer && email) {
+      void this.mailer.send(accountDeletedEmail(email, name, this.config.webBaseUrl)).catch((error: unknown) => {
+        this.log.warn(`Could not send the account-deleted email: ${(error as Error).name}`);
+      });
+    }
+    return { success: true };
+  }
+
+  /**
+   * LP-139: what Apple's server-to-server notice asks of a Sign in with Apple user (already
+   * verified). Stopping Sign in with Apple for LifePortal signs them out everywhere, but keeps the
+   * link, so signing in with Apple again finds the same account. Deleting their Apple account
+   * removes the link; when Apple was the only way in, the account can never be reached again, so
+   * it is deleted like any account (Apple's guidance). Hide My Email forwarding off or on is
+   * recorded on the link. Unknown people are ignored.
+   */
+  async appleNotice(notice: { type: 'email-disabled' | 'email-enabled' | 'consent-revoked' | 'account-delete'; sub: string }): Promise<void> {
+    const [link] = await this.store.find('user_identities', { provider: 'apple', subject: notice.sub }, 1);
+    const userId = link ? String(link['userId']) : '';
+    if (!userId) return;
+    await this.security.record('apple_notice', {}, userId, notice.type);
+    const endSessions = () => this.store.updateMany('auth_sessions', { userId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: 'revoked' } });
+    if (notice.type === 'email-disabled' || notice.type === 'email-enabled') {
+      await this.store.updateMany('user_identities', { _id: link['_id'] }, notice.type === 'email-disabled' ? { $set: { emailForwardingOff: true } } : { $unset: { emailForwardingOff: '' } });
+      return;
+    }
+    if (notice.type === 'consent-revoked') {
+      // Apple has already revoked its tokens: the stored one is of no use any more.
+      await this.store.updateMany('user_identities', { _id: link['_id'] }, { $unset: { refreshToken: '' } });
+      await endSessions();
+      return;
+    }
+    const [user] = Types.ObjectId.isValid(userId) ? await this.store.find('users', { _id: new Types.ObjectId(userId) }, 1) : [];
+    const [google] = await this.store.find('user_identities', { userId, provider: 'google' }, 1);
+    if (user && !user['passwordHash'] && !google && userId !== this.config.developerUserId) {
+      await this.remove(userId);
+      await this.security.record('account_deleted', {});
+      return;
+    }
+    await this.store.deleteMany('user_identities', { _id: link['_id'] });
+    await endSessions();
+  }
+
+  /** Everything after the person's confirmation: the subscription, the Apple link, pages, the account. */
+  private async remove(userId: string): Promise<void> {
     await this.billing?.cancelForDeletion(userId);
     // LP-139: Apple requires the Sign in with Apple link to be revoked when the account goes.
     // Best effort: a refusal from Apple never keeps an account someone asked to delete.
@@ -153,14 +201,6 @@ export class AccountService {
       }
     }
     await this.erase(userId);
-
-    await this.security.record('account_deleted', ctx);
-    if (this.mailer && email) {
-      void this.mailer.send(accountDeletedEmail(email, name, this.config.webBaseUrl)).catch((error: unknown) => {
-        this.log.warn(`Could not send the account-deleted email: ${(error as Error).name}`);
-      });
-    }
-    return { success: true };
   }
 
   /**

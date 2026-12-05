@@ -1,12 +1,13 @@
 import { BillingModule } from '../billing/billing';
-import { Body, Controller, Get, Header, HttpCode, Inject, Injectable, Ip, Module, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Injectable, Ip, Logger, Module, Post, Req, Res } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import type { Connection } from 'mongoose';
 import type { AccountExport, DeleteAccountRequest } from '@life-portal/shared-types';
 import { AuthModule } from '../auth/auth.module';
-import { CurrentUser } from '../auth/current-user.decorator';
+import { CurrentUser, Public } from '../auth/current-user.decorator';
+import { verifyAppleNotice } from '../auth/apple/apple-client';
 import { SessionCookies } from '../auth/session-cookie';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { MailModule } from '../mail/mail.module';
@@ -71,9 +72,39 @@ export class AccountController {
   }
 }
 
+/**
+ * LP-139: Apple's server-to-server notifications for Sign in with Apple (the endpoint set on the
+ * App ID: `https://<api>/api/auth/apple/notifications`). Public, but only a notice Apple signed,
+ * for one of our client ids, is acted on. Always answers 200 (Apple retries anything else; a
+ * notice we cannot read is not worth a retry), and never says what it did.
+ */
+@AsPerson()
+@Controller('auth/apple')
+export class AppleNoticesController {
+  private readonly logger = new Logger('AppleNotices');
+  constructor(
+    private readonly accounts: AccountService,
+    @Inject(CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  @Public()
+  @Post('notifications')
+  @HttpCode(200)
+  async notice(@Body() body: { payload?: unknown }): Promise<void> {
+    const apple = this.config.apple;
+    if (!apple || typeof body?.payload !== 'string') return;
+    try {
+      const notice = await verifyAppleNotice(body.payload, { audiences: [apple.bundleId, ...(apple.web ? [apple.web.servicesId] : [])] });
+      await this.accounts.appleNotice(notice);
+    } catch (error) {
+      this.logger.warn(`Apple notice not used: ${error instanceof Error ? error.message : 'error'}`);
+    }
+  }
+}
+
 @Module({
   imports: [AuthModule, MailModule, BillingModule],
-  controllers: [AccountController],
+  controllers: [AccountController, AppleNoticesController],
   providers: [AccountService, { provide: ACCOUNT_STORE, useClass: MongoAccountStore }],
   exports: [AccountService],
 })

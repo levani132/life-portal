@@ -96,6 +96,52 @@ export async function verifyAppleIdToken(
   };
 }
 
+/** LP-139: what Apple tells us about one of our Sign in with Apple users. */
+export type AppleNoticeType = 'email-disabled' | 'email-enabled' | 'consent-revoked' | 'account-delete';
+export interface AppleNotice {
+  type: AppleNoticeType;
+  sub: string;
+}
+
+/**
+ * Verifies Apple's server-to-server notification (`{payload}` posted to our endpoint): signed by
+ * Apple like an identity token, issued by Apple, to one of our client ids, recent. Its `events`
+ * claim is a JSON string with the event's `type` and the person's `sub`.
+ */
+export async function verifyAppleNotice(token: string, input: { audiences: string[]; now?: number }, fetchImpl: Fetch = fetch): Promise<AppleNotice> {
+  const parts = token.split('.');
+  if (parts.length !== 3) throw new AppleTokenError('Not a JWT.');
+  const [head, body, signature] = parts as [string, string, string];
+  let header: { alg?: string; kid?: string };
+  let payload: Record<string, unknown>;
+  try {
+    header = JSON.parse(Buffer.from(head, 'base64url').toString('utf8'));
+    payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+  } catch {
+    throw new AppleTokenError('Unreadable token.');
+  }
+  if (header.alg !== 'RS256' || !header.kid) throw new AppleTokenError('Unexpected algorithm.');
+  const jwk = await appleKeys(fetchImpl, header.kid);
+  if (!jwk) throw new AppleTokenError('Unknown signing key.');
+  if (!verify('RSA-SHA256', Buffer.from(`${head}.${body}`), createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(signature, 'base64url'))) {
+    throw new AppleTokenError('Bad signature.');
+  }
+  if (payload['iss'] !== APPLE_ISSUER) throw new AppleTokenError('Wrong issuer.');
+  if (!input.audiences.includes(typeof payload['aud'] === 'string' ? payload['aud'] : '')) throw new AppleTokenError('Wrong audience.');
+  // A notice is sent right away; a day-old one (a replay) is not acted on.
+  const now = Math.floor((input.now ?? Date.now()) / 1000);
+  if (typeof payload['iat'] !== 'number' || payload['iat'] < now - 24 * 3600) throw new AppleTokenError('Too old.');
+  let events: { type?: unknown; sub?: unknown };
+  try {
+    events = typeof payload['events'] === 'string' ? JSON.parse(payload['events']) : (payload['events'] as typeof events) ?? {};
+  } catch {
+    throw new AppleTokenError('Unreadable events.');
+  }
+  const types: AppleNoticeType[] = ['email-disabled', 'email-enabled', 'consent-revoked', 'account-delete'];
+  if (!types.includes(events.type as AppleNoticeType) || typeof events.sub !== 'string' || !events.sub) throw new AppleTokenError('Unknown event.');
+  return { type: events.type as AppleNoticeType, sub: events.sub };
+}
+
 /** The client secret Apple asks for: an ES256 JWT from the team's key, valid for five minutes. */
 export function appleClientSecret(config: AppleConfig, clientId: string, now = Date.now()): string {
   const iat = Math.floor(now / 1000);

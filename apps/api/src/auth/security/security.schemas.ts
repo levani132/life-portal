@@ -43,6 +43,8 @@ export type SecurityEventType =
   | 'apple_linked'
   | 'apple_unlinked'
   | 'apple_failed'
+  /** LP-139: Apple told us something about a person (detail: the notice's type). */
+  | 'apple_notice'
   /** Spec 038. Recorded with no account: the account is gone. */
   | 'account_deleted'
   /** Spec 039. */

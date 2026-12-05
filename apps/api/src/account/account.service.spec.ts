@@ -21,6 +21,8 @@ function matches(row: unknown, filter: Row): boolean {
   return Object.entries(filter).every(([field, want]) => {
     if (field === '$or') return (want as Row[]).some((one) => matches(row, one));
     const have = reach(row, field.split('.'));
+    // As in Mongo, `null` also matches a field that is not there.
+    if (want === null) return have.length === 0 || have.some((item) => item === null || item === undefined);
     if (want && typeof want === 'object' && !(want instanceof Types.ObjectId)) {
       const { $in, $regex } = want as { $in?: unknown[]; $regex?: string };
       if ($in) return $in.some((value) => have.some((item) => same(item, value)));
@@ -230,5 +232,52 @@ describe('AccountService', () => {
     expect(store.rows('auth_sessions')).toHaveLength(2);
     expect(store.rows('post_media')).toHaveLength(1);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('Apple’s notices about a person (LP-139)', () => {
+  const linked = async (options: { password?: string; google?: boolean } = {}) => {
+    const w = await world(options);
+    w.store.data['user_identities'] = [
+      { _id: new Types.ObjectId(), userId: A, provider: 'apple', subject: '001.ana', refreshToken: 'sealed' },
+      ...(options.google ? [{ _id: new Types.ObjectId(), userId: A, provider: 'google', subject: 'g-ana' }] : []),
+    ];
+    return w;
+  };
+  const live = (w: Awaited<ReturnType<typeof world>>) => w.store.data['auth_sessions'].filter((row) => row['userId'] === A && !row['revokedAt']).length;
+
+  it('stopping Sign in with Apple signs the person out but keeps the link', async () => {
+    const w = await linked();
+    await w.service.appleNotice({ type: 'consent-revoked', sub: '001.ana' });
+    expect(live(w)).toBe(0);
+    expect(w.store.data['user_identities'][0]).toMatchObject({ subject: '001.ana' });
+    expect(w.store.data['user_identities'][0]).not.toHaveProperty('refreshToken');
+    // Beka is untouched.
+    expect(w.store.data['auth_sessions'].find((row) => row['userId'] === B)).not.toHaveProperty('revokedAt');
+  });
+
+  it('a deleted Apple account deletes an account Apple was the only way into', async () => {
+    const w = await linked();
+    await w.service.appleNotice({ type: 'account-delete', sub: '001.ana' });
+    expect(w.store.data['users'].map((row) => String(row['_id']))).toEqual([B]);
+    expect(w.events).toContain('account_deleted:');
+  });
+
+  it('a deleted Apple account only removes the link when there is another way in', async () => {
+    const w = await linked({ password: 'secret-pass' });
+    await w.service.appleNotice({ type: 'account-delete', sub: '001.ana' });
+    expect(w.store.data['users']).toHaveLength(2);
+    expect(w.store.data['user_identities']).toHaveLength(0);
+    expect(live(w)).toBe(0);
+  });
+
+  it('records Hide My Email forwarding off and on, and ignores someone unknown', async () => {
+    const w = await linked({ google: true });
+    await w.service.appleNotice({ type: 'email-disabled', sub: '001.ana' });
+    expect(w.store.data['user_identities'][0]).toMatchObject({ emailForwardingOff: true });
+    await w.service.appleNotice({ type: 'email-enabled', sub: '001.ana' });
+    expect(w.store.data['user_identities'][0]).not.toHaveProperty('emailForwardingOff');
+    await w.service.appleNotice({ type: 'account-delete', sub: 'nobody' });
+    expect(w.store.data['users']).toHaveLength(2);
   });
 });

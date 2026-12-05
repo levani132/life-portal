@@ -379,6 +379,15 @@ already has an account is never linked by email alone.
   (`sealSecret()`, AES-256-GCM from `JWT_SECRET`) in `user_identities.refreshToken`
   (`select: false`; the account export drops it by name). Deleting the account (`AccountService`)
   and `DELETE /auth/apple` revoke it at Apple, best effort.
+- **Apple's notices** (`POST /auth/apple/notifications`, public, the endpoint set on the App ID;
+  `AppleNoticesController` in the account module): Apple's signed `{payload}` is checked like a
+  token (`verifyAppleNotice()`: keys, issuer, one of our client ids, issued within a day) and
+  always answered 200. `consent-revoked` (stopped using Apple for LifePortal): every session ends,
+  the link stays (signing in with Apple again finds the same account), the useless refresh token
+  goes. `account-delete` (the Apple account is gone): the link goes and sessions end; if Apple was
+  the only way in (no password, no Google) the account is deleted as on request
+  (`AccountService.appleNotice()`, then `remove()`), since nobody could ever reach it.
+  `email-disabled`/`email-enabled`: `emailForwardingOff` on the link. Logged as `apple_notice`.
 - `GET /auth/capabilities` answers `apple: {native, web}`; the web offers the button where its kind
   works (`appleOffered()`). Logged as `apple_signin`, `apple_linked`, `apple_unlinked`,
   `apple_failed`.
