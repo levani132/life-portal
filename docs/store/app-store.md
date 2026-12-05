@@ -71,6 +71,11 @@ address; `apps/web/src/app/support`).
 **Marketing URL:** `https://lifeportal.one`.
 **Copyright:** `2026 Ani Beroshvili` (the legal owner of the individual enterprise).
 
+**Header** (Product Page Information → Header and Search Results; one image, cropped for search):
+`apps/mobile/assets/store/appstore-header-3840x1646.png` ("Life in one place", three screens), made
+by `node e2e/store/header.mjs` from the same raw screens; everything that matters is kept to the
+middle so both crops show it.
+
 **Screenshots:** 6.9-inch iPhone, `apps/mobile/assets/store/appstore-screens/` (seven, 1320 ×
 2868), uploaded in their numbered order; App Store Connect scales them for smaller iPhones. iPad:
 not needed while the app is iPhone only. Made from the real app with a demo account, as the Play
