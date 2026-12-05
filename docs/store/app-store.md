@@ -114,16 +114,24 @@ Health data from Apple Health is listed under Health & Fitness; Apple's rule tha
 for advertising or sold matches the policy. If crash reporting comes to the iPhone (LP-189 is
 Android only), add Diagnostics: Crash Data (not linked).
 
-## Age rating questionnaire
+## Age rating questionnaire (seven steps)
 
-- Violence, sexual content, profanity, horror, drugs, alcohol, gambling, contests: **None**.
-- Medical or treatment information: **None** (the coach gives general information and says a
-  doctor should advise); Health or wellness topics: **Yes**.
-- User-generated content / messaging and chat: **Yes** (posts, comments, chats, with reporting,
-  blocking and review: Community Rules).
-- Unrestricted web access: **No** (the coach's sources open single pages in the browser).
-- Age assurance or parental controls: none. The terms say 16 and over, so choose **16+** if the
-  questionnaire allows it, whatever lower rating it would suggest.
+| Step | Question | Answer |
+|---|---|---|
+| 1 Features | Parental controls | No |
+| | Age assurance | No (people confirm 16+ at sign-up; nothing verifies it) |
+| | Unrestricted web access | No (the coach's sources open single pages) |
+| | User-generated content | Yes (posts, photos, comments) |
+| | Social media | Yes (feed, For You, reposts) |
+| | Messaging and chat | Yes (direct and group chats) |
+| | Advertising | No |
+| 2 Mature themes | Profanity, horror/fear, alcohol/tobacco/drugs, mature or suggestive themes | None (members' posts are covered by user-generated content and the Community Rules) |
+| 3 Medical or wellness | Medical or treatment information | None (no diagnosis or treatment; the coach refers to a doctor) |
+| | Health or wellness topics | Yes (calories, weight, training) |
+| 4 Sexuality or nudity | all | None (the photo check holds nudity back) |
+| 5 Violence | all | None |
+| 6 Chance-based | gambling, simulated gambling, contests, loot boxes | None (challenges among friends have no prizes) |
+| 7 Rating | calculated rating | Expect 13+ or 16+; set **16+** if a higher one can be chosen (terms: 16 and over) |
 
 ## Export compliance
 
