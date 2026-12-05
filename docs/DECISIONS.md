@@ -3892,3 +3892,15 @@ so the brief forbids anything about the person in them, and the privacy policy s
 pages are kept as `sources` (url and title only) and shown under the answer, so a figure from
 the web can be checked. Costs: a search can still be worded badly; only the brief prevents it.
 
+## 2026-12-06: The App Store account stays the owner's personal one (LP-74, owner)
+
+The Apple developer account is enrolled as Levan Beroshvili personally, while Google Play,
+Paddle and the terms name IE Ani Beroshvili. It stays that way for release: Apple is the seller to
+App Store customers anyway, and converting to an organisation can be done later without losing
+the app. Levan is declared the EU trader under the DSA (in review 2026-12-06), so his name,
+address and phone are shown in EU storefronts. Before Plus is sold in the iPhone app (LP-71, the
+Paid Apps Agreement): the accountant settles how Apple's payouts to him are taxed; a short written
+agreement says he publishes the app for the IE and the data stays the IE's (also the proof if
+Apple asks about the LifePortal brand); and the terms say the iPhone app is published by him for
+the IE (LEGAL_VERSION bumped then). Cost: two names for one product, until a conversion.
+

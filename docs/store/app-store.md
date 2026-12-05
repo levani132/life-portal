@@ -84,7 +84,10 @@ ones (`google-play.md`, "Graphics"): `node e2e/store/compose.mjs` writes both si
   offered there. Hong Kong, Macao and Taiwan stay.
 - **Digital Services Act:** declared a **trader** (Plus is sold), so Apple verifies and shows in
   EU storefronts an address, a phone number and `support@lifeportal.one`. Without it the app is
-  removed from the EU.
+  removed from the EU. Submitted 2026-12-06 as Levan Beroshvili (the personal account; see
+  DECISIONS 2026-12-06), in review.
+- **Paid Apps Agreement:** not signed until Plus is sold in the app (LP-71); it needs the legal
+  entity, bank and tax details, and the steps in DECISIONS 2026-12-06 first.
 - **Regulated medical device:** declared **No** (Health & Fitness asks): food and training
   tracking with general guidance; no diagnosis, treatment or monitoring of a condition, and the
   terms say it is not medical advice.
