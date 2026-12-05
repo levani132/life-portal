@@ -668,8 +668,8 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         }}
       />
       <Modal open={memoriesOpen} onClose={() => setMemoriesOpen(false)} title="What the AI remembers">
-        {/* LP-123: the Monday look-back, on Plus. */}
-        {data.weeklyReview.available && (
+        {/* LP-123: the Monday look-back, on Plus. Optional here: an API deployed before it has none. */}
+        {data.weeklyReview?.available && (
           <div className="mb-4 rounded-xl border border-border p-3">
             <label className="flex items-center justify-between gap-3">
               <span className="min-w-0">

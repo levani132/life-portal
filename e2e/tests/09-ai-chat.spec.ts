@@ -22,7 +22,7 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   // The test server has no AI keys, so the view is stubbed too; consent is remembered here.
   let consented = false;
   await page.route('**/api/ai/chat?*', async (route) => {
-    await route.fulfill({ json: { enabled: true, provider: 'anthropic', consented, messages: [], hasMore: false, memories: [] } });
+    await route.fulfill({ json: { enabled: true, provider: 'anthropic', consented, messages: [], hasMore: false, memories: [], weeklyReview: { available: false, on: false } } });
   });
   await page.route('**/api/ai/chat/consent', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ provider: 'anthropic' });

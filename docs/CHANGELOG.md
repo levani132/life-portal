@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: Older messages load again in long chats
+
+- Scrolling up in a chat with more than 30 messages now brings in the older ones. Since group
+  chats arrived it kept fetching the newest page again.
+
 ## 2026-12-05: The AI coach can search the web (Plus)
 
 - On Plus, the coach looks things up on the web when your own data can't answer: a

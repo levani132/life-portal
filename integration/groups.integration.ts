@@ -102,3 +102,26 @@ it('makes a group of friends, talks in it, and runs it', async () => {
   await api.call(beka, 'DELETE', `/messages/groups/${id}/members/${beka.id}`);
   expect((await api.call(beka, 'GET', `/messages/conversations/${id}`)).status).toBe(404);
 });
+
+it('pages back through a long chat, direct and group alike, without repeating or skipping', async () => {
+  for (const kind of ['direct', 'group'] as const) {
+    // A pair per chat: one person's 45 lines a minute would hit the send rate limit.
+    const [ana, beka] = await Promise.all(['a', 'b'].map((name) => api.account(`paging-${kind}-${name}`)));
+    for (const who of [ana, beka]) await api.call(who, 'GET', '/social/me');
+    await befriend(ana, beka);
+    const id =
+      kind === 'direct'
+        ? (await api.call<{ id: string }>(ana, 'POST', '/messages/conversations', { userId: beka.id })).body.id
+        : (await api.call<{ id: string }>(ana, 'POST', '/messages/groups', { title: 'Paging', memberIds: [beka.id] })).body.id;
+    for (let index = 1; index <= 45; index += 1) expect((await say(index % 2 ? ana : beka, id, `Line ${index}`)).status).toBe(201);
+    const seen: string[] = [];
+    let before: string | undefined;
+    do {
+      const page = (await api.call<MessagesPage>(ana, 'GET', `/messages/conversations/${id}/messages${before ? `?before=${before}` : ''}`)).body;
+      // Each page reads oldest first; an older page goes in front.
+      seen.unshift(...page.messages.flatMap((message) => (message.kind === 'text' && message.text.startsWith('Line ') ? [message.text] : [])));
+      before = page.nextBefore;
+    } while (before);
+    expect(seen).toEqual(Array.from({ length: 45 }, (_, index) => `Line ${index + 1}`));
+  }
+});

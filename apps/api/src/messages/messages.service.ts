@@ -372,7 +372,8 @@ export class MessagesService implements OnModuleInit {
       .lean();
     const page = rows.slice(0, MESSAGE_PAGE);
     const { people, shown } = await this.forGroup(conversation, userId, page);
-    const messages = await Promise.all(shown.reverse().map((row) => this.dto(row, userId, people)));
+    // Oldest first on screen. A copy: `shown` can be `page` itself, whose last row is the cursor.
+    const messages = await Promise.all([...shown].reverse().map((row) => this.dto(row, userId, people)));
     return {
       messages,
       ...(rows.length > MESSAGE_PAGE ? { nextBefore: String(page[page.length - 1]._id) } : {}),
