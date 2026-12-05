@@ -76,6 +76,10 @@ address; `apps/web/src/app/support`).
 by `node e2e/store/header.mjs` from the same raw screens; everything that matters is kept to the
 middle so both crops show it.
 
+**Search results asset** (the same box, Search Results tab; 3840 × 2560, 3:2, shown small):
+`apps/mobile/assets/store/appstore-search-3840x2560.png`: the title large and two bigger phones,
+made by the same script.
+
 **Screenshots:** 6.9-inch iPhone, `apps/mobile/assets/store/appstore-screens/` (seven, 1320 ×
 2868), uploaded in their numbered order; App Store Connect scales them for smaller iPhones. iPad:
 not needed while the app is iPhone only. Made from the real app with a demo account, as the Play
