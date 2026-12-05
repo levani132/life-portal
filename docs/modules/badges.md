@@ -35,6 +35,8 @@ request. It can only grow, and ids are never reused.
 | `firstWorkout` | training | 1 | `training` |
 | `workouts` | training | 10 / 50 / 100 / 250 finished workouts | `training` |
 | `consistency` | training | 4 / 12 / 26 / 52 weeks | `training` |
+| `challengeFinisher` | standard | 1 / 5 / 10 / 25 challenges | `groups` |
+| `challengeWinner` | standard | 1 / 5 / 10 challenges | `groups` |
 
 ## Collections
 
@@ -110,6 +112,12 @@ account's creation day and today.
   with at least **2** finished workouts. There is no daily training streak on purpose: rest days
   are part of training. A tier is dated by the workout that completed its last week. The current
   week extends a run as soon as it has two, and never breaks one before it is over.
+- **Challenges** (spec 057): `ChallengesService.badgeDays()` works out, from everyone's scores,
+  each challenge the person is still in that ended before today, dated by its end day.
+  Finisher: a race, team goal or duel taken part in to the end, or in survival still in at the
+  end. Winner: first place in a race or duel (with points), still in at the end of survival (or
+  the last out when nobody lasted), or everyone in a team goal that reached its target
+  (`challengeOutcome()`). Leaving a challenge before it ends takes it out of both.
 
 ## Notification (US5)
 

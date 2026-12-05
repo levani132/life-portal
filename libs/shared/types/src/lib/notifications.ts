@@ -22,6 +22,8 @@ export const NOTIFICATION_TYPES = [
   'tournamentResultsReady',
   /** LP-123: the coach's weekly look-back is ready. Personal, sent with `remind()`. */
   'coachReview',
+  /** Spec 057: survival's evening nudge, today not reached yet. Personal, sent with `remind()`. */
+  'challengeNudge',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

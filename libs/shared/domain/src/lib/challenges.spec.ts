@@ -1,4 +1,4 @@
-import { challengeDayNumber, challengeDays, challengeRules, challengeRuleText, challengeStandings, challengeStatus, dayPoints, dayTick, type ChallengeDayFacts } from './challenges';
+import { challengeDayNumber, challengeDays, challengeOutcome, challengeRules, challengeRuleText, challengeTeam, needsNudge, challengeStandings, challengeStatus, dayPoints, dayTick, type ChallengeDayFacts } from './challenges';
 
 const day = (facts: Partial<ChallengeDayFacts>): ChallengeDayFacts => ({ entries: 0, eatenKcal: 0, proteinG: 0, workouts: 0, ...facts });
 
@@ -87,5 +87,55 @@ describe('challenges (spec 057)', () => {
     expect(rows[1].ticks).toEqual(['missed', 'hit', 'hit']);
     // Days after today are not shown yet.
     expect(rows[2].ticks).toHaveLength(3);
+  });
+
+  it('puts a survivor out at the first missed day, ranks those still in first, and longest lasting next', () => {
+    const days = challengeDays('2026-12-01', 7);
+    const hits = (list: string[]) => new Map(list.map((each) => [each, day({ workouts: 1 })]));
+    const rows = challengeStandings('workouts', days, '2026-12-04', [
+      { userId: 'early', facts: hits(['2026-12-01']) },
+      { userId: 'still', facts: hits(['2026-12-01', '2026-12-02', '2026-12-03']) },
+      { userId: 'late', facts: hits(['2026-12-01', '2026-12-02', '2026-12-04']) },
+    ], {}, 'survival');
+    expect(rows.map((row) => [row.userId, row.out, row.total, row.rank])).toEqual([
+      ['still', undefined, 3, 1],
+      ['late', 3, 2, 2],
+      ['early', 2, 1, 3],
+    ]);
+    // Out on day 3: nothing after it counts or shows.
+    expect(rows[1].ticks).toEqual(['hit', 'hit', 'missed']);
+    // Today is open for the one still in: the evening nudge is for them only.
+    expect(rows[0].ticks.at(-1)).toBe('open');
+    expect(needsNudge(rows[0])).toBe(true);
+    expect(needsNudge(rows[1])).toBe(false);
+  });
+
+  it('closes every day once the challenge is over', () => {
+    const days = challengeDays('2026-12-01', 2);
+    const [row] = challengeStandings('logging', days, '2026-12-09', [{ userId: 'a', facts: new Map() }], {}, 'survival');
+    expect(row.ticks).toEqual(['missed']);
+    expect(row.out).toBe(1);
+  });
+
+  it('decides finishers and winners for each format', () => {
+    const days = challengeDays('2026-12-01', 2);
+    const facts = (list: string[]) => new Map(list.map((each) => [each, day({ workouts: 1 })]));
+    const members = [
+      { userId: 'a', facts: facts(['2026-12-01', '2026-12-02']) },
+      { userId: 'b', facts: facts(['2026-12-01']) },
+      { userId: 'c', facts: facts([]) },
+    ];
+    const over = '2026-12-05';
+    expect(challengeOutcome('race', challengeStandings('workouts', days, over, members))).toEqual({ finishers: ['a', 'b', 'c'], winners: ['a'] });
+    expect(challengeOutcome('survival', challengeStandings('workouts', days, over, members, {}, 'survival'))).toEqual({ finishers: ['a'], winners: ['a'] });
+    // Nobody lasted: the last ones out win, nobody finished.
+    const gone = members.slice(1);
+    expect(challengeOutcome('survival', challengeStandings('workouts', days, over, gone, {}, 'survival'))).toEqual({ finishers: [], winners: ['b'] });
+    const team = challengeStandings('workouts', days, over, members, {}, 'team');
+    expect(challengeTeam(team, 3)).toEqual({ total: 3, target: 3, reached: true });
+    expect(challengeOutcome('team', team, 3).winners).toEqual(['a', 'b', 'c']);
+    expect(challengeOutcome('team', team, 4).winners).toEqual([]);
+    // A race nobody scored in has no winner.
+    expect(challengeOutcome('race', challengeStandings('workouts', days, over, [members[2]])).winners).toEqual([]);
   });
 });

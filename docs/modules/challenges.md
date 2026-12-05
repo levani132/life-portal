@@ -1,4 +1,4 @@
-# Challenges (spec 057, slice 2)
+# Challenges (spec 057, slices 2 and 3)
 
 Races among friends in a group chat ([messages](messages.md), "Group chats"). Design, formats
 still to come and open questions: [specs/057-groups-challenges](../../specs/057-groups-challenges/spec.md).
@@ -8,7 +8,7 @@ Behind the **`groups`** feature switch; closed to pages (a page never takes part
 
 **`challenges`** (`apps/api/src/challenges/challenges.module.ts`): `groupId` (the group
 conversation, or a direct chat with `duel: true`), `createdBy`, `title`, `metric`, `rules?`,
-`startDay`, `endDay`, `days`, `participants
+`format?` (absent = race), `target?` (team goal), `startDay`, `endDay`, `days`, `participants
 [{userId, joinedAt}]`. Nothing derived is stored: scores are worked out on read (principle III).
 Deleting a group deletes its challenges (`registerChallenges().groupGone`); deleting an account
 takes it out of every challenge and its name off the ones it started (`ACCOUNT_PLAN`).
@@ -38,6 +38,39 @@ from the profile and the latest weigh-in up to that day), not a plan's target: a
 the goal, not the body. Without a profile there is no maintenance and no deficit or surplus day;
 the join line says it is worked out from the profile.
 
+## Formats (slice 3)
+
+`CHALLENGE_FORMATS`, scored by `challengeStandings(..., format)`:
+
+- **Race** (and a duel): most points; equal totals share a place.
+- **Survival**: the first missed day (a closed day without a point) puts you out: `out` is that
+  day's number, later days neither count nor show. Those still in rank first, then those who
+  lasted longest. `needsNudge()`: still in, today still open.
+- **Team goal**: everyone's points together against `target` (1–5,000, required):
+  `ChallengeView.team {total, target, reached}`.
+
+Once over (`status: finished`), `ChallengeView.outcome {finishers, winners}` from
+`challengeOutcome()`: race winners are first place with points; survival winners are those still
+in (else the last out), and only they finished; a team goal makes everyone a winner if reached.
+`today` is the reader's day, so after the end every day reads closed.
+
+## Moments (slice 3)
+
+`ChallengesService.moments(now)`, hourly (`@Cron`, off with `DISABLE_SCHEDULES`), each claimed
+with a conditional update first so it happens once:
+
+- **Results**: from noon UTC the day after the end (always two days after), a `results` card
+  (`resultsAt`).
+- **Monday standings**: Mondays from 07:00 UTC, a `standings` card for each challenge that started
+  before that day and runs through it with two or more people (`weeklyOn`).
+- **Evening nudge** (survival): at 19:00 in the person's own time zone (`profile.timeZone`, else
+  UTC), if `needsNudge()`, a `challengeNudge` reminder (`remind()`, personal, generic text, opens
+  the chat; `nudged.<userId>` = that day).
+
+Both cards are posted by the app (`MessagesService.postAutoChallengeCard()`: `senderId: 'app'`,
+`auto: true`, no sender shown, no notification). Badges: `challengeFinisher` and
+`challengeWinner` (`docs/modules/badges.md`), from `badgeDays()`.
+
 Targets include followed plans' rules, as the badges work them out; no target, no protein or
 on-target day. Today is `open` until it is reached, never a miss. Standings rank by total; equal
 totals share a place.
@@ -46,7 +79,7 @@ totals share a place.
 
 | Route | Notes |
 |---|---|
-| `POST /challenges {groupId, metric, days, startDay, title?, rules?}` | A member starts one (today or within 14 days); they are in it; its **invite card** goes into the chat |
+| `POST /challenges {groupId, metric, days, startDay, title?, rules?, format?, target?}` | A member starts one (today or within 14 days); they are in it; its **invite card** goes into the chat |
 | `GET /challenges?groupId=` | The group's, newest first |
 | `GET /challenges/:id` | `ChallengeView`: standings with a tick per day and a total |
 | `POST /challenges/:id/join` | Until the end of the first day (`today ≤ startDay`), else 403 |

@@ -1,19 +1,27 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, OnModuleInit, Param, Post, Query, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Inject, Injectable, Logger, Module, NotFoundException, OnModuleInit, Param, Post, Query, UseInterceptors } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, IsMongoId, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { isValidObjectId, type Model } from 'mongoose';
 import {
+  CHALLENGE_FORMATS,
+  CHALLENGE_FORMAT_TEXT,
   CHALLENGE_LENGTHS,
   CHALLENGE_METRICS,
   CHALLENGE_METRIC_TEXT,
+  CHALLENGE_TEAM_TARGET,
+  type ChallengeFormat,
   type ChallengeMetric,
   type ChallengeRules,
   type ChallengeView,
   type ChatMessage,
   type ChatPerson,
 } from '@life-portal/shared-types';
-import { addDays, challengeDayNumber, challengeDays, challengeRules, challengeStandings, challengeStatus, type ChallengeDayFacts } from '@life-portal/shared-domain';
+import { addDays, challengeDayNumber, challengeDays, challengeOutcome, challengeRules, challengeStandings, challengeStatus, challengeTeam, needsNudge, type ChallengeDayFacts } from '@life-portal/shared-domain';
+import { CONFIG, type AppConfig } from '../config/configuration';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { NotificationsService } from '../notifications/notifications.service';
 import { RequireModule } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
@@ -40,6 +48,15 @@ export class ChallengeRecord {
   @Prop() createdBy?: string;
   @Prop({ required: true, maxlength: 60 }) title!: string;
   @Prop({ type: String, enum: CHALLENGE_METRICS, required: true }) metric!: ChallengeMetric;
+  /** Spec 057, slice 3: how it is played; absent means a race (challenges made before formats). */
+  @Prop({ type: String, enum: CHALLENGE_FORMATS }) format?: ChallengeFormat;
+  /** Team goal: the group's target in points. */
+  @Prop() target?: number;
+  /** Bookkeeping only (never a score): when the results card went in, the Monday the standings did. */
+  @Prop() resultsAt?: Date;
+  @Prop() weeklyOn?: string;
+  /** Survival's evening nudge: the last day each participant was nudged, by user id. */
+  @Prop({ type: Object }) nudged?: Record<string, string>;
   /** What a correct day is, as the creator set it (defaults filled in at creation). */
   @Prop({ type: { _id: false, proteinG: Number, deficitKcal: Number, floorKcal: Number, surplusMinKcal: Number, surplusMaxKcal: Number } })
   rules?: ChallengeRules;
@@ -53,6 +70,23 @@ export class ChallengeRecord {
 export const ChallengeSchema = SchemaFactory.createForClass(ChallengeRecord);
 ChallengeSchema.index({ 'participants.userId': 1 });
 type ChallengeRow = ChallengeRecord & { _id: unknown };
+
+/** Survival's nudge goes out at this local hour. */
+const NUDGE_HOUR = 19;
+
+/** A moment's day and hour in a time zone (an unknown zone answers nothing). */
+function localParts(now: Date, timeZone: string): { day: string; hour: number } | undefined {
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+        .formatToParts(now)
+        .map((part) => [part.type, part.value]),
+    );
+    return { day: `${parts['year']}-${parts['month']}-${parts['day']}`, hour: Number(parts['hour']) };
+  } catch {
+    return undefined;
+  }
+}
 
 /** How far ahead a challenge may start. */
 const START_WITHIN_DAYS = 14;
@@ -75,6 +109,8 @@ class CreateChallengeDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/) startDay!: string;
   @IsOptional() @IsString() @MaxLength(60) title?: string;
   @IsOptional() @ValidateNested() @Type(() => ChallengeRulesDto) rules?: ChallengeRulesDto;
+  @IsOptional() @IsIn(CHALLENGE_FORMATS) format?: ChallengeFormat;
+  @IsOptional() @IsInt() target?: number;
 }
 class ListQuery {
   @IsMongoId() groupId!: string;
@@ -84,8 +120,11 @@ class ListQuery {
 @Injectable()
 export class ChallengesService implements OnModuleInit {
   private readonly cards = new Map<string, { at: number; view: ChallengeView }>();
+  private readonly logger = new Logger('ChallengesService');
 
   constructor(
+    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly notifications: NotificationsService,
     @InjectModel(ChallengeRecord.name) private readonly challenges: Model<ChallengeRecord>,
     private readonly messages: MessagesService,
     private readonly nutrition: NutritionService,
@@ -95,6 +134,15 @@ export class ChallengesService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
+    // Survival's evening nudge: personal (sent with remind()), generic on the lock screen.
+    this.notifications.register({
+      type: 'challengeNudge',
+      requires: ['groups'],
+      windowMs: 0,
+      personal: true,
+      collapseKey: (event) => event.targetId,
+      url: (event) => `/messages/${event.targetId}`,
+    });
     this.messages.registerChallenges({
       // A card in the chat: as it stands now, for that reader (cached a few seconds).
       card: async (viewerId, challengeId) => {
@@ -131,13 +179,19 @@ export class ChallengesService implements OnModuleInit {
     if (input.startDay < today || input.startDay > addDays(today, START_WITHIN_DAYS)) throw new BadRequestException(`Start today or within ${START_WITHIN_DAYS} days.`);
     const rules = challengeRules(input.metric, { ...input.rules });
     if (typeof rules === 'string') throw new BadRequestException(rules);
+    const format = input.format ?? 'race';
+    if (format === 'team' && (!input.target || input.target < CHALLENGE_TEAM_TARGET.min || input.target > CHALLENGE_TEAM_TARGET.max)) {
+      throw new BadRequestException(`A team goal needs a target of ${CHALLENGE_TEAM_TARGET.min} to ${CHALLENGE_TEAM_TARGET.max}.`);
+    }
     const days = challengeDays(input.startDay, input.days);
     const created = await this.challenges.create({
       groupId: input.groupId,
       ...(duel ? { duel: true } : {}),
       createdBy: userId,
-      title: input.title?.replace(/\s+/g, ' ').trim().slice(0, 60) || `${CHALLENGE_METRIC_TEXT[input.metric].name}, ${input.days} days`,
+      title: input.title?.replace(/\s+/g, ' ').trim().slice(0, 60) || `${format === 'race' ? '' : `${CHALLENGE_FORMAT_TEXT[format].name}: `}${CHALLENGE_METRIC_TEXT[input.metric].name}, ${input.days} days`,
       metric: input.metric,
+      ...(format === 'race' ? {} : { format }),
+      ...(format === 'team' ? { target: input.target } : {}),
       ...(Object.keys(rules).length ? { rules } : {}),
       startDay: input.startDay,
       endDay: days[days.length - 1],
@@ -181,6 +235,92 @@ export class ChallengesService implements OnModuleInit {
     return this.messages.postChallengeCard(userId, row.groupId, id, 'standings');
   }
 
+  /**
+   * Spec 057, slice 3, hourly: the results card the day after a challenge ends, the standings
+   * every Monday morning while one runs, and survival's evening nudge. Each is claimed with an
+   * update first, so a restart or two servers never post twice.
+   */
+  @Cron(CronExpression.EVERY_HOUR, { name: 'challenge-moments' })
+  async hourly(): Promise<void> {
+    if (this.config.disableSchedules) return;
+    await this.moments(new Date()).catch((error) => this.logger.warn(`Challenge moments failed: ${error instanceof Error ? error.message : 'error'}`));
+  }
+
+  /** Exposed for tests: everything the hourly job does at `now`. */
+  async moments(now: Date): Promise<{ results: number; weekly: number; nudges: number }> {
+    const utcDay = now.toISOString().slice(0, 10);
+    const done = { results: 0, weekly: 0, nudges: 0 };
+    // Results: once the last day is over everywhere (from noon UTC the day after, the latest any
+    // time zone's day ends is still a few hours away; two days after, always).
+    const ended = await this.challenges
+      .find({ resultsAt: { $exists: false }, endDay: { $lte: now.getUTCHours() >= 12 ? addDays(utcDay, -1) : addDays(utcDay, -2) } })
+      .limit(200)
+      .lean<ChallengeRow[]>();
+    for (const row of ended) {
+      const claimed = await this.challenges.updateOne({ _id: row._id, resultsAt: { $exists: false } }, { $set: { resultsAt: now } });
+      if (!claimed.modifiedCount || !row.participants.length) continue;
+      await this.messages.postAutoChallengeCard(row.groupId, String(row._id), 'results');
+      this.forget(String(row._id));
+      done.results += 1;
+    }
+    // The standings, Monday from 07:00 UTC, for challenges that started before this week's Monday.
+    if (now.getUTCDay() === 1 && now.getUTCHours() >= 7) {
+      const running = await this.challenges
+        .find({ startDay: { $lt: utcDay }, endDay: { $gte: utcDay }, weeklyOn: { $ne: utcDay }, 'participants.1': { $exists: true } })
+        .limit(500)
+        .lean<ChallengeRow[]>();
+      for (const row of running) {
+        const claimed = await this.challenges.updateOne({ _id: row._id, weeklyOn: { $ne: utcDay } }, { $set: { weeklyOn: utcDay } });
+        if (!claimed.modifiedCount) continue;
+        await this.messages.postAutoChallengeCard(row.groupId, String(row._id), 'standings');
+        done.weekly += 1;
+      }
+    }
+    // Survival: at 19:00 in each person's own time, a nudge if they are still in and today is open.
+    const survival = await this.challenges
+      .find({ format: 'survival', startDay: { $lte: addDays(utcDay, 1) }, endDay: { $gte: addDays(utcDay, -1) } })
+      .limit(500)
+      .lean<ChallengeRow[]>();
+    for (const row of survival) {
+      for (const { userId } of row.participants) {
+        try {
+          const local = localParts(now, (await this.nutrition.profile(userId)).timeZone || 'UTC');
+          if (!local || local.hour !== NUDGE_HOUR || local.day < row.startDay || local.day > row.endDay || row.nudged?.[userId] === local.day) continue;
+          const [standing] = challengeStandings(row.metric, challengeDays(row.startDay, row.days), local.day, [{ userId, facts: await this.facts(userId, row, local.day) }], row.rules ?? {}, 'survival');
+          if (!needsNudge(standing)) continue;
+          const claimed = await this.challenges.updateOne({ _id: row._id, [`nudged.${userId}`]: { $ne: local.day } }, { $set: { [`nudged.${userId}`]: local.day } });
+          if (!claimed.modifiedCount) continue;
+          void this.notifications.remind({ type: 'challengeNudge', recipientId: userId, targetId: row.groupId });
+          done.nudges += 1;
+        } catch (error) {
+          this.logger.warn(`A challenge nudge was skipped: ${error instanceof Error ? error.constructor.name : 'error'}`);
+        }
+      }
+    }
+    return done;
+  }
+
+  /**
+   * For the badges (spec 057): the end day of each challenge this person finished, and of each
+   * they won, worked out on read from everyone's scores. Only challenges they are still in.
+   */
+  async badgeDays(userId: string, today: string): Promise<{ finished: string[]; won: string[] }> {
+    const rows = await this.challenges
+      .find({ 'participants.userId': userId, endDay: { $lt: today } })
+      .sort({ endDay: -1 })
+      .limit(200)
+      .lean<ChallengeRow[]>();
+    const finished: string[] = [];
+    const won: string[] = [];
+    for (const row of rows) {
+      const members = await Promise.all(row.participants.map(async (participant) => ({ userId: participant.userId, facts: await this.facts(participant.userId, row, row.endDay) })));
+      const outcome = challengeOutcome(row.format ?? 'race', challengeStandings(row.metric, challengeDays(row.startDay, row.days), today, members, row.rules ?? {}, row.format ?? 'race'), row.target);
+      if (outcome.finishers.includes(userId)) finished.push(row.endDay);
+      if (outcome.winners.includes(userId)) won.push(row.endDay);
+    }
+    return { finished, won };
+  }
+
   private forget(id: string) {
     for (const key of this.cards.keys()) if (key.endsWith(`:${id}`)) this.cards.delete(key);
   }
@@ -207,6 +347,8 @@ export class ChallengesService implements OnModuleInit {
     const last = today > row.endDay ? row.endDay : today;
     const members = await Promise.all(shown.map(async (userId) => ({ userId, facts: await this.facts(userId, row, last) })));
     const status = challengeStatus(row.startDay, row.endDay, today);
+    const format = row.format ?? 'race';
+    const standings = challengeStandings(row.metric, challengeDays(row.startDay, row.days), today, members, row.rules ?? {}, format);
     return {
       id,
       groupId: row.groupId,
@@ -214,7 +356,9 @@ export class ChallengesService implements OnModuleInit {
       title: row.title,
       metric: row.metric,
       rules: row.rules ?? {},
-      format: 'race',
+      format,
+      ...(format === 'team' && row.target ? { team: challengeTeam(standings, row.target) } : {}),
+      ...(status === 'finished' ? { outcome: challengeOutcome(format, standings, row.target) } : {}),
       startDay: row.startDay,
       endDay: row.endDay,
       days: row.days,
@@ -224,7 +368,7 @@ export class ChallengesService implements OnModuleInit {
       joined: row.participants.some((participant) => participant.userId === viewerId),
       canJoin: today <= row.startDay,
       participants: shown.map(person),
-      standings: challengeStandings(row.metric, challengeDays(row.startDay, row.days), last, members, row.rules ?? {}).map(({ userId, ...rest }) => ({ person: person(userId), ...rest })),
+      standings: standings.map(({ userId, ...rest }) => ({ person: person(userId), ...rest })),
     };
   }
 }
@@ -257,8 +401,9 @@ export class ChallengesController {
 }
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: ChallengeRecord.name, schema: ChallengeSchema }]), MessagesModule, NutritionModule, TrainingModule, SocialModule, SocialGraphModule],
+  imports: [MongooseModule.forFeature([{ name: ChallengeRecord.name, schema: ChallengeSchema }]), MessagesModule, NutritionModule, TrainingModule, SocialModule, SocialGraphModule, NotificationsModule],
   controllers: [ChallengesController],
   providers: [ChallengesService],
+  exports: [ChallengesService],
 })
 export class ChallengesModule {}

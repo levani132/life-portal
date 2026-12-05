@@ -61,7 +61,9 @@ export interface ChatMessage {
    * was started (with Join), `standings` when someone shared the standings.
    */
   challenge?: ChallengeView;
-  card?: 'invite' | 'standings';
+  card?: 'invite' | 'standings' | 'results';
+  /** Spec 057: a card the app posted (weekly standings, results); no one sent it. */
+  auto?: true;
   createdAt: string;
 }
 

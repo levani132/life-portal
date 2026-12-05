@@ -331,6 +331,7 @@ describe('NotificationsService preferences and activity', () => {
       tournamentGroupAssigned: true,
       tournamentResultsReady: true,
       coachReview: true,
+      challengeNudge: true,
       aiUsage: true,
     });
     expect(prefs.showCommentPreviews).toBe(false);

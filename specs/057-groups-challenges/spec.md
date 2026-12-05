@@ -1,6 +1,6 @@
 # Spec 057: Groups and challenges (LP-39)
 
-Status: answered by the owner (2026-12-04); slices 1 and 2 built. Slice 1 (groups and group chat) is built
+Status: answered by the owner (2026-12-04); slices 1 to 3 built (2026-12-05). Slice 1 (groups and group chat) is built
 behind the `groups` feature switch (docs/modules/messages.md, "Group chats"): on for the developer, team and internal accounts, off
 for everyone else until the owner turns it on.
 
@@ -150,7 +150,9 @@ only with every podium member's agreement (or with others anonymised).
 2. **Challenges, race format** (built, docs/modules/challenges.md): the metrics that read Nutrition and Training (protein days,
    on-target days, logging days, workouts), the challenge card, Join, the live standings card and
    "Share standings", the challenge page, the start and final lines.
-3. **Survival and team goal**, evening nudges, weekly standings, badges for finishing and winning.
+3. **Survival and team goal**, evening nudges, weekly standings, the results card, badges for
+   finishing and winning (built: docs/modules/challenges.md, "Formats" and "Moments"). Event lines
+   such as "Ana took the lead" are left for later.
 4. **Steps and plan days**, podium share to the feed, page-hosted public challenges (pages host,
    never play), head to head.
 

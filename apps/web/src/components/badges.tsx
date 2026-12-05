@@ -1,17 +1,5 @@
 'use client';
-import {
-  CalendarCheck,
-  CircleCheck,
-  Dumbbell,
-  Flame,
-  Newspaper,
-  Sparkles,
-  Sprout,
-  Target,
-  UserPlus,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { CalendarCheck, CircleCheck, Dumbbell, Flag, Flame, Newspaper, Sparkles, Sprout, Target, Trophy, UserPlus, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { mutate } from 'swr';
 import {
@@ -46,6 +34,8 @@ const ICONS: Record<string, LucideIcon> = {
   check: CircleCheck,
   dumbbell: Dumbbell,
   calendar: CalendarCheck,
+  flag: Flag,
+  trophy: Trophy,
 };
 
 /** Higher tiers step from a neutral tint to the accent; nothing louder. */

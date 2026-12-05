@@ -1,4 +1,4 @@
-import { CHALLENGE_METRIC_TEXT, CHALLENGE_RULE_LIMITS, type ChallengeMetric, type ChallengeRules, type ChallengeTick } from '@life-portal/shared-types';
+import { CHALLENGE_METRIC_TEXT, CHALLENGE_RULE_LIMITS, type ChallengeFormat, type ChallengeMetric, type ChallengeRules, type ChallengeTick } from '@life-portal/shared-types';
 import { addDays } from './dates';
 import { isOnTarget } from './badges';
 
@@ -126,9 +126,20 @@ export function challengeDayNumber(startDay: string, endDay: string, today: stri
   return challengeDays(startDay, 400).indexOf(last) + 1;
 }
 
+/** One person's place in a challenge. `out` (survival): the day number they first missed. */
+export interface ChallengeStandingRow {
+  userId: string;
+  total: number;
+  rank: number;
+  ticks: ChallengeTick[];
+  out?: number;
+}
+
 /**
  * The standings: each person's total over the days so far, with a tick for each day, best first.
- * People with the same total share a place (1, 1, 3); ties keep a stable order by id.
+ * `today` is the reader's day: after the end every day is closed. Race and team: by total, equal
+ * totals sharing a place (1, 1, 3). Survival: a missed day puts you out; those still in come
+ * first, then those who lasted longest; a day after going out no longer counts.
  */
 export function challengeStandings(
   metric: ChallengeMetric,
@@ -136,16 +147,53 @@ export function challengeStandings(
   today: string,
   members: { userId: string; facts: Map<string, ChallengeDayFacts> }[],
   rules: ChallengeRules = {},
-): { userId: string; total: number; rank: number; ticks: ChallengeTick[] }[] {
+  format: ChallengeFormat = 'race',
+): ChallengeStandingRow[] {
   const sofar = days.filter((day) => day <= today);
   const rows = members.map(({ userId, facts }) => {
     const points = sofar.map((day) => dayPoints(metric, facts.get(day), rules));
+    const ticks = sofar.map((day, index) => dayTick(points[index], day, today));
+    const missed = format === 'survival' ? ticks.indexOf('missed') : -1;
+    const counted = missed >= 0 ? points.slice(0, missed) : points;
     return {
       userId,
-      total: points.reduce((sum, value) => sum + value, 0),
-      ticks: sofar.map((day, index) => dayTick(points[index], day, today)),
+      total: counted.reduce((sum, value) => sum + value, 0),
+      ticks: missed >= 0 ? ticks.slice(0, missed + 1) : ticks,
+      ...(missed >= 0 ? { out: missed + 1 } : {}),
     };
   });
-  rows.sort((a, b) => b.total - a.total || a.userId.localeCompare(b.userId));
-  return rows.map((row, index) => ({ ...row, rank: rows.findIndex((other) => other.total === row.total) + 1 || index + 1 }));
+  // Survival: still in ranks above any day out; a later day out above an earlier one.
+  const lasted = (row: { out?: number }) => row.out ?? Number.POSITIVE_INFINITY;
+  const better = (a: (typeof rows)[number], b: (typeof rows)[number]) => (format === 'survival' ? lasted(b) - lasted(a) || b.total - a.total : b.total - a.total);
+  rows.sort((a, b) => better(a, b) || a.userId.localeCompare(b.userId));
+  return rows.map((row) => ({ ...row, rank: rows.findIndex((other) => better(other, row) === 0) + 1 }));
+}
+
+/** Team goal: everyone's points together against the target. */
+export function challengeTeam(standings: { total: number }[], target: number): { total: number; target: number; reached: boolean } {
+  const total = standings.reduce((sum, row) => sum + row.total, 0);
+  return { total, target, reached: total >= target };
+}
+
+/**
+ * Who finished and who won a challenge that is over, for the results card and the badges.
+ * Race (and a duel): everyone finished; first place wins, if they scored. Survival: those still in
+ * finished and won; when nobody lasted, the last ones out win. Team: everyone finished; everyone
+ * wins if the target was reached.
+ */
+export function challengeOutcome(format: ChallengeFormat, standings: ChallengeStandingRow[], target?: number): { finishers: string[]; winners: string[] } {
+  const everyone = standings.map((row) => row.userId);
+  if (format === 'team') return { finishers: everyone, winners: challengeTeam(standings, target ?? 0).reached && target ? everyone : [] };
+  if (format === 'survival') {
+    const alive = standings.filter((row) => row.out === undefined).map((row) => row.userId);
+    if (alive.length) return { finishers: alive, winners: alive };
+    const last = Math.max(0, ...standings.map((row) => row.out ?? 0));
+    return { finishers: [], winners: last ? standings.filter((row) => row.out === last).map((row) => row.userId) : [] };
+  }
+  return { finishers: everyone, winners: standings.filter((row) => row.rank === 1 && row.total > 0).map((row) => row.userId) };
+}
+
+/** Survival's evening nudge: still in, and today not reached yet. */
+export function needsNudge(row: ChallengeStandingRow | undefined): boolean {
+  return !!row && row.out === undefined && row.ticks.at(-1) === 'open';
 }

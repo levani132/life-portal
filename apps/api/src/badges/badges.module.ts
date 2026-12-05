@@ -12,6 +12,7 @@ import {
   Put,
   UseInterceptors,
 } from '@nestjs/common';
+import { ChallengesModule } from '../challenges/challenges.module';
 import { MongooseModule } from '@nestjs/mongoose';
 import type { Response } from 'express';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsIn } from 'class-validator';
@@ -81,6 +82,7 @@ export class BadgesController {
       { name: User.name, schema: UserSchema },
     ]),
     NutritionModule,
+    ChallengesModule,
     PortalModule,
     PostsModule,
     TrainingModule,

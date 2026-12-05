@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: Survival and team-goal challenges, results and badges (testing)
+
+- A new challenge can be played three ways: **Race** (most points), **Survival** (miss a day and
+  you are out; the last ones standing win) or **Team goal** (everyone's points together against a
+  target the group sets).
+- The chat gets the **results** the day after a challenge ends, and the **standings** every
+  Monday morning while one runs. In survival, a reminder comes at 7 in the evening if you are
+  still in and today isn't done yet.
+- Two new badges: **Challenges finished** (1, 5, 10, 25) and **Challenges won** (1, 5, 10).
+
 ## 2026-12-05: Notifications in the iPhone app (testing)
 
 - The iPhone app can now turn on notifications like the Android one: likes, comments, friends,

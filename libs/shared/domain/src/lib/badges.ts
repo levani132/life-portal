@@ -43,6 +43,8 @@ export interface BadgeInputs {
   food?: { days: FoodDayFacts[]; cheatDays: number[] };
   /** One day per finished workout. Absent when training was not loaded. */
   training?: { finishedDays: string[] };
+  /** Spec 057: the end day of each challenge finished and won. Absent when not loaded. */
+  challenges?: { finished: string[]; won: string[] };
 }
 
 /** A run of consecutive counted days. Each element is the day that count was reached. */
@@ -258,6 +260,14 @@ export function evaluateBadges(input: BadgeInputs, today: string): BadgeEvaluati
       evaluation(def('firstWorkout'), countMilestones(finished, [1]), undefined, bounds),
       evaluation(def('workouts'), countMilestones(finished, def('workouts').tiers), finished.length, bounds),
       evaluation(def('consistency'), fromRuns(weekly.runs, def('consistency').tiers), weekly.current, bounds),
+    );
+  }
+  if (input.challenges) {
+    const finished = input.challenges.finished.filter((day) => !isAfter(day, today));
+    const won = input.challenges.won.filter((day) => !isAfter(day, today));
+    out.push(
+      evaluation(def('challengeFinisher'), countMilestones(finished, def('challengeFinisher').tiers), finished.length, bounds),
+      evaluation(def('challengeWinner'), countMilestones(won, def('challengeWinner').tiers), won.length, bounds),
     );
   }
   return out;

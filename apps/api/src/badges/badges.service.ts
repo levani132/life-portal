@@ -27,6 +27,7 @@ import { PortalService } from '../portal/portal.module';
 import { PostsService } from '../posts/posts.service';
 import { SocialGraphService } from '../social-graph/social-graph.module';
 import { SessionsService } from '../training/sessions.service';
+import { ChallengesService } from '../challenges/challenges.module';
 import { BadgeAward, BadgeSelection } from './badges.schemas';
 
 type AwardRow = Pick<BadgeAward, 'badgeId' | 'tier' | 'earnedOn'>;
@@ -54,6 +55,7 @@ export class BadgesService implements OnModuleInit {
     private readonly graph: SocialGraphService,
     private readonly sessions: SessionsService,
     private readonly notifications: NotificationsService,
+    private readonly challenges: ChallengesService,
   ) {}
 
   /**
@@ -157,12 +159,13 @@ export class BadgesService implements OnModuleInit {
     const familyDone = (family: BadgeFamily) =>
       done(BADGE_CATALOGUE.filter((def) => def.family === family).map((def) => def.id));
 
-    const [setupCompleted, postDays, friendAcceptedDays, food, finishedDays] = await Promise.all([
+    const [setupCompleted, postDays, friendAcceptedDays, food, finishedDays, challenges] = await Promise.all([
       has('setup', 1) ? true : this.portal.get(userId).then((state) => state.setupCompleted),
       has('firstPost', 1) ? [] : this.posts.originalPostDays(userId),
       done(['firstFriend', 'connected']) ? [] : this.graph.acceptedSince(userId),
       familyDone('food') ? undefined : this.nutrition.badgeInputs(userId, today),
       familyDone('training') ? undefined : this.sessions.finishedDays(userId),
+      done(['challengeFinisher', 'challengeWinner']) ? undefined : this.challenges.badgeDays(userId, today),
     ]);
     const accountCreatedOn = (user.createdAt ?? new Date()).toISOString().slice(0, 10);
     const evaluations = evaluateBadges(
@@ -173,6 +176,7 @@ export class BadgesService implements OnModuleInit {
         friendAcceptedDays,
         food,
         ...(finishedDays ? { training: { finishedDays } } : {}),
+        ...(challenges ? { challenges } : {}),
       },
       today,
     );

@@ -57,7 +57,9 @@ export class Message {
   @Prop({ type: String, enum: ['text', 'post', 'media', 'event', 'challenge'], required: true }) kind!: 'text' | 'post' | 'media' | 'event' | 'challenge';
   /** Spec 057, slice 2: a challenge's card (`kind: 'challenge'`), drawn as it stands when read. */
   @Prop() challengeId?: string;
-  @Prop({ type: String, enum: ['invite', 'standings'] }) card?: 'invite' | 'standings';
+  @Prop({ type: String, enum: ['invite', 'standings', 'results'] }) card?: 'invite' | 'standings' | 'results';
+  /** Spec 057, slice 3: posted by the app (the weekly standings, the results), not by a person. */
+  @Prop() auto?: boolean;
   /**
    * Spec 057: a group's line (`kind: 'event'`): what happened, by `senderId`, to `targetIds`.
    * Worded for each reader on read ("You added Beka").

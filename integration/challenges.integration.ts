@@ -129,3 +129,83 @@ it('runs a calorie deficit with the creator’s deficit and floor, against each 
   ]);
   expect(JSON.stringify(view)).not.toMatch(/1600|1240|maintenance|eatenKcal/);
 });
+
+describe('formats and moments (spec 057, slice 3)', () => {
+  const service = async () => {
+    const { ChallengesService } = await import('../apps/api/src/challenges/challenges.module');
+    return api.app.get(ChallengesService);
+  };
+  async function pair(prefix: string) {
+    const [ana, beka] = await Promise.all(['a', 'b'].map((name) => api.account(`${prefix}-${name}`)));
+    for (const who of [ana, beka]) await api.call(who, 'GET', '/social/me');
+    await befriend(ana, beka);
+    const group = (await api.call<{ id: string }>(ana, 'POST', '/messages/groups', { title: prefix, memberIds: [beka.id] })).body.id;
+    return { ana, beka, group };
+  }
+  /** A challenge as if made days ago (creating one in the past is not allowed). */
+  async function past(group: string, people: string[], fields: Record<string, unknown>) {
+    const { insertedId } = await api.db.collection('challenges').insertOne({ groupId: group, title: 'Past', metric: 'logging', participants: people.map((userId) => ({ userId, joinedAt: new Date() })), createdAt: new Date(), updatedAt: new Date(), ...fields });
+    return String(insertedId);
+  }
+
+  it('makes a team goal with a target, and shows the group’s total', async () => {
+    const { ana, beka, group } = await pair('team');
+    expect((await api.call(ana, 'POST', `/challenges?today=${today}`, { groupId: group, metric: 'logging', days: 7, startDay: today, format: 'team' })).status).toBe(400);
+    const made = (await api.call<{ challenge: ChallengeView }>(ana, 'POST', `/challenges?today=${today}`, { groupId: group, metric: 'logging', days: 7, startDay: today, format: 'team', target: 10 })).body.challenge;
+    expect(made).toMatchObject({ format: 'team', title: 'Team goal: Logging days, 7 days', team: { total: 0, target: 10, reached: false } });
+    await api.call(beka, 'POST', `/challenges/${made.id}/join?today=${today}`);
+    for (const who of [ana, beka]) await api.call(who, 'POST', '/nutrition/entries', { day: today, slot: 'lunch', foodId: await food(who), amount: 300 });
+    expect((await api.call<ChallengeView>(ana, 'GET', `/challenges/${made.id}?today=${today}`)).body.team).toEqual({ total: 2, target: 10, reached: false });
+  });
+
+  it('posts the results once a challenge is over, and awards Finisher and Winner', async () => {
+    const { ana, beka, group } = await pair('results');
+    const start = addDays(today, -9);
+    const id = await past(group, [ana.id, beka.id], { format: 'race', startDay: start, endDay: addDays(start, 6), days: 7 });
+    // Beka logged two full days, Ana one.
+    for (const [who, count] of [[beka, 2], [ana, 1]] as const) {
+      for (let index = 0; index < count; index += 1) await api.call(who, 'POST', '/nutrition/entries', { day: addDays(start, index), slot: 'lunch', foodId: await food(who), amount: 300 });
+    }
+    const challenges = await service();
+    expect((await challenges.moments(new Date())).results).toBeGreaterThanOrEqual(1);
+    // Once only.
+    await challenges.moments(new Date());
+    const cards = (await api.call<MessagesPage>(ana, 'GET', `/messages/conversations/${group}/messages`)).body.messages.filter((message) => message.kind === 'challenge' && message.challenge?.id === id);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ card: 'results', auto: true, challenge: { status: 'finished', outcome: { winners: [beka.id] } } });
+    expect(cards[0].sender).toBeUndefined();
+
+    const badges = async (who: typeof ana) => {
+      await api.call(who, 'POST', `/badges/check?today=${today}`);
+      return (await api.db.collection('badge_awards').find({ userId: who.id }).toArray()).map((row) => `${row['badgeId']}:${row['tier']}`);
+    };
+    expect(await badges(beka)).toEqual(expect.arrayContaining(['challengeFinisher:1', 'challengeWinner:1']));
+    const anas = await badges(ana);
+    expect(anas).toContain('challengeFinisher:1');
+    expect(anas).not.toContain('challengeWinner:1');
+  });
+
+  it('posts the standings on Monday morning, and nudges a survivor in the evening, once each', async () => {
+    const { ana, beka, group } = await pair('moments');
+    const monday = new Date(`${today}T08:00:00Z`);
+    monday.setUTCDate(monday.getUTCDate() + ((8 - monday.getUTCDay()) % 7 || 7));
+    const mondayDay = monday.toISOString().slice(0, 10);
+    const weekly = await past(group, [ana.id, beka.id], { startDay: addDays(mondayDay, -3), endDay: addDays(mondayDay, 3), days: 7 });
+    const challenges = await service();
+    await challenges.moments(monday);
+    await challenges.moments(new Date(monday.getTime() + 3_600_000));
+    const standings = (await api.call<MessagesPage>(ana, 'GET', `/messages/conversations/${group}/messages`)).body.messages.filter((message) => message.challenge?.id === weekly && message.card === 'standings');
+    expect(standings).toHaveLength(1);
+
+    // Survival, today: Beka logged a full day, Ana has not; at 19:00 (UTC, no time zone set) only Ana is nudged.
+    const survival = await past(group, [ana.id, beka.id], { format: 'survival', startDay: today, endDay: addDays(today, 6), days: 7 });
+    await api.call(beka, 'POST', '/nutrition/entries', { day: today, slot: 'lunch', foodId: await food(beka), amount: 300 });
+    const evening = new Date(`${today}T19:10:00Z`);
+    const before = await api.db.collection('challenges').findOne({ _id: new (await import('mongodb')).ObjectId(survival) });
+    expect(before?.['nudged']).toBeUndefined();
+    await challenges.moments(evening);
+    await challenges.moments(new Date(evening.getTime() + 60_000));
+    const after = await api.db.collection('challenges').findOne({ _id: new (await import('mongodb')).ObjectId(survival) });
+    expect(after?.['nudged']).toEqual({ [ana.id]: today });
+  });
+});

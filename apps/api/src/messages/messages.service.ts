@@ -119,6 +119,20 @@ export class MessagesService implements OnModuleInit {
   }
 
   /** Spec 057, slice 2: a challenge card posted into its group by a member, told to the others. */
+  /**
+   * Spec 057, slice 3: a card the app posts on its own (the Monday standings, the results). It is
+   * no one's message: `senderId` is `app`, it names no sender and sends no notification (the
+   * results reach people through their badges). Nothing if the conversation is gone.
+   */
+  async postAutoChallengeCard(groupId: string, challengeId: string, card: 'standings' | 'results'): Promise<void> {
+    const row = await this.conversations.findById(groupId).select('memberIds').lean<{ memberIds: string[] }>();
+    if (!row) return;
+    const requestId = randomUUID();
+    const filter = { conversationId: groupId, senderId: 'app', requestId };
+    await this.messages.updateOne(filter, { $setOnInsert: { ...filter, kind: 'challenge', challengeId, card, auto: true, createdAt: this.now() } }, { upsert: true });
+    this.live?.publish(row.memberIds, { type: 'chat', conversationId: groupId });
+  }
+
   async postChallengeCard(userId: string, groupId: string, challengeId: string, card: 'invite' | 'standings'): Promise<ChatMessage> {
     const row = await this.mine(userId, groupId);
     const requestId = randomUUID();
@@ -340,13 +354,14 @@ export class MessagesService implements OnModuleInit {
    */
   private async dto(row: MessageRow, viewerId: string, people?: Map<string, ChatPerson>): Promise<ChatMessage> {
     const mine = row.senderId === viewerId;
-    const sender = people && !mine && row.kind !== 'event' ? this.person(people, row.senderId) : undefined;
+    const sender = people && !mine && row.kind !== 'event' && !row.auto ? this.person(people, row.senderId) : undefined;
     const base = {
       id: String(row._id),
       ...(mine ? { requestId: row.requestId } : {}),
       mine,
       ...(row.byPerson ? { byPerson: true } : {}),
       ...(sender ? { sender } : {}),
+      ...(row.auto ? { auto: true as const } : {}),
       createdAt: row.createdAt.toISOString(),
     };
     if (row.kind === 'event' && row.event) return { ...base, kind: 'event', text: eventText(row.senderId, row.event, viewerId, people ?? new Map()) };

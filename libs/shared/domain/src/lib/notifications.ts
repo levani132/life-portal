@@ -166,6 +166,9 @@ export function notificationText(
     case 'coachReview':
       // Generic: nothing about weight, food or training reaches the lock screen.
       return { title: 'Your coach', body: 'Your weekly look-back is ready.' };
+    case 'challengeNudge':
+      // Generic: which challenge, its metric and anyone's score stay off the lock screen.
+      return { title: 'Challenge', body: 'Today isn’t done yet. You’re still in: keep it going.' };
     case 'restOver':
       // Lock-screen text stays generic: no exercise, weight or plan reaches it.
       return { title: 'Rest over', body: 'Time for your next set.' };

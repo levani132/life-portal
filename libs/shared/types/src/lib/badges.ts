@@ -16,10 +16,12 @@ export const BADGE_IDS = [
   'firstWorkout',
   'workouts',
   'consistency',
+  'challengeFinisher',
+  'challengeWinner',
 ] as const;
 export type BadgeId = (typeof BADGE_IDS)[number];
 
-export type BadgeUnit = 'days' | 'weeks' | 'workouts' | 'friends';
+export type BadgeUnit = 'days' | 'weeks' | 'workouts' | 'friends' | 'challenges';
 
 export interface BadgeDefinition {
   id: BadgeId;
@@ -144,6 +146,27 @@ export const BADGE_CATALOGUE: readonly BadgeDefinition[] = [
     tiers: [4, 12, 26, 52],
     requires: ['social', 'training'],
     icon: 'calendar',
+  },
+  // Spec 057: challenges among friends. Worked out on read from the challenges' scores.
+  {
+    id: 'challengeFinisher',
+    family: 'standard',
+    name: '{tier} challenges finished',
+    description: 'Finished {tier} challenges with friends (in survival: lasted to the end).',
+    unit: 'challenges',
+    tiers: [1, 5, 10, 25],
+    requires: ['social', 'groups'],
+    icon: 'flag',
+  },
+  {
+    id: 'challengeWinner',
+    family: 'standard',
+    name: 'Won {tier} challenges',
+    description: 'Won {tier} challenges with friends (a team goal reached counts for everyone in it).',
+    unit: 'challenges',
+    tiers: [1, 5, 10],
+    requires: ['social', 'groups'],
+    icon: 'trophy',
   },
 ];
 

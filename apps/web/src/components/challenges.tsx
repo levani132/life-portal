@@ -3,7 +3,11 @@ import clsx from 'clsx';
 import { useState } from 'react';
 import { Trophy } from 'lucide-react';
 import {
+  CHALLENGE_FORMATS,
+  CHALLENGE_FORMAT_TEXT,
   CHALLENGE_LENGTHS,
+  CHALLENGE_TEAM_TARGET,
+  type ChallengeFormat,
   CHALLENGE_METRICS,
   CHALLENGE_METRIC_TEXT,
   CHALLENGE_RULE_LIMITS,
@@ -49,13 +53,49 @@ function StandingRow({ standing, me }: { standing: ChallengeStanding; metric: Ch
     <li className="flex items-center gap-2 py-1.5">
       <span className="w-6 shrink-0 text-center text-sm tabular">{standing.total > 0 && standing.rank <= 3 ? MEDALS[standing.rank - 1] : standing.rank}</span>
       <Avatar name={standing.person.displayName} url={standing.person.avatarUrl} size={28} />
-      <span className={clsx('min-w-0 flex-1 truncate text-sm', standing.person.userId === me && 'font-semibold')}>{standing.person.userId === me ? 'You' : standing.person.displayName}</span>
+      <span className={clsx('min-w-0 flex-1 truncate text-sm', standing.person.userId === me && 'font-semibold', standing.out && 'text-ink-muted')}>
+        {standing.person.userId === me ? 'You' : standing.person.displayName}
+        {standing.out ? <span className="ml-1.5 text-xs font-normal text-ink-faint">out on day {standing.out}</span> : null}
+      </span>
       <Ticks ticks={standing.ticks} />
       <span className="w-8 shrink-0 text-right text-sm font-semibold tabular">
         {standing.total}
       </span>
     </li>
   );
+}
+
+/** Team goal: the group's points against the target. */
+function TeamBar({ team }: { team: NonNullable<ChallengeView['team']> }) {
+  const share = Math.min(100, Math.round((team.total / Math.max(1, team.target)) * 100));
+  return (
+    <div className="mt-2">
+      <div className="flex justify-between text-xs text-ink-muted">
+        <span>
+          Together: <span className="font-semibold text-ink tabular">{team.total}</span> of {team.target}
+        </span>
+        <span className="tabular">{team.reached ? 'Reached 🎉' : `${share}%`}</span>
+      </div>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-valuemin={0} aria-valuemax={team.target} aria-valuenow={team.total}>
+        <div className={clsx('h-full rounded-full', team.reached ? 'bg-success-solid' : 'bg-accent-solid')} style={{ width: `${share}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** The end: who won (or that the team made it), in a line. */
+function resultLine(challenge: ChallengeView, me?: string): string | null {
+  const outcome = challenge.outcome;
+  if (!outcome) return null;
+  const names = (ids: string[]) => {
+    const people = challenge.standings.filter((row) => ids.includes(row.person.userId)).map((row) => (row.person.userId === me ? 'You' : row.person.displayName.split(/\s+/)[0]));
+    return people.length <= 2 ? people.join(' and ') : `${people.slice(0, -1).join(', ')} and ${people.at(-1)}`;
+  };
+  if (challenge.format === 'team') return challenge.team?.reached ? 'Goal reached: everyone wins 🎉' : 'The goal wasn’t reached this time.';
+  if (!outcome.winners.length) return 'Nobody scored this time.';
+  const who = names(outcome.winners);
+  if (challenge.format === 'survival') return outcome.finishers.length ? `${who} lasted to the end 🏆` : `${who} lasted longest 🏆`;
+  return outcome.winners.length > 1 ? `${who} share first place 🏆` : `${who} won 🏆`;
 }
 
 function when(challenge: ChallengeView): string {
@@ -65,7 +105,7 @@ function when(challenge: ChallengeView): string {
 }
 
 /** A challenge in the chat: the invite, or the standings someone shared. Tapping opens the sheet. */
-export function ChallengeCard({ challenge, card, onChanged }: { challenge: ChallengeView; card: 'invite' | 'standings'; onChanged?: () => void }) {
+export function ChallengeCard({ challenge, card, onChanged }: { challenge: ChallengeView; card: 'invite' | 'standings' | 'results'; onChanged?: () => void }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(challenge);
@@ -83,16 +123,25 @@ export function ChallengeCard({ challenge, card, onChanged }: { challenge: Chall
       setBusy(false);
     }
   };
-  const top = card === 'standings' ? current.standings.slice(0, 5) : current.standings.slice(0, 3);
+  const top = card === 'invite' ? current.standings.slice(0, 3) : current.standings.slice(0, 5);
+  const result = card === 'results' || current.status === 'finished' ? resultLine(current, user?.id) : null;
   return (
     <>
       <div className="my-2 w-full rounded-2xl border border-border bg-surface-raised p-3 text-ink">
         <button type="button" className="block w-full text-left" onClick={() => setOpen(true)}>
           <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
-            <Trophy size={13} aria-hidden /> {card === 'standings' ? 'Standings' : 'Challenge'} · {when(current)}
+            <Trophy size={13} aria-hidden /> {card === 'results' ? 'Results' : card === 'standings' ? 'Standings' : 'Challenge'} · {when(current)}
           </p>
           <p className="mt-1 font-semibold">{current.title}</p>
-          <p className="text-xs text-ink-muted">{challengeRuleText(current.metric, current.rules)}</p>
+          {result ? (
+            <p className="mt-0.5 text-sm font-medium">{result}</p>
+          ) : (
+            <p className="text-xs text-ink-muted">
+              {current.format !== 'race' && <span className="font-medium">{CHALLENGE_FORMAT_TEXT[current.format].name}. </span>}
+              {challengeRuleText(current.metric, current.rules)}
+            </p>
+          )}
+          {current.team && current.status !== 'upcoming' && <TeamBar team={current.team} />}
           {top.length > 0 && current.status !== 'upcoming' && (
             <ul className="mt-2">
               {top.map((standing) => (
@@ -139,7 +188,10 @@ export function ChallengeSheet({ id, onClose, onChanged }: { id: string; onClose
     <Modal open onClose={onClose} title={view?.title ?? 'Challenge'}>
       {view && (
         <div className="space-y-3">
+          {resultLine(view, user?.id) && <p className="font-medium">{resultLine(view, user?.id)}</p>}
+          {view.team && <TeamBar team={view.team} />}
           <p className="text-sm text-ink-muted">
+            {view.format !== 'race' && <span className="font-medium text-ink">{CHALLENGE_FORMAT_TEXT[view.format].name}: {CHALLENGE_FORMAT_TEXT[view.format].rule} </span>}
             {challengeRuleText(view.metric, view.rules)} {when(view)} · {view.days} days, ends {new Date(`${view.endDay}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}.
           </p>
           {view.standings.length > 0 ? (
@@ -222,6 +274,8 @@ function NewChallengeSheet({ groupId, onClose, onCreated }: { groupId: string; o
   const [metric, setMetric] = useState<ChallengeMetric>('protein');
   const [days, setDays] = useState<(typeof CHALLENGE_LENGTHS)[number]>(7);
   const [tomorrow, setTomorrow] = useState(false);
+  const [format, setFormat] = useState<ChallengeFormat>('race');
+  const [target, setTarget] = useState('');
   const [draft, setDraft] = useState<Record<keyof ChallengeRules, string>>({
     proteinG: '',
     deficitKcal: String(CHALLENGE_RULE_LIMITS.deficitKcal.default),
@@ -236,11 +290,13 @@ function NewChallengeSheet({ groupId, onClose, onCreated }: { groupId: string; o
   const rules = challengeRules(metric, typed);
   const start = async () => {
     if (typeof rules === 'string') return setError(rules);
+    const goal = Number(target);
+    if (format === 'team' && !(Number.isInteger(goal) && goal >= CHALLENGE_TEAM_TARGET.min && goal <= CHALLENGE_TEAM_TARGET.max)) return setError(`Set the group’s target (${CHALLENGE_TEAM_TARGET.min} to ${CHALLENGE_TEAM_TARGET.max}).`);
     setBusy(true);
     setError(null);
     try {
       const today = todayLocal();
-      await api.post(`/challenges?today=${today}`, { groupId, metric, days, startDay: tomorrow ? addDays(today, 1) : today, rules });
+      await api.post(`/challenges?today=${today}`, { groupId, metric, days, startDay: tomorrow ? addDays(today, 1) : today, rules, format, ...(format === 'team' ? { target: goal } : {}) });
       onCreated();
       onClose();
     } catch (caught) {
@@ -262,6 +318,23 @@ function NewChallengeSheet({ groupId, onClose, onCreated }: { groupId: string; o
             </li>
           ))}
         </ul>
+        <div>
+          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">How it’s played</p>
+          <div className="flex flex-wrap gap-1.5">
+            {CHALLENGE_FORMATS.map((each) => (
+              <button key={each} type="button" aria-pressed={each === format} className={clsx('press rounded-full px-3 py-1.5 text-sm', each === format ? 'bg-accent-solid text-on-accent' : 'bg-surface-raised')} onClick={() => setFormat(each)}>
+                {CHALLENGE_FORMAT_TEXT[each].name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-ink-muted">{CHALLENGE_FORMAT_TEXT[format].rule}</p>
+          {format === 'team' && (
+            <label className="mt-2 block">
+              <span className="mb-1 block text-xs text-ink-muted">Target for the whole group ({metric === 'workouts' ? 'workouts' : 'days'} together)</span>
+              <Input inputMode="numeric" pattern="[0-9]*" placeholder={String(days * 3)} value={target} onChange={(event) => setTarget(event.target.value.replace(/[^0-9]/g, ''))} />
+            </label>
+          )}
+        </div>
         <RuleFields metric={metric} draft={draft} onChange={(key, value) => setDraft((now) => ({ ...now, [key]: value }))} />
         {typeof rules === 'string' && <p className="text-xs text-danger">{rules}</p>}
         <div className="flex flex-wrap gap-1.5">

@@ -8,6 +8,19 @@ import type { ChatPerson } from './messages';
 export const CHALLENGE_METRICS = ['protein', 'deficit', 'surplus', 'onTarget', 'logging', 'workouts'] as const;
 export type ChallengeMetric = (typeof CHALLENGE_METRICS)[number];
 export const CHALLENGE_LENGTHS = [7, 14, 21, 30] as const;
+/**
+ * How it is played (spec 057). Race: most points wins. Survival: miss a day and you are out; the
+ * last ones standing win. Team: everyone's points together against a target; all win or none.
+ */
+export const CHALLENGE_FORMATS = ['race', 'survival', 'team'] as const;
+export type ChallengeFormat = (typeof CHALLENGE_FORMATS)[number];
+export const CHALLENGE_FORMAT_TEXT: Record<ChallengeFormat, { name: string; rule: string }> = {
+  race: { name: 'Race', rule: 'Most points by the end wins.' },
+  survival: { name: 'Survival', rule: 'Miss a day and you are out. The last ones standing win.' },
+  team: { name: 'Team goal', rule: 'Everyone’s points count together. Reach the target and everyone wins.' },
+};
+/** A team goal's target: points for the whole group. */
+export const CHALLENGE_TEAM_TARGET = { min: 1, max: 5000 } as const;
 
 /**
  * What the person starting a challenge decides about what a correct day is (owner, 2026-12-04).
@@ -59,8 +72,10 @@ export interface ChallengeStanding {
   total: number;
   /** 1 for the leader; people with the same total share a place. */
   rank: number;
-  /** One per day so far, oldest first. */
+  /** One per day so far, oldest first (survival: up to the day they went out). */
   ticks: ChallengeTick[];
+  /** Survival: the day number this person first missed, and so went out. */
+  out?: number;
 }
 
 export interface ChallengeView {
@@ -73,7 +88,11 @@ export interface ChallengeView {
   metric: ChallengeMetric;
   /** What a correct day is, as the creator set it (with the defaults filled in). */
   rules: ChallengeRules;
-  format: 'race';
+  format: ChallengeFormat;
+  /** Team goal: the target and everyone's points together so far. */
+  team?: { total: number; target: number; reached: boolean };
+  /** Once it is over: who finished and who won (ids among the standings). */
+  outcome?: { finishers: string[]; winners: string[] };
   startDay: IsoDate;
   endDay: IsoDate;
   days: number;
@@ -96,4 +115,7 @@ export interface CreateChallengeInput {
   startDay: IsoDate;
   title?: string;
   rules?: ChallengeRules;
+  format?: ChallengeFormat;
+  /** Team goal only. */
+  target?: number;
 }

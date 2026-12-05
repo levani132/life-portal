@@ -325,6 +325,11 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
     hint: 'When your rest between sets is over',
   },
   {
+    type: 'challengeNudge',
+    label: 'Challenge reminders',
+    hint: 'In the evening, when a survival challenge you are still in needs today',
+  },
+  {
     type: 'coachReview',
     label: 'Weekly look-back',
     hint: 'When the AI coach has looked back at your week (Plus)',
@@ -603,6 +608,8 @@ function activityText(item: ActivityItem): string {
       return 'AI this month';
     case 'coachReview':
       return 'Your weekly look-back is ready';
+    case 'challengeNudge':
+      return 'Today isn’t done yet in your challenge';
     case 'tournamentEnrollmentOpen':
       return 'Next month’s tournaments are open';
     case 'tournamentGroupAssigned':
