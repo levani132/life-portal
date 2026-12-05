@@ -1,6 +1,6 @@
 /**
  * LP-74: the App Store product page's header (3840 × 1646): the name and line on the left, three
- * phone screens fanned on the right, all kept inside the middle so the search-results crop and
+ * phone screens side by side on the right (never overlapping: a covered screen looks broken), all kept inside the middle so the search-results crop and
  * every orientation keep them. Made from the same raw screens as the screenshots.
  *
  *   npm i --no-save sharp && node e2e/store/header.mjs
@@ -15,13 +15,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, '../../apps/mobile/assets/store/appstore-header-3840x1646.png');
 const W = 3840;
 const H = 1646;
-const PHONE_W = 560;
-const RADIUS = 56;
+const PHONE_W = 480;
+const RADIUS = 48;
 
 async function phone(file) {
   const screen = await sharp(join(here, 'raw', `${file}.png`)).resize(PHONE_W).toBuffer();
   const { height } = await sharp(screen).metadata();
-  const shown = Math.min(height, 1150);
+  const shown = Math.min(height, 1040);
   const cropped = await sharp(screen).extract({ left: 0, top: 0, width: PHONE_W, height: shown }).toBuffer();
   const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${PHONE_W}" height="${shown}"><rect width="${PHONE_W}" height="${shown}" rx="${RADIUS}" fill="#fff"/></svg>`);
   const rounded = await sharp(cropped).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
@@ -40,10 +40,11 @@ const background = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="$
 
 const [left, middle, right] = await Promise.all(['2-food', '1-home', '6-workout'].map(phone));
 await sharp(background)
+  // 504 px per framed phone and 48 px between them, the middle one a little higher.
   .composite([
-    { input: left, left: 2160, top: 330 },
-    { input: right, left: 2900, top: 330 },
-    { input: middle, left: 2530, top: 230 },
+    { input: left, left: 2100, top: 330 },
+    { input: middle, left: 2652, top: 260 },
+    { input: right, left: 3204, top: 330 },
   ])
   .png()
   .toFile(out);

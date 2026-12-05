@@ -72,7 +72,7 @@ address; `apps/web/src/app/support`).
 **Copyright:** `2026 Ani Beroshvili` (the legal owner of the individual enterprise).
 
 **Header** (Product Page Information → Header and Search Results; one image, cropped for search):
-`apps/mobile/assets/store/appstore-header-3840x1646.png` ("Life in one place", three screens), made
+`apps/mobile/assets/store/appstore-header-3840x1646.png` ("Life in one place", three screens side by side, none covering another), made
 by `node e2e/store/header.mjs` from the same raw screens; everything that matters is kept to the
 middle so both crops show it.
 
