@@ -31,6 +31,7 @@
 		9E6F50718293A4B5C6D7E8F1 /* LpOutboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */; };
 		AE7F60718293A4B5C6D7E8F1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */; };
 		BE8A70818293A4B5C6D7E8F1 /* LpShutterPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7E8F2 /* LpShutterPlugin.swift */; };
+		BE8A70818293A4B5C6D7F101 /* LpPushPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7F102 /* LpPushPlugin.swift */; };
 		C1A2B3C4D5E6F708192A3B41 /* LpWidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A2B3C4D5E6F708192A3B42 /* LpWidgetData.swift */; };
 		C1A2B3C4D5E6F708192A3B43 /* LpWidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A2B3C4D5E6F708192A3B42 /* LpWidgetData.swift */; };
 		C1A2B3C4D5E6F708192A3B44 /* LpWidgetsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A2B3C4D5E6F708192A3B45 /* LpWidgetsPlugin.swift */; };
@@ -88,6 +89,7 @@
 		9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpOutboxPlugin.swift; sourceTree = "<group>"; };
 		AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BE8A70818293A4B5C6D7E8F2 /* LpShutterPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpShutterPlugin.swift; sourceTree = "<group>"; };
+		BE8A70818293A4B5C6D7F102 /* LpPushPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpPushPlugin.swift; sourceTree = "<group>"; };
 		CA00C11B30C14F2500B6CF61 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		C1A2B3C4D5E6F708192A3B42 /* LpWidgetData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpWidgetData.swift; sourceTree = "<group>"; };
 		C1A2B3C4D5E6F708192A3B45 /* LpWidgetsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpWidgetsPlugin.swift; sourceTree = "<group>"; };
@@ -145,6 +147,7 @@
 				6B3C2D4E5F6071829304B5C2 /* NativeChromePlugin.swift */,
 				7C4D3E5F6071829304B5C6D2 /* LpHealthPlugin.swift */,
 				BE8A70818293A4B5C6D7E8F2 /* LpShutterPlugin.swift */,
+				BE8A70818293A4B5C6D7F102 /* LpPushPlugin.swift */,
 				BE8A70818293A4B5C6D7E9A2 /* LpBarcodePlugin.swift */,
 				BE8A70818293A4B5C6D7EAB2 /* LpCameraPlugin.swift */,
 				BE8A70818293A4B5C6D7EBC2 /* LpCameraPreviewPlugin.swift */,
@@ -296,6 +299,7 @@
 				6B3C2D4E5F6071829304B5C1 /* NativeChromePlugin.swift in Sources */,
 				7C4D3E5F6071829304B5C6D1 /* LpHealthPlugin.swift in Sources */,
 				BE8A70818293A4B5C6D7E8F1 /* LpShutterPlugin.swift in Sources */,
+				BE8A70818293A4B5C6D7F101 /* LpPushPlugin.swift in Sources */,
 				BE8A70818293A4B5C6D7E9A1 /* LpBarcodePlugin.swift in Sources */,
 				BE8A70818293A4B5C6D7EAB1 /* LpCameraPlugin.swift in Sources */,
 				BE8A70818293A4B5C6D7EBC1 /* LpCameraPreviewPlugin.swift in Sources */,

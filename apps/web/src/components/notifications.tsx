@@ -28,7 +28,7 @@ import { badgeEarnedText } from '@life-portal/shared-domain';
 import { postTimeLabel } from '../lib/post-time';
 import { EmptyState, ErrorNote, Modal, Panel, Spinner } from './ui';
 import { NativeGlassButton } from './native-glass-button';
-import { enableNativePush, nativePushStatus, onNativePushToken, resyncNativePush } from '../lib/native-push';
+import { enableNativePush, nativePushReady, nativePushStatus, onNativePushToken, resyncNativePush } from '../lib/native-push';
 import { useRouter } from 'next/navigation';
 
 const OFFER_EVENT = 'lp:notification-offer';
@@ -62,7 +62,7 @@ function useSupport(): { support: PushSupport; granted: boolean; blocked: boolea
       setState({ support, granted: permission() === 'granted', blocked: permission() === 'denied' });
       return;
     }
-    // LP-134: the Android app answers for itself; a build without Firebase is like the iPhone app.
+    // LP-134 / LP-186: the app answers for itself; an Android build without Firebase waits for an update.
     void nativePushStatus()
       .then(({ configured, permission: answer }) =>
         setState(configured ? { support, granted: answer === 'granted', blocked: answer === 'denied' } : { support: 'native', granted: false, blocked: false }),
@@ -95,11 +95,11 @@ export function NotificationsBridge({
   });
   const publicKey = config.data?.publicKey;
 
-  const native = !!config.data?.native;
+  const native = nativePushReady(config.data);
   useEffect(() => {
     if (publicKey) void resyncSubscription(publicKey).catch(() => undefined);
   }, [publicKey]);
-  // LP-134: the Android app re-sends its token on start and whenever Firebase replaces it.
+  // LP-134 / LP-186: the app re-sends its token on start and whenever Firebase or Apple replaces it.
   useEffect(() => {
     if (!native) return;
     void resyncNativePush().catch(() => undefined);
@@ -144,9 +144,9 @@ function NotificationOffer() {
       .catch(() => undefined);
   }, [prefs]);
 
-  // LP-70: the iPhone app waits for its own notifications (LP-186); the Android app asks here.
+  // LP-70: an app without the push plugin waits for an update; the Android and iPhone apps ask here.
   if (!open || !support || support.support === 'native') return null;
-  if (support.support === 'app' && !config.data?.native) return null;
+  if (support.support === 'app' && !nativePushReady(config.data)) return null;
   return (
     <Modal open title="Get notified" onClose={dismiss}>
       {support.support === 'ios-tab' ? (
@@ -434,7 +434,7 @@ export function NotificationSettings() {
     <div className="space-y-4">
       {error && <ErrorNote message={error} />}
       <Panel title="This device">
-        {support.support === 'native' || (app && !config.data?.native) ? (
+        {support.support === 'native' || (app && !nativePushReady(config.data)) ? (
           <p className="text-sm text-ink-muted">
             Notifications on this phone come with an update of the app. Until
             then they arrive in the browser or Home Screen app where you turned

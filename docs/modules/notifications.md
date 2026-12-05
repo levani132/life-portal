@@ -19,6 +19,25 @@ Spec, research and contracts: [specs/012-web-push-notifications](../../specs/012
   - **Changing the keys invalidates every subscription.** Each app re-registers on its next
     start (`resyncSubscription`), so it recovers, but only after each device opens the app.
 
+## The iPhone app (LP-186)
+
+- **Apple's push service, from our server.** `ApnsConfig`: the Apple .p8 key with Apple Push
+  Notifications enabled, by default the Sign in with Apple one (`APPLE_TEAM_ID`, `APPLE_KEY_ID`,
+  `APPLE_PRIVATE_KEY`), or its own (`APNS_KEY_ID`, `APNS_PRIVATE_KEY`, optional `APNS_TEAM_ID`);
+  `APNS_TOPIC` defaults to the bundle id. `GET /config` then says `ios: true`. No Firebase.
+- `POST /devices/native` `{platform: 'apns', token, sandbox?, ...}`: the hex token, lowercased,
+  stored as `endpoint: "apns:<token>"`, `platform: 'apns'`, `sandbox: true` for a build from Xcode
+  (cleared by a registration without it). Everything about devices below applies unchanged.
+- `PushSender.sendApns()`: HTTP/2 to `api.push.apple.com` (or `api.sandbox.push.apple.com`), one
+  kept-open connection per host, an ES256 provider token renewed every 40 minutes, `apns-push-type:
+  alert`, priority 10, 24 h to live, `apns-collapse-id` = the tag (`apnsCollapseId()`).
+  `apnsPayload()`: `aps.alert` (title, body), sound, `badge`, `thread-id` = the channel, and the
+  `message` category (Reply) when `replyTo` is set; `url`, `tag`, `replyTo` beside it. A 410 or
+  `Unregistered` removes the device; `BadDeviceToken` is tried once at the other host, then removes
+  it. Never logged: the token.
+- `restOver` is never sent (the app rings its own). Taking back (LP-196) stays Android only.
+- Reply works as on Android: the same background key, the same one allowed path.
+
 ## The Android app (LP-134)
 
 - **Firebase Cloud Messaging.** `FCM_SERVICE_ACCOUNT_JSON` (the service account JSON, one

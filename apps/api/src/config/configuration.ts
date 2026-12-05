@@ -81,6 +81,13 @@ export interface AppConfig {
    */
   fcm?: FcmConfig;
   /**
+   * LP-186: Apple's push service for the iPhone app, straight from our server. The Apple .p8 key
+   * with "Apple Push Notifications service" enabled: by default the Sign in with Apple key
+   * (`APPLE_*`, one key can hold both), or a key of its own with `APNS_KEY_ID` and
+   * `APNS_PRIVATE_KEY`. `APNS_TOPIC` defaults to the app's bundle id. Absent: no iPhone pushes.
+   */
+  apns?: ApnsConfig;
+  /**
    * S3-compatible object storage (Cloudflare R2) for post photos and videos. All four or none:
    * absent hides media in posts; a partial set refuses to boot.
    */
@@ -364,6 +371,28 @@ export function appleConfig(env: NodeJS.ProcessEnv, web: string | undefined): Ap
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
+export interface ApnsConfig {
+  teamId: string;
+  keyId: string;
+  privateKey: string;
+  /** The app's bundle id, the `apns-topic` of every push. */
+  topic: string;
+}
+
+/** See `AppConfig.apns`. Exported for its unit test. */
+export function apnsConfig(env: NodeJS.ProcessEnv, apple: AppleConfig | undefined): ApnsConfig | undefined {
+  const keyId = env['APNS_KEY_ID']?.trim() || '';
+  const privateKey = (env['APNS_PRIVATE_KEY'] ?? '').replace(/\\n/g, '\n').trim();
+  const topic = env['APNS_TOPIC']?.trim() || apple?.bundleId || 'one.lifeportal.app';
+  if (keyId || privateKey) {
+    const teamId = env['APNS_TEAM_ID']?.trim() || apple?.teamId || env['APPLE_TEAM_ID']?.trim() || '';
+    if (!keyId || !privateKey || !teamId) throw new Error('APNS_KEY_ID and APNS_PRIVATE_KEY go together, with APNS_TEAM_ID or APPLE_TEAM_ID.');
+    if (!privateKey.includes('BEGIN PRIVATE KEY')) throw new Error('APNS_PRIVATE_KEY must be the whole .p8 file, BEGIN and END lines included.');
+    return { teamId, keyId, privateKey, topic };
+  }
+  return apple ? { teamId: apple.teamId, keyId: apple.keyId, privateKey: apple.privateKey, topic } : undefined;
+}
+
 export interface FcmConfig {
   projectId: string;
   clientEmail: string;
@@ -500,6 +529,7 @@ export function loadConfig(): AppConfig {
     mail: mailConfig(process.env, web),
     google: googleConfig(process.env, web),
     apple: appleConfig(process.env, web),
+    apns: apnsConfig(process.env, appleConfig(process.env, web)),
     imageCheck: imageCheckConfig(process.env),
     stripe: stripeConfig(process.env),
     ...paddleConfigs(process.env),

@@ -15,7 +15,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // LP-143: the widgets' buttons run here, in the app, which holds the keys.
         LpWidgetActions.quickLog = { food, slot in await LpQuickLog.log(food, slot: slot) }
         LpWidgetActions.open = { path in await LpWidgetOpen.open(path) }
+        // LP-186: taps and Reply on notifications, and what shows while the app is open.
+        LpPushCenter.shared.start()
         return true
+    }
+
+    /// LP-186: Apple's answer to `registerForRemoteNotifications()`: this phone's push token.
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        LpPushCenter.shared.registered(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        LpPushCenter.shared.failed()
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

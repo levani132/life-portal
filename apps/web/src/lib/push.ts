@@ -5,7 +5,7 @@ import { api } from './api';
 import { isIOSDevice } from './ios-device';
 import { actingPageId } from './identity';
 import { isNativeApp } from './native';
-import { nativePushAvailable, unregisterNativePush } from './native-push';
+import { nativePushAvailable, setNativeBadge, unregisterNativePush } from './native-push';
 
 /**
  * Browser side of push notifications (specs/012-web-push-notifications).
@@ -24,9 +24,9 @@ export type PushSupport =
   | 'ios-tab'
   /** This browser has no Web Push at all. */
   | 'unsupported'
-  /** LP-70: inside the iPhone app, whose notifications wait for APNs (LP-186). */
+  /** LP-70: inside an app build without the push plugin: notifications come with an update. */
   | 'native'
-  /** LP-134: inside the Android app, notified through Firebase (`lib/native-push.ts`). */
+  /** LP-134 / LP-186: inside the Android or iPhone app, notified through Firebase or APNs (`lib/native-push.ts`). */
   | 'app';
 
 export function isStandalone(): boolean {
@@ -184,8 +184,9 @@ export async function unregisterThisDevice(): Promise<void> {
   }
 }
 
-/** Sets or clears the app icon badge where supported (installed apps on iOS 16.4+, Chromium). */
+/** Sets or clears the app icon badge where supported (installed apps on iOS 16.4+, Chromium, the iPhone app). */
 export function setBadge(count: number): void {
+  if (setNativeBadge(count)) return;
   const nav = navigator as Navigator & {
     setAppBadge?: (n: number) => Promise<void>;
     clearAppBadge?: () => Promise<void>;

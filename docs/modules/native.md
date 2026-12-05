@@ -388,8 +388,31 @@ draws every data message the API sends (`docs/modules/notifications.md`), with a
 messages (`LpReplyReceiver`) and a summary per channel when two or more show; `clear` removes one
 by tag when the page opens what it is about. Firebase starts only
 when `app/google-services.json` is in the build (`docs/runbooks/android-push.md`); without it
-`status` answers `configured: false` and the page shows notifications as not available yet. The
-iPhone's APNs is LP-186.
+`status` answers `configured: false` and the page shows notifications as not available yet.
+
+## Notifications on the iPhone (LP-186)
+
+The same `LpPush` interface (`LpPushPlugin.swift`), so `lib/native-push.ts` serves both apps. Our
+server sends straight to Apple's push service (APNs, `PushSender`), signed with the Apple .p8 key
+(`APNS_*`, or the Sign in with Apple key by default: `docs/modules/notifications.md`); there is no
+Firebase on the iPhone. `register` asks for alerts, sounds and the badge from a tap, then
+`registerForRemoteNotifications()`; the app delegate hands Apple's token to `LpPushCenter`, which
+answers the call (and emits `token` when it changes). The token goes to the API with platform
+`apns` and `sandbox: true` for a Debug build from Xcode (`#if DEBUG`: its token belongs to Apple's
+development service; TestFlight and the App Store use production; the server tries the other once
+if Apple calls a token bad). `App.entitlements` has `aps-environment` (Xcode sets production for
+App Store signing).
+
+iOS draws each notification from the push's `aps` part, so nothing of ours runs to show it. The
+notification's identifier is its tag (or its hash past 64 bytes, `apnsCollapseId`), so a newer one
+about the same thing replaces it and `clear({tag})` removes it when the page opens it. Messages
+have the "message" category: **Reply** posts from the notification with the stored sign-in
+(`LpOutboxSender.accessToken()`), with an idempotency key, like Android's. `LpPushCenter` is the
+notification centre's delegate: a tap emits `tap` with the path (kept until the page listens); our
+server's notifications show as banners while the app is open, the app's own local ones (rest over,
+an offline write refused) only in the background, as before. `badge({count})` sets the icon's
+number from the page's count (`setBadge` in `lib/push.ts`). A rest-over reminder is never sent to
+an iPhone: the app rings its own (LP-136). Taking a notification back (LP-196) is Android only.
 
 ## Crash reports (LP-189)
 

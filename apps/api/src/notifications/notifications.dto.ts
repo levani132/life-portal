@@ -73,11 +73,13 @@ export class RegisterDeviceDto {
   @IsOptional() @IsBoolean() enable?: boolean;
 }
 
-/** LP-134: the Android app's Firebase token. */
+/** LP-134: the Android app's Firebase token; (LP-186) the iPhone app's APNs token. */
 export class RegisterNativeDeviceDto {
-  @IsIn(['fcm']) platform!: 'fcm';
-  // An FCM registration token: about 160 characters of base64url with a colon.
+  @IsIn(['fcm', 'apns']) platform!: 'fcm' | 'apns';
+  // An FCM registration token is about 160 characters of base64url with a colon; an APNs token is hex.
   @IsString() @Matches(/^[A-Za-z0-9_:-]+$/) @MinLength(20) @MaxLength(1000) token!: string;
+  /** LP-186: a build from Xcode (Apple's development push service). */
+  @IsOptional() @IsBoolean() sandbox?: boolean;
   @IsString() @MinLength(1) @MaxLength(60) label!: string;
   @IsOptional() @Matches(/^[0-9a-f]{24}$/) actingAs?: string | null;
   @IsOptional() @IsBoolean() enable?: boolean;

@@ -155,7 +155,7 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func requestPermission(_ call: CAPPluginCall) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
             UNUserNotificationCenter.current().getNotificationSettings { settings in
                 call.resolve(["notifications": Self.name(settings.authorizationStatus)])
             }
@@ -176,7 +176,7 @@ public class LpLiveWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
         askedForAlerts = true
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             guard settings.authorizationStatus == .notDetermined else { return }
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         }
     }
 }

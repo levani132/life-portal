@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: Notifications in the iPhone app (testing)
+
+- The iPhone app can now turn on notifications like the Android one: likes, comments, friends,
+  messages (with **Reply** right from the notification) and the rest, grouped by kind, with the
+  unread number on the app's icon. They come from Apple's own push service.
+
 ## 2026-12-05: iPhone builds go to TestFlight
 
 - The iPhone app can now be released to TestFlight from GitHub (Actions → native → Run workflow),

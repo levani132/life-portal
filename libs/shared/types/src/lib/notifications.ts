@@ -119,6 +119,8 @@ export interface NotificationsConfig {
   publicKey?: string;
   /** LP-134: the Android app can receive notifications. */
   native?: boolean;
+  /** LP-186: the iPhone app can receive notifications. */
+  ios?: boolean;
 }
 
 /** Push service hosts a subscription endpoint may point at. Anything else is refused. */

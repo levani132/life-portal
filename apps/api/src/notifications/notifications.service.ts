@@ -134,6 +134,7 @@ export class NotificationsService {
           available: true,
           ...(this.sender.publicKey ? { publicKey: this.sender.publicKey } : {}),
           ...(this.sender.nativeConfigured ? { native: true } : {}),
+          ...(this.sender.iosConfigured ? { ios: true } : {}),
         }
       : { available: false };
   }
@@ -223,7 +224,7 @@ export class NotificationsService {
 
   async registerDevice(
     userId: string,
-    subscription: { endpoint: string; keys?: { p256dh: string; auth: string }; platform?: 'fcm' },
+    subscription: { endpoint: string; keys?: { p256dh: string; auth: string }; platform?: 'fcm' | 'apns'; sandbox?: boolean },
     label: string,
     enable: boolean,
     actingAs?: string | null,
@@ -244,9 +245,11 @@ export class NotificationsService {
             ...(subscription.keys ? { keys: subscription.keys } : {}),
             ...(subscription.platform ? { platform: subscription.platform } : {}),
             ...(acting ? { actingAs: acting } : {}),
+            ...(subscription.sandbox ? { sandbox: true } : {}),
           },
           $setOnInsert: { endpoint: subscription.endpoint },
-          ...(acting ? {} : { $unset: { actingAs: '' } }),
+          // What this registration does not say is cleared, so a device never keeps a stale page or service.
+          ...(acting && subscription.sandbox ? {} : { $unset: { ...(acting ? {} : { actingAs: '' }), ...(subscription.sandbox ? {} : { sandbox: '' }) } }),
         },
         { upsert: true, new: true },
       )
@@ -449,8 +452,8 @@ export class NotificationsService {
     await Promise.all(
       devices.map(async (device) => {
         const payload = { ...shown, tag, badge: badges.get(device.userId) ?? 0 };
-        // Android draws a rest-over alarm itself (LP-136): the server's would ring twice.
-        if (device.platform === 'fcm' && event.type === 'restOver') return;
+        // The apps draw a rest-over alarm themselves (LP-136): the server's would ring twice.
+        if ((device.platform === 'fcm' || device.platform === 'apns') && event.type === 'restOver') return;
         // A person's own message can be answered from the notification; a page's needs the app.
         const replyTo = event.type === 'message' && !page ? event.targetId : undefined;
         const result = await this.sender.send(device, payload, notificationChannel(event.type), replyTo);

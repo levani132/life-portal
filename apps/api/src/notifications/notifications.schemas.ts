@@ -21,8 +21,10 @@ export class PushDevice {
     _id: false,
   })
   keys?: { p256dh: string; auth: string };
-  /** LP-134: absent for Web Push; `fcm` for the Android app. */
-  @Prop({ type: String, enum: ['fcm'] }) platform?: 'fcm';
+  /** LP-134: absent for Web Push; `fcm` for the Android app; (LP-186) `apns` for the iPhone app. */
+  @Prop({ type: String, enum: ['fcm', 'apns'] }) platform?: 'fcm' | 'apns';
+  /** LP-186: an iPhone build from Xcode, whose token is for Apple's development push service. */
+  @Prop() sandbox?: boolean;
   @Prop({ required: true, maxlength: 60 }) label!: string;
   @Prop({ required: true }) lastUsedAt!: Date;
   @Prop() lastSuccessAt?: Date;
