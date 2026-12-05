@@ -26,6 +26,10 @@ const config: CapacitorConfig = {
   ios: {
     // The page lays itself out with env(safe-area-inset-*), exactly as in Safari.
     contentInset: 'never',
+    // LP-186: our `LpPushCenter` is the notification centre's delegate (taps, Reply, banners while
+    // open). Left on, Capacitor's bridge takes the delegate over when it loads, and with no
+    // Capacitor push plugin to hand them to, every tap was dropped: the app opened where it was.
+    handleApplicationNotifications: false,
   },
   plugins: {
     SplashScreen: {

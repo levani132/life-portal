@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: iPhone notifications open what they are about
+
+- Tapping a notification in the iPhone app now opens its chat, post or Activity instead of just
+  the app; Reply from a message notification sends, and notifications show while the app is open.
+
 ## 2026-12-05: A support page
 
 - `lifeportal.one/support`: the common questions (signing in, notifications, Apple Health, your

@@ -123,7 +123,8 @@ final class LpPushCenter: NSObject, UNUserNotificationCenterDelegate {
     private var waiting: [UUID: (String?) -> Void] = [:]
     private let tokenKey = "lp.push.apnsToken"
 
-    /// At launch, before anything can be tapped.
+    /// At launch, before anything can be tapped. Capacitor must not take the delegate back
+    /// (`ios.handleApplicationNotifications: false` in capacitor.config.ts).
     func start() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self

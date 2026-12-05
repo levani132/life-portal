@@ -408,7 +408,9 @@ notification's identifier is its tag (or its hash past 64 bytes, `apnsCollapseId
 about the same thing replaces it and `clear({tag})` removes it when the page opens it. Messages
 have the "message" category: **Reply** posts from the notification with the stored sign-in
 (`LpOutboxSender.accessToken()`), with an idempotency key, like Android's. `LpPushCenter` is the
-notification centre's delegate: a tap emits `tap` with the path (kept until the page listens); our
+notification centre's delegate, and stays so only because `ios.handleApplicationNotifications` is
+`false` in `capacitor.config.ts` (otherwise Capacitor's bridge takes the delegate when it loads and,
+with no Capacitor push plugin, drops every tap and Reply: LP-210): a tap emits `tap` with the path (kept until the page listens); our
 server's notifications show as banners while the app is open, the app's own local ones (rest over,
 an offline write refused) only in the background, as before. `badge({count})` sets the icon's
 number from the page's count (`setBadge` in `lib/push.ts`). A rest-over reminder is never sent to
