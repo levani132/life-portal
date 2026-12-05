@@ -116,9 +116,12 @@ these be declared is LP-207.
 ## App Review Information
 
 - **Sign-in required: yes.** A review account, never the owner's: create it in the app with an
-  address you can read (alias `review@lifeportal.one`; sign-up sends a code), a strong password,
+  address you can read (alias `review-apple@lifeportal.one`; sign-up sends a code), a strong password,
   some food, a workout and a post in it, setup finished, and Plus given to it (Menu → People →
-  the account → Plus) so every feature is open. The same account serves Google Play.
+  the account → Plus) so every feature is open. **One account per store** (`review-apple@` here,
+  `review-google@` on Play): Apple checks that an account can be deleted and a reviewer may
+  really do it, which must never lock the other store's review out. If one is deleted, make a new
+  one with the same steps and update its store's sign-in details.
 - **Notes:**
   > Sign in with the email and password above (Sign in with Apple also works with any Apple ID).
   > The account has Plus, so every feature is open, including the AI coach and reading meal photos.
@@ -126,6 +129,7 @@ these be declared is LP-207.
   > that data to the named AI provider; accept it to continue. Apple Health is optional (You →
   > Settings → Apple Health). Delete account: Menu → Your data and account → Delete account.
   > Plus is not sold in this version (in-app purchase comes in a later version).
+  > Deleting this account is fine to test; if you do, sign up with any address to continue.
 - **Contact:** the owner's name, phone and email (only Apple sees them).
 
 ## App Privacy (the "nutrition label")

@@ -20,7 +20,7 @@ organisation account (IE Ani Beroshvili's D-U-N-S, developer name "LifePortal"),
 
 **App access:** *All or some functionality is restricted.* Give the reviewers an account:
 - Create it in the app like anyone else, with an address on the domain you can read (for example the alias
-  `review@lifeportal.one`, since sign-up sends a code), a strong password, and some food, training and a post in it.
+  `review-google@lifeportal.one`, since sign-up sends a code; its own account, not the App Store one, so a reviewer deleting one never blocks the other), a strong password, and some food, training and a post in it.
 - Give the account Plus (Menu → People → the account → Plus): reviewers may not start trials or buy.
   Finish setup on it so they land on Home.
 - Other information: "Sign in with the email and password above on the first screen. No 2-step
