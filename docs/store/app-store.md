@@ -123,8 +123,10 @@ Android only), add Diagnostics: Crash Data (not linked).
 | | Unrestricted web access | No (the coach's sources open single pages) |
 | | User-generated content | Yes (posts, photos, comments) |
 | | Social media | Yes (feed, For You, reposts) |
+| | Social media disabled for users under 13 | **No** (Yes would mean the app checks ages with Apple's Declared Age Range API and turns social features off for under-13s; it does not) |
 | | Messaging and chat | Yes (direct and group chats) |
-| | Advertising | No |
+| | Shared location | No (photos lose their location; becomes Yes if GPS routes can be shared, LP-72) |
+| | Advertising | No (becomes Yes with promoted posts, LP-42) |
 | 2 Mature themes | Profanity, horror/fear, alcohol/tobacco/drugs, mature or suggestive themes | None (members' posts are covered by user-generated content and the Community Rules) |
 | 3 Medical or wellness | Medical or treatment information | None (no diagnosis or treatment; the coach refers to a doctor) |
 | | Health or wellness topics | Yes (calories, weight, training) |
