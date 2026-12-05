@@ -139,9 +139,14 @@ Android only), add Diagnostics: Crash Data (not linked).
 | | Age categories and override | **Override to Higher Age Rating: 16+** (required: the terms set a minimum age of 16, and Apple asks the rating to match a EULA's minimum) |
 | | Age suitability URL | `https://lifeportal.one/terms` (optional) |
 
-## Export compliance
+## Export compliance and App Information's other boxes
 
-Answered by the build: `ITSAppUsesNonExemptEncryption` is false (HTTPS only).
+- **Encryption:** answered by the build (`ITSAppUsesNonExemptEncryption` false: HTTPS through
+  Apple's own stack only), so **no encryption documentation** is uploaded.
+- **App Store Server Notifications** (Production and Sandbox URLs): empty until Plus is sold in the
+  app (LP-71); then RevenueCat's notification address goes in both.
+- **App-Specific Shared Secret:** not used; RevenueCat takes an In-App Purchase key (.p8) instead
+  (LP-71).
 
 ## Releasing
 
