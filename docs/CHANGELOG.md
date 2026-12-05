@@ -10,7 +10,7 @@ User-visible changes. Newest first.
 - The chat gets the **results** the day after a challenge ends, and the **standings** every
   Monday morning while one runs. In survival, a reminder comes at 7 in the evening if you are
   still in and today isn't done yet.
-- Two new badges: **Challenges finished** (1, 5, 10, 25) and **Challenges won** (1, 5, 10).
+- Two new badges: **Finisher** (1, 5, 10, 25 challenges finished) and **Winner** (1, 5, 10 won).
 
 ## 2026-12-05: Notifications in the iPhone app (testing)
 

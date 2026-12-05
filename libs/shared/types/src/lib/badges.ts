@@ -151,7 +151,7 @@ export const BADGE_CATALOGUE: readonly BadgeDefinition[] = [
   {
     id: 'challengeFinisher',
     family: 'standard',
-    name: '{tier} challenges finished',
+    name: 'Finisher ×{tier}',
     description: 'Finished {tier} challenges with friends (in survival: lasted to the end).',
     unit: 'challenges',
     tiers: [1, 5, 10, 25],
@@ -161,7 +161,7 @@ export const BADGE_CATALOGUE: readonly BadgeDefinition[] = [
   {
     id: 'challengeWinner',
     family: 'standard',
-    name: 'Won {tier} challenges',
+    name: 'Winner ×{tier}',
     description: 'Won {tier} challenges with friends (a team goal reached counts for everyone in it).',
     unit: 'challenges',
     tiers: [1, 5, 10],
