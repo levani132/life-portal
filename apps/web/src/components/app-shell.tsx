@@ -62,7 +62,7 @@ import { NativeTabBar, TAB_SYMBOLS, useNativeTabBar, type NativeTabItem } from '
 import { NativeGlassButton } from './native-glass-button';
 
 /** Routes that render without the portal: signing in and creating an account. */
-const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules', '/pricing', '/refunds', '/delete-account'];
+const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules', '/pricing', '/refunds', '/delete-account', '/support'];
 
 /**
  * Pages still wrap themselves in `AppShell`, but the shell itself is mounted once, by the root

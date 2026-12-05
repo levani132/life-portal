@@ -8,7 +8,7 @@ organisation account (IE Ani Beroshvili's D-U-N-S, developer name "LifePortal"),
 
 | Field | Answer |
 |---|---|
-| App name | `LifePortal` (up to 30 characters; `LifePortal: Food & Training` also fits) |
+| App name | `LifePortal: Life in One Place` (as on the App Store, owner 2026-12-05; up to 30 characters) |
 | Default language | English (United States) |
 | App or game | App |
 | Free or paid | **Free** (Plus is an in-app subscription; a free app can never become paid, a paid one never free) |
@@ -82,7 +82,7 @@ Not collected for advertising or marketing; nothing is sold.
 | App category | Health & Fitness |
 | Tags | Health & Fitness, Nutrition, Fitness tracking, Diet & weight loss (pick from Play's list) |
 | Contact email | `support@lifeportal.one` |
-| Website | `https://lifeportal.one` |
+| Website | `https://lifeportal.one` (support page: `https://lifeportal.one/support`) |
 | Phone | leave empty |
 
 ## Main store listing
@@ -91,32 +91,8 @@ Not collected for advertising or marketing; nothing is sold.
 
 > Log food and workouts, see your progress, and share it with friends.
 
-**Full description** (up to 4,000 characters):
-
-> LifePortal is one private place for the things you track: what you eat, how you train and your body
-> weight. Everything is private until you choose to share it.
->
-> FOOD
-> • Log meals fast: search, scan a barcode, or take a photo and let the AI suggest what is on the plate.
-> • Calories and macros against your own targets, day by day.
-> • Your own foods and recipes, and meal plans you can follow.
->
-> TRAINING
-> • Log workouts set by set, follow a plan, and see your records and levels.
-> • Rest timer, history as a list, tiles or calendar, and progress photos only you can see.
->
-> YOUR PORTAL
-> • A home screen made of widgets for the parts of your life you track, with your own wallpaper.
-> • Choose exactly what friends may see.
->
-> FRIENDS
-> • Post a meal or a workout, comment, message friends, follow pages for ideas.
->
-> AI COACH (PLUS)
-> • Ask about your day or say what you ate; the coach suggests what to log, and only your tap logs it.
->
-> Free to use. Plus adds more AI photos, the coach every day and more. Your data is never sold and never
-> used to train AI models. Delete your account and everything in it at any time.
+**Full description** (up to 4,000 characters): the same text as the App Store's (`app-store.md`,
+"Description"), with the Apple Health line reading "Works with Health Connect". Keep the two the same.
 
 **Graphics:**
 - App icon: `apps/mobile/assets/store/play-icon-512.png` (512 × 512, full square: Play rounds it).

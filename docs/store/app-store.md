@@ -1,0 +1,138 @@
+# App Store listing (LP-74)
+
+The answers for App Store Connect, written from what the app does (`apps/web/src/app/privacy`).
+Change them in the same change as the privacy policy. Team SV43ML6496 (individual enrolment, the
+owner); app record "LifePortal: Life in One Place", bundle id `one.lifeportal.app`, SKU
+`lifeportal`. The Google Play side is `google-play.md`; the description is kept the same on both.
+
+## App Information
+
+| Field | Answer |
+|---|---|
+| Name (30) | `LifePortal: Life in One Place` ("LifePortal" alone is taken in the store; the home screen still says LifePortal) |
+| Subtitle (30) | `Food, training and friends` |
+| Primary category | Health & Fitness |
+| Secondary category | Social Networking |
+| Content rights | Does not contain third-party content it lacks rights to. (Foods from Open Food Facts are ODbL and attributed; posts are the members' own.) |
+| Age rating | Questionnaire below; expect **16+** |
+| Privacy policy URL | `https://lifeportal.one/privacy` |
+| User privacy choices URL | `https://lifeportal.one/delete-account` |
+
+## Pricing and Availability
+
+**Free.** All countries. Plus is not sold in the iPhone app yet: in-app purchases come with
+RevenueCat (LP-71). Until then the app must neither sell Plus nor point to buying it elsewhere
+(guideline 3.1.1): the checkout is hidden in the apps (`lib/plus-checkout.ts`) and so is the
+Pricing link of the legal pages (`data-web-only`). Do not mention prices or "buy on the web" in
+the listing either.
+
+## Version information (1.0)
+
+**Promotional text** (170, can change any time without a review):
+
+> New: challenges with friends. Race, survive or reach a team goal on protein, logging, workouts or a calorie deficit, scored on each person's own targets.
+
+**Description** (4,000):
+
+> LifePortal is one private place for the things you track: what you eat, how you train and your
+> body weight. Everything is private until you choose to share it.
+>
+> FOOD
+> • Log meals fast: search, scan a barcode, or take a photo and let the AI suggest what is on the plate.
+> • Calories and macros against your own targets, day by day.
+> • Your own foods and recipes, and meal plans you can follow.
+>
+> TRAINING
+> • Log workouts set by set, follow a plan, and see your records and levels.
+> • Rest timer on the lock screen, history as a list, tiles or calendar, and progress photos only you can see.
+> • Works with Apple Health: steps and active energy adjust your food targets; workouts and weigh-ins can be saved there.
+>
+> YOUR PORTAL
+> • A home screen made of widgets for the parts of your life you track, with your own wallpaper.
+> • Home screen and lock screen widgets for today's food and your next workout.
+> • Choose exactly what friends may see.
+>
+> FRIENDS
+> • Post a meal or a workout, comment, message friends, follow pages for ideas.
+> • Group chats and challenges: a race, survival or a team goal, each person scored on their own targets. Friends see a tick per day, never what you ate.
+>
+> AI COACH
+> • Ask about your day or say what you ate; the coach suggests what to log, and only your tap logs it.
+>
+> Free to use, with more AI in Plus. Your data is never sold and never used to train AI models.
+> Delete your account and everything in it at any time, in the app.
+
+**Keywords** (100 characters, commas, no spaces needed; the name and subtitle already count):
+
+> calorie,counter,macro,protein,diet,meal,nutrition,workout,gym,log,tracker,weight,fitness,habit
+
+**Support URL:** `https://lifeportal.one/support` (public: the common questions and the support
+address; `apps/web/src/app/support`).
+**Marketing URL:** `https://lifeportal.one`.
+**Copyright:** `2026 Ani Beroshvili` (the legal owner of the individual enterprise).
+
+**Screenshots:** 6.9-inch iPhone, `apps/mobile/assets/store/appstore-screens/` (seven, 1320 ×
+2868), uploaded in their numbered order; App Store Connect scales them for smaller iPhones. iPad:
+not needed while the app is iPhone only. Made from the real app with a demo account, as the Play
+ones (`google-play.md`, "Graphics"): `node e2e/store/compose.mjs` writes both sizes.
+
+## App Review Information
+
+- **Sign-in required: yes.** A review account, never the owner's: create it in the app with an
+  address you can read (alias `review@lifeportal.one`; sign-up sends a code), a strong password,
+  some food, a workout and a post in it, setup finished, and Plus given to it (Menu → People →
+  the account → Plus) so every feature is open. The same account serves Google Play.
+- **Notes:**
+  > Sign in with the email and password above (Sign in with Apple also works with any Apple ID).
+  > The account has Plus, so every feature is open, including the AI coach and reading meal photos.
+  > The first time a photo is read or the coach is used, the app asks once for consent to send
+  > that data to the named AI provider; accept it to continue. Apple Health is optional (You →
+  > Settings → Apple Health). Delete account: Menu → Your data and account → Delete account.
+  > Plus is not sold in this version (in-app purchase comes in a later version).
+- **Contact:** the owner's name, phone and email (only Apple sees them).
+
+## App Privacy (the "nutrition label")
+
+Tracking: **No**: nothing is used to track people across other companies' apps or sites, and there
+is no advertising SDK, so no App Tracking Transparency prompt.
+
+| Apple's data type | Collected | Linked to the person | Purposes |
+|---|---|---|---|
+| Contact Info: Name, Email Address | Yes | Yes | App Functionality |
+| Health & Fitness: Health, Fitness | Yes | Yes | App Functionality |
+| User Content: Photos or Videos | Yes | Yes | App Functionality |
+| User Content: Emails or Text Messages (in-app chats) | Yes | Yes | App Functionality |
+| User Content: Other User Content (posts, comments, foods, plans) | Yes | Yes | App Functionality |
+| User Content: Customer Support (what someone writes to support) | Yes | Yes | App Functionality |
+| Identifiers: User ID | Yes | Yes | App Functionality |
+| Purchases: Purchase History (the Plus state, bought on the web) | Yes | Yes | App Functionality |
+| Usage Data: Product Interaction (which day an account used which part, as counts: `UsageService`) | Yes | Yes | Analytics |
+| Diagnostics: Other Diagnostic Data (the scrubbed error log) | Yes | **No** | App Functionality |
+| Location, Contacts, Browsing/Search History, Sensitive Info, Financial Info, Device ID, Audio, Gameplay | No | | |
+
+Health data from Apple Health is listed under Health & Fitness; Apple's rule that it is never used
+for advertising or sold matches the policy. If crash reporting comes to the iPhone (LP-189 is
+Android only), add Diagnostics: Crash Data (not linked).
+
+## Age rating questionnaire
+
+- Violence, sexual content, profanity, horror, drugs, alcohol, gambling, contests: **None**.
+- Medical or treatment information: **None** (the coach gives general information and says a
+  doctor should advise); Health or wellness topics: **Yes**.
+- User-generated content / messaging and chat: **Yes** (posts, comments, chats, with reporting,
+  blocking and review: Community Rules).
+- Unrestricted web access: **No** (the coach's sources open single pages in the browser).
+- Age assurance or parental controls: none. The terms say 16 and over, so choose **16+** if the
+  questionnaire allows it, whatever lower rating it would suggest.
+
+## Export compliance
+
+Answered by the build: `ITSAppUsesNonExemptEncryption` is false (HTTPS only).
+
+## Releasing
+
+Builds come from CI (`docs/modules/native.md`, "iOS to TestFlight"). Internal testers: team
+members in Users and Access; external testers: a group in TestFlight, the first build of each
+version through Beta App Review (Test Information: the description, `support@lifeportal.one`, the
+privacy URL and the review account above). Then **Add for Review** on the version with this
+page's answers.

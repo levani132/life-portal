@@ -170,6 +170,7 @@ const LINKS = [
   { href: '/rules', label: 'Community rules' },
   { href: '/refunds', label: 'Refunds' },
   { href: '/delete-account', label: 'Delete your account' },
+  { href: '/support', label: 'Support' },
 ];
 
 /** The public pages and the way to reach us, one tap from the first screen. */

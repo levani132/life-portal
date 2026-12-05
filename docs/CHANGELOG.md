@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-05: A support page
+
+- `lifeportal.one/support`: the common questions (signing in, notifications, Apple Health, your
+  data, reporting) and the support address, for the App Store and Google Play listings.
+
 ## 2026-12-05: Share photos into LifePortal on the iPhone (testing)
 
 - LifePortal is in the iPhone's share sheet: share photos or videos from Photos or another app

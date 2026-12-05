@@ -7,9 +7,11 @@ const PAGES = [
   { href: '/terms', label: 'Terms' },
   { href: '/privacy', label: 'Privacy' },
   { href: '/rules', label: 'Community rules' },
-  { href: '/pricing', label: 'Pricing' },
+  // Not in the apps: the stores allow no pointer to buying outside them (LP-74; Plus there is LP-71).
+  { href: '/pricing', label: 'Pricing', web: true },
   { href: '/refunds', label: 'Refunds' },
   { href: '/delete-account', label: 'Delete your account' },
+  { href: '/support', label: 'Support' },
 ];
 
 /** The frame of the three public documents: readable signed in or not, and by a search engine. */
@@ -22,7 +24,7 @@ export function LegalPage({ title, lead, children }: { title: string; lead: stri
         </Link>
         <nav aria-label="Documents" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
           {PAGES.map((page) => (
-            <Link key={page.href} href={page.href} className="text-accent hover:underline">
+            <Link key={page.href} href={page.href} className="text-accent hover:underline" {...('web' in page ? { 'data-web-only': '' } : {})}>
               {page.label}
             </Link>
           ))}

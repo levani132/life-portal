@@ -5,8 +5,10 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { FeatureId } from '@life-portal/shared-types';
-import { AccessService, ModuleAccessGuard } from './access.module';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { FEATURE_IDS, type FeatureId } from '@life-portal/shared-types';
+import { AccessService, FeatureOverridesDto, ModuleAccessGuard } from './access.module';
 
 const DEV = '0123456789abcdef01234567';
 const USER = 'aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -226,10 +228,6 @@ describe('module guard', () => {
 
 describe('the feature switches the admin can save', () => {
   it('accepts every switch there is (a new one must be added to FeatureOverridesDto)', async () => {
-    const { validate } = await import('class-validator');
-    const { plainToInstance } = await import('class-transformer');
-    const { FEATURE_IDS } = await import('@life-portal/shared-types');
-    const { FeatureOverridesDto } = await import('./access.module');
     const overrides = Object.fromEntries(FEATURE_IDS.map((id) => [id, true]));
     const errors = await validate(plainToInstance(FeatureOverridesDto, overrides), { whitelist: true, forbidNonWhitelisted: true });
     expect(errors.map((error) => error.property)).toEqual([]);

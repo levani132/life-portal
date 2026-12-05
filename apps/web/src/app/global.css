@@ -14,6 +14,11 @@
  */
 /* The keyboard's height while it is up, in the apps (lib/keyboard-reveal.ts): room to scroll a
    covered field above it, on the page and inside dialogs. */
+/* LP-74: links to buying on the website stay out of the store apps. */
+html[data-native] [data-web-only] {
+  display: none;
+}
+
 html[data-native] body {
   padding-bottom: var(--kb-inset, 0px);
 }
