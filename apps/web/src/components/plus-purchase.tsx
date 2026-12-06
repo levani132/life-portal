@@ -236,7 +236,10 @@ export function PlusPurchase({
   if (checkout.store && plan.trialAvailable && checkout.trialOffered)
     return null;
   const price = checkout.price;
-  const storeTrial = checkout.store ? checkout.storeTrialDays : undefined;
+  // Apple gives one free trial per Apple ID and subscription group, monthly and yearly together.
+  // When this account's free week is already used (our record, from the store's own word), the
+  // button never promises one, even when the store's eligibility check does not answer.
+  const storeTrial = checkout.store && plan.trialAvailable ? checkout.storeTrialDays : undefined;
   return (
     <section className="card space-y-3 p-5">
       <h2 className="font-semibold">Plus</h2>
