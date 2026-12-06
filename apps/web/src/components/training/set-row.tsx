@@ -384,7 +384,7 @@ export function SetLine({
         pending && 'opacity-60',
       )}
     >
-      <span
+      <span role="img"
         className={clsx(
           'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold',
           SET_TYPE_CHIPS[set.type],

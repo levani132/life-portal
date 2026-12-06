@@ -48,7 +48,7 @@ export function Friends() {
           >
             {LABELS[value]}
             {value === 'incoming' && waiting && (
-              <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-info-solid px-1.5 text-[11px] font-semibold text-white" aria-label={`${waiting} waiting`}>
+              <span role="img" className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-info-solid px-1.5 text-[11px] font-semibold text-white" aria-label={`${waiting} waiting`}>
                 {waiting}
               </span>
             )}

@@ -1267,13 +1267,31 @@ p a:not([class*='btn']) {
 }
 
 /*
- * LP-207: with a large text size a tab's word no longer fits its share of the strip. It breaks
- * onto a second line (hyphenated where the language allows) instead of running into the next
- * tab. At the usual sizes nothing changes: only a word too wide for its tab is broken.
+ * LP-207: with a large text size the tabs of a glass strip may not fit side by side. Each tab
+ * keeps its word whole (never broken letter by letter), and the strip scrolls sideways instead.
+ * Only above the usual sizes (`data-large-text`, set by `lib/text-scale.ts` past 1.3), because a
+ * scrolling strip also clips the pill's shadow. The pill (`glass-pill.tsx`) is inside the
+ * scrolling list, so it scrolls with its tab.
  */
-.glass-tabs [role='tab'],
-.glass-tabs [aria-pressed] {
-  overflow-wrap: anywhere;
-  hyphens: auto;
-  line-height: 1.15;
+html[data-large-text] .glass-tabs [role='tab'],
+html[data-large-text] .glass-tabs [aria-pressed] {
+  min-width: max-content;
+}
+html[data-large-text] .glass-tabs[role='tablist'],
+html[data-large-text] .glass-tabs [role='tablist'],
+html[data-large-text] .glass-tabs [role='group'] {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+/* A strip laid out as equal grid columns gives each tab at least its word's width instead. */
+html[data-large-text] .glass-tabs [role='tablist'].grid,
+html[data-large-text] .glass-tabs [role='group'].grid {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+}
+html[data-large-text] .glass-tabs[role='tablist']::-webkit-scrollbar,
+html[data-large-text] .glass-tabs [role='tablist']::-webkit-scrollbar,
+html[data-large-text] .glass-tabs [role='group']::-webkit-scrollbar {
+  display: none;
 }

@@ -594,7 +594,7 @@ export function PostCard({
             {hasFood && (
               <>
                 <span aria-hidden="true">·</span>
-                <span
+                <span role="img"
                   title={`Shared ${presentation.label.toLowerCase()}`}
                   aria-label={`Shared ${presentation.label.toLowerCase()}`}
                 >

@@ -217,7 +217,7 @@ function MenuList({ items }: { items: MenuItem[] }) {
             <Icon size={20} className="text-accent" />
             <span className="flex-1">{label}</span>
             {badge && (
-              <span className="rounded-full bg-info-solid px-2 py-0.5 text-[11px] font-semibold text-white" aria-label={`${badge} pending friend requests`}>
+              <span role="img" className="rounded-full bg-info-solid px-2 py-0.5 text-[11px] font-semibold text-white" aria-label={`${badge} pending friend requests`}>
                 {badge}
               </span>
             )}

@@ -194,7 +194,7 @@ function Macro({
 
 function Badge({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <span
+    <span role="img"
       title={title}
       aria-label={title}
       className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur"

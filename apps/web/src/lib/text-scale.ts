@@ -76,6 +76,8 @@ export async function phoneScale(): Promise<number> {
 export async function applyTextScale(): Promise<number> {
   const scale = textSizeChoice() === 'standard' ? 1 : cappedScale(await phoneScale());
   document.documentElement.style.setProperty('--text-scale', String(scale));
+  // LP-207: layouts that change only above the usual sizes (tab strips that scroll sideways).
+  document.documentElement.toggleAttribute('data-large-text', scale > 1.3);
   return scale;
 }
 

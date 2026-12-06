@@ -206,7 +206,7 @@ export function GroupList({ groupId }: { groupId: string }) {
         {data.standings.map((row, i) => (
           <li key={row.userId ?? `hidden-${i}`} className="flex items-center gap-2">
             <span className="w-8 shrink-0 text-right tabular-nums text-ink-muted">
-              {row.place ? ordinal(row.place) : <span aria-label="No place">–</span>}
+              {row.place ? ordinal(row.place) : <span role="img" aria-label="No place">–</span>}
             </span>
             {row.avatarUrl ? (
               <img src={row.avatarUrl} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" />

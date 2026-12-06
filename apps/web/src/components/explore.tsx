@@ -276,7 +276,7 @@ function MacroSplit({ protein, carbs, fat }: { protein: number; carbs: number; f
   const total = parts.reduce((sum, part) => sum + part.kcal, 0);
   if (total <= 0) return null;
   return (
-    <span className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-ink/10" aria-label="Protein, carbs and fat">
+    <span role="img" className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-ink/10" aria-label="Protein, carbs and fat">
       {parts.map((part) => (
         <span key={part.role} title={part.label} style={{ width: `${(part.kcal / total) * 100}%`, background: `rgb(var(${part.role}))` }} />
       ))}

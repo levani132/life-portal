@@ -735,7 +735,7 @@ function OwnHeaderActions({
       <Link href="/menu" className={HEADER_ICON} aria-label="Menu" title="Menu">
         <Menu size={18} />
         {!!requests.data?.count && (
-          <span
+          <span role="img"
             className="absolute right-1 top-1 h-2 w-2 rounded-full bg-info-solid"
             aria-label="Friend requests waiting"
           />
@@ -877,7 +877,7 @@ function OwnStats({ person }: { person: SocialProfile }) {
         <span className="font-semibold tabular-nums">{count}</span>
         <span className="text-ink-muted">{count === 1 ? 'friend' : 'friends'}</span>
         {!!requests.data?.count && (
-          <span
+          <span role="img"
             className="ml-1 rounded-full bg-info-solid px-1.5 py-0.5 text-[10px] font-semibold text-white"
             aria-label={`${requests.data.count} pending friend requests`}
           >

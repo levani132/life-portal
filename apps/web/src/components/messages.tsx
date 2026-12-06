@@ -183,7 +183,7 @@ export function Inbox() {
                     </span>
                   </span>
                   {entry.unread > 0 && (
-                    <span
+                    <span role="img"
                       className="min-w-[22px] rounded-full bg-info-solid px-1.5 text-center text-xs font-semibold leading-[22px] text-white"
                       aria-label={`${entry.unread} unread`}
                     >
@@ -1288,7 +1288,7 @@ export function ChooseChat({
 /** A green dot on the avatar of someone online now (live presence). */
 function OnlineDot({ userId }: { userId?: string }) {
   if (!useIsOnline(userId)) return null;
-  return <span aria-label="Online" className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface bg-success-solid" />;
+  return <span role="img" aria-label="Online" className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface bg-success-solid" />;
 }
 
 /** Under the name in a chat: "typing…", or "Online" (live presence). */

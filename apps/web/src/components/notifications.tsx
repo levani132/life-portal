@@ -661,7 +661,7 @@ export function ActivityList() {
               href={item.url}
               className="flex items-start gap-3 px-5 py-4 hover:bg-surface-raised"
             >
-              <span
+              <span role="img"
                 className={
                   item.unseen
                     ? 'mt-2 h-2 w-2 shrink-0 rounded-full bg-info-solid'

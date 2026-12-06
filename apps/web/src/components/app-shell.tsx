@@ -405,7 +405,7 @@ function Portal({ children }: { children: ReactNode }) {
                 : {})}
             >
                 {tab.label === 'Messages' && unreadMessages > 0 && (
-                  <span
+                  <span role="img"
                     className="absolute left-1/2 top-1 ml-1.5 rounded-full bg-info-solid px-1.5 py-0.5 text-[10px] leading-none text-white"
                     aria-label={`${unreadMessages} unread conversations`}
                   >
@@ -413,7 +413,7 @@ function Portal({ children }: { children: ReactNode }) {
                   </span>
                 )}
                 {tab.href === LAST_TAB_HREF.profile && !!requests.data?.count && (
-                  <span
+                  <span role="img"
                     className="absolute left-1/2 top-1 ml-1.5 rounded-full bg-info-solid px-1.5 py-0.5 text-[10px] leading-none text-white"
                     aria-label={`${requests.data.count} pending friend requests`}
                   >

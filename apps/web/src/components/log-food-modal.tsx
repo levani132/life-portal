@@ -551,7 +551,7 @@ function MealChooser({
             </span>
             <span className="max-w-full truncate">{label}</span>
             {waiting.some((item) => item.slot === option) && (
-              <span
+              <span role="img"
                 className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-ink px-1 text-[10px] font-bold leading-none text-surface"
                 aria-label={`${waiting.filter((item) => item.slot === option).length} added`}
               >

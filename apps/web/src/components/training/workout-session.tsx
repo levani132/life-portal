@@ -668,7 +668,7 @@ function ExerciseBlock({
           )}
         </div>
         {targetCount > 0 && !exercise.skipped && (
-          <span
+          <span role="img"
             className={clsx(
               'flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums',
               complete ? 'bg-success-solid/15 text-success' : clsx(style.tint, style.text),

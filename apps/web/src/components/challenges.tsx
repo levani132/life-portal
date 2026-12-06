@@ -36,7 +36,7 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 function Ticks({ ticks, last = 7 }: { ticks: ChallengeTick[]; last?: number }) {
   const shown = ticks.slice(-last);
   return (
-    <span className="flex shrink-0 gap-0.5" aria-label={`${ticks.filter((tick) => tick === 'hit').length} of ${ticks.length} days`}>
+    <span role="img" className="flex shrink-0 gap-0.5" aria-label={`${ticks.filter((tick) => tick === 'hit').length} of ${ticks.length} days`}>
       {shown.map((tick, index) => (
         <span
           key={index}
