@@ -201,6 +201,18 @@ export class FakeModel {
 
   findById(id: unknown) { return this.findOne({ _id: id }); }
 
+  /** Like Mongo's: the first match keeps its `_id` and takes the new fields; else an upsert inserts. */
+  async replaceOne(filter: Filter, replacement: Record<string, unknown>, options: { upsert?: boolean } = {}) {
+    const index = this.docs.findIndex((row) => matches(row, filter));
+    if (index >= 0) {
+      this.docs[index] = { _id: this.docs[index]['_id'], ...replacement };
+      return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
+    }
+    if (!options.upsert) return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+    await this.create(replacement);
+    return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 };
+  }
+
   async deleteOne(filter: Filter) {
     const index = this.docs.findIndex((row) => matches(row, filter));
     if (index >= 0) this.docs.splice(index, 1);

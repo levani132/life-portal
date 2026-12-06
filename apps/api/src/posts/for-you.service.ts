@@ -189,9 +189,16 @@ export class ForYouService {
       seen,
       expiresAt: new Date(now.getTime() + FOR_YOU_SESSION_MS),
     };
-    // One row per viewer: a new first page replaces the last session.
-    await this.sessions.deleteMany({ userId });
-    await this.sessions.create(session);
+    // One row per viewer: a new first page replaces the last session, in one step. Deleting and
+    // then inserting let two first pages at once (the feed and a pull to refresh) both insert, and
+    // the second hit the unique index: a 500 seen in production.
+    try {
+      await this.sessions.replaceOne({ userId }, session, { upsert: true });
+    } catch (error) {
+      // Two upserts can still race to insert; the loser replaces the winner's row instead.
+      if ((error as { code?: number }).code !== 11000) throw error;
+      await this.sessions.replaceOne({ userId }, session);
+    }
     return session;
   }
 
