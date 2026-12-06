@@ -8,6 +8,7 @@ import {
   AI_TIERS,
   MEAL_GUESS_MODELS,
   PLUS_PRICE_DEFAULT,
+  type AiCredits,
   type AiEconomics,
   type AiSettings,
   type AiSettingsChange,
@@ -15,12 +16,13 @@ import {
   type AiTier,
   type AiTierSettings,
   type AiUsageMe,
+  type CreditPack,
   type EntitlementSource,
   type MealGuessModel,
   type MealGuessProvider,
   type MyPlan,
 } from '@life-portal/shared-types';
-import { effectiveTier, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
+import { coachCredits, creditLotExpiry, effectiveTier, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -82,6 +84,8 @@ export class AiUsageRow {
   /** Spec 058: the chat's cost split by coach (the tier's chat model is the head coach, anything else the assistant). */
   @Prop({ default: 0 }) headCostMicros!: number;
   @Prop({ default: 0 }) assistantCostMicros!: number;
+  /** Spec 058: the month's credits as granted (the most this month's tier gave); absent before credits. */
+  @Prop() creditsGranted?: number;
   @Prop({ default: 0 }) failures!: number;
   /** Days this month the person reached the daily photo cap. */
   @Prop({ default: 0 }) capDays!: number;
@@ -90,6 +94,29 @@ export class AiUsageRow {
 export const AiUsageSchema = SchemaFactory.createForClass(AiUsageRow);
 AiUsageSchema.index({ userId: 1, month: 1 }, { unique: true });
 AiUsageSchema.index({ month: 1 });
+
+/**
+ * Spec 058: credits a person bought. Written once, from the payment provider's verified word, and
+ * never decremented: what is left is derived on read (`coachCredits`). Owned: deleted with the
+ * account. `provider` + `purchaseId` is unique, so a purchase grants once however often it is told.
+ */
+@Schema({ collection: 'coach_credit_lots', timestamps: true, versionKey: false })
+export class CreditLotRow {
+  @Prop({ required: true }) userId!: string;
+  @Prop({ type: String, required: true }) provider!: 'paddle' | 'apple';
+  @Prop({ required: true }) purchaseId!: string;
+  @Prop({ required: true }) packId!: string;
+  @Prop({ required: true }) credits!: number;
+  @Prop({ required: true }) boughtOn!: string;
+  @Prop({ required: true }) expiresOn!: string;
+  /** The month's chat cost when it was bought: earlier answers never come out of it. */
+  @Prop({ required: true }) startUsedMicros!: number;
+  @Prop() refundedOn?: string;
+  @Prop() sandbox?: boolean;
+}
+export const CreditLotSchema = SchemaFactory.createForClass(CreditLotRow);
+CreditLotSchema.index({ provider: 1, purchaseId: 1 }, { unique: true });
+CreditLotSchema.index({ userId: 1, expiresOn: 1 });
 
 /** One person's AI on one day, for the daily caps. Owned. */
 @Schema({ collection: 'ai_day_counts', timestamps: true, versionKey: false })
@@ -145,7 +172,8 @@ const PLUS: AiTierSettings = {
   photosPerDay: 30,
   followUpsPerDay: 30,
   chatMessagesPerDay: 60,
-  chatTokensPerMonth: 3_000_000,
+  creditsPerMonth: 400,
+  assistantReserveCredits: 100,
   maxReplyTokens: 700,
   photoEffort: 'low',
   chatEffort: 'low',
@@ -165,7 +193,8 @@ export function defaultAiSettings(photoModel?: string): AiSettings {
   const plus = { ...PLUS, photoModel: strong };
   return {
     tiers: {
-      trial: { ...plus },
+      // The free week: a taste of the head coach, not a month of it.
+      trial: { ...plus, creditsPerMonth: 150 },
       plus,
       free: {
         ...plus,
@@ -173,7 +202,9 @@ export function defaultAiSettings(photoModel?: string): AiSettings {
         photosPerDay: 3,
         followUpsPerDay: 5,
         chatMessagesPerDay: 5,
-        chatTokensPerMonth: 150_000,
+        // Free has no head coach: the assistant answers from its small reserve.
+        creditsPerMonth: 0,
+        assistantReserveCredits: 20,
         maxReplyTokens: 400,
         // Free never searches the web: each search costs about a cent.
         webSearchesPerMessage: 0,
@@ -184,8 +215,18 @@ export function defaultAiSettings(photoModel?: string): AiSettings {
     trialDays: 7,
     plusPriceCents: { ...PLUS_PRICE_DEFAULT.month },
     plusYearPriceCents: { ...PLUS_PRICE_DEFAULT.year },
+    creditMicros: CREDIT_MICROS_DEFAULT,
+    topUpPacks: TOP_UP_PACKS_DEFAULT.map((pack) => ({ ...pack, priceCents: { ...pack.priceCents } })),
   };
 }
+
+/** Spec 058: one credit is a cent of real AI cost until the developer says otherwise. */
+export const CREDIT_MICROS_DEFAULT = 10_000;
+/** Spec 058: fewer credits per dollar than Plus's 400 for $11.99 (FR-015). */
+export const TOP_UP_PACKS_DEFAULT: CreditPack[] = [
+  { id: 'credits-150', credits: 150, priceCents: { usd: 499, eur: 499 }, appleProductId: 'credits_150' },
+  { id: 'credits-350', credits: 350, priceCents: { usd: 1099, eur: 1099 }, appleProductId: 'credits_350' },
+];
 
 const monthOf = (day: string) => day.slice(0, 7);
 const modelById = (id: string): MealGuessModel | undefined => MEAL_GUESS_MODELS.find((model) => model.id === id);
@@ -206,6 +247,8 @@ function describeChange(before: AiSettings, after: AiSettings): string {
   if (before.trialDays !== after.trialDays) changes.push(`trialDays: ${before.trialDays} → ${after.trialDays}`);
   if (JSON.stringify(before.plusYearPriceCents) !== JSON.stringify(after.plusYearPriceCents)) changes.push(`plusYearPriceCents: ${JSON.stringify(after.plusYearPriceCents)}`);
   if (JSON.stringify(before.plusPriceCents) !== JSON.stringify(after.plusPriceCents)) changes.push(`plusPriceCents: ${JSON.stringify(after.plusPriceCents)}`);
+  if (before.creditMicros !== after.creditMicros) changes.push(`creditMicros: ${before.creditMicros} → ${after.creditMicros}`);
+  if (JSON.stringify(before.topUpPacks) !== JSON.stringify(after.topUpPacks)) changes.push(`topUpPacks: ${JSON.stringify(after.topUpPacks)}`);
   return changes.join('; ').slice(0, 2000) || 'No change';
 }
 
@@ -238,7 +281,8 @@ export function checkAiSettings(input: AiSettings): AiSettings {
       photosPerDay: int(row.photosPerDay, 0, 500, `${tier}.photosPerDay`),
       followUpsPerDay: int(row.followUpsPerDay, 0, 500, `${tier}.followUpsPerDay`),
       chatMessagesPerDay: int(row.chatMessagesPerDay, 0, 1000, `${tier}.chatMessagesPerDay`),
-      chatTokensPerMonth: int(row.chatTokensPerMonth, 0, 100_000_000, `${tier}.chatTokensPerMonth`),
+      creditsPerMonth: int(row.creditsPerMonth ?? 0, 0, 1_000_000, `${tier}.creditsPerMonth`),
+      assistantReserveCredits: int(row.assistantReserveCredits ?? 0, 0, 1_000_000, `${tier}.assistantReserveCredits`),
       maxReplyTokens: int(row.maxReplyTokens, 100, 8000, `${tier}.maxReplyTokens`),
       photoEffort: effort(row.photoEffort, `${tier}.photoEffort`),
       chatEffort: effort(row.chatEffort, `${tier}.chatEffort`),
@@ -266,7 +310,34 @@ export function checkAiSettings(input: AiSettings): AiSettings {
     plusYearPriceCents: input.plusYearPriceCents
       ? { usd: int(input.plusYearPriceCents.usd, 0, 1_000_000, 'plusYearPriceCents.usd'), eur: int(input.plusYearPriceCents.eur, 0, 1_000_000, 'plusYearPriceCents.eur') }
       : { ...PLUS_PRICE_DEFAULT.year },
+    creditMicros: int(input.creditMicros ?? CREDIT_MICROS_DEFAULT, 100, 10_000_000, 'creditMicros'),
+    topUpPacks: checkPacks(input.topUpPacks ?? TOP_UP_PACKS_DEFAULT, tiers.plus.creditsPerMonth, input.plusPriceCents, int),
   };
+}
+
+/**
+ * Top-up packs: distinct ids, sensible numbers, and never a better deal per dollar or euro than
+ * Plus's own monthly credits (FR-015), so Plus stays the way to get the coach cheaply.
+ */
+function checkPacks(packs: CreditPack[], plusCredits: number, plusPrice: { usd: number; eur: number } | undefined, int: (value: unknown, min: number, max: number, field: string) => number): CreditPack[] {
+  if (!Array.isArray(packs) || packs.length > 6) throw new BadRequestException('topUpPacks: at most 6 packs.');
+  const seen = new Set<string>();
+  return packs.map((pack, index) => {
+    const id = String(pack?.id ?? '');
+    if (!/^[a-z0-9-]{1,40}$/.test(id) || seen.has(id)) throw new BadRequestException(`topUpPacks[${index}].id must be unique: lowercase letters, digits and dashes.`);
+    seen.add(id);
+    const credits = int(pack.credits, 1, 1_000_000, `topUpPacks[${index}].credits`);
+    const priceCents = { usd: int(pack.priceCents?.usd, 50, 100_000, `topUpPacks[${index}].priceCents.usd`), eur: int(pack.priceCents?.eur, 50, 100_000, `topUpPacks[${index}].priceCents.eur`) };
+    for (const currency of ['usd', 'eur'] as const) {
+      const plusCents = plusPrice?.[currency] ?? 0;
+      if (plusCents > 0 && plusCredits > 0 && credits * plusCents > plusCredits * priceCents[currency]) {
+        throw new BadRequestException(`topUpPacks[${index}] gives more credits per ${currency.toUpperCase()} than Plus does; Plus must stay the better deal.`);
+      }
+    }
+    const appleProductId = typeof pack.appleProductId === 'string' && pack.appleProductId.trim() ? pack.appleProductId.trim() : undefined;
+    if (appleProductId && !/^[A-Za-z0-9._-]{1,100}$/.test(appleProductId)) throw new BadRequestException(`topUpPacks[${index}].appleProductId is not a product id.`);
+    return { id, credits, priceCents, ...(appleProductId ? { appleProductId } : {}) };
+  });
 }
 
 // ------------------------------------------------------------------ services
@@ -293,6 +364,7 @@ export class AiCoreService implements OnModuleInit {
   private cache?: { at: number; value: AiSettings };
 
   constructor(
+    @InjectModel(CreditLotRow.name) private readonly lots: Model<CreditLotRow>,
     @InjectModel(EntitlementRow.name) private readonly entitlements: Model<EntitlementRow>,
     @InjectModel(AiSettingsRow.name) private readonly settingsRows: Model<AiSettingsRow>,
     @InjectModel(AiSettingsLogRow.name) private readonly log: Model<AiSettingsLogRow>,
@@ -429,7 +501,27 @@ export class AiCoreService implements OnModuleInit {
       value = defaultAiSettings(typeof legacy?.['model'] === 'string' ? legacy['model'] : undefined);
     }
     // Settings saved before a field existed get its default.
-    value = { ...value, plusYearPriceCents: value.plusYearPriceCents ?? { ...PLUS_PRICE_DEFAULT.year }, tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier, { photoEffort: 'low', chatEffort: 'low', webSearchesPerMessage: tier === 'free' ? 0 : PLUS.webSearchesPerMessage, lookupsPerAnswer: PLUS.lookupsPerAnswer, ...value!.tiers[tier] }])) as AiSettings['tiers'] };
+    const fresh = defaultAiSettings();
+    value = {
+      ...value,
+      plusYearPriceCents: value.plusYearPriceCents ?? { ...PLUS_PRICE_DEFAULT.year },
+      creditMicros: value.creditMicros ?? CREDIT_MICROS_DEFAULT,
+      topUpPacks: value.topUpPacks ?? fresh.topUpPacks,
+      tiers: Object.fromEntries(
+        AI_TIERS.map((tier) => [
+          tier,
+          {
+            photoEffort: 'low',
+            chatEffort: 'low',
+            webSearchesPerMessage: tier === 'free' ? 0 : PLUS.webSearchesPerMessage,
+            lookupsPerAnswer: PLUS.lookupsPerAnswer,
+            creditsPerMonth: fresh.tiers[tier].creditsPerMonth,
+            assistantReserveCredits: fresh.tiers[tier].assistantReserveCredits,
+            ...value!.tiers[tier],
+          },
+        ]),
+      ) as AiSettings['tiers'],
+    };
     this.cache = { at: Date.now(), value };
     return value;
   }
@@ -477,6 +569,87 @@ export class AiCoreService implements OnModuleInit {
     return spend;
   }
 
+  // ---- credits (spec 058)
+
+  /**
+   * The person's credits now, derived from the months' recorded chat cost and the lots they
+   * bought (FR-009a): nothing here is stored or decremented. `row` is this month's usage when the
+   * caller already has it.
+   */
+  private async creditsOf(userId: string, today: string, tierSettings: AiTierSettings, creditMicros: number, row?: Pick<AiUsageRow, 'chatCostMicros' | 'creditsGranted'> | null): Promise<CoachCredits> {
+    const lots = await this.lots.find({ userId, expiresOn: { $gt: `${monthOf(today)}-01` } }).lean();
+    const firstMonth = lots.reduce((first, lot) => (lot.boughtOn.slice(0, 7) < first ? lot.boughtOn.slice(0, 7) : first), monthOf(today));
+    const months = firstMonth < monthOf(today) ? await this.usage.find({ userId, month: { $gte: firstMonth, $lt: monthOf(today) } }).select('month chatCostMicros creditsGranted').lean() : [];
+    const current = row === undefined ? await this.usage.findOne({ userId, month: monthOf(today) }).select('chatCostMicros creditsGranted').lean() : row;
+    return coachCredits({
+      today,
+      creditMicros,
+      // A tier change within the month never takes credits away (trial → Plus adds them).
+      grantCredits: Math.max(current?.creditsGranted ?? 0, tierSettings.creditsPerMonth),
+      reserveCredits: tierSettings.assistantReserveCredits,
+      // Months from before credits existed had no grant on record: as granted in full, they never touch a lot.
+      months: [
+        ...months.map((month) => ({ month: month.month, grantCredits: month.creditsGranted ?? Number.MAX_SAFE_INTEGER / creditMicros / 2, costMicros: month.chatCostMicros ?? 0 })),
+        { month: monthOf(today), grantCredits: 0, costMicros: current?.chatCostMicros ?? 0 },
+      ],
+      lots: lots.map((lot) => ({ id: String(lot._id), credits: lot.credits, boughtOn: lot.boughtOn, expiresOn: lot.expiresOn, startUsedMicros: lot.startUsedMicros, ...(lot.refundedOn ? { refundedOn: lot.refundedOn } : {}) })),
+    });
+  }
+
+  /** The credits as people see them (Menu → AI this month, the chat's wall). */
+  async credits(userId: string, today: string): Promise<AiCredits | undefined> {
+    const [settings, tier] = await Promise.all([this.settings(), this.tierOf(userId, today)]);
+    const tierSettings = settings.tiers[tier];
+    if (!tierSettings.features.chat) return undefined;
+    const credits = await this.creditsOf(userId, today, tierSettings, settings.creditMicros);
+    return {
+      monthGrant: credits.monthGrant,
+      monthLeft: credits.monthLeft,
+      boughtLeft: credits.boughtLeft,
+      left: credits.left,
+      ...(credits.nextExpiry ? { nextExpiry: credits.nextExpiry } : {}),
+      reserve: { usedShare: credits.reserve.credits > 0 ? Math.min(1, credits.reserve.used / credits.reserve.credits) : 1, available: credits.reserve.available },
+      resetsOn: credits.resetsOn,
+      canBuy: tier === 'plus' && settings.topUpPacks.length > 0,
+    };
+  }
+
+  /**
+   * Spec 058: a top-up paid for. Only the payment code calls this, from the provider's verified
+   * word; once per purchase (a second call for the same purchase changes nothing). Returns
+   * whether it was new.
+   */
+  async grantLot(input: { userId: string; provider: 'paddle' | 'apple'; purchaseId: string; packId: string; credits: number; boughtOn: string; sandbox?: boolean }): Promise<boolean> {
+    const startUsedMicros = (await this.usage.findOne({ userId: input.userId, month: monthOf(input.boughtOn) }).select('chatCostMicros').lean())?.chatCostMicros ?? 0;
+    const result = await this.lots.updateOne(
+      { provider: input.provider, purchaseId: input.purchaseId },
+      {
+        $setOnInsert: {
+          userId: input.userId,
+          packId: input.packId,
+          credits: input.credits,
+          boughtOn: input.boughtOn,
+          expiresOn: creditLotExpiry(input.boughtOn),
+          startUsedMicros,
+          ...(input.sandbox ? { sandbox: true } : {}),
+        },
+      },
+      { upsert: true },
+    );
+    if (result.upsertedCount) this.logger.log(`Credits granted: ${input.credits} from ${input.provider}${input.sandbox ? ' (sandbox)' : ''}.`);
+    return result.upsertedCount > 0;
+  }
+
+  /** The money for a top-up went back: what is left of it is gone (what was used stays used). */
+  async refundLot(provider: 'paddle' | 'apple', purchaseId: string, day: string): Promise<void> {
+    await this.lots.updateOne({ provider, purchaseId, refundedOn: { $exists: false } }, { $set: { refundedOn: day } });
+  }
+
+  /** The purchases a provider already granted for this person (to tell new from old, and refunds). */
+  async lotIds(userId: string, provider: 'paddle' | 'apple'): Promise<string[]> {
+    return (await this.lots.find({ userId, provider, refundedOn: { $exists: false } }).select('purchaseId').lean()).map((lot) => lot.purchaseId);
+  }
+
   private providerOpen(model: MealGuessModel | undefined, settings: AiSettings, spend: Record<MealGuessProvider, number>): model is MealGuessModel {
     if (!model) return false;
     const provider = settings.providers[model.provider];
@@ -505,9 +678,23 @@ export class AiCoreService implements OnModuleInit {
       if ((day?.chatMessages ?? 0) >= tierSettings.chatMessagesPerDay) {
         throw limit('AI_DAY_LIMIT', free ? 'That is today’s free chat. It resets tomorrow, or try Plus to keep talking.' : 'That is today’s chat. It resets tomorrow.');
       }
-      if ((row?.chatTokens ?? 0) >= tierSettings.chatTokensPerMonth) {
-        throw limit('AI_MONTH_LIMIT', free ? `That is this month’s free chat. It resets on ${nextMonthStart(today)}, or try Plus to keep talking.` : `This month’s chat is used up. It resets on ${nextMonthStart(today)}.`);
+      // Spec 058: credits decide, not tokens; the wall is no credits and no assistant reserve.
+      const credits = await this.creditsOf(userId, today, tierSettings, settings.creditMicros, row);
+      if (!credits.available && !credits.reserve.available) {
+        throw free
+          ? limit('AI_MONTH_LIMIT', `That is this month’s free chat. It resets on ${credits.resetsOn}, or try Plus to keep talking.`)
+          : new ForbiddenException({ code: 'AI_CREDITS_OUT', message: `Both coaches are resting until ${credits.resetsOn}.`, tier, resetsOn: credits.resetsOn, canBuy: tier === 'plus' });
       }
+      const first = modelById(tierSettings.chatModel);
+      const fallback = modelById(tierSettings.chatFallbackModel);
+      // The head coach answers while credits last, unless the assistant was asked for; the
+      // assistant answers from the credits too, then from its own reserve.
+      const headOpen = credits.available && this.providerOpen(first, settings, spend);
+      const headResting = headOpen ? undefined : credits.available ? {} : { until: credits.resetsOn };
+      if (headOpen && options.coach !== 'assistant') return { tier, settings: tierSettings, model: first!, onStandard: false, coach: 'head' };
+      if (this.providerOpen(fallback, settings, spend)) return { tier, settings: tierSettings, model: fallback!, onStandard: !headOpen, coach: 'assistant', ...(headResting ? { headResting } : {}) };
+      if (headOpen) return { tier, settings: tierSettings, model: first!, onStandard: false, coach: 'head' };
+      throw new ForbiddenException({ code: 'AI_OFF', message: 'The AI is resting for a moment. Search instead; it will be back soon.' });
     } else if (feature === 'progress') {
       // The owner's rule: paid Plus only, not the free week, and no free try.
       if (tier !== 'plus') throw limit('AI_NOT_IN_TIER', 'Progress analysis is part of Plus.');
@@ -522,20 +709,10 @@ export class AiCoreService implements OnModuleInit {
       }
       if ((day?.photos ?? 0) >= tierSettings.photosPerDay) throw limit('AI_DAY_LIMIT', 'That is today’s photos. Search for the rest; it resets tomorrow.');
     }
-    const spent = (row?.photoCostMicros ?? 0) + (row?.chatCostMicros ?? 0);
-    const overBudget = spent >= tierSettings.budgetMicros;
-    const first = modelById(feature === 'chat' ? tierSettings.chatModel : tierSettings.photoModel);
-    const fallback = modelById(feature === 'chat' ? tierSettings.chatFallbackModel : tierSettings.photoFallbackModel);
-    if (feature === 'chat') {
-      // Spec 058: the head coach answers unless it is resting (the month's budget is spent, or its
-      // provider is off) or the person asked for the assistant; the assistant is the fallback.
-      const headOpen = !overBudget && this.providerOpen(first, settings, spend);
-      const headResting = headOpen ? undefined : overBudget ? { until: nextMonthStart(today) } : {};
-      if (headOpen && options.coach !== 'assistant') return { tier, settings: tierSettings, model: first, onStandard: false, coach: 'head' };
-      if (this.providerOpen(fallback, settings, spend)) return { tier, settings: tierSettings, model: fallback, onStandard: !headOpen, coach: 'assistant', ...(headResting ? { headResting } : {}) };
-      if (headOpen) return { tier, settings: tierSettings, model: first, onStandard: false, coach: 'head' };
-      throw new ForbiddenException({ code: 'AI_OFF', message: 'The AI is resting for a moment. Search instead; it will be back soon.' });
-    }
+    // Spec 058: the budget is the photos' alone now; the chat runs on credits (above).
+    const overBudget = (row?.photoCostMicros ?? 0) >= tierSettings.budgetMicros;
+    const first = modelById(tierSettings.photoModel);
+    const fallback = modelById(tierSettings.photoFallbackModel);
     if (!overBudget && this.providerOpen(first, settings, spend)) return { tier, settings: tierSettings, model: first, onStandard: false };
     if (this.providerOpen(fallback, settings, spend)) return { tier, settings: tierSettings, model: fallback, onStandard: true };
     throw new ForbiddenException({ code: 'AI_OFF', message: 'The AI is resting for a moment. Search instead; it will be back soon.' });
@@ -551,13 +728,16 @@ export class AiCoreService implements OnModuleInit {
       const month = monthOf(today);
       const inc: Record<string, number> = {};
       const dayInc: Record<string, number> = {};
+      const max: Record<string, number> = {};
       if (failed) inc['failures'] = 1;
       else if (feature === 'chat' || feature === 'summary') {
         // Spec 058: tokens weighted by price, so a cached re-read counts as what it costs.
         inc['chatTokens'] = usage.meteredTokens ?? usage.inputTokens + usage.outputTokens;
         inc['chatCostMicros'] = usage.costMicros;
-        const head = coach ? coach === 'head' : model.id === (await this.settings()).tiers[tier].chatModel;
+        const tierSettings = (await this.settings()).tiers[tier];
+        const head = coach ? coach === 'head' : model.id === tierSettings.chatModel;
         inc[head ? 'headCostMicros' : 'assistantCostMicros'] = usage.costMicros;
+        max['creditsGranted'] = tierSettings.creditsPerMonth;
         if (feature === 'chat') {
           inc['chatMessages'] = 1;
           dayInc['chatMessages'] = 1;
@@ -567,7 +747,7 @@ export class AiCoreService implements OnModuleInit {
         inc['photoCostMicros'] = usage.costMicros;
         dayInc[feature === 'followUp' ? 'followUps' : 'photos'] = 1;
       }
-      const row = await this.usage.findOneAndUpdate({ userId, month }, { $inc: inc, $set: { tier } }, { upsert: true, returnDocument: 'after' }).lean();
+      const row = await this.usage.findOneAndUpdate({ userId, month }, { $inc: inc, $set: { tier }, ...(Object.keys(max).length ? { $max: max } : {}) }, { upsert: true, returnDocument: 'after' }).lean();
       if (Object.keys(dayInc).length) {
         const day = await this.dayCounts.findOneAndUpdate({ userId, day: today }, { $inc: dayInc }, { upsert: true, returnDocument: 'after' }).lean();
         const settings = (await this.settings()).tiers[tier];
@@ -607,16 +787,22 @@ export class AiCoreService implements OnModuleInit {
     ]);
   }
 
-  /** How much of the month is used, 0 to 1+: the larger of photos and chat. */
-  private usedShare(row: Pick<AiUsageRow, 'photos' | 'chatTokens'>, settings: AiTierSettings): number {
+  /**
+   * How much of the month is used, 0 to 1+: the larger of photos and the month's credits (spec
+   * 058). With bought credits left the chat is not running out, so it does not warn.
+   */
+  private async usedShare(userId: string, today: string, row: AiUsageRow, settings: AiTierSettings, creditMicros: number): Promise<number> {
     const photos = settings.photosPerMonth > 0 ? row.photos / settings.photosPerMonth : 0;
-    const chat = settings.features.chat && settings.chatTokensPerMonth > 0 ? row.chatTokens / settings.chatTokensPerMonth : 0;
+    if (!settings.features.chat || settings.creditsPerMonth <= 0) return photos;
+    const credits = await this.creditsOf(userId, today, settings, creditMicros, row);
+    const chat = credits.boughtLeft > 0 || credits.monthGrant <= 0 ? 0 : 1 - credits.monthLeft / credits.monthGrant;
     return Math.max(photos, chat);
   }
 
   private async warnIfDue(userId: string, today: string, tier: AiTier, row: AiUsageRow): Promise<void> {
-    const settings = (await this.settings()).tiers[tier];
-    const warning = usageWarning(this.usedShare(row, settings), today, row.warned ?? {});
+    const all = await this.settings();
+    const settings = all.tiers[tier];
+    const warning = usageWarning(await this.usedShare(userId, today, row, settings, all.creditMicros), today, row.warned ?? {});
     if (!warning) return;
     // Marked first, so two calls at once send one notification.
     const marked = await this.usage.updateOne({ userId, month: row.month, [`warned.${warning}`]: { $ne: true } }, { $set: { [`warned.${warning}`]: true } });
@@ -627,14 +813,14 @@ export class AiCoreService implements OnModuleInit {
   async usageMe(userId: string, today: string): Promise<AiUsageMe> {
     const [plan, settings, row] = await Promise.all([this.plan(userId, today), this.settings(), this.usage.findOne({ userId, month: monthOf(today) }).lean()]);
     const tierSettings = settings.tiers[plan.tier];
-    const spent = (row?.photoCostMicros ?? 0) + (row?.chatCostMicros ?? 0);
+    const credits = await this.credits(userId, today);
     return {
       tier: plan.tier,
       month: monthOf(today),
       resetsOn: nextMonthStart(today),
       photos: { used: row?.photos ?? 0, limit: tierSettings.photosPerMonth },
-      ...(tierSettings.features.chat ? { chat: { usedShare: Math.min(1, (row?.chatTokens ?? 0) / Math.max(1, tierSettings.chatTokensPerMonth)) } } : {}),
-      onStandard: spent >= tierSettings.budgetMicros,
+      ...(credits ? { credits } : {}),
+      onStandard: (row?.photoCostMicros ?? 0) >= tierSettings.budgetMicros,
       plan,
     };
   }
@@ -693,7 +879,7 @@ export class AiCoreService implements OnModuleInit {
         const tierSettings = settings.tiers[row.tier] ?? settings.tiers.free;
         const cost = row.photoCostMicros + row.chatCostMicros;
         const flags = [
-          ...(cost >= tierSettings.budgetMicros ? ['over budget'] : []),
+          ...(row.photoCostMicros >= tierSettings.budgetMicros ? ['over photo budget'] : []),
           ...(row.capDays >= 3 ? [`daily cap on ${row.capDays} days`] : []),
           ...(row.failures >= 10 ? [`${row.failures} failed calls`] : []),
         ];
@@ -799,6 +985,7 @@ export const AI_CORE_MODELS = [
   { name: AiSettingsRow.name, schema: AiSettingsSchema },
   { name: AiSettingsLogRow.name, schema: AiSettingsLogSchema },
   { name: AiUsageRow.name, schema: AiUsageSchema },
+  { name: CreditLotRow.name, schema: CreditLotSchema },
   { name: AiDayCountRow.name, schema: AiDayCountSchema },
   { name: AiDailyRow.name, schema: AiDailySchema },
   { name: AiQualityRow.name, schema: AiQualitySchema },

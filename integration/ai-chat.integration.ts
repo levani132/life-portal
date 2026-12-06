@@ -94,7 +94,7 @@ describe('the AI chat', () => {
 
     await settle();
     const usage = await api.db.collection('ai_usage').findOne({ userId: ana.id, month: '2026-12' });
-    expect(usage).toMatchObject({ chatMessages: 2, chatTokens: 5240, chatCostMicros: 620, headCostMicros: 620, assistantCostMicros: 0 });
+    expect(usage).toMatchObject({ chatMessages: 2, chatTokens: 5240, chatCostMicros: 620, headCostMicros: 0, assistantCostMicros: 620 });
 
     const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${TODAY}`)).body;
     expect(view.messages).toHaveLength(4);
@@ -162,13 +162,14 @@ describe('the AI chat', () => {
   it('has two coaches: labelled answers, a kept pick, @mentions for one message, and a resting head coach (spec 058)', async () => {
     const eve = await api.account('eve');
     const free = (await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body;
-    expect(free.coach).toEqual({ picked: 'head', choosable: false });
+    // Free has no head coach (no credits): the assistant answers from its reserve.
+    expect(free.coach).toEqual({ picked: 'assistant', choosable: false });
     await api.call(eve, 'POST', '/ai/chat/consent', { provider: free.provider });
     expect((await api.call(eve, 'PUT', `/ai/chat/coach?today=${TODAY}`, { coach: 'assistant' })).status).toBe(403);
     script = async () => 'hi';
     // On Free a mention changes nothing: one coach.
     const freeReply = (await api.call<AiChatSendResult>(eve, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: '@assistant hello' })).body.messages[1];
-    expect(freeReply.coach).toBe('head');
+    expect(freeReply.coach).toBe('assistant');
 
     await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { userId: eve.id, plus: { source: 'comp', active: true } } }, { upsert: true });
     expect((await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body.coach).toEqual({ picked: 'head', choosable: true });
@@ -189,10 +190,10 @@ describe('the AI chat', () => {
     expect(turns.at(-1)!.context).toContain('You are the Head coach');
     expect((await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body.coach.picked).toBe('assistant');
     await settle();
-    expect(await api.db.collection('ai_usage').findOne({ userId: eve.id, month: '2026-12' })).toMatchObject({ headCostMicros: 620, assistantCostMicros: 310 });
+    expect(await api.db.collection('ai_usage').findOne({ userId: eve.id, month: '2026-12' })).toMatchObject({ headCostMicros: 310, assistantCostMicros: 620 });
 
-    // The month's budget spent: the head coach rests until the 1st, and @head gets the assistant's note.
-    await api.db.collection('ai_usage').updateOne({ userId: eve.id, month: '2026-12' }, { $set: { photoCostMicros: 100_000_000 } });
+    // The month's credits spent (400 at 1¢): the head coach rests until the 1st, and @head gets the assistant's note.
+    await api.db.collection('ai_usage').updateOne({ userId: eve.id, month: '2026-12' }, { $set: { chatCostMicros: 4_100_000 } });
     await api.call(eve, 'PUT', `/ai/chat/coach?today=${TODAY}`, { coach: 'head' });
     expect((await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body.coach).toEqual({ picked: 'head', choosable: true, headResting: { until: '2027-01-01' } });
     const resting = (await api.call<AiChatSendResult>(eve, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: '@head are you there?' })).body.messages[1];

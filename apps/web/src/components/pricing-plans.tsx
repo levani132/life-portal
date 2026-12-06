@@ -10,12 +10,12 @@ const SIGN = { usd: '$', eur: '€' } as const;
 /** Fixed formatting, so the server and the browser write the same text. */
 const price = (cents: number, currency: BillingCurrency) => `${SIGN[currency]}${(cents / 100).toFixed(2)}`;
 
-const FREE = ['Food, training and weight tracking, with your history', 'Barcode scanner and the world food database', 'Posts, friends, pages and messages', '3 AI meal photos a month', 'AI coach: 5 messages a day', 'Up to 3 pages of your own'];
+const FREE = ['Food, training and weight tracking, with your history', 'Barcode scanner and the world food database', 'Posts, friends, pages and messages', '3 AI meal photos a month', 'AI coach: the assistant coach, a few messages a month', 'Up to 3 pages of your own'];
 const PLUS = [
   'Everything in Free',
   'AI meal photos for every meal: 150 a month',
   'Nutrition labels read from a photo',
-  'AI coach every day: 60 messages, with memory',
+  'Head coach and assistant coach, with memory: 400 credits a month',
   'Up to 10 pages of your own',
   'The verified mark, once we have checked your account',
 ];

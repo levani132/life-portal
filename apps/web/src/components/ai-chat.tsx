@@ -36,6 +36,7 @@ import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { ErrorNote, Modal, Spinner } from './ui';
 import { PlusInvite } from './plus-invite';
+import { BuyCreditsButton, CreditsSheet } from './coach-credits';
 import { ChatMarkdown } from './chat-markdown';
 import { CoachMoreCard, PlanRuleList, targetsText } from './coach-cards';
 import { useRouter } from 'next/navigation';
@@ -617,7 +618,7 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
         <span className="mb-1 max-w-[85%] text-[12px] text-ink-muted">
           The head coach is {restingText(message.headResting)}.{' '}
           <Link href="/settings/ai-usage" className="font-medium text-info underline">
-            AI this month
+            Credits
           </Link>
         </span>
       )}
@@ -800,7 +801,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
       <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {!data.enabled ? (
           <>
-            <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>
+            {data.creditsOut ? <CreditsWall out={data.creditsOut} /> : <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>}
             {data.offerPlus && <ChatPlusOffer />}
           </>
         ) : !data.consented && data.provider ? (
@@ -1080,6 +1081,25 @@ function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => vo
  * LP-124: a Free person who used up the coach is offered Plus where they ran out: the free week
  * while it is unused, else Plus (the same card as Menu's). Starting the week reloads the chat.
  */
+/**
+ * Spec 058: both coaches out of credits. Said as people resting, with when they are back and, on
+ * Plus, more credits to buy (never in the Android app).
+ */
+function CreditsWall({ out }: { out: NonNullable<AiChatView['creditsOut']> }) {
+  const [buying, setBuying] = useState(false);
+  return (
+    <div className="flex flex-col items-center gap-2 py-2 text-center">
+      <span className="flex -space-x-2" aria-hidden>
+        <CoachAvatar coach="head" size={32} status="resting" />
+        <CoachAvatar coach="assistant" size={32} status="resting" />
+      </span>
+      <p className="text-sm text-ink-muted">Both coaches are resting until {shortDay(out.resetsOn)}.</p>
+      {out.canBuy && <BuyCreditsButton onOpen={() => setBuying(true)} />}
+      <CreditsSheet open={buying} onClose={() => setBuying(false)} />
+    </div>
+  );
+}
+
 function ChatPlusOffer() {
   const plan = useApi<MyPlan>(`/ai/plan?today=${todayLocal()}`);
   if (!plan.data) return null;

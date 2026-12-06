@@ -3955,3 +3955,22 @@ model change does not need the allowance re-tuned by hand. The conversation itse
 because the instruction to search exercises once with a list was ignored (18 calls in one answer).
 Cards are never capped: an answer that hit the cap can still end in the card it was asked for.
 
+## 2026-12-06: Coach credits are derived, lots are facts (spec 058 phases 3–4, LP-228)
+
+The owner's rule was "we show it based on our real usage": no balance is stored or decremented.
+What is stored are facts: each month's recorded chat cost (already there), the month's grant
+(`creditsGranted`, raised with `$max`, never lowered within a month), and each purchase as a lot
+with the month's cost at the moment it was bought. `coachCredits()` replays months in order to
+work out what each lot still holds. The purchase-time cost is what keeps it fair: without it, a
+lot bought after the assistant had been answering from its reserve would be charged for those
+answers. Credits are worth a fixed `creditMicros` of real cost, so a model or price change moves
+how far a credit goes, not how many people have; changing `creditMicros` re-values the current
+month, which the admin page says.
+
+Top-ups on the web are Paddle transactions with a non-catalogue item made per purchase, so packs
+are set in AI settings without touching Paddle; the order is HMAC-signed into `custom_data` and
+the paid transaction is re-read, because anyone with the public client token can open a checkout
+with arbitrary `custom_data`. In the iPhone app they are App Store consumables read from
+RevenueCat's subscriber (`non_subscriptions`), never from the app or the webhook body. The budget
+in AI settings now limits photos only; the chat's limit is credits.
+

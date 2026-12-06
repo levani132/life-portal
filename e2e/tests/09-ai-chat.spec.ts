@@ -153,3 +153,56 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   await page.getByRole('button', { name: 'What the AI remembers' }).click();
   await expect(page.getByText(/Nothing yet/)).toBeVisible();
 });
+
+/**
+ * Spec 058: the coach's credits in Menu → AI this month (one bar, month and bought parts, the
+ * assistant's allowance), the purchase sheet with the withdrawal consent, and the chat's wall.
+ * The plan and billing are stubbed: the test server sells nothing.
+ */
+test('coach credits: the bar, buying more, and the wall when both coaches rest', async ({ page }) => {
+  const ana = await account('Ana');
+  const credits = { monthGrant: 400, monthLeft: 120, boughtLeft: 150, left: 270, nextExpiry: { on: '2027-12-10', credits: 150 }, reserve: { usedShare: 0.3, available: true }, resetsOn: '2027-01-01', canBuy: true };
+  await page.route('**/api/ai/usage?*', (route) =>
+    route.fulfill({ json: { tier: 'plus', month: '2026-12', resetsOn: '2027-01-01', photos: { used: 12, limit: 150 }, credits, onStandard: false, plan: { tier: 'plus', source: 'paddle', trialAvailable: false, trialDays: 7, offerTrialNow: false } } }),
+  );
+  await page.route('**/api/billing', (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        provider: 'paddle',
+        paddle: { clientToken: 'test_token', sandbox: true },
+        prices: { usd: 1199, eur: 1199 },
+        yearPrices: {},
+        subscription: { status: 'active', endsAtPeriodEnd: false, currency: 'usd', interval: 'month', until: '2027-01-01' },
+        creditPacks: [
+          { id: 'credits-150', credits: 150, priceCents: { usd: 499, eur: 499 } },
+          { id: 'credits-350', credits: 350, priceCents: { usd: 1099, eur: 1099 } },
+        ],
+      },
+    }),
+  );
+  await signIn(page, ana);
+  await page.goto('/settings/ai-usage');
+  await expect(page.getByRole('progressbar', { name: 'Coach credits left' })).toBeVisible();
+  await expect(page.getByText('270', { exact: true })).toBeVisible();
+  await snap(page, '09-ai-credits');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-credits-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  await page.getByRole('button', { name: 'Get more credits' }).click();
+  const pack = page.getByRole('button', { name: /150 credits/ });
+  await expect(pack).toBeDisabled();
+  await page.getByRole('checkbox').check();
+  await expect(pack).toBeEnabled();
+  await snap(page, '09-ai-credits-buy');
+
+  // Both coaches out: the chat says when they are back and offers more.
+  await page.route('**/api/ai/chat?*', (route) =>
+    route.fulfill({ json: { enabled: false, limitMessage: 'Both coaches are resting until 2027-01-01.', creditsOut: { resetsOn: '2027-01-01', canBuy: true }, provider: 'anthropic', consented: true, messages: [], hasMore: false, memories: [], weeklyReview: { available: true, on: true }, coach: { picked: 'head', choosable: true } } }),
+  );
+  await page.goto('/messages/ai');
+  await expect(page.getByText(/Both coaches are resting until/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Get more credits' })).toBeVisible();
+  await snap(page, '09-ai-credits-wall');
+});

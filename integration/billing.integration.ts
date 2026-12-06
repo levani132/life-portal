@@ -48,7 +48,7 @@ describe('Plus on the web', () => {
   it('checks out once, turns Plus on from the webhook only, and back off when it ends', async () => {
     const ana = await api.account('ana');
     const status = (await api.call<BillingStatus>(ana, 'GET', '/billing')).body;
-    expect(status).toEqual({ available: true, provider: 'stripe', prices: { usd: 1199, eur: 1199 }, yearPrices: {} });
+    expect(status).toEqual({ available: true, creditPacks: expect.any(Array), provider: 'stripe', prices: { usd: 1199, eur: 1199 }, yearPrices: {} });
 
     expect((await api.call(ana, 'POST', '/billing/checkout', { currency: 'gbp' })).status).toBe(400);
     const checkout = await api.call<{ url: string }>(ana, 'POST', '/billing/checkout', { currency: 'eur' });

@@ -17,12 +17,12 @@
   server for that message only; the stored message keeps it, the model does not see it.
 - `GET /ai/chat` gains `coach: { picked, choosable, headResting?: { until? } }`.
 
-## Phase 3 (planned)
+## Phase 3 (done; see docs/modules/ai.md "Coach credits")
 
 - `GET /ai/usage` gains `credits: { left, monthLeft, boughtLeft, nextExpiry?, resetsOn }` and
   `assistantReserve: { usedShare }`; the chat percentage is retired.
 
-## Phase 4 (planned)
+## Phase 4 (done; see docs/modules/billing.md "Coach credits")
 
 - `POST /billing/credits/checkout { pack, currency }` (web, Plus only) → Paddle transaction.
 - RevenueCat webhook handles the consumable product (NON_RENEWING_PURCHASE) by re-reading the

@@ -27,7 +27,8 @@ const ROWS: { group: string; rows: { label: string; free: string | boolean; plus
     rows: [
       { label: 'Meals read from a photo', free: '3 a month', plus: '150 a month' },
       { label: 'Nutrition labels read from a photo', free: false, plus: true },
-      { label: 'AI coach', free: '5 messages a day', plus: '60 messages a day' },
+      { label: 'AI coach', free: 'The assistant coach, a few messages a month', plus: 'Head coach and assistant coach' },
+      { label: 'Coach credits', free: false, plus: '400 a month, more to buy' },
       { label: 'The coach remembers what matters to you', free: false, plus: true },
       { label: 'Progress photos compared by AI, in words', free: false, plus: 'Counts as a photo' },
     ],
@@ -56,6 +57,10 @@ const QUESTIONS = [
   {
     q: 'I subscribed in the iPhone or Android app',
     a: 'Then Apple or Google bills it, in your store’s currency and at its price for your country, with the store’s own free trial. Change or cancel it in your App Store or Google Play subscriptions; refunds go through Apple or Google.',
+  },
+  {
+    q: 'What are coach credits?',
+    a: 'The coach’s answers use credits: a long, deep answer from the head coach uses more, a quick one from the assistant coach far fewer. Plus includes 400 credits a month, renewed on the 1st (unused ones do not carry over). If they run out, the assistant coach keeps answering until the 1st, or you can buy more: 150 credits for $4.99 or €4.99, or 350 for $10.99 or €10.99, on the web or in the iPhone app. Bought credits last 12 months and have no cash value.',
   },
   { q: 'Is tax included?', a: 'Yes. The price you see includes VAT or sales tax for your country, where it applies.' },
   { q: 'What happens to my data if I stop paying?', a: 'Nothing is deleted. You go back to Free, with all your food, training and posts where they were.' },

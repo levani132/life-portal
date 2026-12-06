@@ -216,6 +216,8 @@ export interface AiChatView {
   limitMessage?: string;
   /** LP-124: the person is on Free and ran out: the coach shows the Plus offer under the message. */
   offerPlus?: boolean;
+  /** Spec 058: both coaches are out of credits (the wall): back on this day; more can be bought here when `canBuy`. */
+  creditsOut?: { resetsOn: string; canBuy: boolean };
   provider?: MealGuessProvider;
   /** Agreed to the diary going to this provider with each message. */
   consented: boolean;

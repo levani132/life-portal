@@ -81,6 +81,45 @@ export function taggedAccount(customData: Record<string, unknown> | null | undef
   return given.length === expected.length && timingSafeEqual(given, expected) ? userId : undefined;
 }
 
+/** Spec 058: what the server promised for a top-up, signed so a checkout made elsewhere cannot claim it. */
+export interface CreditOrder {
+  userId: string;
+  packId: string;
+  credits: number;
+  currency: BillingCurrency;
+  cents: number;
+}
+
+export function creditTag(key: string, order: CreditOrder): string {
+  return createHmac('sha256', key).update(`paddle:credits:${order.userId}:${order.packId}:${order.credits}:${order.currency}:${order.cents}`).digest('hex').slice(0, 32);
+}
+
+/** The top-up a transaction's `custom_data` carries, if the server signed it. */
+export function taggedCreditOrder(customData: Record<string, unknown> | null | undefined, key: string): CreditOrder | undefined {
+  if (customData?.['kind'] !== 'credits') return undefined;
+  const order = { userId: customData['userId'], packId: customData['packId'], credits: customData['credits'], currency: customData['currency'], cents: customData['cents'] };
+  if (typeof order.userId !== 'string' || !/^[0-9a-f]{24}$/.test(order.userId) || typeof order.packId !== 'string') return undefined;
+  if (!Number.isInteger(order.credits) || !Number.isInteger(order.cents) || (order.currency !== 'usd' && order.currency !== 'eur')) return undefined;
+  const checked = order as CreditOrder;
+  const sig = customData['sig'];
+  if (typeof sig !== 'string') return undefined;
+  const expected = Buffer.from(creditTag(key, checked));
+  const given = Buffer.from(sig);
+  return given.length === expected.length && timingSafeEqual(given, expected) ? checked : undefined;
+}
+
+/** A transaction as Paddle's API returns it (the fields a top-up needs). */
+export interface PaddleTransaction {
+  id: string;
+  status: 'draft' | 'ready' | 'billed' | 'paid' | 'completed' | 'canceled' | 'past_due' | string;
+  currency_code?: string;
+  custom_data?: Record<string, unknown> | null;
+  subscription_id?: string | null;
+  billed_at?: string | null;
+  created_at?: string;
+  details?: { totals?: { total?: string } };
+}
+
 /** How old a webhook's signed time may be: Paddle retries with a fresh signature. */
 const SIGNATURE_TOLERANCE_SECONDS = 300;
 
@@ -159,6 +198,41 @@ export class PaddleGateway {
       env,
     );
     return data.id;
+  }
+
+  /**
+   * Spec 058: a one-off transaction for a top-up, priced from AI settings as a non-catalogue item
+   * (so the developer sets packs without touching Paddle). The order is signed into `custom_data`;
+   * credits are granted only when Paddle's webhook says it is paid and the transaction, re-read
+   * here, carries that signature and at least the promised amount.
+   */
+  async createCreditTransaction(order: CreditOrder, customerId?: string, env: BillingEnvironment = 'live'): Promise<string> {
+    const data = await this.call<{ id: string }>(
+      'POST',
+      '/transactions',
+      {
+        currency_code: order.currency.toUpperCase(),
+        items: [
+          {
+            quantity: 1,
+            price: {
+              description: `${order.credits} coach credits`,
+              name: `${order.credits} coach credits`,
+              unit_price: { amount: String(order.cents), currency_code: order.currency.toUpperCase() },
+              product: { name: 'LifePortal coach credits', description: 'Credits for the AI coach, good for 12 months.', tax_category: 'standard' },
+            },
+          },
+        ],
+        custom_data: { kind: 'credits', ...order, sig: creditTag(this.config.jwtSecret, order) },
+        ...(customerId ? { customer_id: customerId } : {}),
+      },
+      env,
+    );
+    return data.id;
+  }
+
+  transaction(id: string, env: BillingEnvironment = 'live'): Promise<PaddleTransaction> {
+    return this.call<PaddleTransaction>('GET', `/transactions/${encodeURIComponent(id)}`, undefined, env);
   }
 
   /**

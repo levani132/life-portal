@@ -53,6 +53,7 @@ describe('Plus through Paddle', () => {
     const ana = await api.account('ana');
     expect((await api.call<BillingStatus>(ana, 'GET', '/billing')).body).toEqual({
       available: true,
+      creditPacks: expect.any(Array),
       provider: 'paddle',
       paddle: { clientToken: 'test_client_token', sandbox: true },
       // Dollars as Paddle has them; euros from AI settings, because Paddle did not answer for them.

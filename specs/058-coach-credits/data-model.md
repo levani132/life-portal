@@ -20,7 +20,7 @@ right for them. They are not optional money facts, which must have no default.
 |---|---|---|---|
 | lookupsPerAnswer | int 1–30 | yes | default 10; missing in saved settings reads as the default |
 
-## Phase 3 (planned)
+## Phase 3 (done; see docs/modules/ai.md "Coach credits")
 
 ### `coach_credit_lots` (new, owned)
 

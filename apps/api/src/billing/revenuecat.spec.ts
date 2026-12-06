@@ -1,4 +1,4 @@
-import { storeState, type RevenueCatSubscriber } from './revenuecat';
+import { storeCreditPurchases, storeState, type RevenueCatSubscriber } from './revenuecat';
 
 const now = new Date('2026-12-10T12:00:00Z');
 const subscriber = (subscription: Record<string, unknown>, entitlement: Record<string, unknown> = {}, productId = 'plus_monthly'): RevenueCatSubscriber => ({
@@ -39,5 +39,26 @@ describe('storeState (LP-71)', () => {
 
   it('ends Plus at once on a refund', () => {
     expect(storeState(subscriber({ refunded_at: '2026-12-10T11:50:00Z' }), 'plus', now)).toMatchObject({ paid: false, status: 'expired' });
+  });
+});
+
+describe('storeCreditPurchases (spec 058)', () => {
+  const packs = [{ id: 'credits-150', credits: 150, appleProductId: 'credits_150' }, { id: 'web-only', credits: 999 }];
+  it('lists each App Store purchase of a pack once, with its day and whether it was refunded', () => {
+    const subscriber = {
+      non_subscriptions: {
+        credits_150: [
+          { id: 'rc1', store_transaction_id: '2000001', purchase_date: '2026-12-09T10:00:00Z', store: 'app_store', is_sandbox: true },
+          { id: 'rc2', store_transaction_id: '2000002', purchase_date: '2026-12-10T10:00:00Z', store: 'app_store', refunded_at: '2026-12-10T11:00:00Z' },
+          { id: 'rc3', purchase_date: '2026-12-10T10:00:00Z', store: 'stripe' },
+        ],
+        other_product: [{ id: 'x', store: 'app_store' }],
+      },
+    };
+    expect(storeCreditPurchases(subscriber, packs, now)).toEqual([
+      { purchaseId: '2000001', packId: 'credits-150', credits: 150, boughtOn: '2026-12-09', sandbox: true, refunded: false },
+      { purchaseId: '2000002', packId: 'credits-150', credits: 150, boughtOn: '2026-12-10', sandbox: false, refunded: true },
+    ]);
+    expect(storeCreditPurchases(undefined, packs, now)).toEqual([]);
   });
 });

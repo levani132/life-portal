@@ -146,6 +146,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   ai_settings: noPerson('One row: the AI settings per tier.'),
   ai_settings_log: noPerson('Changes to the AI settings: who changed them (the developer), never a person’s data.'),
   ai_usage: owned,
+  coach_credit_lots: owned,
   meal_scans: owned,
   billing_customers: owned,
   store_subscriptions: owned,

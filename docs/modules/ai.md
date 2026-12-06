@@ -23,21 +23,26 @@ nothing else turns Plus on except `comp()`.
 
 Developer-only (`GET/PUT /ai/admin/settings`, `@AsPerson`). Per tier (`AiTierSettings`):
 `photoModel`, `photoFallbackModel`, `chatModel`, `chatFallbackModel`, `photosPerMonth`,
-`photosPerDay`, `followUpsPerDay`, `chatMessagesPerDay`, `chatTokensPerMonth`, `maxReplyTokens`,
-`budgetMicros`, `photoEffort` and `chatEffort` (`low`/`medium`/`high`: how hard the model
+`photosPerDay`, `followUpsPerDay`, `chatMessagesPerDay`, `creditsPerMonth` and
+`assistantReserveCredits` (spec 058, below), `maxReplyTokens`, `budgetMicros` (photos only since
+spec 058), `photoEffort` and `chatEffort` (`low`/`medium`/`high`: how hard the model
 thinks; settings saved before these existed read as `low`), `webSearchesPerMessage` (LP-205: 0–5
 web searches the coach may run for one message; 0 = none; saved settings without it read as 3,
 Free as 0), `lookupsPerAnswer` (spec 058: 1–30 tool calls the coach may make for one answer,
 cards not counted; saved settings without it read as 10) and `features { mealGuess, questions,
 chat, labels }`. Global: `providers.<p>
 { enabled, monthlyCapMicros }`, `trialDays`, `plusYearPriceCents { usd, eur }` (LP-91, shown to buyers), `plusPriceCents { usd, eur }` (for the economics page
-only). Read through a 30-second cache, so a save applies within half a minute without a deploy.
+only), `creditMicros` (spec 058: what one credit is worth, default 10,000 = 1¢) and `topUpPacks`
+(`{ id, credits, priceCents { usd, eur }, appleProductId? }`, at most 6; a save is refused when a
+pack gives more credits per dollar or euro than Plus's monthly credits, FR-015). Read through a 30-second cache, so a save applies within half a minute without a deploy.
 Every save writes a readable diff (`describeChange()`, e.g. `free.photosPerMonth: 3 → 5`).
 
 Defaults (`defaultAiSettings()`): Trial = Plus = photos on Sonnet (or the model chosen in the old
 meal-guess switch, carried over once), fallback Haiku, chat Haiku; 150 photos a month, 30 a day,
-30 follow-ups a day, 60 chat messages a day, 3M chat tokens a month, replies up to 700 tokens,
-3 web searches a message, $1 of AI a month. Free = 3 photos a month (3 a day), 5 follow-ups, 5 chat messages, 150k tokens,
+30 follow-ups a day, 60 chat messages a day, 400 coach credits a month (the free week 150) and an
+assistant reserve of 100, replies up to 700 tokens,
+3 web searches a message, $1 of AI a month. Free = 3 photos a month (3 a day), 5 follow-ups, 5 chat messages, no credits (so no head coach) and
+an assistant reserve of 20,
 replies up to 400, no web search, 5¢ a month; same models. Each provider capped at $50 a month.
 
 ## The grant: `grant(userId, today, feature)` → `{ tier, settings, model, onStandard }`
@@ -60,10 +65,43 @@ person-free `ai_daily` (day × model × feature: calls, tokens, cost). A failed 
 person nothing. Follow-ups (answering the AI's questions) never count as photos (owner,
 2026-11-30) but have their own daily bound and their cost is recorded.
 
+## Coach credits (spec 058, phase 3)
+
+The chat runs on credits, not tokens or the dollar budget. **Nothing is stored as a balance**
+(FR-009a): `coachCredits()` (`libs/shared/domain/src/lib/coach-credits.ts`, pure, tested) derives it
+on every read from
+
+- this month's grant: the larger of `ai_usage.creditsGranted` (set with `$max` by `record()`, so a
+  tier change within the month never takes credits away) and the tier's `creditsPerMonth`;
+- every month's recorded chat cost (`ai_usage.chatCostMicros`, chat and summaries, both coaches),
+  divided by `creditMicros`;
+- the person's lots (`coach_credit_lots`).
+
+Each month's cost is charged to the month's credits, then to the lots live that month (oldest
+first), and what is left over was the assistant answering from its reserve. A lot bought during a
+month only covers cost recorded after it (`startUsedMicros`, the month's cost at purchase), so
+reserve answers from before a purchase never eat into it. Lots expire 12 months after purchase
+(`creditLotExpiry()`); a refunded lot (`refundedOn`) keeps only what was used.
+
+`grant('chat')`: credits left → the head coach (unless the assistant was picked); none left → the
+assistant while its reserve lasts (`headResting.until` = the 1st); neither → 403 `AI_CREDITS_OUT`
+(`resetsOn`, `canBuy` on paid Plus), shown by the chat as the wall (`AiChatView.creditsOut`); on
+Free the plain `AI_MONTH_LIMIT` with the Plus offer. `GET /ai/usage` → `credits: AiCredits`
+(month left of grant, bought left, next expiry, the reserve as a share, `canBuy`); people never
+see money or tokens. Warnings (`aiUsage`) count the month's credits only, and none while bought
+credits remain. `chatTokens` is still recorded (metered tokens, spec 058 phase 1) for the
+developer but limits nothing.
+
+**Lots** (`coach_credit_lots`, owned): `userId`, `provider` (`paddle` | `apple`), `purchaseId`
+(unique with provider: a purchase grants once), `packId`, `credits`, `boughtOn`, `expiresOn`,
+`startUsedMicros`, `refundedOn?`, `sandbox?`. Written only by `AiCoreService.grantLot()` /
+`refundLot()`, called by billing from the providers' verified word (`docs/modules/billing.md`,
+"Coach credits").
+
 ## Usage and warnings
 
-`GET /ai/usage?today=` → `AiUsageMe`: photos used of the limit, chat as a share only (never
-tokens or model names), `onStandard`, the plan. Shown in Menu → **AI this month**
+`GET /ai/usage?today=` → `AiUsageMe`: photos used of the limit, the coach's credits (above; never
+tokens, money or model names), `onStandard` (the photo budget), the plan. Shown in Menu → **AI this month**
 (`/settings/ai-usage`). Warnings are notifications (`aiUsage`, a personal `remind()`), decided by
 `usageWarning()` from pace, not a flat threshold: 70% used before 70% of the month has gone →
 `pace`; 90% → `p90`; 100% → `p100`, each at most once a month (`ai_usage.warned`). No banners on
@@ -102,7 +140,7 @@ only the money changes.
 
 ## Collections (`ACCOUNT_PLAN`)
 
-`entitlements`, `ai_usage` owned (deleted with the account); `ai_day_counts` machinery;
+`entitlements`, `ai_usage`, `coach_credit_lots` owned (deleted with the account); `ai_day_counts` machinery;
 `ai_settings`, `ai_settings_log`, `ai_daily`, `ai_quality` hold no person.
 
 ## The AI coach (LP-54, spec 054)

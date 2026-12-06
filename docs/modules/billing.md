@@ -175,6 +175,37 @@ cycle; absent before LP-91). No card data ever reaches the API.
 5. Terms (`/terms`) need a section on paid plans (price, renewal, cancelling, refunds and the EU
    right of withdrawal) before the first sale.
 
+## Coach credits (spec 058, phase 4)
+
+Top-ups for the AI coach, on paid Plus only (`CREDITS_PLUS_ONLY`), never in the Android app (it
+sells nothing and does not point to the web). Packs live in AI settings (`topUpPacks`); the web
+gets them in `GET /billing` (`creditPacks`). Credits are granted only by `AiCoreService.grantLot()`
+from a provider's verified word, once per purchase (unique `provider` + `purchaseId`), and a refund
+calls `refundLot()`.
+
+- **Web (Paddle)**: `POST /billing/credits/checkout { pack, currency }` makes a one-off transaction
+  with a non-catalogue item (name "N coach credits", product "LifePortal coach credits", tax
+  category `standard`) priced from the pack, and the order (`userId`, `packId`, `credits`,
+  `currency`, `cents`) signed into `custom_data` (`creditTag()`, HMAC under the server key). The
+  webhook's `transaction.completed`/`transaction.paid` with `kind: credits` re-reads the
+  transaction and grants only when it is paid, carries a valid signature, is in the order's currency
+  and totals at least the order's cents. A refund or chargeback `adjustment.*` on a transaction
+  without a subscription marks its lot refunded. The buyer ticks the EU withdrawal consent
+  (digital content supplied at once) before the buttons work.
+- **iPhone (App Store through RevenueCat)**: consumable products named in each pack's
+  `appleProductId`. The app buys with `purchaseStoreProduct` and calls `/billing/store/sync`; the
+  RevenueCat webhook (`NON_RENEWING_PURCHASE`) does the same for every id. `syncCredits()` reads the
+  subscriber's `non_subscriptions` (`storeCreditPurchases()`, tested): each App Store purchase of a
+  pack's product grants once by its store transaction id; one with `refunded_at`, or no longer
+  listed, is marked refunded.
+
+**Owner setup for the iPhone**: App Store Connect → the app → Monetization → In-App Purchases →
+two **Consumable** products, `credits_150` ($4.99) and `credits_350` ($10.99), each with a display
+name ("150 coach credits"), a description and a review screenshot of the "Get more credits" sheet;
+RevenueCat → Product catalog → Products → add both (App Store app); no entitlement or offering is
+needed. Submit them with the next app version. Paddle needs nothing: the items are made per
+transaction.
+
 ## The native apps: RevenueCat (LP-71)
 
 Inside the iPhone and Android apps the stores allow only their own payments (App Store guideline

@@ -41,8 +41,13 @@ export interface AiTierSettings {
   /** Follow-ups after answering questions: free, but bounded per day. */
   followUpsPerDay: number;
   chatMessagesPerDay: number;
-  /** Chat tokens a month (people see a percentage only). */
-  chatTokensPerMonth: number;
+  /**
+   * Spec 058: the coach's credits each month (reset on the 1st, no carry-over). Both coaches spend
+   * them at their real cost; the head coach answers only while some are left.
+   */
+  creditsPerMonth: number;
+  /** Spec 058: the assistant coach's own allowance a month, in credits, for when credits are gone. */
+  assistantReserveCredits: number;
   /** The longest chat reply, in output tokens. */
   maxReplyTokens: number;
   /** How hard the model thinks before answering: more costs more and takes longer. */
@@ -55,7 +60,7 @@ export interface AiTierSettings {
   webSearchesPerMessage: number;
   /** Spec 058: the most database lookups (tool calls) the coach may make for one answer. */
   lookupsPerAnswer: number;
-  /** The month's AI budget in millionths of a dollar: past it, the fallback models. */
+  /** The month's photo budget in millionths of a dollar: past it, the photo fallback model (the chat runs on credits). */
   budgetMicros: number;
   features: { mealGuess: boolean; questions: boolean; chat: boolean; labels: boolean };
 }
@@ -69,8 +74,36 @@ export interface AiSettings {
   plusPriceCents: { usd: number; eur: number };
   /** Plus's yearly price in cents, shown to buyers (LP-91). Absent in settings saved before it existed. */
   plusYearPriceCents?: { usd: number; eur: number };
+  /** Spec 058: what one credit is worth in real AI cost, millionths of a dollar (never shown to people). */
+  creditMicros: number;
+  /** Spec 058: credits people on Plus can buy; each lasts 12 months. */
+  topUpPacks: CreditPack[];
   updatedAt?: string;
   updatedBy?: string;
+}
+
+/** Spec 058: a top-up. The web charges `priceCents` through Paddle; the iPhone app sells `appleProductId` (a consumable). */
+export interface CreditPack {
+  /** Stable: kept on the purchases made with it. Lowercase letters, digits and dashes. */
+  id: string;
+  credits: number;
+  priceCents: { usd: number; eur: number };
+  appleProductId?: string;
+}
+
+/** Spec 058: the coach's credits, as people see them (derived on read, never stored). */
+export interface AiCredits {
+  /** This month's credits, and how many of them are left. */
+  monthGrant: number;
+  monthLeft: number;
+  boughtLeft: number;
+  left: number;
+  nextExpiry?: { on: string; credits: number };
+  /** The assistant coach's own monthly allowance, used once credits are gone. */
+  reserve: { usedShare: number; available: boolean };
+  resetsOn: string;
+  /** Top-ups can be bought here (Plus, paid). */
+  canBuy: boolean;
 }
 
 /** One change to the settings, for the history under them. */
@@ -94,9 +127,9 @@ export interface AiUsageMe {
   /** The first day of next month (YYYY-MM-DD). */
   resetsOn: string;
   photos: { used: number; limit: number };
-  /** Chat used, 0 to 1. Absent when this tier has no chat. */
-  chat?: { usedShare: number };
-  /** The month's AI is used up: the standard models until it resets. */
+  /** Spec 058: the coach's credits. Absent when this tier has no chat. */
+  credits?: AiCredits;
+  /** The month's photo budget is used up: the standard photo reader until it resets. */
   onStandard: boolean;
   plan: MyPlan;
 }
@@ -175,6 +208,8 @@ export interface BillingStatus {
   store?: { apple?: string; google?: string };
   /** Plus bought in the iPhone or Android app: managed in that store, never on the web. */
   storeSubscription?: StoreSubscription;
+  /** Spec 058: the coach's top-ups (bought only on Plus; the app shows the store's own price). */
+  creditPacks?: CreditPack[];
 }
 
 export type StoreSubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'expired';

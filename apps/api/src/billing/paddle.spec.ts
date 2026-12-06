@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { AppConfig } from '../config/configuration';
 import { paddleConfigs } from '../config/configuration';
-import { accountTag, billingEnvironment, PaddleGateway, plusUntil, taggedAccount, verifyPaddleSignature, type PaddleSubscription } from './paddle';
+import { accountTag, billingEnvironment, PaddleGateway, plusUntil, taggedAccount, verifyPaddleSignature, type PaddleSubscription , creditTag, taggedCreditOrder } from './paddle';
 
 const secret = 'pdl_ntfset_test';
 const body = Buffer.from('{"event_type":"subscription.created","data":{"id":"sub_01"}}');
@@ -128,5 +128,18 @@ describe('What a purchase proves, and how long Plus lasts (LP-98)', () => {
     expect(plusUntil({ ...base, status: 'past_due', current_billing_period: { starts_at: '2026-12-08T09:00:00Z', ends_at: '2026-12-09T09:00:00Z' } } as PaddleSubscription, now)).toBe('2026-12-09');
     expect(plusUntil({ ...base, status: 'past_due', current_billing_period: null } as PaddleSubscription, now)).toBe('2026-12-23');
     expect(plusUntil({ ...base, status: 'canceled', current_billing_period: null, canceled_at: '2026-12-05T10:00:00Z' } as PaddleSubscription, now)).toBe('2026-12-05');
+  });
+});
+
+describe('top-up orders (spec 058)', () => {
+  const order = { userId: '6b0000000000000000000001', packId: 'credits-150', credits: 150, currency: 'usd' as const, cents: 499 };
+  const data = (extra: Record<string, unknown> = {}) => ({ kind: 'credits', ...order, sig: creditTag('k', order), ...extra });
+  it('believes only an order the server signed, exactly as signed', () => {
+    expect(taggedCreditOrder(data(), 'k')).toEqual(order);
+    expect(taggedCreditOrder(data(), 'other')).toBeUndefined();
+    expect(taggedCreditOrder(data({ credits: 1500 }), 'k')).toBeUndefined();
+    expect(taggedCreditOrder(data({ cents: 1 }), 'k')).toBeUndefined();
+    expect(taggedCreditOrder(data({ kind: 'plus' }), 'k')).toBeUndefined();
+    expect(taggedCreditOrder({ kind: 'credits', ...order }, 'k')).toBeUndefined();
   });
 });

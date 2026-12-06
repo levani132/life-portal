@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Coach credits and top-ups
+
+- The coach now runs on credits. Plus includes 400 a month, renewed on the 1st; both coaches use
+  them, the head coach's longer answers more. Menu → AI this month shows one bar with what is left
+  of this month's credits and any bought ones, and a line for the assistant coach's own allowance.
+- When credits run out the assistant coach keeps answering until the 1st; when its allowance is
+  used too, the chat says both coaches are resting until the 1st.
+- On Plus, "Get more credits" buys 150 or 350 more, on the web or in the iPhone app. Bought credits
+  last 12 months. Terms, pricing and privacy pages updated.
+
 ## 2026-12-06: Two coaches: Head coach and Assistant coach
 
 - On Plus the AI coach is two coaches. The Head coach answers by default; the Assistant coach is

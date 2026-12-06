@@ -171,7 +171,7 @@ export function notificationText(
     case 'aiUsage':
       // Generic: no meal, photo or number beyond the share reaches the lock screen.
       return event.targetId === 'p100'
-        ? { title: 'AI this month', body: 'This month’s AI is used up. Photos use the standard reader until the 1st.' }
+        ? { title: 'AI this month', body: 'This month’s AI is used up until the 1st. See what is left.' }
         : event.targetId === 'p90'
           ? { title: 'AI this month', body: 'You have used 90% of this month’s AI.' }
           : { title: 'AI this month', body: 'You are using AI faster than usual this month. See how much is left.' };

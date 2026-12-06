@@ -1,17 +1,18 @@
 import { timingSafeEqual } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, Inject, Injectable, Logger, Module, NotFoundException, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { IsBoolean, IsIn, IsOptional } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, Matches } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
 import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingEnvironment, type BillingInterval, type BillingStatus, type StoreSubscription, type StoreSubscriptionStatus } from '@life-portal/shared-types';
-import { alreadySubscribed, billingEnvironment, noSubscription, notEnding, PaddleGateway, paddlePrice, plusUntil, taggedAccount, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
-import { RevenueCatGateway, storeState } from './revenuecat';
+import { alreadySubscribed, billingEnvironment, noSubscription, notEnding, PaddleGateway, paddlePrice, plusUntil, taggedAccount, taggedCreditOrder, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
+import { RevenueCatGateway, storeCreditPurchases, storeState, type RevenueCatSubscriber } from './revenuecat';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
 import { CONFIG, type AppConfig } from '../config/configuration';
+import { Today } from '../common/today';
 import { AiCoreModule } from '../ai/ai-core.module';
 import { AiCoreService } from '../ai/ai-core';
 
@@ -171,7 +172,9 @@ export class StoreBillingService {
   async sync(userId: string, now = new Date()): Promise<StoreSubscription | undefined> {
     const config = this.config.revenueCat;
     if (!config) throw new ServiceUnavailableException({ code: 'BILLING_OFF', message: 'In-app purchases are not set up.' });
-    const state = storeState(await this.gateway.subscriber(userId), config.entitlement, now);
+    const subscriber = await this.gateway.subscriber(userId);
+    await this.syncCredits(userId, subscriber, now);
+    const state = storeState(subscriber, config.entitlement, now);
     const before = await this.rows.findOne({ userId }).lean();
     if (!state) {
       // Nothing from a store any more (a refund RevenueCat removed): Plus from it ends.
@@ -194,6 +197,22 @@ export class StoreBillingService {
     if (state.trialStartedOn) await this.ai.markTrialUsed(userId, state.trialStartedOn);
     if (state.sandbox && state.paid) this.logger.log(`Plus from a ${state.store} sandbox purchase (${state.status}).`);
     return this.subscription(userId);
+  }
+
+  /**
+   * Spec 058: top-ups bought in the iPhone app. Each purchase RevenueCat lists grants its pack's
+   * credits once; one that is refunded, or gone from the list, loses what is left of it.
+   */
+  private async syncCredits(userId: string, subscriber: RevenueCatSubscriber, now: Date): Promise<void> {
+    const packs = (await this.ai.settings()).topUpPacks;
+    const purchases = storeCreditPurchases(subscriber, packs, now);
+    const today = now.toISOString().slice(0, 10);
+    for (const purchase of purchases) {
+      if (purchase.refunded) await this.ai.refundLot('apple', purchase.purchaseId, today);
+      else await this.ai.grantLot({ userId, provider: 'apple', purchaseId: purchase.purchaseId, packId: purchase.packId, credits: purchase.credits, boughtOn: purchase.boughtOn, sandbox: purchase.sandbox });
+    }
+    const listed = new Set(purchases.map((purchase) => purchase.purchaseId));
+    for (const id of await this.ai.lotIds(userId, 'apple')) if (!listed.has(id)) await this.ai.refundLot('apple', id, today);
   }
 
   /** Deleting an account: RevenueCat forgets the person. Best effort; the store subscription is the person's to cancel. */
@@ -265,6 +284,7 @@ export class BillingService {
       prices: await shown(prices, settings.plusPriceCents, () => true),
       yearPrices: await shown(yearly, yearPrice, (currency) => !!prices[currency]),
       ...(this.store.keys() ? { store: this.store.keys() } : {}),
+      creditPacks: settings.topUpPacks.map((pack) => ({ id: pack.id, credits: pack.credits, priceCents: pack.priceCents, ...(pack.appleProductId ? { appleProductId: pack.appleProductId } : {}) })),
       ...(await this.store.subscription(userId).then((storeSubscription) => (storeSubscription ? { storeSubscription } : {}))),
       ...(row?.subscriptionId && row.status
         ? { subscription: { status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd, ...(row.currency ? { currency: row.currency } : {}), ...(row.interval ? { interval: row.interval } : {}) } }
@@ -387,6 +407,11 @@ export class BillingService {
       throw new BadRequestException('Not JSON.');
     }
     const type = event.event_type ?? '';
+    // Spec 058: a top-up (a one-off transaction, no subscription) that Paddle says is paid.
+    if ((type === 'transaction.completed' || type === 'transaction.paid') && event.data?.id && event.data.custom_data?.['kind'] === 'credits') {
+      await this.creditsPaid(event.data.id, env);
+      return { received: true };
+    }
     if (type.startsWith('adjustment.')) {
       await this.moneyReturned(event.data ?? {}, env);
       return { received: true };
@@ -406,6 +431,11 @@ export class BillingService {
    */
   private async moneyReturned(data: NonNullable<PaddleEvent['data']>, env: BillingEnvironment): Promise<void> {
     const subscriptionId = data.subscription_id;
+    // Spec 058: money back for a top-up (no subscription): what is left of its credits goes.
+    if (!subscriptionId && data.transaction_id && ((data.action === 'refund' && data.status === 'approved') || data.action === 'chargeback')) {
+      await this.ai.refundLot('paddle', data.transaction_id, new Date().toISOString().slice(0, 10));
+      return;
+    }
     if (!subscriptionId) return;
     const refund = data.action === 'refund' && data.status === 'approved';
     if (!refund && data.action !== 'chargeback') return;
@@ -418,6 +448,44 @@ export class BillingService {
     const subscription = await this.paddle.subscription(subscriptionId, env);
     if (subscription.status !== 'canceled') await this.paddle.cancelNow(subscriptionId, env);
     await this.syncPaddle(await this.paddle.subscription(subscriptionId, env), env);
+  }
+
+  /**
+   * Spec 058: "Get more credits" on the web. Plus (paid) only; the pack and its price come from AI
+   * settings and are signed into the transaction, never taken from the browser.
+   */
+  async creditsCheckout(userId: string, packId: string, currency: BillingCurrency, today: string): Promise<BillingCheckout> {
+    if ((await this.ai.tierOf(userId, today)) !== 'plus') throw new ForbiddenException({ code: 'CREDITS_PLUS_ONLY', message: 'More credits are for people on Plus.' });
+    const pack = (await this.ai.settings()).topUpPacks.find((each) => each.id === packId);
+    if (!pack) throw new BadRequestException({ code: 'NO_SUCH_PACK', message: 'That pack is not sold any more.' });
+    const env = await this.environmentFor(userId);
+    if (!env) throw new ServiceUnavailableException({ code: 'BILLING_OFF', message: 'Buying credits is not open yet.' });
+    const row = await this.customers.findOne({ userId }).lean();
+    const customerId = row?.provider === 'paddle' && this.rowEnvironment(row) === env ? row.customerId : undefined;
+    const order = { userId, packId: pack.id, credits: pack.credits, currency, cents: pack.priceCents[currency] };
+    return { transactionId: await this.paddle.createCreditTransaction(order, customerId, env) };
+  }
+
+  /**
+   * A top-up's transaction is paid: re-read from Paddle, believed only with the server's signature
+   * and at least the promised amount in the promised currency, and granted once.
+   */
+  private async creditsPaid(transactionId: string, env: BillingEnvironment): Promise<void> {
+    const transaction = await this.paddle.transaction(transactionId, env);
+    if (transaction.status !== 'paid' && transaction.status !== 'completed') return;
+    const order = taggedCreditOrder(transaction.custom_data, this.config.jwtSecret);
+    if (!order) {
+      this.logger.warn('A credits transaction without the server’s signature was ignored.');
+      return;
+    }
+    const total = Number(transaction.details?.totals?.total);
+    if ((transaction.currency_code ?? '').toLowerCase() !== order.currency || !Number.isFinite(total) || total < order.cents) {
+      this.logger.warn('A credits transaction paid less than its order was ignored.');
+      return;
+    }
+    if (!(await this.users.exists({ _id: order.userId }))) return;
+    const boughtOn = (transaction.billed_at ?? transaction.created_at ?? new Date().toISOString()).slice(0, 10);
+    await this.ai.grantLot({ userId: order.userId, provider: 'paddle', purchaseId: transaction.id, packId: order.packId, credits: order.credits, boughtOn, ...(env === 'sandbox' ? { sandbox: true } : {}) });
   }
 
   /** Before an account is erased: its subscription is cancelled at once, so nobody is charged for a deleted account. */
@@ -532,6 +600,13 @@ class CheckoutDto {
   @IsOptional() @IsIn(BILLING_INTERVALS) interval?: BillingInterval;
 }
 
+class CreditsCheckoutDto {
+  @IsString() @Matches(/^[a-z0-9-]{1,40}$/) pack!: string;
+  @IsIn(BILLING_CURRENCIES) currency!: BillingCurrency;
+  /** Read by `@Today()`. */
+  @IsOptional() @IsString() today?: string;
+}
+
 class EnvironmentDto {
   @IsBoolean() live!: boolean;
 }
@@ -555,6 +630,13 @@ export class BillingController {
   @HttpCode(200)
   checkout(@CurrentUser('userId') userId: string, @Body() dto: CheckoutDto) {
     return this.billing.checkout(userId, dto.currency, dto.trial === true, dto.interval ?? 'month');
+  }
+
+  /** Spec 058: a top-up of coach credits, paid in Paddle's checkout. */
+  @Post('credits/checkout')
+  @HttpCode(200)
+  creditsCheckout(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: CreditsCheckoutDto) {
+    return this.billing.creditsCheckout(userId, dto.pack, dto.currency, today);
   }
 
   /** The developer or a team member: real payments for themselves, or back to the sandbox. */

@@ -401,7 +401,8 @@ export class AiChatService implements OnModuleInit {
       hasMore: rows.length > PAGE,
       memories: memories.map((row) => this.serializeMemory(row)),
       weeklyReview: { available: tier !== 'free', on: settings?.weeklyReview !== false },
-      coach: { picked: tier === 'free' ? 'head' : (settings?.coach ?? 'head'), choosable: tier !== 'free', ...(headResting ? { headResting } : {}) },
+      // Free has one coach and nothing to choose: no resting head coach to show either.
+      coach: { picked: tier === 'free' ? (headResting ? 'assistant' : 'head') : (settings?.coach ?? 'head'), choosable: tier !== 'free', ...(headResting && tier !== 'free' ? { headResting } : {}) },
     };
   }
 
@@ -829,12 +830,15 @@ export class AiChatService implements OnModuleInit {
 
   // ---- internals
 
-  private async access(userId: string, today: string, picked?: 'head' | 'assistant'): Promise<Pick<AiChatView, 'enabled' | 'limitMessage' | 'provider' | 'offerPlus'> & { headResting?: { until?: string } }> {
+  private async access(userId: string, today: string, picked?: 'head' | 'assistant'): Promise<Pick<AiChatView, 'enabled' | 'limitMessage' | 'provider' | 'offerPlus' | 'creditsOut'> & { headResting?: { until?: string } }> {
     try {
       const grant = await this.ai.grant(userId, today, 'chat', { coach: picked });
       return { enabled: true, provider: grant.model.provider, ...(grant.headResting ? { headResting: grant.headResting } : {}) };
     } catch (error) {
-      const response = (error as { response?: { code?: string; message?: string; tier?: string } }).response;
+      const response = (error as { response?: { code?: string; message?: string; tier?: string; resetsOn?: string; canBuy?: boolean } }).response;
+      if (response?.code === 'AI_CREDITS_OUT' && response.resetsOn) {
+        return { enabled: false, limitMessage: response.message ?? 'Both coaches are resting.', creditsOut: { resetsOn: response.resetsOn, canBuy: !!response.canBuy } };
+      }
       // AI_OFF's own words are about photos; the chat says it in its own.
       const message = response?.code === 'AI_OFF' || !response?.message ? 'The AI coach is resting for a moment. Try again a little later.' : response.message;
       // LP-124: a Free person who ran out (or whose tier has no chat) is offered Plus under it.

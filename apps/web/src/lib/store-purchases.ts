@@ -181,6 +181,56 @@ export async function storeRestore(key: string, userId: string): Promise<void> {
   await api.post<BillingStatus>('/billing/store/sync');
 }
 
+/** Spec 058: a top-up as the store sells it, with the store's own price ("€4.99"). */
+export interface StoreCreditProduct {
+  productId: string;
+  priceString: string;
+  product: import('@revenuecat/purchases-capacitor').PurchasesStoreProduct;
+}
+
+/** The store's products for the top-up packs, where it sells them. */
+export async function storeCreditProducts(
+  key: string,
+  userId: string,
+  productIds: string[],
+): Promise<StoreCreditProduct[]> {
+  if (!productIds.length) return [];
+  const { rc } = await purchases(key, userId);
+  const { PRODUCT_CATEGORY } = await import('@revenuecat/purchases-capacitor');
+  const { products } = await within(
+    rc.getProducts({
+      productIdentifiers: productIds,
+      type: PRODUCT_CATEGORY.NON_SUBSCRIPTION,
+    }),
+  );
+  return products.map((product) => ({
+    productId: product.identifier,
+    priceString: product.priceString,
+    product,
+  }));
+}
+
+/**
+ * Buys a top-up in the store's own sheet. False when the person closed it. The credits come from
+ * the server reading RevenueCat (`/billing/store/sync`), never from the app.
+ */
+export async function storeBuyCredits(
+  key: string,
+  userId: string,
+  product: StoreCreditProduct,
+): Promise<boolean> {
+  const { rc } = await purchases(key, userId);
+  try {
+    await rc.purchaseStoreProduct({ product: product.product });
+  } catch (error) {
+    if ((error as { userCancelled?: boolean | null }).userCancelled)
+      return false;
+    throw error;
+  }
+  await api.post<BillingStatus>('/billing/store/sync');
+  return true;
+}
+
 const MANAGE: Record<'apple' | 'google', string> = {
   apple: 'https://apps.apple.com/account/subscriptions',
   google:

@@ -31,6 +31,17 @@ export default function AiSettingsPage() {
 
 const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
 
+/** The part of the view the page edits. */
+const editable = (view: AiSettings): AiSettings => ({
+  tiers: view.tiers,
+  providers: view.providers,
+  trialDays: view.trialDays,
+  plusPriceCents: view.plusPriceCents,
+  plusYearPriceCents: view.plusYearPriceCents,
+  creditMicros: view.creditMicros,
+  topUpPacks: view.topUpPacks,
+});
+
 /**
  * Spec 053 (LP-63): the developer's AI settings, per tier and global. Changes apply within half a
  * minute, without a deploy, and each save is written to the history below.
@@ -43,7 +54,7 @@ function Settings() {
   const [tier, setTier] = useState<AiTier>('plus');
   const action = useAction();
   useEffect(() => {
-    if (view.data && !draft) setDraft({ tiers: view.data.tiers, providers: view.data.providers, trialDays: view.data.trialDays, plusPriceCents: view.data.plusPriceCents, plusYearPriceCents: view.data.plusYearPriceCents });
+    if (view.data && !draft) setDraft(editable(view.data));
   }, [view.data, draft]);
   if (!portal.data) return <Spinner />;
   if (!developer) return <ErrorNote message="AI settings are for the developer." />;
@@ -52,7 +63,7 @@ function Settings() {
   const current = draft.tiers[tier];
   const setTierValue = <K extends keyof AiTierSettings>(key: K, value: AiTierSettings[K]) =>
     setDraft({ ...draft, tiers: { ...draft.tiers, [tier]: { ...current, [key]: value } } });
-  const changed = JSON.stringify(draft) !== JSON.stringify({ tiers: data.tiers, providers: data.providers, trialDays: data.trialDays, plusPriceCents: data.plusPriceCents, plusYearPriceCents: data.plusYearPriceCents });
+  const changed = JSON.stringify(draft) !== JSON.stringify(editable(data));
 
   const model = (key: 'photoModel' | 'photoFallbackModel' | 'chatModel' | 'chatFallbackModel', label: string, hint?: string) => (
     <Field label={label} hint={hint}>
@@ -106,19 +117,20 @@ function Settings() {
         <div className="grid gap-3 sm:grid-cols-2">
           {model('photoModel', 'Photo model', 'The meal guess and label reading.')}
           {model('photoFallbackModel', 'Photo fallback', 'Once the month’s budget is spent, or the first provider is off.')}
-          {model('chatModel', 'Head coach model', 'Answers while the budget lasts.')}
-          {model('chatFallbackModel', 'Assistant coach model', 'Takes over once the budget is spent.')}
+          {model('chatModel', 'Head coach model', 'Answers while the person has credits.')}
+          {model('chatFallbackModel', 'Assistant coach model', 'When picked, and once credits are gone (from its reserve).')}
           {number('photosPerMonth', 'Photos a month')}
           {number('photosPerDay', 'Photos a day', 'The spam cap.')}
           {number('followUpsPerDay', 'Free follow-ups a day', 'After answering questions; never counted as photos.')}
           {number('chatMessagesPerDay', 'Chat messages a day')}
-          {number('chatTokensPerMonth', 'Chat tokens a month', 'Weighted by price: a cached re-read counts as a tenth. People see a percentage only.')}
+          {number('creditsPerMonth', 'Coach credits a month', `Reset on the 1st. Worth ${dollars(current.creditsPerMonth * draft.creditMicros)} of AI at the credit value below. 0: no head coach.`)}
+          {number('assistantReserveCredits', 'Assistant reserve (credits)', `The assistant's own month once credits are gone: ${dollars(current.assistantReserveCredits * draft.creditMicros)}. People see a percentage.`)}
           {number('maxReplyTokens', 'Longest chat reply (tokens)')}
           {effort('photoEffort', 'Photo thinking', 'More reads small things better, costs more and takes longer.')}
           {effort('chatEffort', 'Chat thinking')}
           {number('webSearchesPerMessage', 'Coach web searches per message', '0 turns web search off. About a cent each, counted in the budget.')}
           {number('lookupsPerAnswer', 'Lookups per answer', 'Diary and database look-ups the coach may make for one answer (1–30). Cards are not counted.')}
-          <Field label="Monthly AI budget ($)" hint={`Past it, the fallback models. Now ${dollars(current.budgetMicros)}.`}>
+          <Field label="Monthly photo budget ($)" hint={`Past it, the photo fallback. The chat runs on credits. Now ${dollars(current.budgetMicros)}.`}>
             <Input inputMode="decimal" value={String(current.budgetMicros / 1_000_000)} onChange={(event) => setTierValue('budgetMicros', Math.max(0, Math.round((Number(event.target.value) || 0) * 1_000_000)))} />
           </Field>
         </div>
@@ -192,6 +204,50 @@ function Settings() {
         </div>
       </section>
 
+      <section className="card space-y-3 p-5">
+        <h2 className="font-semibold">Coach credits</h2>
+        <Field label="Credit value (millionths of a dollar)" hint={`What one credit is worth in real AI cost: now ${dollars(draft.creditMicros)} (never shown to people). Changing it re-values credits already used this month.`}>
+          <Input inputMode="numeric" value={String(draft.creditMicros)} onChange={(event) => setDraft({ ...draft, creditMicros: Math.max(100, Math.round(Number(event.target.value) || 0)) })} />
+        </Field>
+        <p className="text-xs text-ink-muted">
+          Top-ups, for people on Plus. Each lasts 12 months and must give fewer credits per dollar or euro than Plus does. The web charges these prices through Paddle; the iPhone app sells the App
+          Store product (a consumable, set up in App Store Connect and RevenueCat) at the App Store’s price.
+        </p>
+        {draft.topUpPacks.map((pack, index) => {
+          const setPack = (next: Partial<typeof pack>) => setDraft({ ...draft, topUpPacks: draft.topUpPacks.map((each, at) => (at === index ? { ...each, ...next } : each)) });
+          return (
+            <div key={index} className="grid items-end gap-2 rounded-2xl border border-border p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_1.4fr_auto]">
+              <Field label="Id">
+                <Input value={pack.id} onChange={(event) => setPack({ id: event.target.value.toLowerCase() })} />
+              </Field>
+              <Field label="Credits">
+                <Input inputMode="numeric" value={String(pack.credits)} onChange={(event) => setPack({ credits: Math.max(1, Math.round(Number(event.target.value) || 1)) })} />
+              </Field>
+              {(['usd', 'eur'] as const).map((currency) => (
+                <Field key={currency} label={`${currency.toUpperCase()} cents`}>
+                  <Input inputMode="numeric" value={String(pack.priceCents[currency])} onChange={(event) => setPack({ priceCents: { ...pack.priceCents, [currency]: Math.max(0, Math.round(Number(event.target.value) || 0)) } })} />
+                </Field>
+              ))}
+              <Field label="App Store product">
+                <Input value={pack.appleProductId ?? ''} onChange={(event) => setPack({ appleProductId: event.target.value || undefined })} />
+              </Field>
+              <button type="button" className="btn-ghost text-danger" onClick={() => setDraft({ ...draft, topUpPacks: draft.topUpPacks.filter((_, at) => at !== index) })}>
+                Remove
+              </button>
+            </div>
+          );
+        })}
+        {draft.topUpPacks.length < 6 && (
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setDraft({ ...draft, topUpPacks: [...draft.topUpPacks, { id: `credits-${draft.topUpPacks.length + 1}`, credits: 100, priceCents: { usd: 499, eur: 499 } }] })}
+          >
+            Add a pack
+          </button>
+        )}
+      </section>
+
       {action.error && <ErrorNote message={action.error} />}
       <div className="flex gap-2">
         <button
@@ -202,14 +258,14 @@ function Settings() {
             void action.run(async () => {
               const saved = await api.put<AiSettingsView>('/ai/admin/settings', draft);
               await view.mutate(saved, false);
-              setDraft({ tiers: saved.tiers, providers: saved.providers, trialDays: saved.trialDays, plusPriceCents: saved.plusPriceCents, plusYearPriceCents: saved.plusYearPriceCents });
+              setDraft(editable(saved));
             })
           }
         >
           {action.pending ? 'Saving…' : 'Save'}
         </button>
         {changed && (
-          <button type="button" className="btn-ghost" onClick={() => setDraft({ tiers: data.tiers, providers: data.providers, trialDays: data.trialDays, plusPriceCents: data.plusPriceCents, plusYearPriceCents: data.plusYearPriceCents })}>
+          <button type="button" className="btn-ghost" onClick={() => setDraft(editable(data))}>
             Undo changes
           </button>
         )}

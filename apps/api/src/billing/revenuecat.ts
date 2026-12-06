@@ -26,6 +26,42 @@ export interface RevenueCatSubscriber {
       refunded_at?: string | null;
     }
   >;
+  /** Spec 058: one-off purchases (the coach's credits), by product: each purchase once. */
+  non_subscriptions?: Record<string, { id?: string; store_transaction_id?: string; purchase_date?: string; store?: string; is_sandbox?: boolean; refunded_at?: string | null }[]>;
+}
+
+/** Spec 058: a top-up bought in a store, as RevenueCat lists it. */
+export interface StoreCreditPurchase {
+  purchaseId: string;
+  packId: string;
+  credits: number;
+  boughtOn: string;
+  sandbox: boolean;
+  refunded: boolean;
+}
+
+/**
+ * The person's App Store top-ups: every one-off purchase of a pack's product. A purchase is known
+ * by the store's transaction id, so it grants once however often it is read.
+ */
+export function storeCreditPurchases(subscriber: RevenueCatSubscriber | undefined, packs: { id: string; credits: number; appleProductId?: string }[], now: Date): StoreCreditPurchase[] {
+  const out: StoreCreditPurchase[] = [];
+  for (const pack of packs) {
+    if (!pack.appleProductId) continue;
+    for (const purchase of subscriber?.non_subscriptions?.[pack.appleProductId] ?? []) {
+      const purchaseId = purchase.store_transaction_id ?? purchase.id;
+      if (!purchaseId || STORES[purchase.store ?? ''] !== 'apple') continue;
+      out.push({
+        purchaseId: String(purchaseId),
+        packId: pack.id,
+        credits: pack.credits,
+        boughtOn: (purchase.purchase_date ?? now.toISOString()).slice(0, 10),
+        sandbox: purchase.is_sandbox === true,
+        refunded: !!purchase.refunded_at,
+      });
+    }
+  }
+  return out;
 }
 
 export type StoreName = 'apple' | 'google';

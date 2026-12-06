@@ -120,6 +120,25 @@ export default function TermsPage() {
             <strong>Allowances.</strong> Plus includes generous but limited AI use each month, shown in Menu → AI this
             month. What is free now will not be taken away from accounts without notice.
           </li>
+          <li id="credits">
+            <strong>Coach credits.</strong> The AI coach is two coaches: the head coach and a lighter assistant coach.
+            Their answers use <em>credits</em>; a longer or deeper answer uses more, and the assistant coach&rsquo;s
+            answers use fewer. Plus includes a number of credits each month. They are renewed on the 1st of each month
+            and unused ones do not carry over. When they run out, the assistant coach keeps answering from its own
+            monthly allowance until the 1st. On Plus you can also buy more credits (on the web, and in the iPhone app).
+            Bought credits are used after the month&rsquo;s credits, last 12 months from the day you buy them and then
+            expire. Credits are only for the AI coach: they have no cash value, cannot be transferred or exchanged, and
+            are not refunded when they expire, when Plus ends or when you delete your account.
+          </li>
+          <li>
+            <strong>Buying credits on the web, and your right of withdrawal.</strong> Credits are added to your account as
+            soon as the payment is confirmed. If you live in the EU or the UK you normally have 14 days to withdraw from a
+            purchase; because credits are digital content supplied at once, you are asked to agree that they are supplied
+            straight away and that you then lose that right, and you cannot buy them without agreeing. You can still ask
+            for a refund of a purchase you have not used any of within 14 days, through Paddle; any refund removes the
+            credits of that purchase that are left. Credits bought in the iPhone app are sold by Apple, and refunds for them
+            go through Apple.
+          </li>
           <li>
             <strong>In the iPhone and Android apps.</strong> Plus bought inside an app is sold by Apple (the App Store)
             or Google (Google Play) under their terms and charged to your Apple ID or Google account when you confirm.
