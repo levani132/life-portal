@@ -91,7 +91,7 @@ export default function TermsPage() {
         </p>
         <ul>
           <li>
-            <strong>Our reseller.</strong> Our order process is conducted by our online reseller Paddle.com. Paddle.com is
+            <strong>Our reseller (on the web).</strong> Our order process is conducted by our online reseller Paddle.com. Paddle.com is
             the Merchant of Record for all our orders. Paddle provides all customer service inquiries and handles
             returns. Paddle&rsquo;s own buyer terms apply to the purchase.
           </li>
@@ -121,8 +121,15 @@ export default function TermsPage() {
             month. What is free now will not be taken away from accounts without notice.
           </li>
           <li>
-            Plus bought inside an iPhone or Android app is sold by Apple or Google under their terms, and is cancelled
-            and refunded through them.
+            <strong>In the iPhone and Android apps.</strong> Plus bought inside an app is sold by Apple (the App Store)
+            or Google (Google Play) under their terms and charged to your Apple ID or Google account when you confirm.
+            It renews automatically at the same price unless you cancel at least 24 hours before the end of the current
+            period, in your App Store or Google Play subscriptions; cancelling there, any refund and the store&rsquo;s
+            own free trial (one per Apple ID or Google account, as the store decides) all go through Apple or Google,
+            not through us. Deleting your LifePortal account does not cancel it. The free week above is the web&rsquo;s;
+            in the apps the store&rsquo;s trial takes its place, and its length and the first charge are shown in the
+            store&rsquo;s own sheet before you confirm. For an app purchase made through Apple, this agreement is
+            between you and us, not Apple, and Apple&rsquo;s standard licence terms for apps also apply.
           </li>
         </ul>
       </LegalSection>

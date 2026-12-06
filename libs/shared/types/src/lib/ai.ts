@@ -163,6 +163,25 @@ export interface BillingStatus {
     /** Billed monthly or yearly; absent on subscriptions from before the yearly plan. */
     interval?: BillingInterval;
   };
+  /**
+   * LP-71: RevenueCat's public SDK keys, for the app on each platform. Plus is sold in an app only
+   * where its key is here (the stores allow no other payment there).
+   */
+  store?: { apple?: string; google?: string };
+  /** Plus bought in the iPhone or Android app: managed in that store, never on the web. */
+  storeSubscription?: StoreSubscription;
+}
+
+export type StoreSubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'expired';
+
+export interface StoreSubscription {
+  store: 'apple' | 'google';
+  status: StoreSubscriptionStatus;
+  /** Paid until (YYYY-MM-DD). */
+  until?: string;
+  /** Cancelled in the store: it ends on `until` and does not renew. */
+  endsAtPeriodEnd: boolean;
+  interval: BillingInterval;
 }
 
 /** What "Get Plus" returns: Stripe's checkout page, or a Paddle transaction to open in its overlay. */

@@ -15,6 +15,7 @@ import {
 import type { AuthSession, SignupPending, User } from '@life-portal/shared-types';
 import { api, ApiError, NetworkError, tokens } from './api';
 import { unregisterThisDevice } from './push';
+import { storeSignOut } from './store-purchases';
 import { endsSession } from './load-error';
 import { openVault } from './token-vault';
 import { forgetAppLock } from './app-lock';
@@ -193,6 +194,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // This device stops receiving the account's notifications before the session ends, so
     // whoever signs in next on it does not get them (bounded at 2s, errors ignored).
     await unregisterThisDevice().catch(() => undefined);
+    // LP-71: the store purchases on this phone stop being this account's.
+    await storeSignOut().catch(() => undefined);
     // A failed logout still clears locally — the user asked to be signed out, and the
     // refresh token expires on its own. That includes no connection at all (spec 027).
     await api.post('/auth/logout').catch((error: unknown) => {

@@ -128,8 +128,12 @@ export interface AppConfig {
   paddle?: PaddleConfig;
   /** Paddle's sandbox (LP-94): test payments, for the developer and the team only. */
   paddleSandbox?: PaddleConfig;
-  /** LP-71: RevenueCat's webhook for the native apps' purchases. Absent: the route answers 404. */
-  revenueCat?: { webhookAuth: string; entitlement: string };
+  /**
+   * LP-71: Plus in the native apps, through RevenueCat. `secretKey` (server only) reads a person's
+   * subscriber; the webhook's `Authorization` value; the entitlement's identifier; the public SDK
+   * keys the apps start RevenueCat with. Absent: the webhook answers 404 and the apps sell nothing.
+   */
+  revenueCat?: { secretKey: string; webhookAuth: string; entitlement: string; appleKey?: string; googleKey?: string };
 }
 
 export type ImageCheckConfig = { provider: 'openai'; apiKey: string };
@@ -533,10 +537,25 @@ export function loadConfig(): AppConfig {
     imageCheck: imageCheckConfig(process.env),
     stripe: stripeConfig(process.env),
     ...paddleConfigs(process.env),
-    revenueCat: process.env['REVENUECAT_WEBHOOK_AUTH']?.trim()
-      ? { webhookAuth: process.env['REVENUECAT_WEBHOOK_AUTH'].trim(), entitlement: process.env['REVENUECAT_ENTITLEMENT']?.trim() || 'plus' }
-      : undefined,
+    revenueCat: revenueCatConfig(process.env),
   };
 }
 
 export const CONFIG = 'APP_CONFIG';
+
+/** LP-71: the secret key and the webhook's value together, or neither (nothing half set up). */
+export function revenueCatConfig(env: NodeJS.ProcessEnv): AppConfig['revenueCat'] {
+  const secretKey = env['REVENUECAT_SECRET_KEY']?.trim();
+  const webhookAuth = env['REVENUECAT_WEBHOOK_AUTH']?.trim();
+  if (!secretKey && !webhookAuth) return undefined;
+  if (!secretKey || !webhookAuth) throw new Error('REVENUECAT_SECRET_KEY and REVENUECAT_WEBHOOK_AUTH must be set together.');
+  const appleKey = env['REVENUECAT_APPLE_KEY']?.trim();
+  const googleKey = env['REVENUECAT_GOOGLE_KEY']?.trim();
+  return {
+    secretKey,
+    webhookAuth,
+    entitlement: env['REVENUECAT_ENTITLEMENT']?.trim() || 'plus',
+    ...(appleKey ? { appleKey } : {}),
+    ...(googleKey ? { googleKey } : {}),
+  };
+}

@@ -107,9 +107,10 @@ hides the launch screen. Inside the app:
   notified" offer never opens and Settings says notifications come with an app update (LP-134).
 - **No Google button**: Google refuses OAuth in an app's web view (`disallowed_useragent`);
   native Google and Apple sign-in are LP-139.
-- **No Paddle checkout**: `usePlusCheckout()` reports billing unavailable, because both stores
-  allow only their own payments in an app. Plus is sold there through RevenueCat (LP-71); the free
-  week still starts in the app.
+- **No Paddle checkout**: both stores allow only their own payments in an app. Plus is sold
+  there through RevenueCat (`@revenuecat/purchases-capacitor` 15.0.0, LP-71) where `GET /billing`
+  carries the platform's key; without one `usePlusCheckout()` reports billing unavailable. The
+  free week in the app is the store's own trial (`docs/modules/billing.md`).
 - In the app there is no iOS 26 Home Screen blur, so `--top-chrome` is just the safe area (the
   `display-mode: standalone` rule does not match a native web view).
 

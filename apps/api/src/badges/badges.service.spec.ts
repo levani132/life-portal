@@ -133,6 +133,7 @@ function fixture(
     graph as never,
     sessions as never,
     notifications as never,
+    { badgeDays: jest.fn().mockResolvedValue({ finished: [], won: [] }) } as never,
   );
   return {
     service,

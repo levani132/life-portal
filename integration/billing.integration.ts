@@ -7,6 +7,7 @@ import type { BillingStatus, MyPlan } from '@life-portal/shared-types';
 import type Stripe from 'stripe';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { StripeGateway } from '../apps/api/src/billing/billing';
+import { RevenueCatGateway, type RevenueCatSubscriber } from '../apps/api/src/billing/revenuecat';
 import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
@@ -96,29 +97,64 @@ describe('Plus on the web', () => {
     expect(await api.db.collection('billing_customers').countDocuments({ userId: bo.id })).toBe(0);
   });
 
-  it('takes the native apps’ purchases from RevenueCat, and one store ending never ends another’s Plus', async () => {
+  it('takes the native apps’ purchases only from RevenueCat’s own read, and one store ending never ends another’s Plus', async () => {
     const cy = await api.account('cy');
-    Object.assign(api.app.get(CONFIG), { revenueCat: { webhookAuth: 'Bearer rc-secret', entitlement: 'plus' } });
+    Object.assign(api.app.get(CONFIG), { revenueCat: { secretKey: 'sk_rc', webhookAuth: 'Bearer rc-secret', entitlement: 'plus', appleKey: 'appl_public' } });
+    // What RevenueCat would answer for each account; the webhook's body says nothing about it.
+    const subscribers = new Map<string, RevenueCatSubscriber>();
+    const forgotten: string[] = [];
+    const gateway = api.app.get(RevenueCatGateway);
+    gateway.subscriber = async (id) => subscribers.get(id) ?? {};
+    gateway.forget = async (id) => void forgotten.push(id);
     const rc = (auth: string, event: Record<string, unknown>) =>
       fetch(`${api.url}/billing/revenuecat-webhook`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: auth }, body: JSON.stringify({ api_version: '1.0', event }) });
-    const expires = Date.UTC(2027, 1, 1);
-    const purchase = { type: 'INITIAL_PURCHASE', app_user_id: cy.id, entitlement_ids: ['plus'], expiration_at_ms: expires, store: 'APP_STORE' };
-    expect((await rc('Bearer wrong', purchase)).status).toBe(401);
-    expect((await rc('Bearer rc-secret', { ...purchase, entitlement_ids: ['other'] })).status).toBe(200);
-    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-20')).body.tier).toBe('free');
-    await rc('Bearer rc-secret', purchase);
-    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-20')).body).toMatchObject({ tier: 'plus', source: 'apple', until: '2027-02-01' });
+    const bought = (subscription: Record<string, unknown> = {}, expires = '2027-02-01T10:00:00Z'): RevenueCatSubscriber => ({
+      entitlements: { plus: { expires_date: expires, product_identifier: 'plus_monthly', purchase_date: '2026-12-01T10:00:00Z' } },
+      subscriptions: { plus_monthly: { expires_date: expires, purchase_date: '2026-12-01T10:00:00Z', period_type: 'normal', store: 'app_store', is_sandbox: false, ...subscription } },
+    });
+    const plan = async (today = '2026-12-20') => (await api.call<MyPlan>(cy, 'GET', `/ai/plan?today=${today}`)).body;
+
+    expect((await rc('Bearer wrong', { type: 'INITIAL_PURCHASE', app_user_id: cy.id })).status).toBe(401);
+    // A webhook claiming a purchase that RevenueCat does not know gives nothing.
+    expect((await rc('Bearer rc-secret', { type: 'INITIAL_PURCHASE', app_user_id: cy.id, entitlement_ids: ['plus'], store: 'APP_STORE' })).status).toBe(200);
+    expect((await plan()).tier).toBe('free');
+
+    // The app's sync after buying turns Plus on at once, and GET /billing shows it with the keys.
+    subscribers.set(cy.id, bought());
+    const synced = await api.call<BillingStatus>(cy, 'POST', '/billing/store/sync');
+    expect(synced.status).toBe(200);
+    expect(synced.body).toMatchObject({ store: { apple: 'appl_public' }, storeSubscription: { store: 'apple', status: 'active', until: '2027-02-01', endsAtPeriodEnd: false, interval: 'month' } });
+    expect(await plan()).toMatchObject({ tier: 'plus', source: 'apple', until: '2027-02-01' });
 
     // A Stripe subscription ending (say, an old web one) leaves the App Store's Plus alone.
     subscription = { id: 'sub_cy', customer: `cus_${cy.id}`, status: 'canceled', currency: 'usd', cancel_at_period_end: false, metadata: { userId: cy.id }, items: { data: [{ current_period_end: Math.floor(Date.UTC(2026, 11, 1) / 1000) }] } as unknown as Stripe.ApiList<Stripe.SubscriptionItem> };
     await hook('good', { type: 'customer.subscription.deleted', data: { object: { id: 'sub_cy', object: 'subscription' } } });
-    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2026-12-20')).body).toMatchObject({ tier: 'plus', source: 'apple' });
+    expect(await plan()).toMatchObject({ tier: 'plus', source: 'apple' });
 
     // Cancelled in the store: Plus to the end of the period; expired: Free.
-    await rc('Bearer rc-secret', { ...purchase, type: 'CANCELLATION' });
-    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2027-01-31')).body.tier).toBe('plus');
-    await rc('Bearer rc-secret', { ...purchase, type: 'EXPIRATION' });
-    expect((await api.call<MyPlan>(cy, 'GET', '/ai/plan?today=2027-01-31')).body.tier).toBe('free');
+    subscribers.set(cy.id, bought({ unsubscribe_detected_at: '2026-12-15T10:00:00Z' }));
+    await rc('Bearer rc-secret', { type: 'CANCELLATION', app_user_id: cy.id });
+    expect((await api.call<BillingStatus>(cy, 'GET', '/billing')).body.storeSubscription).toMatchObject({ endsAtPeriodEnd: true });
+    expect((await plan('2027-01-31')).tier).toBe('plus');
+    subscribers.set(cy.id, bought({}, '2026-12-19T10:00:00Z'));
+    await rc('Bearer rc-secret', { type: 'EXPIRATION', app_user_id: cy.id });
+    expect((await plan()).tier).toBe('free');
+
+    // Restored under another account: the transfer reads both, so Plus moves with the purchase.
+    const dee = await api.account('dee');
+    subscribers.set(cy.id, bought());
+    await api.call(cy, 'POST', '/billing/store/sync');
+    subscribers.set(dee.id, bought());
+    subscribers.delete(cy.id);
+    await rc('Bearer rc-secret', { type: 'TRANSFER', transferred_from: [cy.id], transferred_to: [dee.id] });
+    expect((await plan()).tier).toBe('free');
+    expect((await api.call<MyPlan>(dee, 'GET', '/ai/plan?today=2026-12-20')).body).toMatchObject({ tier: 'plus', source: 'apple' });
+    expect(await api.db.collection('store_subscriptions').countDocuments({ userId: cy.id })).toBe(0);
+
+    // Deleting the account asks RevenueCat to forget it (no password: confirmed by email, as above).
+    await api.db.collection('users').updateOne({ email: dee.email }, { $unset: { passwordHash: 1 } });
+    expect((await api.call(dee, 'POST', '/account/delete', { confirmEmail: dee.email })).status).toBe(200);
+    expect(forgotten).toContain(dee.id);
   });
 });
 

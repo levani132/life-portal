@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Plus inside the iPhone and Android apps (testing)
+
+- The apps can sell Plus through the App Store and Google Play, monthly or yearly, with the store's
+  own free trial and prices. Restore purchases, and "Manage in the App Store / Google Play" for
+  changing or cancelling. Turned on once the stores' products and RevenueCat's keys are set.
+- Deleting your account now reminds you to cancel a subscription the App Store or Google Play bills,
+  which only you can cancel there. The privacy policy and terms describe in-app purchases
+  (RevenueCat, Apple, Google).
+
 ## 2026-12-06: iPhone notifications open what they are about
 
 - Tapping a notification in the iPhone app now opens its chat, post or Activity instead of just

@@ -175,19 +175,94 @@ cycle; absent before LP-91). No card data ever reaches the API.
 5. Terms (`/terms`) need a section on paid plans (price, renewal, cancelling, refunds and the EU
    right of withdrawal) before the first sale.
 
-## The native apps: RevenueCat (LP-71, server side)
+## The native apps: RevenueCat (LP-71)
 
-`POST /billing/revenuecat-webhook` (`@TokenAuth()`), checked against `REVENUECAT_WEBHOOK_AUTH`
-(the exact `Authorization` value set in RevenueCat's dashboard; timing-safe). Off (404) without it.
-The apps must log in to RevenueCat with the account id as `app_user_id`.
+Inside the iPhone and Android apps the stores allow only their own payments (App Store guideline
+3.1.1; Google Play's payments policy), so Plus is sold there through **RevenueCat**, which runs
+StoreKit and Google Play Billing in the app (`@revenuecat/purchases-capacitor`) and checks the
+stores' receipts. Paddle's checkout and any link to buying on the web stay hidden in the apps.
 
-- Only events for the Plus entitlement (`REVENUECAT_ENTITLEMENT`, default `plus`) from the App
-  Store or Google Play, for an account that exists.
-- `INITIAL_PURCHASE`, `RENEWAL`, `UNCANCELLATION`, `PRODUCT_CHANGE`, `CANCELLATION`,
-  `BILLING_ISSUE`, … → `setPaidPlus(apple|google, true, until = expiration)`: a cancelled
-  subscription keeps Plus to its expiry. `EXPIRATION` → off. Sandbox purchases count (App Review
-  buys in the sandbox).
-- `setPaidPlus(…, false)` only ends Plus from the same source: a Stripe subscription ending never
-  ends App Store Plus, and the other way round.
+### What the server believes
 
-Not built yet: the apps themselves (LP-70) and their purchase screens (LP-71's client side).
+**Nothing a webhook or the app says.** Both only make the server read the person's subscriber
+from RevenueCat (`RevenueCatGateway.subscriber`: `GET /v1/subscribers/:id` with the secret key)
+and follow it, as Paddle's webhook re-reads the subscription. `storeState()` (`revenuecat.ts`,
+pure, tested) turns the answer into our state:
+
+- only the Plus entitlement (`REVENUECAT_ENTITLEMENT`, default `plus`), and only when the
+  subscription behind it came from the App Store or Google Play (a RevenueCat promotional grant or
+  a RevenueCat web purchase is ignored);
+- Plus while the entitlement has not expired, a store's grace period (a failed renewal it is still
+  retrying) included; a refund ends it at once;
+- `status`: `past_due` (billing issue), `trialing` (the store's free trial), `active`, `expired`;
+  `endsAtPeriodEnd` when the store reports the person cancelled; `interval` from the product id
+  (`year`/`annual` in it means yearly);
+- **sandbox purchases count.** App Review buys in the sandbox, and an app whose purchase does not
+  unlock what it sold is rejected. TestFlight and sandbox subscriptions renew on an accelerated
+  clock and stop after a few renewals, so a tester's free Plus lasts days at most; Play's test
+  purchases are limited to the licence testers in Play Console. `sandbox` is stored on the row.
+
+`store_subscriptions` (owned, one row per person): `store` (`apple`/`google`), `productId`,
+`status`, `until`, `endsAtPeriodEnd`, `interval`, `sandbox`. `setPaidPlus(apple|google, …)` follows
+it; ending one source never ends another's Plus (a Paddle subscription ending leaves the App
+Store's alone, and the other way round). The store's free trial also marks the web's free week as
+used (`markTrialUsed`), so one account never gets both.
+
+### Routes
+
+- `POST /billing/revenuecat-webhook` (`@TokenAuth()`): `Authorization` must equal
+  `REVENUECAT_WEBHOOK_AUTH` (timing-safe). Every account id the event names is read again
+  (`app_user_id`, `original_app_user_id`, `aliases`, and both sides of a `TRANSFER`, which is a
+  restore under another account). Ids that are not accounts are skipped. A failure answers 5xx
+  so RevenueCat retries.
+- `POST /billing/store/sync` (`@AsPerson`): the app calls it right after a purchase or a restore,
+  so Plus is on before the webhook arrives. Answers `GET /billing`.
+- `GET /billing` carries `store: { apple?, google? }` (the public SDK keys, so the apps need no
+  rebuild to start selling) and `storeSubscription` (the row above, without the product id).
+
+### The app (`lib/store-purchases.ts`, `lib/plus-checkout.ts`)
+
+- RevenueCat is started only in an app whose platform has a key, with `appUserID` = the account
+  id, and `logIn` when another account signs in; sign-out calls `logOut`.
+- Plans come from the **current offering**'s `monthly` and `annual` packages; prices and currency
+  are the store's own (`priceString`). The store's free trial is offered only where the person may
+  have it (Apple: `checkTrialOrIntroductoryPriceEligibility`; Google offers the free phase only to
+  people who may have it). Without one, the free-week cards are not shown in the app.
+- Buying opens the store's sheet; a cancelled sheet is not an error. Then `store/sync`.
+- Required next to every purchase button (`StoreFinePrint`, guideline 3.1.2): how it renews and
+  where to cancel, links to the Terms and the Privacy Policy, and **Restore purchases**.
+- A store subscription is managed in the store: "Manage in the App Store / Google Play" opens the
+  store's subscriptions page; on the web it is described, never managed. A web (Paddle)
+  subscription is described in the app, never managed or linked.
+- **Deleting the account** asks RevenueCat to delete the subscriber (best effort), but cannot
+  cancel a store subscription: the deletion page warns while one renews.
+
+### Setting it up (owner)
+
+1. **App Store Connect** (needs the Paid Apps Agreement with bank and tax details: Business):
+   Monetization → Subscriptions → a group "LifePortal Plus" with two auto-renewable subscriptions,
+   `plus_monthly` (1 month) and `plus_yearly` (1 year), priced like the web (11.99 and 79.99 in
+   USD/EUR; Apple fills the other countries). Each gets an **introductory offer: free, 1 week, new
+   subscribers**, and a display name and description. Then the **App Store Small Business
+   Program** (15% instead of 30%). App Information → **App-Specific Shared Secret** is not needed;
+   Users and Access → Integrations → **In-App Purchase** key (.p8) for RevenueCat.
+2. **Google Play Console**: Monetize → Subscriptions → `plus_monthly` and `plus_yearly`, each
+   with an auto-renewing base plan and a **free trial offer (7 days, new customers)**. A service
+   account with access to the Play Developer API for RevenueCat (its guide lists the roles), and
+   Play's 15% service fee for the first $1M a year applies by default.
+3. **RevenueCat** (app.revenuecat.com): a project with an App Store app (bundle id
+   `one.lifeportal.app`, the In-App Purchase key) and a Play Store app (package
+   `one.lifeportal.app`, the service account JSON). Products: the four store products. An
+   **entitlement `plus`** with all of them. An **offering `default`** (current) with the
+   `$rc_monthly` and `$rc_annual` packages. Project settings → **Integrations → Webhooks**: URL
+   `https://life-portal.onrender.com/api/billing/revenuecat-webhook`, an authorization header value
+   (a long random string, e.g. `Bearer` and 32 random bytes), all events, production and sandbox.
+4. **Render**: `REVENUECAT_SECRET_KEY` (API keys → a secret key, v1), `REVENUECAT_WEBHOOK_AUTH`
+   (the header value from step 3), `REVENUECAT_APPLE_KEY` and `REVENUECAT_GOOGLE_KEY` (the public
+   `appl_…`/`goog_…` keys). The apps start selling once these are set; no new build is needed for
+   that, but the build must carry the plugin (from the LP-71 build on).
+5. **Test**: on TestFlight with a sandbox Apple account (Users and Access → Sandbox → Test
+   Accounts) and on Play's internal track with a licence tester. Buy, cancel in the store,
+   restore on a second phone, and check Menu → AI this month and the deletion warning.
+6. **App Review**: the in-app purchases are submitted **with** the app version (version page →
+   In-App Purchases and Subscriptions), each with a screenshot of the Plus card in the app.

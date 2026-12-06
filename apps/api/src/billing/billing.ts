@@ -4,8 +4,9 @@ import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestj
 import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import Stripe from 'stripe';
-import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingEnvironment, type BillingInterval, type BillingStatus } from '@life-portal/shared-types';
+import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingEnvironment, type BillingInterval, type BillingStatus, type StoreSubscription, type StoreSubscriptionStatus } from '@life-portal/shared-types';
 import { alreadySubscribed, billingEnvironment, noSubscription, notEnding, PaddleGateway, paddlePrice, plusUntil, taggedAccount, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
+import { RevenueCatGateway, storeState } from './revenuecat';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
@@ -92,6 +93,116 @@ export class StripeGateway {
   }
 }
 
+/**
+ * LP-71: Plus bought in the iPhone and Android apps (App Store, Google Play) through RevenueCat.
+ * The apps identify the person to RevenueCat by their account id (`app_user_id`). A webhook or the
+ * app only says "look again": the state always comes from RevenueCat's own read of the store
+ * (`RevenueCatGateway.subscriber`), so an event that is forged, late or repeated changes nothing.
+ */
+@Schema({ collection: 'store_subscriptions', timestamps: true, versionKey: false })
+export class StoreSubscriptionRow {
+  @Prop({ required: true, unique: true }) userId!: string;
+  @Prop({ required: true, type: String }) store!: 'apple' | 'google';
+  @Prop({ required: true }) productId!: string;
+  @Prop({ required: true, type: String }) status!: StoreSubscriptionStatus;
+  @Prop() until?: string;
+  @Prop({ required: true }) endsAtPeriodEnd!: boolean;
+  @Prop({ required: true, type: String }) interval!: BillingInterval;
+  /** Bought in the store's sandbox (TestFlight, App Review, Play's licence testers). */
+  @Prop({ required: true }) sandbox!: boolean;
+}
+export const StoreSubscriptionSchema = SchemaFactory.createForClass(StoreSubscriptionRow);
+
+/** RevenueCat's webhook events that are about other people: the ids to read again. */
+export interface RevenueCatEvent {
+  type?: string;
+  app_user_id?: string;
+  original_app_user_id?: string;
+  aliases?: string[];
+  transferred_from?: string[];
+  transferred_to?: string[];
+}
+
+@Injectable()
+export class StoreBillingService {
+  private readonly logger = new Logger(StoreBillingService.name);
+  constructor(
+    @InjectModel(StoreSubscriptionRow.name) private readonly rows: Model<StoreSubscriptionRow>,
+    @InjectModel(User.name) private readonly users: Model<User>,
+    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly gateway: RevenueCatGateway,
+    private readonly ai: AiCoreService,
+  ) {}
+
+  /** The public SDK keys for the apps, where set. */
+  keys(): BillingStatus['store'] {
+    const config = this.config.revenueCat;
+    if (!config || (!config.appleKey && !config.googleKey)) return undefined;
+    return { ...(config.appleKey ? { apple: config.appleKey } : {}), ...(config.googleKey ? { google: config.googleKey } : {}) };
+  }
+
+  async subscription(userId: string): Promise<StoreSubscription | undefined> {
+    const row = await this.rows.findOne({ userId }).lean();
+    if (!row) return undefined;
+    return { store: row.store, status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: row.endsAtPeriodEnd, interval: row.interval };
+  }
+
+  async webhook(authorization: string | undefined, body: { event?: RevenueCatEvent }): Promise<{ received: true }> {
+    const secret = this.config.revenueCat?.webhookAuth;
+    if (!secret) throw new NotFoundException();
+    const given = Buffer.from(authorization ?? '');
+    const expected = Buffer.from(secret);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new UnauthorizedException('Bad authorization.');
+    const event = body.event ?? {};
+    // A transfer (a restore under another account) changes two people: read every id it names.
+    const ids = new Set([event.app_user_id, event.original_app_user_id, ...(event.aliases ?? []), ...(event.transferred_from ?? []), ...(event.transferred_to ?? [])].filter((id): id is string => typeof id === 'string' && isValidObjectId(id)));
+    for (const id of ids) {
+      if (!(await this.users.exists({ _id: id }))) continue;
+      // A failure is RevenueCat's to retry: it resends until it gets a 2xx.
+      await this.sync(id);
+    }
+    return { received: true };
+  }
+
+  /**
+   * Reads the person's subscriber from RevenueCat and makes Plus follow it. The app calls it after
+   * a purchase or a restore (`POST /billing/store/sync`), so Plus is on before the webhook comes.
+   */
+  async sync(userId: string, now = new Date()): Promise<StoreSubscription | undefined> {
+    const config = this.config.revenueCat;
+    if (!config) throw new ServiceUnavailableException({ code: 'BILLING_OFF', message: 'In-app purchases are not set up.' });
+    const state = storeState(await this.gateway.subscriber(userId), config.entitlement, now);
+    const before = await this.rows.findOne({ userId }).lean();
+    if (!state) {
+      // Nothing from a store any more (a refund RevenueCat removed): Plus from it ends.
+      if (before) {
+        await this.ai.setPaidPlus(userId, before.store, false, before.until);
+        await this.rows.deleteOne({ userId });
+      }
+      return undefined;
+    }
+    await this.rows.updateOne(
+      { userId },
+      {
+        $set: { store: state.store, productId: state.productId, status: state.status, endsAtPeriodEnd: state.endsAtPeriodEnd, interval: state.interval, sandbox: state.sandbox, ...(state.until ? { until: state.until } : {}) },
+        ...(state.until ? {} : { $unset: { until: '' } }),
+      },
+      { upsert: true },
+    );
+    if (before && before.store !== state.store) await this.ai.setPaidPlus(userId, before.store, false, before.until);
+    await this.ai.setPaidPlus(userId, state.store, state.paid, state.until);
+    if (state.trialStartedOn) await this.ai.markTrialUsed(userId, state.trialStartedOn);
+    if (state.sandbox && state.paid) this.logger.log(`Plus from a ${state.store} sandbox purchase (${state.status}).`);
+    return this.subscription(userId);
+  }
+
+  /** Deleting an account: RevenueCat forgets the person. Best effort; the store subscription is the person's to cancel. */
+  async forget(userId: string): Promise<void> {
+    if (!this.config.revenueCat) return;
+    await this.gateway.forget(userId).catch((error: unknown) => this.logger.warn(`RevenueCat could not forget an account: ${error instanceof Error ? error.message : String(error)}`));
+  }
+}
+
 @Injectable()
 export class BillingService {
   private readonly logger = new Logger(BillingService.name);
@@ -104,6 +215,7 @@ export class BillingService {
     private readonly paddle: PaddleGateway,
     private readonly ai: AiCoreService,
     private readonly access: AccessService,
+    private readonly store: StoreBillingService,
   ) {}
 
   /**
@@ -152,6 +264,8 @@ export class BillingService {
       ...(tester && env ? { tester: { environment: env, canSwitch: !!this.config.paddle } } : {}),
       prices: await shown(prices, settings.plusPriceCents, () => true),
       yearPrices: await shown(yearly, yearPrice, (currency) => !!prices[currency]),
+      ...(this.store.keys() ? { store: this.store.keys() } : {}),
+      ...(await this.store.subscription(userId).then((storeSubscription) => (storeSubscription ? { storeSubscription } : {}))),
       ...(row?.subscriptionId && row.status
         ? { subscription: { status: row.status, ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd, ...(row.currency ? { currency: row.currency } : {}), ...(row.interval ? { interval: row.interval } : {}) } }
         : {}),
@@ -308,6 +422,7 @@ export class BillingService {
 
   /** Before an account is erased: its subscription is cancelled at once, so nobody is charged for a deleted account. */
   async cancelForDeletion(userId: string): Promise<void> {
+    await this.store.forget(userId);
     const row = await this.customers.findOne({ userId }).lean();
     if (!row?.subscriptionId || row.status === 'canceled') return;
     const paddle = row.provider === 'paddle';
@@ -409,54 +524,6 @@ export class BillingService {
   }
 }
 
-/**
- * LP-71: purchases in the iPhone and Android apps, through RevenueCat. The apps identify the
- * person to RevenueCat by their account id (`app_user_id`), and RevenueCat calls this webhook
- * with a shared secret. Like Stripe, `until` is the expiry RevenueCat reports, so an event that
- * arrives late or twice cannot extend Plus past what was paid for.
- */
-const STORE_SOURCE: Record<string, 'apple' | 'google'> = { APP_STORE: 'apple', MAC_APP_STORE: 'apple', PLAY_STORE: 'google' };
-const GRANTING = new Set(['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION', 'PRODUCT_CHANGE', 'NON_RENEWING_PURCHASE', 'TEMPORARY_ENTITLEMENT_GRANT', 'CANCELLATION', 'BILLING_ISSUE', 'SUBSCRIPTION_EXTENDED']);
-
-export interface RevenueCatEvent {
-  type?: string;
-  app_user_id?: string;
-  entitlement_ids?: string[] | null;
-  expiration_at_ms?: number | null;
-  store?: string;
-}
-
-@Injectable()
-export class StoreBillingService {
-  private readonly logger = new Logger(StoreBillingService.name);
-  constructor(
-    @InjectModel(User.name) private readonly users: Model<User>,
-    @Inject(CONFIG) private readonly config: AppConfig,
-    private readonly ai: AiCoreService,
-  ) {}
-
-  async revenueCat(authorization: string | undefined, body: { event?: RevenueCatEvent }): Promise<{ received: true }> {
-    const secret = this.config.revenueCat?.webhookAuth;
-    if (!secret) throw new NotFoundException();
-    const given = Buffer.from(authorization ?? '');
-    const expected = Buffer.from(secret);
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new UnauthorizedException('Bad authorization.');
-    const event = body.event ?? {};
-    const source = STORE_SOURCE[event.store ?? ''];
-    const userId = event.app_user_id ?? '';
-    // Only the Plus entitlement, from a store we sell through, for an account that exists.
-    if (!source || !(event.entitlement_ids ?? []).includes(this.config.revenueCat!.entitlement)) return { received: true };
-    if (!isValidObjectId(userId) || !(await this.users.exists({ _id: userId }))) {
-      this.logger.warn(`RevenueCat ${event.type} names no account we know; ignored.`);
-      return { received: true };
-    }
-    const until = dayOf(event.expiration_at_ms ? Math.floor(event.expiration_at_ms / 1000) : undefined);
-    if (event.type === 'EXPIRATION') await this.ai.setPaidPlus(userId, source, false, until);
-    else if (GRANTING.has(event.type ?? '')) await this.ai.setPaidPlus(userId, source, true, until);
-    return { received: true };
-  }
-}
-
 class CheckoutDto {
   @IsIn(BILLING_CURRENCIES) currency!: BillingCurrency;
   /** Start with the free week (card taken now, charged when it ends) instead of paying today. */
@@ -518,7 +585,16 @@ export class BillingController {
   @Post('revenuecat-webhook')
   @HttpCode(200)
   revenueCat(@Headers('authorization') authorization: string | undefined, @Body() body: { event?: RevenueCatEvent }) {
-    return this.store.revenueCat(authorization, body);
+    return this.store.webhook(authorization, body);
+  }
+
+  /** After a purchase or a restore in the app: read the person's store subscription again. */
+  @AsPerson()
+  @Post('store/sync')
+  @HttpCode(200)
+  async storeSync(@CurrentUser('userId') userId: string) {
+    await this.store.sync(userId);
+    return this.billing.status(userId);
   }
 
   /** Paddle's webhook: authenticated by `Paddle-Signature` over the raw body. `@TokenAuth()`, never `@Public()`. */
@@ -538,9 +614,16 @@ export class BillingController {
 }
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: BillingCustomerRow.name, schema: BillingCustomerSchema }, { name: User.name, schema: UserSchema }]), AiCoreModule],
+  imports: [
+    MongooseModule.forFeature([
+      { name: BillingCustomerRow.name, schema: BillingCustomerSchema },
+      { name: StoreSubscriptionRow.name, schema: StoreSubscriptionSchema },
+      { name: User.name, schema: UserSchema },
+    ]),
+    AiCoreModule,
+  ],
   controllers: [BillingController],
-  providers: [BillingService, StripeGateway, PaddleGateway, StoreBillingService],
+  providers: [BillingService, StripeGateway, PaddleGateway, RevenueCatGateway, StoreBillingService],
   exports: [BillingService],
 })
 export class BillingModule {}

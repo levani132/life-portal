@@ -221,7 +221,7 @@ export const ROADMAP: Roadmap = {
       title: 'Payments, promoted posts and paid plans',
       status: 'partial',
       summary: 'Plus on the web through Paddle; later, pay to promote a post.',
-      points: ['Done: Plus through Paddle, live: checkout, the signed webhook that turns Plus on and off, cancelling with the account (Stripe code kept, off)', 'Next: Plus inside the iPhone and Android apps through RevenueCat', 'Needs payments, a "Sponsored" label and review of what is promoted', 'Can be built before launch and switched on when there are enough people', 'May not target on health data (see the open decisions)'],
+      points: ['Done: Plus through Paddle, live: checkout, the signed webhook that turns Plus on and off, cancelling with the account (Stripe code kept, off)', 'Built: Plus inside the iPhone and Android apps through RevenueCat (LP-71), on once the stores\' products and keys are set', 'Needs payments, a "Sponsored" label and review of what is promoted', 'Can be built before launch and switched on when there are enough people', 'May not target on health data (see the open decisions)'],
     },
     {
       title: 'Training and sports, the rest',

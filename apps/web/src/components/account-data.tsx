@@ -1,10 +1,11 @@
 'use client';
 
-import type { AccountExport, SignInMethods } from '@life-portal/shared-types';
+import type { AccountExport, BillingStatus, SignInMethods } from '@life-portal/shared-types';
 import { useState } from 'react';
 import useSWR from 'swr';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
+import { payingInStore, storeName } from '../lib/plus-checkout';
 import { APP_NAME } from '../lib/brand';
 import { shareImageFile } from '../lib/share-image';
 import { ErrorNote, Field, Input, Modal, Panel, PasswordInput } from './ui';
@@ -82,6 +83,14 @@ export function DeleteAccountPanel() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasPassword = methods.data?.password ?? true;
+  // LP-71: only the person can cancel a store subscription; deleting the account does not.
+  const billing = useSWR<BillingStatus>('/billing', (path: string) => api.get<BillingStatus>(path), { revalidateOnFocus: false });
+  const inStore = payingInStore(billing.data);
+  const storeNote = inStore && !inStore.endsAtPeriodEnd && (
+    <p className="rounded-lg bg-warning-solid/10 p-3 text-xs text-ink">
+      Your Plus subscription is billed by {storeName(inStore.store)}, and deleting your account does not cancel it. Cancel it first in your {storeName(inStore.store)} subscriptions, or it keeps renewing.
+    </p>
+  );
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -106,6 +115,7 @@ export function DeleteAccountPanel() {
           <li>Your email address becomes free to register again, as a new, empty account.</li>
         </ul>
         <p className="text-xs text-ink-faint">Download your data first if you want a copy: there is no way back.</p>
+        {storeNote}
         <button type="button" className="btn-danger" onClick={() => setOpen(true)}>
           Delete my account
         </button>
@@ -123,6 +133,7 @@ export function DeleteAccountPanel() {
           <p className="text-ink-muted">
             This deletes {user?.email ?? 'your account'} and everything in it, on every device, straight away.
           </p>
+          {storeNote}
           {hasPassword ? (
             <Field label="Your password">
               <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />

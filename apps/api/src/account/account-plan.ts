@@ -148,6 +148,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   ai_usage: owned,
   meal_scans: owned,
   billing_customers: owned,
+  store_subscriptions: owned,
   verification_requests: owned,
   ai_chat_messages: owned,
   ai_memories: owned,

@@ -3904,3 +3904,18 @@ agreement (draft: `docs/legal/app-store-publishing-agreement.md`) says he publis
 Apple asks about the LifePortal brand); and the terms say the iPhone app is published by him for
 the IE (LEGAL_VERSION bumped then). Cost: two names for one product, until a conversion.
 
+
+## 2026-12-06: In-app Plus trusts only RevenueCat's own read (LP-71)
+
+The apps sell Plus through RevenueCat (owner, 2026-12-02: native subscriptions are the baseline).
+RevenueCat's webhook is authenticated only by a shared header value, and the app could say
+anything, so neither turns Plus on: both make the server read the person's subscriber from
+RevenueCat with the secret key and follow that, the same rule as Paddle's re-read. A transfer
+(restore under another account) re-reads both accounts. **Sandbox purchases count**, unlike
+Paddle's sandbox: App Review buys in the sandbox and rejects an app whose purchase unlocks
+nothing; sandbox and TestFlight subscriptions stop renewing after a few accelerated periods, so the
+exposure is days of Plus for invited testers. The public SDK keys come from `GET /billing`, not the
+build, so turning sales on is a Render change. In the apps the store's free trial replaces the web's
+free week (and uses it up); without the store's trial no "free week" is offered there, because a
+purchase would charge at once. A store subscription cannot be cancelled by us, so deleting the
+account warns instead of cancelling, and asks RevenueCat to forget the person.

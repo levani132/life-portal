@@ -24,8 +24,13 @@ import { healthAvailable } from '../lib/native-health';
 import { todayLocal } from '../lib/local-day';
 import { usePlusCheckout } from '../lib/plus-checkout';
 import { PlanPicker } from './plan-picker';
-import { trialTerms } from './trial-card';
-import { InterestPicker, hasForYou, interestsCopy } from './for-you-preferences';
+import { StoreFinePrint } from './plus-purchase';
+import { checkoutTrialTerms } from './trial-card';
+import {
+  InterestPicker,
+  hasForYou,
+  interestsCopy,
+} from './for-you-preferences';
 
 export function PortalPreferencesPanel({
   mode,
@@ -99,7 +104,8 @@ function PreferencesEditor({
       !['nutrition-profile-v2', 'apple-health-v1'].includes(id)) &&
     (ios || id !== 'apple-health-v1') &&
     (id !== 'interests-v1' || hasForYou(initial)) &&
-    (id !== 'plus-trial-v1' || (selected.includes('nutrition') && initial.access.nutrition));
+    (id !== 'plus-trial-v1' ||
+      (selected.includes('nutrition') && initial.access.nutrition));
   const visibleSteps = SETUP_STEPS.map((id, index) => ({ id, index })).filter(
     ({ id }) => relevantStep(id),
   );
@@ -241,12 +247,20 @@ function PreferencesEditor({
         {active === 0 && (
           <>
             {/* Chosen modules first, in their order on Home; then the rest. */}
-            {[...visibleOrder, ...available.map((m) => m.id).filter((id) => !selected.includes(id))].map((id) => {
+            {[
+              ...visibleOrder,
+              ...available
+                .map((m) => m.id)
+                .filter((id) => !selected.includes(id)),
+            ].map((id) => {
               const module = MODULES.find((m) => m.id === id)!;
               const on = selected.includes(id);
               const place = visibleOrder.indexOf(id);
               return (
-                <div key={id} className={`card p-4 ${on ? 'border-info-solid/50 bg-info-solid/5' : ''}`}>
+                <div
+                  key={id}
+                  className={`card p-4 ${on ? 'border-info-solid/50 bg-info-solid/5' : ''}`}
+                >
                   <label className="flex cursor-pointer items-center gap-4">
                     <input
                       type="checkbox"
@@ -254,14 +268,18 @@ function PreferencesEditor({
                       checked={on}
                       onChange={(event) => {
                         setSelected((current) =>
-                          event.target.checked ? [...current, id] : current.filter((each) => each !== id),
+                          event.target.checked
+                            ? [...current, id]
+                            : current.filter((each) => each !== id),
                         );
                         setSaved(false);
                       }}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{module.name}</span>
-                      <span className="mt-0.5 block text-sm text-ink-muted">{module.description}</span>
+                      <span className="mt-0.5 block text-sm text-ink-muted">
+                        {module.description}
+                      </span>
                     </span>
                   </label>
                   {on && (
@@ -271,7 +289,10 @@ function PreferencesEditor({
                           aria-label={`${module.name} audience`}
                           value={visibility[id]}
                           onChange={(event) => {
-                            setVisibility((current) => ({ ...current, [id]: event.target.value as Audience }));
+                            setVisibility((current) => ({
+                              ...current,
+                              [id]: event.target.value as Audience,
+                            }));
                             setSaved(false);
                           }}
                         >
@@ -279,7 +300,9 @@ function PreferencesEditor({
                           {isShareableModule(id) && (
                             <>
                               <option value="friends">Friends</option>
-                              <option value="public">Everyone in {APP_NAME}</option>
+                              <option value="public">
+                                Everyone in {APP_NAME}
+                              </option>
                             </>
                           )}
                         </Select>
@@ -308,8 +331,9 @@ function PreferencesEditor({
               );
             })}
             <p className="pt-1 text-xs text-ink-faint">
-              Who sees a module is about its live widget on your portal. Posting a meal or a workout is chosen each time you post.
-              Friends see your first two widgets they’re allowed to.
+              Who sees a module is about its live widget on your portal. Posting
+              a meal or a workout is chosen each time you post. Friends see your
+              first two widgets they’re allowed to.
             </p>
           </>
         )}
@@ -347,9 +371,7 @@ function PreferencesEditor({
                       {isShareableModule(module.id) && (
                         <>
                           <option value="friends">Friends</option>
-                          <option value="public">
-                            Everyone in {APP_NAME}
-                          </option>
+                          <option value="public">Everyone in {APP_NAME}</option>
                         </>
                       )}
                     </Select>
@@ -447,8 +469,8 @@ function PreferencesEditor({
                 : step === TRIAL_STEP
                   ? 'Not now'
                   : step === 3 || step === 4 || step === INTERESTS_STEP
-                  ? 'Skip for now / continue'
-                  : 'Continue'}
+                    ? 'Skip for now / continue'
+                    : 'Continue'}
             </button>
           ) : (
             <button
@@ -518,8 +540,22 @@ function SetupTrial({ onStarted }: { onStarted: () => void }) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   if (!plan.data || !checkout.settled) return <Spinner />;
+  // In the app the store's free trial is the free week; without it setup simply carries on.
+  if (checkout.store && !checkout.trialOffered) {
+    return (
+      <p className="card p-5 text-sm text-ink-muted">
+        Plus is in Menu → AI this month whenever you want it.
+      </p>
+    );
+  }
   if (!plan.data.trialAvailable) {
-    return <p className="card p-5 text-sm text-ink-muted">{plan.data.tier === 'free' ? 'The free week has been used on this account.' : 'You already have Plus.'}</p>;
+    return (
+      <p className="card p-5 text-sm text-ink-muted">
+        {plan.data.tier === 'free'
+          ? 'The free week has been used on this account.'
+          : 'You already have Plus.'}
+      </p>
+    );
   }
   const withCard = !!checkout.billing?.available;
   const price = withCard ? checkout.price : undefined;
@@ -528,9 +564,15 @@ function SetupTrial({ onStarted }: { onStarted: () => void }) {
   return (
     <div className="card space-y-3 p-5">
       <ul className="space-y-1.5 text-sm text-ink-muted">
-        <li>Photograph a meal and the AI lists what is on the plate, with amounts you can correct.</li>
+        <li>
+          Photograph a meal and the AI lists what is on the plate, with amounts
+          you can correct.
+        </li>
         <li>Chat with an AI that knows your day and your targets.</li>
-        <li>{trialTerms(plan.data.trialDays, price)} Free keeps all your tracking.</li>
+        <li>
+          {checkoutTrialTerms(checkout, plan.data.trialDays)} Free keeps all
+          your tracking.
+        </li>
       </ul>
       {withCard && <PlanPicker checkout={checkout} />}
       {error && <ErrorNote message={error} />}
@@ -545,12 +587,19 @@ function SetupTrial({ onStarted }: { onStarted: () => void }) {
           void api
             .post(`/ai/plan/trial?today=${todayLocal()}`)
             .then(started)
-            .catch((caught: unknown) => setFailed(caught instanceof Error ? caught.message : 'The free week could not start.'))
+            .catch((caught: unknown) =>
+              setFailed(
+                caught instanceof Error
+                  ? caught.message
+                  : 'The free week could not start.',
+              ),
+            )
             .finally(() => setPending(false));
         }}
       >
         {pending || checkout.pending ? 'Starting…' : 'Start my free week'}
       </button>
+      <StoreFinePrint checkout={checkout} />
     </div>
   );
 }

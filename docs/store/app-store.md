@@ -20,11 +20,15 @@ owner); app record "LifePortal: Life in One Place", bundle id `one.lifeportal.ap
 
 ## Pricing and Availability
 
-**Free.** All countries except China mainland (see App Compliance). Plus is not sold in the iPhone app yet: in-app purchases come with
-RevenueCat (LP-71). Until then the app must neither sell Plus nor point to buying it elsewhere
-(guideline 3.1.1): the checkout is hidden in the apps (`lib/plus-checkout.ts`) and so is the
-Pricing link of the legal pages (`data-web-only`). Do not mention prices or "buy on the web" in
-the listing either.
+**Free.** All countries except China mainland (see App Compliance). Version 1.0 sells nothing:
+Plus comes as in-app subscriptions through RevenueCat (LP-71; built, sold from the first version
+whose build carries the plugin once its products and keys are set: `docs/modules/billing.md`,
+"Setting it up"). The app must never sell Plus any other way nor point to buying it elsewhere
+(guideline 3.1.1): Paddle's checkout is hidden in the apps (`lib/plus-checkout.ts`) and so is the
+Pricing link of the legal pages (`data-web-only`). Do not mention web prices or "buy on the web" in
+the listing either. With in-app purchases, the version that first sells them lists them under
+"In-App Purchases and Subscriptions", and the review notes say the review account already has
+Plus (a sandbox purchase works with any sandbox Apple ID).
 
 ## Version information (1.0)
 

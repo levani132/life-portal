@@ -1,8 +1,60 @@
 'use client';
 
+import Link from 'next/link';
 import type { MyPlan } from '@life-portal/shared-types';
-import { subscriptionPrice, usePlusCheckout } from '../lib/plus-checkout';
+import {
+  payingInStore,
+  storeName,
+  subscriptionPrice,
+  usePlusCheckout,
+  type PlusCheckout,
+} from '../lib/plus-checkout';
 import { PlanPicker } from './plan-picker';
+
+const longDate = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+/**
+ * LP-71: what the stores require next to a subscription in an app (App Store guideline 3.1.2):
+ * how it renews and where to cancel, the terms and privacy policy, and a way to restore a
+ * purchase made on this Apple ID or Google account.
+ */
+export function StoreFinePrint({ checkout }: { checkout: PlusCheckout }) {
+  if (!checkout.store) return null;
+  const where = storeName();
+  return (
+    <div className="space-y-1">
+      <p className="text-[11px] text-ink-faint">
+        Paid through {where} and charged to your{' '}
+        {where === 'Google Play' ? 'Google' : 'Apple'} account when you confirm
+        {checkout.storeTrialDays ? ', or when the free trial ends' : ''}. It
+        renews automatically at the same price unless you cancel at least 24
+        hours before the period ends, in your {where} subscriptions. By
+        subscribing you accept the{' '}
+        <Link href="/terms" className="underline">
+          Terms
+        </Link>{' '}
+        and the{' '}
+        <Link href="/privacy" className="underline">
+          Privacy Policy
+        </Link>
+        .
+      </p>
+      <button
+        type="button"
+        className="text-[11px] text-ink-faint underline"
+        disabled={checkout.pending}
+        onClick={checkout.restore}
+      >
+        Restore purchases
+      </button>
+    </div>
+  );
+}
 
 /**
  * LP-69: buying Plus on the web, or managing it. The provider's own pages do the card, invoices
@@ -12,22 +64,86 @@ import { PlanPicker } from './plan-picker';
  */
 export function PlusPurchase({ plan }: { plan: MyPlan }) {
   const checkout = usePlusCheckout();
-  const { billing, chosen, others, setCurrency, pending, error, start, manage, keep } = checkout;
+  const {
+    billing,
+    chosen,
+    others,
+    setCurrency,
+    pending,
+    error,
+    start,
+    manage,
+    keep,
+  } = checkout;
   // LP-94: the developer and the team are told which payments they are using, and may switch.
   const tester = billing?.tester && (
     <p className="text-[11px] text-ink-faint">
-      {billing.tester.environment === 'sandbox' ? 'Test payments (Paddle sandbox): nothing is charged.' : 'Real payments: your card is charged.'}{' '}
+      {billing.tester.environment === 'sandbox'
+        ? 'Test payments (Paddle sandbox): nothing is charged.'
+        : 'Real payments: your card is charged.'}{' '}
       {billing.tester.canSwitch && (
-        <button type="button" className="underline" disabled={pending} onClick={() => checkout.useRealPayments(billing.tester!.environment === 'sandbox')}>
-          {billing.tester.environment === 'sandbox' ? 'Use real payments' : 'Use test payments'}
+        <button
+          type="button"
+          className="underline"
+          disabled={pending}
+          onClick={() =>
+            checkout.useRealPayments(billing.tester!.environment === 'sandbox')
+          }
+        >
+          {billing.tester.environment === 'sandbox'
+            ? 'Use real payments'
+            : 'Use test payments'}
         </button>
       )}
     </p>
   );
+  // LP-71: Plus bought in an app is managed in that store, wherever this page is open.
+  const inStore = payingInStore(billing);
+  if (inStore) {
+    const where = storeName(inStore.store);
+    return (
+      <section className="card space-y-2 p-5">
+        <h2 className="font-semibold">Your subscription</h2>
+        <p className="text-sm text-ink-muted">
+          {inStore.status === 'past_due'
+            ? `The last payment did not go through. Update your payment details in ${where} to keep Plus.`
+            : inStore.endsAtPeriodEnd && inStore.until
+              ? `Plus ends on ${longDate(inStore.until)} and will not renew.`
+              : inStore.status === 'trialing' && inStore.until
+                ? `Your free trial runs until ${longDate(inStore.until)}. Then it renews, unless you cancel before that day.`
+                : inStore.until
+                  ? `Plus renews on ${longDate(inStore.until)}.`
+                  : 'Plus is active.'}
+        </p>
+        {error && <p className="text-sm text-danger">{error}</p>}
+        {checkout.store ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => checkout.manageInStore(inStore.store)}
+          >
+            Manage in {where}
+          </button>
+        ) : (
+          <p className="text-[11px] text-ink-faint">
+            You subscribed in the{' '}
+            {inStore.store === 'apple' ? 'iPhone' : 'Android'} app: change or
+            cancel it in {where} on that phone.
+          </p>
+        )}
+        {checkout.store && (
+          <p className="text-[11px] text-ink-faint">
+            Change your plan or cancel there.
+          </p>
+        )}
+      </section>
+    );
+  }
   if (!billing?.available) return null;
   const subscription = billing.subscription;
-  const paying = subscription && ['active', 'trialing', 'past_due'].includes(subscription.status);
-  const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  const paying =
+    subscription &&
+    ['active', 'trialing', 'past_due'].includes(subscription.status);
 
   // An ended subscription falls through to buying again.
   if (paying && subscription) {
@@ -46,23 +162,49 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
                   ? `Plus renews on ${longDate(subscription.until)}.`
                   : 'Plus is active.'}
         </p>
-        {error && <p className="text-sm text-danger">{error}</p>}
-        {subscription.endsAtPeriodEnd && subscription.status !== 'past_due' && (
-          <button type="button" className="btn-primary mr-2" disabled={pending} onClick={keep}>
-            Keep Plus
-          </button>
+        {checkout.store ? (
+          // Bought on the web: the app neither manages nor links to a payment outside the store.
+          <p className="text-[11px] text-ink-faint">
+            You subscribed on the web, so it is managed there.
+          </p>
+        ) : (
+          <>
+            {error && <p className="text-sm text-danger">{error}</p>}
+            {subscription.endsAtPeriodEnd &&
+              subscription.status !== 'past_due' && (
+                <button
+                  type="button"
+                  className="btn-primary mr-2"
+                  disabled={pending}
+                  onClick={keep}
+                >
+                  Keep Plus
+                </button>
+              )}
+            <button
+              type="button"
+              className="btn"
+              disabled={pending}
+              onClick={manage}
+            >
+              {pending ? 'Opening…' : 'Manage subscription'}
+            </button>
+            <p className="text-[11px] text-ink-faint">
+              Change your card, see receipts or cancel there.
+            </p>
+            {tester}
+          </>
         )}
-        <button type="button" className="btn" disabled={pending} onClick={manage}>
-          {pending ? 'Opening…' : 'Manage subscription'}
-        </button>
-        <p className="text-[11px] text-ink-faint">Change your card, see receipts or cancel there.</p>
-        {tester}
       </section>
     );
   }
   if (plan.tier === 'plus' && plan.source !== 'trial') return null;
-  if (!chosen || !checkout.price) return null;
+  if (!checkout.price || (!checkout.store && !chosen)) return null;
+  // In the app the free week is the trial card's (the store applies it to any purchase).
+  if (checkout.store && plan.trialAvailable && checkout.trialOffered)
+    return null;
   const price = checkout.price;
+  const storeTrial = checkout.store ? checkout.storeTrialDays : undefined;
   return (
     <section className="card space-y-3 p-5">
       <h2 className="font-semibold">Plus</h2>
@@ -70,24 +212,50 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
         <li>A meal photo for every meal, read by the strong model.</li>
         <li>The AI coach every day, with memory.</li>
         <li>Up to 10 pages of your own, instead of 3.</li>
-        <li>Cancel any time from here; it runs to the end of the period you paid for.</li>
+        <li>
+          {checkout.store
+            ? `Cancel any time in ${storeName()}`
+            : 'Cancel any time from here'}
+          ; it runs to the end of the period you paid for.
+        </li>
       </ul>
       <PlanPicker checkout={checkout} />
       {error && <p className="text-sm text-danger">{error}</p>}
-      <button type="button" className={plan.trialAvailable ? 'btn' : 'btn-primary'} disabled={pending} onClick={() => start(false)}>
-        {pending ? 'Opening…' : plan.trialAvailable ? `Skip the free week · pay ${price} now` : `Get Plus · ${price}`}
+      <button
+        type="button"
+        className={
+          plan.trialAvailable && !checkout.store ? 'btn' : 'btn-primary'
+        }
+        disabled={pending}
+        onClick={() => start(false)}
+      >
+        {pending
+          ? 'Opening…'
+          : storeTrial
+            ? `Try ${storeTrial} days free, then ${price}`
+            : plan.trialAvailable && !checkout.store
+              ? `Skip the free week · pay ${price} now`
+              : `Get Plus · ${price}`}
       </button>
       {others.map((other) => (
-        <button key={other} type="button" className="ml-3 text-xs text-ink-faint underline" onClick={() => setCurrency(other)}>
+        <button
+          key={other}
+          type="button"
+          className="ml-3 text-xs text-ink-faint underline"
+          onClick={() => setCurrency(other)}
+        >
           Pay in {other.toUpperCase()}
         </button>
       ))}
-      <p className="text-[11px] text-ink-faint">
-        {billing.provider === 'paddle'
-          ? 'The price includes tax. Sold by Paddle, our reseller, who handles payment, tax and receipts; your card never reaches LifePortal.'
-          : 'Payments are handled by Stripe; your card never reaches LifePortal.'}
-      </p>
-      {tester}
+      <StoreFinePrint checkout={checkout} />
+      {!checkout.store && (
+        <p className="text-[11px] text-ink-faint">
+          {billing.provider === 'paddle'
+            ? 'The price includes tax. Sold by Paddle, our reseller, who handles payment, tax and receipts; your card never reaches LifePortal.'
+            : 'Payments are handled by Stripe; your card never reaches LifePortal.'}
+        </p>
+      )}
+      {!checkout.store && tester}
     </section>
   );
 }

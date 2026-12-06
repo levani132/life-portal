@@ -53,6 +53,10 @@ const QUESTIONS = [
     a: 'In the app: Menu → AI this month → Manage subscription. Plus then runs to the end of the month or year you paid for and does not renew. You keep everything you logged, and you can take the cancellation back until it ends.',
   },
   { q: 'Can I get my money back?', a: 'Yes: a full refund within 14 days of your first payment, no reason needed.' },
+  {
+    q: 'I subscribed in the iPhone or Android app',
+    a: 'Then Apple or Google bills it, in your store’s currency and at its price for your country, with the store’s own free trial. Change or cancel it in your App Store or Google Play subscriptions; refunds go through Apple or Google.',
+  },
   { q: 'Is tax included?', a: 'Yes. The price you see includes VAT or sales tax for your country, where it applies.' },
   { q: 'What happens to my data if I stop paying?', a: 'Nothing is deleted. You go back to Free, with all your food, training and posts where they were.' },
 ];

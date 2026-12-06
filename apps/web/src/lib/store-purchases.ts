@@ -1,0 +1,158 @@
+'use client';
+
+import type { BillingInterval, BillingStatus } from '@life-portal/shared-types';
+import { api } from './api';
+import { nativePlatform, nativePluginAvailable } from './native';
+
+/**
+ * LP-71: Plus bought inside the iPhone and Android apps, where the stores allow only their own
+ * payments. RevenueCat's SDK talks to StoreKit and Google Play Billing; the person is known to
+ * RevenueCat only by their account id. The app never turns Plus on: after a purchase or a restore
+ * it asks the server to read RevenueCat again (`POST /billing/store/sync`), as the webhook does.
+ */
+type Purchases = typeof import('@revenuecat/purchases-capacitor').Purchases;
+type Package = import('@revenuecat/purchases-capacitor').PurchasesPackage;
+
+export interface StorePlan {
+  interval: BillingInterval;
+  /** "€79.99 a year", in the store's own currency and wording of the price. */
+  label: string;
+  /** The store's free trial on this plan, in days, when this person can still have it. */
+  trialDays?: number;
+  package: Package;
+}
+
+/** The public SDK key for this app's store, or undefined outside the apps or before it is set up. */
+export function storeKey(
+  billing: BillingStatus | undefined,
+): string | undefined {
+  const platform = nativePlatform();
+  if (!billing?.store || !nativePluginAvailable('Purchases')) return undefined;
+  return platform === 'ios'
+    ? billing.store.apple
+    : platform === 'android'
+      ? billing.store.google
+      : undefined;
+}
+
+let sdk: Promise<Purchases> | undefined;
+let signedIn: string | undefined;
+
+/** RevenueCat, started once and signed in as this account (before any read or purchase). */
+async function purchases(key: string, userId: string): Promise<Purchases> {
+  sdk ??= import('@revenuecat/purchases-capacitor').then(
+    async ({ Purchases }) => {
+      await Purchases.configure({ apiKey: key, appUserID: userId });
+      signedIn = userId;
+      return Purchases;
+    },
+  );
+  const ready = await sdk;
+  if (signedIn !== userId) {
+    await ready.logIn({ appUserID: userId });
+    signedIn = userId;
+  }
+  return ready;
+}
+
+/** ISO 8601 period ("P1W", "P7D", "P1M") as days, roughly; only free trials are measured. */
+function days(period: string | null | undefined): number | undefined {
+  const match = /^P(\d+)([DWMY])$/.exec(period ?? '');
+  if (!match) return undefined;
+  return (
+    Number(match[1]) *
+    { D: 1, W: 7, M: 30, Y: 365 }[match[2] as 'D' | 'W' | 'M' | 'Y']
+  );
+}
+
+/** The current offering's monthly and yearly plans, with the free trial where this person may have it. */
+export async function storePlans(
+  key: string,
+  userId: string,
+): Promise<StorePlan[]> {
+  const rc = await purchases(key, userId);
+  const offering = (await rc.getOfferings()).current;
+  const chosen = [
+    ...(offering?.annual
+      ? [{ interval: 'year' as const, package: offering.annual }]
+      : []),
+    ...(offering?.monthly
+      ? [{ interval: 'month' as const, package: offering.monthly }]
+      : []),
+  ];
+  if (!chosen.length) return [];
+  // Apple decides who may have an introductory offer (one per Apple ID and subscription group);
+  // Google offers the free phase in `defaultOption` only to people who may have it.
+  const eligibility =
+    nativePlatform() === 'ios'
+      ? await rc
+          .checkTrialOrIntroductoryPriceEligibility({
+            productIdentifiers: chosen.map(
+              (plan) => plan.package.product.identifier,
+            ),
+          })
+          .catch(() => ({}) as Record<string, { status: number }>)
+      : undefined;
+  return chosen.map(({ interval, package: pkg }) => {
+    const product = pkg.product;
+    const trial =
+      nativePlatform() === 'ios'
+        ? product.introPrice?.price === 0 &&
+          (eligibility as Record<string, { status: number }>)[
+            product.identifier
+          ]?.status === 2
+          ? days(product.introPrice.period)
+          : undefined
+        : days(product.defaultOption?.freePhase?.billingPeriod?.iso8601);
+    return {
+      interval,
+      label: `${product.priceString} a ${interval}`,
+      ...(trial ? { trialDays: trial } : {}),
+      package: pkg,
+    };
+  });
+}
+
+/** Buys a plan in the store's own sheet. False when the person closed it; Plus follows the server. */
+export async function storeBuy(
+  key: string,
+  userId: string,
+  plan: StorePlan,
+): Promise<boolean> {
+  const rc = await purchases(key, userId);
+  try {
+    await rc.purchasePackage({ aPackage: plan.package });
+  } catch (error) {
+    if ((error as { userCancelled?: boolean | null }).userCancelled)
+      return false;
+    throw error;
+  }
+  await api.post<BillingStatus>('/billing/store/sync');
+  return true;
+}
+
+/** "Restore purchases": the store's subscription for this Apple ID or Google account, again. */
+export async function storeRestore(key: string, userId: string): Promise<void> {
+  const rc = await purchases(key, userId);
+  await rc.restorePurchases();
+  await api.post<BillingStatus>('/billing/store/sync');
+}
+
+const MANAGE: Record<'apple' | 'google', string> = {
+  apple: 'https://apps.apple.com/account/subscriptions',
+  google:
+    'https://play.google.com/store/account/subscriptions?package=one.lifeportal.app',
+};
+
+/** The store's own page for the subscription: cancelling, the plan and receipts live there. */
+export function storeManageUrl(store: 'apple' | 'google'): string {
+  return MANAGE[store];
+}
+
+/** Sign-out: RevenueCat goes back to an anonymous user, so this phone's next purchase is not the last account's. */
+export async function storeSignOut(): Promise<void> {
+  if (!sdk || !signedIn) return;
+  const rc = await sdk;
+  signedIn = undefined;
+  await rc.logOut().catch(() => undefined);
+}
