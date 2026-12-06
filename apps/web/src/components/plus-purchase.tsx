@@ -35,8 +35,8 @@ export function StoreFinePrint({ checkout }: { checkout: PlusCheckout }) {
         {where === 'Google Play' ? 'Google' : 'Apple'} account when you confirm
         {checkout.storeTrialDays ? ', or when the free trial ends' : ''}. It
         renews automatically at the same price unless you cancel at least 24
-        hours before the period ends, in your {storeShortName()} subscriptions. By
-        subscribing you accept the{' '}
+        hours before the period ends, in your {storeShortName()} subscriptions.
+        By subscribing you accept the{' '}
         <Link href="/terms" className="underline">
           Terms
         </Link>{' '}
@@ -64,7 +64,13 @@ export function StoreFinePrint({ checkout }: { checkout: PlusCheckout }) {
  * checkout is the welcome (`plus-welcome.tsx`). Hidden until payments are set up (no keys: nothing to show). While the free week is still
  * unused the trial card above offers it; this card is then the way to pay at once instead.
  */
-export function PlusPurchase({ plan }: { plan: MyPlan }) {
+export function PlusPurchase({
+  plan,
+  onBought,
+}: {
+  plan: MyPlan;
+  onBought?: () => void;
+}) {
   const checkout = usePlusCheckout();
   const {
     billing,
@@ -144,14 +150,24 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
   // LP-71: in an app, a web subscription is described, never managed, whether or not the app can
   // sell; "Restore purchases" cannot find it (it is not the store's).
   const web = billing?.subscription;
-  if (isNativeApp() && web && ['active', 'trialing', 'past_due'].includes(web.status)) {
+  if (
+    isNativeApp() &&
+    web &&
+    ['active', 'trialing', 'past_due'].includes(web.status)
+  ) {
     return (
       <section className="card space-y-2 p-5">
         <h2 className="font-semibold">Your subscription</h2>
         <p className="text-sm text-ink-muted">
-          {web.endsAtPeriodEnd && web.until ? `Plus ends on ${longDate(web.until)} and will not renew.` : web.until ? `Plus renews on ${longDate(web.until)}.` : 'Plus is active.'}
+          {web.endsAtPeriodEnd && web.until
+            ? `Plus ends on ${longDate(web.until)} and will not renew.`
+            : web.until
+              ? `Plus renews on ${longDate(web.until)}.`
+              : 'Plus is active.'}
         </p>
-        <p className="text-[11px] text-ink-faint">You subscribed on the web, so it is managed there.</p>
+        <p className="text-[11px] text-ink-faint">
+          You subscribed on the web, so it is managed there.
+        </p>
       </section>
     );
   }
@@ -243,7 +259,7 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
           plan.trialAvailable && !checkout.store ? 'btn' : 'btn-primary'
         }
         disabled={pending}
-        onClick={() => start(false)}
+        onClick={() => start(false, onBought)}
       >
         {pending
           ? 'Opening…'

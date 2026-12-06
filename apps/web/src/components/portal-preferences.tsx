@@ -24,7 +24,7 @@ import { healthAvailable } from '../lib/native-health';
 import { todayLocal } from '../lib/local-day';
 import { usePlusCheckout } from '../lib/plus-checkout';
 import { PlanPicker } from './plan-picker';
-import { StoreFinePrint } from './plus-purchase';
+import { PlusPurchase, StoreFinePrint } from './plus-purchase';
 import { checkoutTrialTerms } from './trial-card';
 import {
   InterestPicker,
@@ -96,6 +96,23 @@ function PreferencesEditor({
     };
     return available.sort((a, b) => rank(a) - rank(b));
   });
+  // LP-71: what the Plus step can offer here. The free week where it can start (the web, or the
+  // store's own trial for this Apple ID); else Plus itself where it can be bought; else nothing,
+  // and the step is left out (an app that cannot sell, or someone who already has Plus).
+  const plusPlan = useApi<MyPlan>(
+    mode === 'setup' ? `/ai/plan?today=${todayLocal()}` : null,
+  );
+  const plusCheckout = usePlusCheckout();
+  const plusOffer: PlusOffer | undefined =
+    mode !== 'setup' || !plusPlan.data || !plusCheckout.settled
+      ? undefined
+      : plusPlan.data.tier === 'plus' && plusPlan.data.source !== 'trial'
+        ? 'none'
+        : plusPlan.data.trialAvailable && plusCheckout.trialOffered
+          ? 'trial'
+          : plusCheckout.billing?.available
+            ? 'buy'
+            : 'none';
   // Owner, 2026-12-03: which modules, who sees each and their order on Home are one step (the
   // first); `privacy` and `home` stay in SETUP_STEPS so accounts that completed them keep them.
   const relevantStep = (id: string) =>
@@ -105,7 +122,9 @@ function PreferencesEditor({
     (ios || id !== 'apple-health-v1') &&
     (id !== 'interests-v1' || hasForYou(initial)) &&
     (id !== 'plus-trial-v1' ||
-      (selected.includes('nutrition') && initial.access.nutrition));
+      (selected.includes('nutrition') &&
+        initial.access.nutrition &&
+        plusOffer !== 'none'));
   const visibleSteps = SETUP_STEPS.map((id, index) => ({ id, index })).filter(
     ({ id }) => relevantStep(id),
   );
@@ -219,7 +238,9 @@ function PreferencesEditor({
       )}
       <h1 className="text-2xl font-semibold tracking-tight">
         {isSetup
-          ? STEPS[step]
+          ? step === TRIAL_STEP && plusOffer === 'buy'
+            ? 'LifePortal Plus'
+            : STEPS[step]
           : mode === 'privacy'
             ? 'Privacy and sharing'
             : 'Manage modules'}
@@ -234,7 +255,9 @@ function PreferencesEditor({
               : active === INTERESTS_STEP
                 ? `Optional. Pick a few things you'd like to see more of. ${interestsCopy(initial.access.forYouRanking)} You can change or clear them in Settings.`
                 : active === TRIAL_STEP
-                  ? 'Optional. Try everything the AI can do for a week, or skip it: Free keeps all your tracking.'
+                  ? plusOffer === 'buy'
+                    ? 'Optional. More of the AI every day, or skip it: Free keeps all your tracking.'
+                    : 'Optional. Try everything the AI can do for a week, or skip it: Free keeps all your tracking.'
                   : 'Your portal is ready. Start with one small thing.'}
       </p>
       {error && (
@@ -432,7 +455,9 @@ function PreferencesEditor({
         {active === 3 && <NutritionOnboarding onSaved={next} />}
         {active === 4 && ios && <AppleHealthPanel setupGuide />}
         {active === INTERESTS_STEP && hasForYou(initial) && <InterestPicker />}
-        {active === TRIAL_STEP && <SetupTrial onStarted={next} />}
+        {active === TRIAL_STEP && (
+          <SetupTrial offer={plusOffer} onStarted={next} />
+        )}
         {active === READY_STEP && (
           <div className="card p-6">
             <Check className="mb-4 text-success" size={28} />
@@ -534,17 +559,35 @@ function PreferencesEditor({
  * Continue button) skips it; Menu reminds gently later. Once payments are set up it starts in the
  * checkout, with a card (owner, 2026-12-01), and setup carries on when the checkout is closed.
  */
-function SetupTrial({ onStarted }: { onStarted: () => void }) {
+type PlusOffer = 'trial' | 'buy' | 'none';
+
+function SetupTrial({
+  offer,
+  onStarted,
+}: {
+  offer: PlusOffer | undefined;
+  onStarted: () => void;
+}) {
   const plan = useApi<MyPlan>(`/ai/plan?today=${todayLocal()}`);
   const checkout = usePlusCheckout();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  if (!plan.data || !checkout.settled) return <Spinner />;
+  if (!plan.data || !checkout.settled || !offer) return <Spinner />;
+  // No free week for this person here, but Plus can be bought: the same card as Menu → AI this month.
+  if (offer === 'buy')
+    return (
+      <PlusPurchase
+        plan={plan.data}
+        onBought={() => void revalidate('/ai/').then(onStarted)}
+      />
+    );
   // In the app the store's free trial is the free week; without it setup simply carries on.
   if (!checkout.trialOffered) {
     return (
       <p className="card p-5 text-sm text-ink-muted">
-        {checkout.store ? 'Plus is in Menu → AI this month whenever you want it.' : 'Carry on: Free keeps all your tracking.'}
+        {checkout.store
+          ? 'Plus is in Menu → AI this month whenever you want it.'
+          : 'Carry on: Free keeps all your tracking.'}
       </p>
     );
   }
