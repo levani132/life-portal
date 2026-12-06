@@ -194,6 +194,9 @@ top-up (sandbox); the wall goes and the bar shows the bought credits.
 
 - **FR-009**: Credits MUST be one balance used by both coaches, each answer using credits in
   proportion to its real cost; the assistant's answers MUST use correspondingly fewer.
+- **FR-009a**: The balance MUST NOT be stored and decremented: it is derived on every read from
+  what was granted (the month's credits, bought lots) and the real recorded cost of the answers
+  (owner, 2026-12-06: "we show it based on our real usage"; constitution principle 3).
 - **FR-010**: Plus MUST refill a monthly credit amount on the 1st (no carry-over); bought credits
   MUST last 12 months from purchase and be used only after the month's credits, oldest first.
 - **FR-011**: When credits are gone the assistant MUST keep answering from its own monthly reserve
@@ -221,7 +224,8 @@ top-up (sandbox); the wall goes and the bar shows the bought credits.
 
 ### Key Entities
 
-- **Credit balance**: per person — this month's credits (amount, month), and the bought lots.
+- **Credit balance**: per person, derived on read (never stored): this month's credits plus the
+  live bought lots, minus the credits that the recorded answer costs come to.
 - **Credit lot**: a purchase — credits bought, credits left, bought at, expires at, provider and
   purchase reference (for once-only grants and refunds).
 - **Coach answer cost**: per answer — which coach, its real cost, credits used, from which part.
