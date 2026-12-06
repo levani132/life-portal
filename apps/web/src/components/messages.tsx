@@ -2,6 +2,7 @@
 
 import { Avatar } from './avatar';
 import clsx from 'clsx';
+import { mutate } from 'swr';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -30,7 +31,7 @@ import {
 import { seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
-import { keptCopyNow, loadKeptCopy, useApi } from '../lib/hooks';
+import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
 import { shownThisSession } from '../lib/chat-memory';
 import { getWithOfflineCopy } from '../lib/offline/reads';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
@@ -60,6 +61,7 @@ const LIVE_SAFETY_MS = 60_000;
  */
 const LIVE_SYNC_MS = 10_000;
 const UNREAD_KEY = '/messages/unread';
+const INBOX_KEY = '/messages/conversations';
 
 export function messagingAvailable(
   access: PortalState['access'] | undefined,
@@ -394,6 +396,9 @@ export function Conversation({ id }: { id: string }) {
     }
   }, [view.data]);
 
+  // Leaving the chat: the Messages list reads again (its last line and order may have changed).
+  useEffect(() => () => void revalidate(INBOX_KEY), [id]);
+
   // First page, newest 30.
   useEffect(() => {
     let cancelled = false;
@@ -470,8 +475,15 @@ export function Conversation({ id }: { id: string }) {
         );
       // The header count changes only on the first sync (it marks the chat read) or when
       // something arrives, so it isn't refetched on every tick.
-      if (!synced.current || result.messages.length)
+      if (!synced.current || result.messages.length) {
         void refreshUnread.current();
+        // The Messages list stays mounted behind the chat: its copy says read at once too.
+        void mutate<InboxEntry[]>(
+          INBOX_KEY,
+          (list) => list?.map((entry) => (entry.id === id && entry.unread ? { ...entry, unread: 0 } : entry)),
+          { revalidate: false },
+        );
+      }
       synced.current = true;
     } catch {
       // Polling failures are silent; the next tick tries again.
