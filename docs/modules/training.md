@@ -1114,7 +1114,9 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
   (Plus), the assign question, a grid by day, and a full-size viewer that swipes through what is
   shown (one angle at a time in Plus). The first tap on a slot asks for consent; the picker opens
   on the next tap (iOS blocks a picker opened after a dialog).
-- **Camera with a guide (Plus, LP-118)**: an angle's slot opens `ProgressCamera` (the shared
+- **Camera with a guide (Plus, LP-118)**: every slot on Plus opens `ProgressCamera`; the single
+  "Progress photo" slot (no angles chosen, LP-245) is framed like the front and guided by the last
+  photo without an angle (`?angle=none`). Free gets the phone's own picker. The camera is (the shared
   `camera-stream`, front camera first, 3 or 10 s timer, flip, "choose from your photos"). The guide
   is the last photo of that angle at adjustable opacity, mirrored with the preview, or a drawn
   outline of the pose (`OUTLINES`, nothing shipped). The frame is captured unmirrored and re-drawn

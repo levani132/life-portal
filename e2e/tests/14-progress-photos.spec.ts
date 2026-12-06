@@ -44,4 +44,16 @@ test('progress photos ask first, offer one slot, and one per chosen angle in Plu
   await expect(camera).toHaveCount(0);
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '14-progress-plus-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // Plus with no angles chosen: the one slot opens the guided camera too, never the phone's picker.
+  await page.getByRole('button', { name: 'Angles', exact: true }).click();
+  const angles = page.getByRole('dialog', { name: 'Your angles' });
+  const ticked = angles.getByRole('checkbox', { checked: true });
+  while ((await ticked.count()) > 0) await ticked.first().uncheck();
+  await angles.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Add Progress photo' }).click();
+  const single = page.getByRole('dialog', { name: 'Camera: Progress photo' });
+  await expect(single).toBeVisible();
+  await single.getByRole('button', { name: 'Close the camera' }).click();
 });

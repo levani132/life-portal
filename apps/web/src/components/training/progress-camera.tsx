@@ -29,6 +29,9 @@ export const OUTLINE: Record<ProgressAngle, Outline> = {
   upper_close: 'upper',
 };
 
+/** The single slot's name (no angles chosen): it is framed like the front. */
+const SINGLE_LABEL = 'Progress photo';
+
 /**
  * Spec 055, Plus: the camera for a progress photo, with a guide to stand the same way every time.
  * The guide is the last photo of this angle, faded over the live picture (mirrored with the front
@@ -42,7 +45,8 @@ export function ProgressCamera({
   onLibrary,
   onClose,
 }: {
-  angle: ProgressAngle;
+  /** The angle's slot; absent for the single "Progress photo" slot (no angles chosen). */
+  angle?: ProgressAngle;
   onCapture: (photo: Blob) => void;
   /** The library instead: opened from this tap, so iOS allows it. */
   onLibrary: () => void;
@@ -58,8 +62,8 @@ export function ProgressCamera({
  * example outline drawn as an image). It shows itself over the app and answers with the photo,
  * taken or chosen from the library there, which goes on like a photo from the web camera.
  */
-function NativeProgressCamera({ angle, onCapture, onClose }: { angle: ProgressAngle; onCapture: (photo: Blob) => void; onClose: () => void }) {
-  const last = useApi<ProgressPhotosView>(`/training/progress?angle=${angle}&today=${todayLocal()}`);
+function NativeProgressCamera({ angle, onCapture, onClose }: { angle?: ProgressAngle; onCapture: (photo: Blob) => void; onClose: () => void }) {
+  const last = useApi<ProgressPhotosView>(`/training/progress?angle=${angle ?? 'none'}&today=${todayLocal()}`);
   const lastId = last.data?.photos[0]?.id;
   const lastFull = useApi<ProgressPhoto>(lastId ? `/training/progress/photos/${lastId}` : null);
   const known = (last.data !== undefined || last.error !== undefined) && (!lastId || lastFull.data !== undefined || lastFull.error !== undefined);
@@ -71,9 +75,9 @@ function NativeProgressCamera({ angle, onCapture, onClose }: { angle: ProgressAn
     if (!known || opened.current) return;
     opened.current = true;
     void openNativeCamera({
-      title: PROGRESS_ANGLE_INFO[angle].label,
-      hint: PROGRESS_ANGLE_INFO[angle].hint,
-      ...(ghost ? { guideUrl: ghost } : { overlay: outlinePng(OUTLINE[angle]) }),
+      title: angle ? PROGRESS_ANGLE_INFO[angle].label : SINGLE_LABEL,
+      hint: PROGRESS_ANGLE_INFO[angle ?? 'front'].hint,
+      ...(ghost ? { guideUrl: ghost } : { overlay: outlinePng(OUTLINE[angle ?? 'front']) }),
       facing: 'user',
       timer: 3,
       guideOpacity: 0.35,
@@ -124,7 +128,7 @@ function WebProgressCamera({
   onLibrary,
   onClose,
 }: {
-  angle: ProgressAngle;
+  angle?: ProgressAngle;
   onCapture: (photo: Blob) => void;
   onLibrary: () => void;
   onClose: () => void;
@@ -135,7 +139,7 @@ function WebProgressCamera({
   const [opacity, setOpacity] = useState(0.35);
   const [timer, setTimer] = useState<0 | 3 | 10>(3);
   const [count, setCount] = useState<number | null>(null);
-  const last = useApi<ProgressPhotosView>(`/training/progress?angle=${angle}&today=${todayLocal()}`);
+  const last = useApi<ProgressPhotosView>(`/training/progress?angle=${angle ?? 'none'}&today=${todayLocal()}`);
   const lastId = last.data?.photos[0]?.id;
   const lastFull = useApi<ProgressPhoto>(lastId ? `/training/progress/photos/${lastId}` : null);
   const ghost = lastFull.data?.photoUrl ?? last.data?.photos[0]?.thumbUrl;
@@ -188,12 +192,12 @@ function WebProgressCamera({
   const mirrored = facing === 'user';
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={`Camera: ${PROGRESS_ANGLE_INFO[angle].label}`} data-no-tab-swipe>
+    <div className="fixed inset-0 z-[80] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={`Camera: ${angle ? PROGRESS_ANGLE_INFO[angle].label : SINGLE_LABEL}`} data-no-tab-swipe>
       <header className="flex items-center gap-2 px-3 pb-2 pt-[calc(var(--top-chrome)+0.5rem)]">
         <button type="button" aria-label="Close the camera" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15" onClick={onClose}>
           <X size={20} />
         </button>
-        <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{PROGRESS_ANGLE_INFO[angle].label}</p>
+        <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{angle ? PROGRESS_ANGLE_INFO[angle].label : SINGLE_LABEL}</p>
         <button type="button" aria-label="Flip the camera" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15" onClick={() => setFacing((now) => (now === 'user' ? 'environment' : 'user'))}>
           <RefreshCw size={18} />
         </button>
@@ -204,12 +208,12 @@ function WebProgressCamera({
           // eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link.
           <img src={ghost} alt="" aria-hidden className={clsx('pointer-events-none absolute inset-0 h-full w-full object-cover', mirrored && '-scale-x-100')} style={{ opacity }} />
         ) : (
-          <ExampleOutline outline={OUTLINE[angle]} />
+          <ExampleOutline outline={OUTLINE[angle ?? 'front']} />
         )}
         {count !== null && <span className="absolute inset-0 flex items-center justify-center text-8xl font-bold drop-shadow-lg" aria-live="assertive">{count}</span>}
         {error && <p className="absolute inset-x-4 top-4 rounded-xl bg-black/70 p-3 text-center text-sm">{error}</p>}
         <p className="absolute inset-x-4 bottom-3 text-center text-xs text-white/85 drop-shadow">
-          {ghost ? 'Line yourself up with your last photo.' : PROGRESS_ANGLE_INFO[angle].hint}
+          {ghost ? 'Line yourself up with your last photo.' : PROGRESS_ANGLE_INFO[angle ?? 'front'].hint}
         </p>
       </div>
       <div className="space-y-3 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">

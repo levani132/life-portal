@@ -138,7 +138,9 @@ export function ProgressSlots({
                   onClick={() => {
                     if (!consented) return askConsent();
                     target.current = slot;
-                    if (guided && slot.angle) setCamera(slot);
+                    // Plus: every slot opens the guided camera, the single one too (framed like the
+                    // front, guided by the last photo without an angle). Free: the phone's picker.
+                    if (guided) setCamera(slot);
                     else input.current?.click();
                   }}
                 >
@@ -155,9 +157,9 @@ export function ProgressSlots({
         })}
       </ul>
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
-      {camera?.angle && (
+      {camera && (
         <ProgressCamera
-          angle={camera.angle}
+          {...(camera.angle ? { angle: camera.angle } : {})}
           onClose={() => setCamera(null)}
           onLibrary={() => {
             target.current = camera;

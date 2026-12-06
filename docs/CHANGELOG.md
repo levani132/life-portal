@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Progress photos always open the guided camera on Plus
+
+- With no angles chosen, the progress photo slot opened the phone's plain picker instead of the
+  guided camera. It now opens the camera with the front outline, or your last photo as a guide.
+
 ## 2026-12-06: Accessibility, first pass
 
 - With Reduce Motion on, nothing animates on its own any more.
