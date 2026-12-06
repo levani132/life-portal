@@ -152,7 +152,7 @@ export function storeManageUrl(store: 'apple' | 'google'): string {
 /** Sign-out: RevenueCat goes back to an anonymous user, so this phone's next purchase is not the last account's. */
 export async function storeSignOut(): Promise<void> {
   if (!sdk || !signedIn) return;
-  const rc = await sdk;
   signedIn = undefined;
+  const rc = await sdk;
   await rc.logOut().catch(() => undefined);
 }

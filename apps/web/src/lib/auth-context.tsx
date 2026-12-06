@@ -196,8 +196,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // This device stops receiving the account's notifications before the session ends, so
     // whoever signs in next on it does not get them (bounded at 2s, errors ignored).
     await unregisterThisDevice().catch(() => undefined);
-    // LP-71: the store purchases on this phone stop being this account's.
-    await storeSignOut().catch(() => undefined);
+    // LP-71: the store purchases on this phone stop being this account's. Bounded like the push
+    // sign-out: a store SDK that never answers must not keep anyone signed in.
+    await Promise.race([storeSignOut().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
     // A failed logout still clears locally — the user asked to be signed out, and the
     // refresh token expires on its own. That includes no connection at all (spec 027).
     await api.post('/auth/logout').catch((error: unknown) => {
