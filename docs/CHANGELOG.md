@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Signing straight back in works
+
+- Signing out and back in within a couple of seconds (with saved passwords) no longer leaves a
+  blank screen until the app is reloaded.
+
 ## 2026-12-06: Signing out clears the app icon's number
 
 - The app icon no longer keeps the signed-out account's unread count. From the next app build,

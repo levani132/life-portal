@@ -79,3 +79,25 @@ test('a registered address gets the same "check your email" answer', async ({ pa
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 });
+
+/**
+ * LP-243: signing back in straight after signing out (password autofill makes it a second) opened
+ * a blank shell: the reads were "just asked" for the last account, so none was asked again.
+ */
+test('signing out and straight back in opens the portal', async ({ page }) => {
+  const ana = await account('Ana');
+  const fill = async () => {
+    await page.getByLabel('Email').fill(ana.email);
+    await page.getByLabel('Password').fill(ana.password);
+    await page.getByRole('button', { name: /sign in/i }).last().click();
+  };
+  await page.goto('/login');
+  await fill();
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+  await page.goto('/menu');
+  await page.getByRole('button', { name: 'Sign out' }).last().click();
+  await page.waitForURL(/\/login/);
+  await fill();
+  await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Preparing your setup…')).toHaveCount(0);
+});

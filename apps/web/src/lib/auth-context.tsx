@@ -141,7 +141,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (session: AuthSession, to = '/') => {
       tokens.set(session);
       rememberUser(session.user);
-      await mutate(() => true, undefined, { revalidate: false });
+      // Every read is emptied and its "just asked" mark dropped (LP-243): SWR keeps that mark per
+      // address for two seconds, and only a revalidating clear removes it, so a sign-in within two
+      // seconds of the last account's reads fetched nothing and the shell waited forever. The
+      // session is already this account's, so whatever is on screen re-reads as it.
+      await mutate(() => true, undefined, { revalidate: true });
       setOfflineSession(false);
       setUser(session.user);
       router.push(to);
