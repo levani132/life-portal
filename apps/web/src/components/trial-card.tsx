@@ -7,6 +7,7 @@ import { useAction } from '../lib/hooks';
 import { todayLocal } from '../lib/local-day';
 import {
   storeName,
+  storeShortName,
   usePlusCheckout,
   type PlusCheckout,
 } from '../lib/plus-checkout';
@@ -39,7 +40,7 @@ export function checkoutTrialTerms(
   const withCard = !!checkout.billing?.available;
   const price = withCard ? checkout.price : undefined;
   return checkout.store
-    ? trialTerms(checkout.storeTrialDays ?? days, price, storeName())
+    ? trialTerms(checkout.storeTrialDays ?? days, price, storeShortName())
     : trialTerms(days, price);
 }
 

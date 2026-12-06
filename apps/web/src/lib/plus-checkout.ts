@@ -31,6 +31,11 @@ export function storeName(store?: 'apple' | 'google'): string {
     : 'the App Store';
 }
 
+/** The store's own name for "your … subscriptions": "App Store" or "Google Play". */
+export function storeShortName(store?: 'apple' | 'google'): string {
+  return storeName(store).replace(/^the /, '');
+}
+
 /** A subscription that gives Plus now: paying, in its free week, or retrying a failed payment. */
 export const paying = (subscription: { status: string } | undefined): boolean =>
   !!subscription &&

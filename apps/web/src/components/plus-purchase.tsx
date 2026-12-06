@@ -6,6 +6,7 @@ import type { MyPlan } from '@life-portal/shared-types';
 import {
   payingInStore,
   storeName,
+  storeShortName,
   subscriptionPrice,
   usePlusCheckout,
   type PlusCheckout,
@@ -34,7 +35,7 @@ export function StoreFinePrint({ checkout }: { checkout: PlusCheckout }) {
         {where === 'Google Play' ? 'Google' : 'Apple'} account when you confirm
         {checkout.storeTrialDays ? ', or when the free trial ends' : ''}. It
         renews automatically at the same price unless you cancel at least 24
-        hours before the period ends, in your {where} subscriptions. By
+        hours before the period ends, in your {storeShortName()} subscriptions. By
         subscribing you accept the{' '}
         <Link href="/terms" className="underline">
           Terms

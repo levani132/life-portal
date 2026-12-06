@@ -5,7 +5,7 @@ import { useState } from 'react';
 import useSWR from 'swr';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
-import { payingInStore, storeName } from '../lib/plus-checkout';
+import { payingInStore, storeName, storeShortName } from '../lib/plus-checkout';
 import { APP_NAME } from '../lib/brand';
 import { shareImageFile } from '../lib/share-image';
 import { ErrorNote, Field, Input, Modal, Panel, PasswordInput } from './ui';
@@ -88,7 +88,7 @@ export function DeleteAccountPanel() {
   const inStore = payingInStore(billing.data);
   const storeNote = inStore && !inStore.endsAtPeriodEnd && (
     <p className="rounded-lg bg-warning-solid/10 p-3 text-xs text-ink">
-      Your Plus subscription is billed by {storeName(inStore.store)}, and deleting your account does not cancel it. Cancel it first in your {storeName(inStore.store)} subscriptions, or it keeps renewing.
+      Your Plus subscription is billed by {storeName(inStore.store)}, and deleting your account does not cancel it. Cancel it first in your {storeShortName(inStore.store)} subscriptions, or it keeps renewing.
     </p>
   );
 

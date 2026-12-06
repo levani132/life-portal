@@ -15,6 +15,7 @@ import type { AiUsageMe } from '@life-portal/shared-types';
 import {
   payingInStore,
   storeName,
+  storeShortName,
   subscriptionPrice,
   usePlusCheckout,
 } from '../lib/plus-checkout';
@@ -115,7 +116,7 @@ export function PlusWelcome({ usage }: { usage: AiUsageMe }) {
         <p className="text-sm text-ink-muted">
           {trial && subscription.until
             ? inStore
-              ? `Free until ${longDate(subscription.until)}. Then it renews, unless you cancel before that day in your ${storeName(inStore.store)} subscriptions.`
+              ? `Free until ${longDate(subscription.until)}. Then it renews, unless you cancel before that day in your ${storeShortName(inStore.store)} subscriptions.`
               : `Free until ${longDate(subscription.until)}. Then ${price ?? 'billed'}, unless you cancel before that day in Menu → AI this month.`
             : subscription.until
               ? `Thank you. Plus is on, and renews on ${longDate(subscription.until)}.`
