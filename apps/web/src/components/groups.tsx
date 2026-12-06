@@ -88,7 +88,7 @@ export function NewGroupSheet({ open, onClose, friends }: { open: boolean; onClo
           <GroupAvatar emoji={emoji} size={44} />
           <Input aria-label="Group name" placeholder="Group name" maxLength={GROUP_LIMITS.title} value={title} onChange={(event) => setTitle(event.target.value)} />
         </div>
-        <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1" data-no-tab-swipe>
+        <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 py-1" data-no-tab-swipe>
           {EMOJIS.map((each) => (
             <button key={each} type="button" aria-pressed={each === emoji} className={clsx('press h-10 w-10 shrink-0 rounded-full text-xl', each === emoji ? 'bg-accent-solid/20 ring-2 ring-accent-solid' : 'bg-surface-raised')} onClick={() => setEmoji(each)}>
               {each}
