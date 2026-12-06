@@ -196,6 +196,24 @@ test('coach credits: the bar, buying more, and the wall when both coaches rest',
   await page.getByRole('checkbox').check();
   await expect(pack).toBeEnabled();
   await snap(page, '09-ai-credits-buy');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-credits-buy-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // The coach's header menu: the two coaches, then the credits and a way to buy more.
+  await page.route('**/api/ai/chat?*', (route) =>
+    route.fulfill({ json: { enabled: true, provider: 'anthropic', consented: true, messages: [], hasMore: false, memories: [], weeklyReview: { available: true, on: true }, coach: { picked: 'head', choosable: true } } }),
+  );
+  await page.goto('/messages/ai');
+  await page.getByRole('button', { name: 'Choose the coach' }).click();
+  await expect(page.getByRole('dialog', { name: 'Who answers' }).getByText('270', { exact: true })).toBeVisible();
+  await snap(page, '09-ai-coach-menu-credits');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-coach-menu-credits-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByRole('dialog', { name: 'Who answers' }).getByRole('button', { name: 'Get more credits' }).click();
+  await expect(page.getByRole('button', { name: /350 credits/ })).toBeVisible();
+  await page.unroute('**/api/ai/chat?*');
 
   // Both coaches out: the chat says when they are back and offers more.
   await page.route('**/api/ai/chat?*', (route) =>

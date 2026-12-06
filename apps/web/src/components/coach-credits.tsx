@@ -18,26 +18,25 @@ const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString
 
 /**
  * Spec 058: the coach's credits as one bar: this month's part, then the bought part, with how many
- * are left; a thin line for the assistant coach's own allowance; and "Get more credits" on Plus.
- * Never tokens, money spent or model names.
+ * are left; a thin line for the assistant coach's own allowance. Never tokens, money spent or
+ * model names. `compact` is the version in the coach's header menu.
  */
-export function CreditsCard({ credits }: { credits: AiCredits }) {
-  const [buying, setBuying] = useState(false);
+export function CreditsSummary({ credits, compact = false }: { credits: AiCredits; compact?: boolean }) {
   const total = Math.max(1, credits.monthGrant + credits.boughtLeft);
   const monthPart = (credits.monthLeft / total) * 100;
   const boughtPart = (credits.boughtLeft / total) * 100;
   const reservePercent = Math.round(Math.min(1, credits.reserve.usedShare) * 100);
   return (
-    <section className="card space-y-3 p-5" aria-label="Coach credits">
+    <div className={compact ? 'space-y-2' : 'space-y-3'}>
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-semibold">Coach credits</h2>
+        {compact ? <span className="text-sm font-semibold">Coach credits</span> : <h2 className="font-semibold">Coach credits</h2>}
         <span className="tabular text-sm text-ink-muted">
           <strong className="text-ink">{credits.left}</strong> left
         </span>
       </div>
-      <div className="flex h-3 overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-label="Coach credits left" aria-valuenow={credits.left} aria-valuemin={0} aria-valuemax={total}>
+      <div className={clsx('flex overflow-hidden rounded-full bg-ink/10', compact ? 'h-2' : 'h-3')} role="progressbar" aria-label="Coach credits left" aria-valuenow={credits.left} aria-valuemin={0} aria-valuemax={total}>
         <div className="h-full bg-accent-solid" style={{ width: `${monthPart}%` }} />
-        <div className="h-full bg-info-solid" style={{ width: `${boughtPart}%` }} />
+        <div className="h-full bg-accent-solid/40" style={{ width: `${boughtPart}%` }} />
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
         <span className="flex items-center gap-1.5">
@@ -46,13 +45,13 @@ export function CreditsCard({ credits }: { credits: AiCredits }) {
         </span>
         {credits.boughtLeft > 0 && (
           <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-info-solid" aria-hidden />
+            <span className="h-2 w-2 shrink-0 rounded-full bg-accent-solid/40" aria-hidden />
             Bought: {credits.boughtLeft}
-            {credits.nextExpiry ? ` (${credits.nextExpiry.credits} good until ${new Date(`${credits.nextExpiry.on}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })})` : ''}
+            {credits.nextExpiry && !compact ? ` (${credits.nextExpiry.credits} good until ${new Date(`${credits.nextExpiry.on}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })})` : ''}
           </span>
         )}
       </div>
-      <p className="text-xs text-ink-faint">Both coaches use credits; the head coach’s longer answers use more. When they run out, the assistant coach keeps answering from its own allowance.</p>
+      {!compact && <p className="text-xs text-ink-faint">Both coaches use credits; the head coach’s longer answers use more. When they run out, the assistant coach keeps answering from its own allowance.</p>}
       <div>
         <div className="flex justify-between text-xs">
           <span className="text-ink-muted">Assistant coach’s own allowance</span>
@@ -62,6 +61,16 @@ export function CreditsCard({ credits }: { credits: AiCredits }) {
           <div className={clsx('h-full rounded-full', reservePercent >= 90 ? 'bg-warning-solid' : 'bg-ink/40')} style={{ width: `${reservePercent}%` }} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Menu → AI this month: the credits in a card, with "Get more credits" on Plus. */
+export function CreditsCard({ credits }: { credits: AiCredits }) {
+  const [buying, setBuying] = useState(false);
+  return (
+    <section className="card space-y-3 p-5" aria-label="Coach credits">
+      <CreditsSummary credits={credits} />
       {credits.canBuy && <BuyCreditsButton onOpen={() => setBuying(true)} />}
       <CreditsSheet open={buying} onClose={() => setBuying(false)} />
     </section>

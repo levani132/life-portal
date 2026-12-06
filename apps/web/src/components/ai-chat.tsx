@@ -14,6 +14,7 @@ import {
   type AiChatProgress,
   type AiChatSendResult,
   type AiChatView,
+  type AiUsageMe,
   type AiFoodCard,
   type AiLogCard,
   type AiMealPlanCard,
@@ -36,7 +37,7 @@ import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { ErrorNote, Modal, Spinner } from './ui';
 import { PlusInvite } from './plus-invite';
-import { BuyCreditsButton, CreditsSheet } from './coach-credits';
+import { BuyCreditsButton, CreditsSheet, CreditsSummary } from './coach-credits';
 import { ChatMarkdown } from './chat-markdown';
 import { CoachMoreCard, PlanRuleList, targetsText } from './coach-cards';
 import { useRouter } from 'next/navigation';
@@ -455,6 +456,7 @@ function CoachAvatar({ coach, size = 36, status }: { coach: AiCoach; size?: numb
  */
 function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach']; header: React.RefObject<HTMLDivElement | null>; onPicked: () => void }) {
   const [open, setOpen] = useState<DOMRect | null>(null);
+  const [buying, setBuying] = useState(false);
   if (!coach) {
     return (
       <>
@@ -471,32 +473,49 @@ function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach'];
       <span className="min-w-0 flex-1 text-left">
         <span className="flex items-center gap-1 font-semibold leading-tight">
           <span className="truncate">{AI_COACH_LABELS[answering]}</span>
-          {coach.choosable && <ChevronDown size={16} className={clsx('shrink-0 text-ink-faint transition-transform duration-200', open && 'rotate-180')} aria-hidden />}
+          <ChevronDown size={16} className={clsx('shrink-0 text-ink-faint transition-transform duration-200', open && 'rotate-180')} aria-hidden />
         </span>
         <span className="block truncate text-xs text-ink-muted">{status}</span>
       </span>
     </>
   );
-  if (!coach.choosable) return <span className="flex min-w-0 flex-1 items-center gap-3">{body}</span>;
   return (
     <>
       <button
         type="button"
         className="flex min-w-0 flex-1 items-center gap-3 rounded-xl"
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={!!open}
-        aria-label="Choose the coach"
+        aria-label={coach.choosable ? 'Choose the coach' : 'Your coach'}
         onClick={() => setOpen(open ? null : (header.current?.getBoundingClientRect() ?? null))}
       >
         {body}
       </button>
-      {open && <CoachMenu coach={coach} below={open} onClose={() => setOpen(null)} onPicked={onPicked} />}
+      {open && (
+        <CoachMenu
+          coach={coach}
+          below={open}
+          onClose={() => setOpen(null)}
+          onPicked={onPicked}
+          onBuy={() => {
+            setOpen(null);
+            setBuying(true);
+          }}
+        />
+      )}
+      <CreditsSheet open={buying} onClose={() => setBuying(false)} />
     </>
   );
 }
 
-/** The two coaches, dropped down under the header like a list of people. */
-function CoachMenu({ coach, below, onClose, onPicked }: { coach: AiChatView['coach']; below: DOMRect; onClose: () => void; onPicked: () => void }) {
+/**
+ * Dropped down under the header: the two coaches like a list of people (Plus), then this month's
+ * credits with "Get more credits" and the way to all of AI this month, so the chat answers "how
+ * much is left" without leaving it.
+ */
+function CoachMenu({ coach, below, onClose, onPicked, onBuy }: { coach: AiChatView['coach']; below: DOMRect; onClose: () => void; onPicked: () => void; onBuy: () => void }) {
+  const usage = useApi<AiUsageMe>(`/ai/usage?today=${todayLocal()}`);
+  const credits = usage.data?.credits;
   const [shown, setShown] = useState(false);
   const [picked, setPicked] = useState<AiCoach>(coach.picked);
   const [error, setError] = useState<string | null>(null);
@@ -539,14 +558,16 @@ function CoachMenu({ coach, below, onClose, onPicked }: { coach: AiChatView['coa
         onClick={close}
       />
       <div
-        role="listbox"
-        aria-label="Who answers"
+        role="dialog"
+        aria-label={coach.choosable ? 'Who answers' : 'Your coach'}
         className={clsx(
-          'card absolute inset-x-3 mx-auto max-w-2xl origin-top overflow-hidden rounded-3xl p-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
+          'card absolute inset-x-3 mx-auto max-h-[calc(100%-1.5rem)] max-w-2xl origin-top overflow-y-auto overscroll-contain rounded-3xl p-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
           shown ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-3 scale-y-75 opacity-0',
         )}
         style={{ top: 6 }}
       >
+        {coach.choosable && (
+          <div role="listbox" aria-label="Who answers">
         <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-ink-faint">Who answers</p>
         {AI_COACHES.map((each) => {
           const resting = each === 'head' && coach.headResting;
@@ -571,6 +592,17 @@ function CoachMenu({ coach, below, onClose, onPicked }: { coach: AiChatView['coa
         })}
         <p className="px-3 pb-2 pt-1 text-[11px] text-ink-faint">Start a message with @head or @assistant to ask one of them just once.</p>
         {error && <p className="px-3 pb-2 text-sm text-danger">{error}</p>}
+          </div>
+        )}
+        <div className={clsx('space-y-3 px-3 pb-3 pt-3', coach.choosable && 'mt-1 border-t border-border')}>
+          {credits ? <CreditsSummary credits={credits} compact /> : usage.error ? <p className="text-xs text-ink-muted">Your credits could not be loaded.</p> : <Spinner />}
+          <div className="flex flex-wrap items-center gap-2">
+            {credits?.canBuy && <BuyCreditsButton onOpen={onBuy} className="px-3 py-1.5 text-sm" />}
+            <Link href="/settings/ai-usage" className="btn-ghost px-3 py-1.5 text-sm" onClick={close}>
+              All of AI this month
+            </Link>
+          </div>
+        </div>
       </div>
     </div>,
     document.body,

@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Your credits in the coach's menu
+
+- Tapping the coach's name at the top of the chat now also shows your credits (this month's and
+  bought), the assistant coach's allowance, "Get more credits" and a link to all of AI this month.
+  On Free the same menu shows your allowance, without the coach picker.
+
 ## 2026-12-06: Coach credits and top-ups
 
 - The coach now runs on credits. Plus includes 400 a month, renewed on the 1st; both coaches use
