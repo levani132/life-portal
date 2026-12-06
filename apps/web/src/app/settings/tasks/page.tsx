@@ -5,12 +5,15 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bug, CheckCircle2, CircleDot, ExternalLink, GitCommitHorizontal, Plus } from 'lucide-react';
 import {
+  TEAM_AI_VERDICTS,
+  TEAM_AI_VERDICT_LABELS,
   TEAM_TASK_KINDS,
   TEAM_TASK_PRIORITIES,
   TEAM_TASK_PRIORITY_LABELS,
   TEAM_TASK_STATUSES,
   TEAM_TASK_STATUS_LABELS,
   type PortalState,
+  type TeamAiVerdict,
   type TeamBoard,
   type TeamEpic,
   type TeamTask,
@@ -52,10 +55,17 @@ const PRIORITY_CHIP: Record<TeamTaskPriority, string> = {
   4: 'bg-ink-faint/10 text-ink-faint',
   5: 'bg-ink-faint/10 text-ink-faint',
 };
+/** LP-217: how an assistant's test ended. */
+const AI_VERDICT_CHIP: Record<TeamAiVerdict, string> = {
+  tested: 'bg-success-solid/15 text-success',
+  blocked: 'bg-warning-solid/15 text-warning',
+  cannot: 'bg-ink-faint/15 text-ink-muted',
+};
 const STATUS_DOT: Record<TeamTaskStatus, string> = {
   todo: 'bg-ink-faint',
   blocked: 'bg-danger-solid',
   inProgress: 'bg-warning-solid',
+  aiTest: 'bg-accent-solid',
   toTest: 'bg-info-solid',
   testing: 'bg-special-solid',
   done: 'bg-success-solid',
@@ -216,6 +226,9 @@ function Card({ task, epic, onOpen }: { task: TeamTaskSummary; epic?: string; on
         {epic && <span className="truncate">{epic}</span>}
       </span>
       <span className="mt-1 block text-sm font-medium leading-snug">{task.title}</span>
+      {task.aiVerdict && (
+        <span className={clsx('mt-1.5 inline-block rounded-full px-1.5 py-0.5 text-[11px] font-semibold', AI_VERDICT_CHIP[task.aiVerdict])}>{TEAM_AI_VERDICT_LABELS[task.aiVerdict]}</span>
+      )}
       {task.blockedBy && (
         <span className="mt-1.5 flex items-center gap-1 text-[11px] text-danger">
           <span className="font-semibold">Waits for {task.blockedBy.ref}</span>
@@ -310,11 +323,14 @@ function TaskSheet({ taskRef, board, onClose, onOpen }: { taskRef: string; board
             </button>
           )}
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Status">
-              <Select value={data.status} onChange={(event) => save({ status: event.target.value })}>
-                {TEAM_TASK_STATUSES.map((status) => <option key={status} value={status}>{TEAM_TASK_STATUS_LABELS[status]}</option>)}
-              </Select>
-            </Field>
+            {/* Status and the AI test take a full row: their longest names do not fit half a phone. */}
+            <div className="col-span-2">
+              <Field label="Status">
+                <Select value={data.status} onChange={(event) => save({ status: event.target.value })}>
+                  {TEAM_TASK_STATUSES.map((status) => <option key={status} value={status}>{TEAM_TASK_STATUS_LABELS[status]}</option>)}
+                </Select>
+              </Field>
+            </div>
             <Field label="Kind">
               <Select value={data.kind} onChange={(event) => save({ kind: event.target.value })}>
                 {TEAM_TASK_KINDS.map((kind) => <option key={kind} value={kind}>{KIND_LABEL[kind]}</option>)}
@@ -338,6 +354,12 @@ function TaskSheet({ taskRef, board, onClose, onOpen }: { taskRef: string; board
               </Select>
             </Field>
           </div>
+          <Field label="AI test">
+            <Select value={data.aiVerdict ?? ''} onChange={(event) => save({ aiVerdict: event.target.value || null })}>
+              <option value="">Not tested</option>
+              {TEAM_AI_VERDICTS.map((verdict) => <option key={verdict} value={verdict}>{TEAM_AI_VERDICT_LABELS[verdict]}</option>)}
+            </Select>
+          </Field>
           <Field label="Waits for">
             <Select value={data.blockedBy?.id ?? ''} onChange={(event) => save({ blockedById: event.target.value || null })}>
               <option value="">Nothing</option>

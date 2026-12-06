@@ -8,6 +8,7 @@ test('the team board: columns, a task, moving it, and a bug reported from Menu',
   await page.goto('/menu');
   await page.getByRole('link', { name: 'Tasks' }).filter({ visible: true }).first().click();
   await expect(page.getByRole('region', { name: 'To test' }).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'To be tested by AI' }).filter({ visible: true }).first()).toBeVisible();
   await page.waitForTimeout(300);
   await snap(page, '07-board');
 

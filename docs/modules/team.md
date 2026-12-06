@@ -8,7 +8,16 @@ Numbers, themes and Team integrations stay the developer's.
 
 ## Board
 
-- Statuses `todo → inProgress → toTest → testing → done`, and `blocked` (owner, 2026-12-04); kinds `feature | bug | test | chore`.
+- Statuses `todo → inProgress → aiTest → toTest → testing → done`, and `blocked` (owner, 2026-12-04); kinds `feature | bug | test | chore`.
+- `aiTest` is the column **To be tested by AI** (LP-217, owner, 2026-12-06): finished work goes
+  there, never straight to To test. An assistant tests each task and records `aiVerdict`:
+  `tested` (its checks held; the task moves to To test), `blocked` (it could test with a change to
+  its environment or an answer; the task stays, with a comment saying what is needed) or `cannot`
+  (nothing would let it test this; the task moves to To test). A task that fails gets no verdict:
+  a comment says what failed and it goes back to To do. The verdict is a chip on the card and
+  "AI test" in the sheet; it is unset when a task enters `aiTest` from another column (the last
+  test was of older work), unless the same change sets one. Roadmap progress counts `aiTest` with
+  the tasks waiting for a test.
 - A task is `LP-<number>` (`team_counters`). Epics (`team_epics`) have a stable `key`.
 - A bug found while testing a task names it (`foundInId`); the task lists its bugs.
 - A blocked task names what it waits for (`blockedById`, shown as "Waits for LP-n" on the card and
@@ -37,8 +46,9 @@ polled every two minutes (`@Cron`) once a key and service are chosen there.
 
 The connector (`docs/modules/mcp.md`) carries `list_team_board`, `get_team_task`,
 `create_team_task`, `update_team_task`, `comment_on_team_task` and `create_team_epic` for team members; the board also has a **+ Epic** chip. An assistant
-working on the app creates a task for its work, names `LP-<n>` in its commits, moves it to `toTest`
-with what to check, and comments with details.
+working on the app creates a task for its work, names `LP-<n>` in its commits, moves it to `aiTest`
+with what to check, and comments with details. `update_team_task` takes `aiVerdict` (`tested`,
+`blocked`, `cannot`, or `none` to clear it) and `list_team_board` returns it.
 
 ## Roadmap
 

@@ -165,12 +165,25 @@ describe('the team board', () => {
     const stranger = await api.account('stranger');
     api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
     const call = await connector(owner);
-    const made = await call('create_team_task', { title: 'Logged by an assistant', status: 'toTest', epic: 'portal', description: 'Check the picker.' });
+    const made = await call('create_team_task', { title: 'Logged by an assistant', status: 'aiTest', epic: 'portal', description: 'Check the picker.' });
     expect(made.status).toBe(201);
     const ref = String(made.body.result?.['ref']);
     expect((await call('comment_on_team_task', { ref, text: 'Pushed in abc1234.' })).status).toBe(201);
     const read = (await call('get_team_task', { ref })).body.result as unknown as TeamTask;
     expect(read.comments[0]).toMatchObject({ text: 'Pushed in abc1234.', viaAssistant: true });
+    // LP-217: the assistant's test. A verdict is kept as the task moves on, cleared by "none" and
+    // dropped when the task comes back for another test (by an edit or by a drag).
+    expect((await call('update_team_task', { ref, status: 'aiTest', aiVerdict: 'blocked' })).body.result).toMatchObject({ status: 'aiTest', aiVerdict: 'blocked' });
+    expect((await call('update_team_task', { ref, status: 'toTest', aiVerdict: 'tested' })).body.result).toMatchObject({ status: 'toTest', aiVerdict: 'tested' });
+    expect((await call('list_team_board', { status: 'toTest' })).body.result?.['tasks']).toContainEqual(expect.objectContaining({ ref, aiVerdict: 'tested' }));
+    expect((await call('update_team_task', { ref, aiVerdict: 'passed' })).status).toBe(400);
+    expect((await call('update_team_task', { ref, status: 'aiTest' })).body.result).not.toHaveProperty('aiVerdict');
+    await call('update_team_task', { ref, status: 'toTest', aiVerdict: 'cannot' });
+    await api.call(owner, 'POST', `/team/tasks/${ref}/move`, { status: 'aiTest' });
+    expect((await api.call<TeamTask>(owner, 'GET', `/team/tasks/${ref}`)).body.aiVerdict).toBeUndefined();
+    expect((await api.call<TeamTask>(owner, 'PATCH', `/team/tasks/${ref}`, { aiVerdict: 'tested' })).body.aiVerdict).toBe('tested');
+    expect((await call('update_team_task', { ref, aiVerdict: 'none' })).body.result).not.toHaveProperty('aiVerdict');
+    expect((await api.call(owner, 'PATCH', `/team/tasks/${ref}`, { aiVerdict: 'passed' })).status).toBe(400);
     expect((await call('update_team_task', { ref, status: 'done' })).body.result).toMatchObject({ status: 'done' });
     // Priorities: 3 when unset; the assistant and the app can set 1–5, nothing else.
     expect(read.priority).toBe(3);

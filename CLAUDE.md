@@ -155,7 +155,10 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
 - **Every piece of work goes on the team board** (owner, 2026-11-28; spec 049,
   `docs/modules/team.md`). Create or pick up its task (`LP-<n>`) when you start, name `LP-<n>` in
   every commit message so the commit, its CI and its deploys link to it, and when it is pushed move
-  it to **To test** with a short description of what to check. Through the connector's
+  it to **To be tested by AI** (`aiTest`, never straight to To test; LP-217, owner, 2026-12-06) with
+  a short description of what to check. An assistant testing that column sets `aiVerdict`: `tested`
+  or `cannot` and moves the task to To test, `blocked` and leaves it with a comment saying what it
+  needs; a task that fails goes back to To do with a comment. Through the connector's
   `create_team_task` / `update_team_task` / `comment_on_team_task` when it is connected; otherwise
   say in the reply which tasks to create or move.
 - **Every dialog opens like a folder, on `<body>`** (owner, 2026-11-28). Use `Modal` (a dialog

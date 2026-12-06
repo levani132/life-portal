@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: The board has a "To be tested by AI" column
+
+- Finished work waits in a new column before To test. An assistant tests it first and marks the
+  task Tested by AI, AI testing blocked (with a comment saying what it needs) or Can't be tested
+  by AI; the label shows on the card and can be changed in the task.
+
 ## 2026-12-06: Message notifications show the last few messages
 
 - A chat's notification lists its unread messages (up to four) instead of only the newest, with

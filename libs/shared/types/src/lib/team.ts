@@ -1,18 +1,34 @@
 /**
- * Spec 049: the team's board. Tasks move To do → In progress → To test → Testing → Done; a failed
- * test sends one back to To do with a bug linked. Only the developer and accounts in the `team`
- * group see any of it.
+ * Spec 049: the team's board. Tasks move To do → In progress → To be tested by AI → To test →
+ * Testing → Done; a failed test sends one back to To do with a bug linked. Only the developer and
+ * accounts in the `team` group see any of it.
  */
-export const TEAM_TASK_STATUSES = ['todo', 'blocked', 'inProgress', 'toTest', 'testing', 'done'] as const;
+export const TEAM_TASK_STATUSES = ['todo', 'blocked', 'inProgress', 'aiTest', 'toTest', 'testing', 'done'] as const;
 export type TeamTaskStatus = (typeof TEAM_TASK_STATUSES)[number];
 export const TEAM_TASK_STATUS_LABELS: Record<TeamTaskStatus, string> = {
   todo: 'To do',
   /** Waiting on something outside the work itself, usually the task in `blockedBy` (owner, 2026-12-04). */
   blocked: 'Blocked',
   inProgress: 'In progress',
+  /** LP-217: finished work waits here for an assistant's test before a person's (owner, 2026-12-06). */
+  aiTest: 'To be tested by AI',
   toTest: 'To test',
   testing: 'Testing',
   done: 'Done',
+};
+/**
+ * LP-217: what an assistant's test of a task came to. `tested`: it ran the task's checks and they
+ * held (the task moves on to To test). `blocked`: it could test with a change to its environment
+ * or an answer, named in a comment (the task stays in To be tested by AI). `cannot`: nothing would
+ * let it test this (a real phone, a live payment); the task moves on to To test. A task that fails
+ * has no verdict: it goes back to To do with a comment.
+ */
+export const TEAM_AI_VERDICTS = ['tested', 'blocked', 'cannot'] as const;
+export type TeamAiVerdict = (typeof TEAM_AI_VERDICTS)[number];
+export const TEAM_AI_VERDICT_LABELS: Record<TeamAiVerdict, string> = {
+  tested: 'Tested by AI',
+  blocked: 'AI testing blocked',
+  cannot: 'Can’t be tested by AI',
 };
 export const TEAM_TASK_KINDS = ['feature', 'bug', 'test', 'chore'] as const;
 /** Five priorities, 1 the most urgent (owner, 2026-11-30). A task without one counts as 3. */
@@ -86,6 +102,8 @@ export interface TeamTaskSummary {
   kind: TeamTaskKind;
   status: TeamTaskStatus;
   priority: TeamTaskPriority;
+  /** LP-217: how an assistant's test of it ended. Cleared when the task comes back for another test. */
+  aiVerdict?: TeamAiVerdict;
   epicId?: string;
   assignee?: TeamPerson;
   updatedAt: string;
@@ -136,6 +154,8 @@ export interface TeamTaskInput {
   foundInId?: string;
   /** The task this one waits for; null clears it. Setting one moves the task to Blocked. */
   blockedById?: string | null;
+  /** null clears it. */
+  aiVerdict?: TeamAiVerdict | null;
   context?: BugContext;
 }
 
@@ -153,7 +173,7 @@ export interface TeamIntegrations {
 export interface EpicProgress {
   total: number;
   done: number;
-  /** Waiting for a test or being tested. */
+  /** Waiting for a test (an assistant's or a person's) or being tested. */
   testing: number;
   inProgress: number;
 }

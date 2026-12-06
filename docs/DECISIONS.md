@@ -3930,3 +3930,15 @@ cannot sell offer no free week either. When Plus justifies it, a company in a su
 (the US company already considered for Stripe, or an Estonian or UK one) takes a new Play developer
 account and the app is transferred to it; the server side (RevenueCat, `REVENUECAT_GOOGLE_KEY`) is
 ready for that day.
+
+## 2026-12-06: Finished work is tested by an assistant before a person (LP-217)
+
+The board gets a column, To be tested by AI (`aiTest`), before To test, and a task gets
+`aiVerdict` (owner). Everything a person was asked to test had first to be found broken by that
+person; an assistant can run most checks itself, so finished work now goes to `aiTest` and only
+reaches To test as `tested` or `cannot` (nothing would let an assistant test it: a real phone, a
+live payment). `blocked` means a change to the assistant's environment or an answer would let it
+test, so the task stays with a comment. A failed task goes back to To do rather than on to a
+person. The verdict is one stored field, not a general label system: three values with a fixed
+meaning is all the workflow needs, and it is unset when a task comes back for another test so a
+chip never describes older work.

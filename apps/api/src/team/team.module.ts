@@ -28,6 +28,7 @@ import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, V
 import { Model, Types, isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import {
+  TEAM_AI_VERDICTS,
   TEAM_TASK_KINDS,
   TEAM_TASK_PRIORITIES,
   TEAM_TASK_STATUSES,
@@ -36,6 +37,7 @@ import {
   type TeamBoard,
   type TeamEpic,
   type TeamIntegrations,
+  type TeamAiVerdict,
   type TeamPerson,
   type TeamTask,
   type TeamCommitCheck,
@@ -79,6 +81,8 @@ export class TeamTaskRecord {
   /** 1 (urgent) to 5 (someday); absent means 3. */
   @Prop({ type: Number, enum: TEAM_TASK_PRIORITIES }) priority?: TeamTaskPriority;
   @Prop({ type: String, required: true, enum: TEAM_TASK_STATUSES, index: true }) status!: TeamTaskStatus;
+  /** LP-217: how an assistant's test ended. Unset when the task enters `aiTest` again. */
+  @Prop({ type: String, enum: TEAM_AI_VERDICTS }) aiVerdict?: TeamAiVerdict;
   @Prop() epicId?: string;
   @Prop() assigneeId?: string;
   @Prop() reporterId?: string;
@@ -158,6 +162,7 @@ class TaskInputDto {
   @IsOptional() @IsIn(TEAM_TASK_KINDS) kind?: TeamTaskKind;
   @IsOptional() @IsIn(TEAM_TASK_PRIORITIES) priority?: TeamTaskPriority;
   @IsOptional() @IsIn(TEAM_TASK_STATUSES) status?: TeamTaskStatus;
+  @ValidateIf((_, value) => value !== null && value !== undefined) @IsIn(TEAM_AI_VERDICTS) aiVerdict?: TeamAiVerdict | null;
   @ValidateIf((_, value) => value !== null && value !== undefined) @Matches(/^[0-9a-f]{24}$/) epicId?: string | null;
   @ValidateIf((_, value) => value !== null && value !== undefined) @Matches(/^[0-9a-f]{24}$/) assigneeId?: string | null;
   @IsOptional() @Matches(/^[0-9a-f]{24}$/) foundInId?: string;
@@ -333,6 +338,7 @@ export class TeamService implements OnModuleInit {
       status: input.status ?? (input.blockedById ? 'blocked' : 'todo'),
       ...(input.blockedById ? { blockedById: input.blockedById } : {}),
       ...(input.priority ? { priority: input.priority } : {}),
+      ...(input.aiVerdict ? { aiVerdict: input.aiVerdict } : {}),
       ...(input.epicId ? { epicId: input.epicId } : {}),
       ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
       ...(input.foundInId ? { foundInId: input.foundInId } : {}),
@@ -367,7 +373,11 @@ export class TeamService implements OnModuleInit {
     if (status !== undefined && status !== row.status) {
       set['status'] = status;
       set['statusChangedAt'] = new Date();
+      // Back for another AI test: the last one's verdict is about older work.
+      if (status === 'aiTest' && input.aiVerdict === undefined) unset['aiVerdict'] = 1;
     }
+    if (input.aiVerdict === null) unset['aiVerdict'] = 1;
+    else if (input.aiVerdict !== undefined) set['aiVerdict'] = input.aiVerdict;
     for (const field of ['epicId', 'assigneeId'] as const) {
       if (input[field] === null) unset[field] = 1;
       else if (input[field] !== undefined) set[field] = input[field];
@@ -414,7 +424,7 @@ export class TeamService implements OnModuleInit {
           filter: { _id: task._id },
           update:
             String(task._id) === String(row._id) && row.status !== input.status
-              ? { $set: { rank, status: input.status, statusChangedAt: new Date() } }
+              ? { $set: { rank, status: input.status, statusChangedAt: new Date() }, ...(input.status === 'aiTest' ? { $unset: { aiVerdict: 1 } } : {}) }
               : { $set: { rank } },
           // Reordering is not an edit: the other cards keep their "updated" time.
           timestamps: String(task._id) === String(row._id),
@@ -476,7 +486,7 @@ export class TeamService implements OnModuleInit {
     for (const epic of epics) {
       const mine = counts.filter((row) => row._id.epicId === String(epic._id));
       const of = (...statuses: TeamTaskStatus[]) => mine.filter((row) => statuses.includes(row._id.status)).reduce((sum, row) => sum + row.count, 0);
-      out.set(epic.key, { total: of(...TEAM_TASK_STATUSES), done: of('done'), testing: of('toTest', 'testing'), inProgress: of('inProgress') });
+      out.set(epic.key, { total: of(...TEAM_TASK_STATUSES), done: of('done'), testing: of('aiTest', 'toTest', 'testing'), inProgress: of('inProgress') });
     }
     return out;
   }
@@ -671,7 +681,21 @@ export class TeamService implements OnModuleInit {
       if (!epic) throw new BadRequestException(`No epic "${key}".`);
       return String(epic._id);
     };
-    const brief = (task: TeamTask) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority, ...(task.blockedBy ? { blockedBy: task.blockedBy.ref } : {}) });
+    const brief = (task: TeamTask) => ({
+      ref: task.ref,
+      title: task.title,
+      status: task.status,
+      kind: task.kind,
+      priority: task.priority,
+      ...(task.aiVerdict ? { aiVerdict: task.aiVerdict } : {}),
+      ...(task.blockedBy ? { blockedBy: task.blockedBy.ref } : {}),
+    });
+    const aiVerdict = z
+      .enum([...TEAM_AI_VERDICTS, 'none'])
+      .optional()
+      .describe(
+        'How your test of a task in aiTest ended. "tested": you ran its checks and they held; also move it to toTest. "blocked": you could test it with a change to your environment or an answer; leave it in aiTest and comment what you need. "cannot": nothing would let you test it; also move it to toTest. A task that fails gets no verdict: comment what failed and move it to todo. "none" clears it.',
+      );
     const blockedBy = z
       .string()
       .regex(/^(?:(?:LP-)?\d{1,6}|none)$/i, 'A task like LP-12, or "none".')
@@ -691,7 +715,7 @@ export class TeamService implements OnModuleInit {
       {
         name: 'list_team_board',
         description:
-          'The team board (Life Portal’s own development): epics, and tasks with their ref (LP-12), status (todo, blocked, inProgress, toTest, testing, done), kind, epic and, for a blocked one, the task it waits for (blockedBy). Only for the developer and the team. Filter by status or epic key.',
+          'The team board (Life Portal’s own development): epics, and tasks with their ref (LP-12), status (todo, blocked, inProgress, aiTest, toTest, testing, done), kind, epic, aiVerdict (how an assistant’s test ended: tested, blocked, cannot) and, for a blocked one, the task it waits for (blockedBy). Finished work waits in aiTest for an assistant’s test, then in toTest for a person’s. Only for the developer and the team. Filter by status or epic key.',
         shape: { status: status.optional(), epic: epicKey },
         run: async (personId, args) => {
           const board = await this.board(personId);
@@ -701,7 +725,7 @@ export class TeamService implements OnModuleInit {
             epics: board.epics.map((epic) => ({ key: epic.key, name: epic.name })),
             tasks: board.tasks
               .filter((task) => (!args['status'] || task.status === args['status']) && (!epicId || task.epicId === epicId))
-              .map((task) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority, epic: task.epicId ? keyOf.get(task.epicId) : undefined, assignee: task.assignee?.name, blockedBy: task.blockedBy?.ref })),
+              .map((task) => ({ ref: task.ref, title: task.title, status: task.status, kind: task.kind, priority: task.priority, epic: task.epicId ? keyOf.get(task.epicId) : undefined, assignee: task.assignee?.name, aiVerdict: task.aiVerdict, blockedBy: task.blockedBy?.ref })),
           };
         },
       },
@@ -723,7 +747,7 @@ export class TeamService implements OnModuleInit {
       {
         name: 'create_team_task',
         description:
-          'Add a task to the team board. Log every piece of work you do on the app: create it when you start (status inProgress), or when it is done (status toTest), with a short title and what to check in the description. Name its ref (LP-n) in the commit messages so the commits link to it.',
+          'Add a task to the team board. Log every piece of work you do on the app: create it when you start (status inProgress), or when it is done (status aiTest, never toTest: an assistant tests it before a person does), with a short title and what to check in the description. Name its ref (LP-n) in the commit messages so the commits link to it.',
         shape: {
           title: z.string().min(1).max(200),
           description: z.string().max(10_000).optional(),
@@ -750,12 +774,13 @@ export class TeamService implements OnModuleInit {
       },
       {
         name: 'update_team_task',
-        description: 'Change a task: move it (e.g. to toTest when the work is pushed), set its priority, retitle it, rewrite its description, change its epic, or say what it waits for (blockedBy).',
-        shape: { ref, status: status.optional(), priority, title: z.string().min(1).max(200).optional(), description: z.string().max(10_000).optional(), epic: epicKey, blockedBy },
+        description: 'Change a task: move it (to aiTest when the work is pushed, never straight to toTest), record how your test of it ended (aiVerdict), set its priority, retitle it, rewrite its description, change its epic, or say what it waits for (blockedBy).',
+        shape: { ref, status: status.optional(), aiVerdict, priority, title: z.string().min(1).max(200).optional(), description: z.string().max(10_000).optional(), epic: epicKey, blockedBy },
         run: async (personId, args) =>
           brief(
             await this.update(personId, String(args['ref']), {
               ...(args['status'] ? { status: args['status'] as TeamTaskStatus } : {}),
+              ...(args['aiVerdict'] ? { aiVerdict: args['aiVerdict'] === 'none' ? null : (args['aiVerdict'] as TeamAiVerdict) } : {}),
               ...(args['priority'] ? { priority: args['priority'] as TeamTaskPriority } : {}),
               ...(args['title'] ? { title: String(args['title']) } : {}),
               ...(args['description'] !== undefined ? { description: String(args['description']) } : {}),
@@ -829,6 +854,7 @@ function summaryView(
     kind: row.kind,
     status: row.status,
     priority: row.priority ?? 3,
+    ...(row.aiVerdict ? { aiVerdict: row.aiVerdict } : {}),
     ...(row.epicId ? { epicId: row.epicId } : {}),
     ...(row.assigneeId && personOf.get(row.assigneeId) ? { assignee: personOf.get(row.assigneeId) } : {}),
     updatedAt: isoOf(row.updatedAt),
