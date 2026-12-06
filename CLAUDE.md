@@ -361,6 +361,10 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   included, so the promise calls a native "then" that never answers and hangs forever, outside any
   timeout. Keep it in an object (`{ rc: Purchases }`), as `lib/store-purchases.ts` does (LP-71: it
   hung the Plus card and sign-out).
+- **Answer iOS's completion handlers on the main thread.** A notification response's
+  `completionHandler()` called from a Swift `Task` runs on a background thread, and UIKit aborts the
+  app (`_performBlockAfterCATransactionCommitSynchronizes`): the Reply action crashed this way.
+  Hop back with `DispatchQueue.main.async` after any `await`.
 - **The API's port is `API_PORT`, not `PORT`.** `next dev` and `next start` also read `PORT`, so
   a shared value makes whichever app starts second die with `EADDRINUSE`. The web ports are
   pinned to 4200 in `apps/web/project.json` for the same reason. `PORT` remains a fallback for

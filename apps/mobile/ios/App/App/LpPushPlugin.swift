@@ -212,7 +212,9 @@ final class LpPushCenter: NSObject, UNUserNotificationCenterDelegate {
            let conversation = info["replyTo"] as? String {
             Task {
                 await Self.reply(input.userText, to: conversation)
-                completionHandler()
+                // UIKit asserts that this runs on the main thread (LP-214: answering from the
+                // Task's background thread crashed the app right after the reply was sent).
+                DispatchQueue.main.async { completionHandler() }
             }
             return
         }
