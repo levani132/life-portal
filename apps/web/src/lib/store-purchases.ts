@@ -35,7 +35,12 @@ export function storeKey(
       : undefined;
 }
 
-let sdk: Promise<Purchases> | undefined;
+/**
+ * Held in an object, never resolved bare: a Capacitor plugin is a proxy that answers every
+ * property, `then` included, so a promise resolved with it waits forever for a native "then"
+ * that never answers (it hung the plans and sign-out).
+ */
+let sdk: Promise<{ rc: Purchases }> | undefined;
 let signedIn: string | undefined;
 
 /**
@@ -66,12 +71,15 @@ function within<T>(work: Promise<T>, ms = 15_000): Promise<T> {
 }
 
 /** RevenueCat, started once and signed in as this account (before any read or purchase). */
-async function purchases(key: string, userId: string): Promise<Purchases> {
+async function purchases(
+  key: string,
+  userId: string,
+): Promise<{ rc: Purchases }> {
   sdk ??= import('@revenuecat/purchases-capacitor').then(
     async ({ Purchases }) => {
       await within(Purchases.configure({ apiKey: key, appUserID: userId }));
       signedIn = userId;
-      return Purchases;
+      return { rc: Purchases };
     },
   );
   // A start that failed or timed out is tried again next time, not remembered.
@@ -80,7 +88,7 @@ async function purchases(key: string, userId: string): Promise<Purchases> {
     throw error;
   });
   if (signedIn !== userId) {
-    await within(ready.logIn({ appUserID: userId }));
+    await within(ready.rc.logIn({ appUserID: userId }));
     signedIn = userId;
   }
   return ready;
@@ -101,7 +109,7 @@ export async function storePlans(
   key: string,
   userId: string,
 ): Promise<StorePlan[]> {
-  const rc = await purchases(key, userId);
+  const { rc } = await purchases(key, userId);
   const offering = (await within(rc.getOfferings())).current;
   const chosen = [
     ...(offering?.annual
@@ -154,7 +162,7 @@ export async function storeBuy(
   userId: string,
   plan: StorePlan,
 ): Promise<boolean> {
-  const rc = await purchases(key, userId);
+  const { rc } = await purchases(key, userId);
   try {
     await rc.purchasePackage({ aPackage: plan.package });
   } catch (error) {
@@ -168,7 +176,7 @@ export async function storeBuy(
 
 /** "Restore purchases": the store's subscription for this Apple ID or Google account, again. */
 export async function storeRestore(key: string, userId: string): Promise<void> {
-  const rc = await purchases(key, userId);
+  const { rc } = await purchases(key, userId);
   await within(rc.restorePurchases(), 30_000);
   await api.post<BillingStatus>('/billing/store/sync');
 }
@@ -188,6 +196,6 @@ export function storeManageUrl(store: 'apple' | 'google'): string {
 export async function storeSignOut(): Promise<void> {
   if (!sdk || !signedIn) return;
   signedIn = undefined;
-  const rc = await sdk.catch(() => undefined);
-  await rc?.logOut().catch(() => undefined);
+  const ready = await sdk.catch(() => undefined);
+  await ready?.rc.logOut().catch(() => undefined);
 }
