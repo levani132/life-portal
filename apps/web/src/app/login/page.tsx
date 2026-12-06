@@ -70,10 +70,10 @@ export default function LoginPage() {
   return (
     <div className="mx-auto grid min-h-[100dvh] max-w-6xl grid-rows-[auto_1fr_auto] px-5 pt-[var(--top-chrome)]">
       <PublicHeader signIn={false} />
-      <div className="grid items-center gap-10 py-4 lg:grid-cols-[1.25fr_1fr] lg:gap-14">
+      <div className="grid items-center gap-5 py-2 sm:gap-10 sm:py-4 lg:grid-cols-[1.25fr_1fr] lg:gap-14">
         <LandingIntro />
         <div className="mx-auto w-full max-w-sm">
-          <h2 className="mb-3 text-lg font-semibold">Sign in</h2>
+          <h2 className="mb-2 text-lg font-semibold sm:mb-3">Sign in</h2>
         {resetDone && (
           <p role="status" className="card mb-4 p-4 text-sm">
             Your password was changed and every device was signed out. Sign in with the new password.
@@ -88,7 +88,7 @@ export default function LoginPage() {
           </p>
         )}
 
-        <form onSubmit={submit} className="card space-y-4 p-5">
+        <form onSubmit={submit} className="card space-y-3 p-4 sm:space-y-4 sm:p-5">
           {(canGoogle || canApple) && (
             <>
               {canApple && <AppleButton />}
@@ -129,7 +129,8 @@ export default function LoginPage() {
           )}
         </form>
 
-          <p className="mt-4 text-center text-sm text-ink-muted">
+          {/* LP-244: on a phone the header's "Create account" says it; the line would make the page scroll. */}
+          <p className="mt-4 hidden text-center text-sm text-ink-muted sm:block">
             New here?{' '}
             <Link href="/register" className="font-medium text-accent hover:underline">
               Create an account

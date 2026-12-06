@@ -119,7 +119,7 @@ export function LandingIntro() {
         <br />
         all in one place.
       </h1>
-      <p className="mt-4 max-w-md text-base text-ink-muted">
+      <p className="mt-2 max-w-md text-base text-ink-muted sm:mt-4">
         LifePortal keeps your food, your training and your progress together, and lets you show friends the parts you choose.
       </p>
       {/* The collage shows on wide screens only; on a phone its margin alone made the sign-in page

@@ -42,15 +42,27 @@ test('the pricing page is public, with the reseller named', async ({ page }) => 
   await expect(page.getByRole('heading', { name: '7. Free, Plus and paying' })).toBeVisible();
 });
 
-// LP-108: on an iPhone Pro Max installed as an app (956 pt tall, about 68 pt of it the status
-// bar's inset), the sign-in page fits without a scroll.
-test('the sign-in page fits a Pro Max screen without scrolling', async ({ page }) => {
-  await page.setViewportSize({ width: 440, height: 956 - 68 });
-  await page.goto('/login');
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
-  expect(overflow).toBeLessThanOrEqual(0);
-});
+// LP-108, LP-244: installed as an app on an iPhone (the status bar's inset and the bottom bar's taken
+// off), with Apple and Google sign-in offered as in the app, the sign-in page fits without a
+// scroll, from a Pro Max down to a standard iPhone.
+for (const phone of [
+  { name: 'Pro Max', width: 440, height: 956 - 62 - 34 },
+  { name: 'Pro', width: 402, height: 874 - 62 - 34 },
+  { name: 'standard', width: 390, height: 844 - 47 - 34 },
+]) {
+  test(`the sign-in page fits an iPhone ${phone.name} screen without scrolling`, async ({ page }) => {
+    await page.route('**/api/auth/capabilities', (route) =>
+      route.fulfill({ json: { passwordReset: true, emailVerification: true, google: true, apple: { web: true, native: true } } }),
+    );
+    await page.setViewportSize({ width: phone.width, height: phone.height });
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Apple/ })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    if (phone.name === 'Pro') await snap(page, '01-sign-in-pro');
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
 
 // LP-48: sign-up asks for the emailed code, and answers a registered address the same way.
 test('signs up with the code from the email', async ({ page }) => {
