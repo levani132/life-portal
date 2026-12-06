@@ -3899,7 +3899,7 @@ Paddle and the terms name IE Ani Beroshvili. It stays that way for release: Appl
 App Store customers anyway, and converting to an organisation can be done later without losing
 the app. Levan is declared the EU trader under the DSA (in review 2026-12-06), so his name,
 address and phone are shown in EU storefronts. Before Plus is sold in the iPhone app (LP-71, the
-Paid Apps Agreement): the accountant settles how Apple's payouts to him are taxed; a short written
+Paid Apps Agreement): Apple's payouts are income of his own IE (small-business status, 1% of turnover; owner, 2026-12-06), paid to an account in his name; a short written
 agreement (draft: `docs/legal/app-store-publishing-agreement.md`) says he publishes the app for the IE and the data stays the IE's (also the proof if
 Apple asks about the LifePortal brand); and the terms say the iPhone app is published by him for
 the IE (LEGAL_VERSION bumped then). Cost: two names for one product, until a conversion.
