@@ -3942,3 +3942,16 @@ test, so the task stays with a comment. A failed task goes back to To do rather 
 person. The verdict is one stored field, not a general label system: three values with a fixed
 meaning is all the workflow needs, and it is unset when a task comes back for another test so a
 chip never describes older work.
+
+## 2026-12-06: The coach's allowance is metered by price, not raw tokens (spec 058, LP-228)
+
+`chatTokens` counted every input token in full, including the ones read back from the cache at a
+tenth of the price, so a 30k-token answer with several tool rounds used the allowance as if
+nothing were cached and Plus ran out after about 100 messages. It now counts metered tokens: input
+at 1, cache reads and writes at their price ratio to input, output at the model's output/input
+ratio. That is the real cost expressed in input tokens, so the meter and the budget agree, and a
+model change does not need the allowance re-tuned by hand. The conversation itself is cached too
+(a breakpoint on the newest user turn each round), and lookups are capped per answer in code,
+because the instruction to search exercises once with a list was ignored (18 calls in one answer).
+Cards are never capped: an answer that hit the cap can still end in the card it was asked for.
+

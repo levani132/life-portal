@@ -53,6 +53,8 @@ export interface AiTierSettings {
    * about a cent and counts in the month's budget.
    */
   webSearchesPerMessage: number;
+  /** Spec 058: the most database lookups (tool calls) the coach may make for one answer. */
+  lookupsPerAnswer: number;
   /** The month's AI budget in millionths of a dollar: past it, the fallback models. */
   budgetMicros: number;
   features: { mealGuess: boolean; questions: boolean; chat: boolean; labels: boolean };
@@ -113,6 +115,9 @@ export interface AiEconomics {
     /** Recorded AI cost this month, millionths of a dollar. */
     photoCostMicros: number;
     chatCostMicros: number;
+    /** Spec 058: the chat's cost by coach (recorded from 2026-12-06; older chat is in neither). */
+    headCostMicros: number;
+    assistantCostMicros: number;
     /** Per active person. */
     averageCostMicros: number;
     worst5CostMicros: number;

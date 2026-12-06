@@ -8,7 +8,7 @@ import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/me
 import { MealScansService } from '../apps/api/src/nutrition/meal-scans';
 import { StorageService } from '../apps/api/src/storage/storage.module';
 import { CONFIG } from '../apps/api/src/config/configuration';
-import { AiChatService } from '../apps/api/src/ai/ai-chat';
+import { AiChatService, LOOKUP_LIMIT } from '../apps/api/src/ai/ai-chat';
 import type { ChatProvider, ChatTurn } from '../apps/api/src/ai/chat-providers';
 import { startApi, type TestApi } from './harness';
 
@@ -94,7 +94,7 @@ describe('the AI chat', () => {
 
     await settle();
     const usage = await api.db.collection('ai_usage').findOne({ userId: ana.id, month: '2026-12' });
-    expect(usage).toMatchObject({ chatMessages: 2, chatTokens: 5240, chatCostMicros: 620 });
+    expect(usage).toMatchObject({ chatMessages: 2, chatTokens: 5240, chatCostMicros: 620, headCostMicros: 620, assistantCostMicros: 0 });
 
     const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${TODAY}`)).body;
     expect(view.messages).toHaveLength(4);
@@ -125,6 +125,38 @@ describe('the AI chat', () => {
     expect(plus.enabled).toBe(false);
     expect(plus.offerPlus).toBeUndefined();
     expect(plus.limitMessage).not.toMatch(/Plus/);
+  });
+
+  it('caps lookups per answer but never a card, and meters weighted tokens (spec 058)', async () => {
+    const dee = await api.account('dee');
+    const view = (await api.call<AiChatView>(dee, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    await api.call(dee, 'POST', '/ai/chat/consent', { provider: view.provider });
+    const answers: string[] = [];
+    script = async (execute) => {
+      for (let index = 0; index < 12; index += 1) answers.push(await execute('get_day', { day: TODAY }));
+      answers.push(await execute('propose_log', { day: TODAY, slot: 'lunch', items: [] }));
+      return 'ok';
+    };
+    const anthropic = api.app.get(AiChatService).provider('anthropic') as ChatProvider;
+    const openai = api.app.get(AiChatService).provider('openai') as ChatProvider;
+    const stubs = [anthropic.turn, openai.turn];
+    for (const provider of [anthropic, openai]) {
+      provider.turn = async (_model, turn, execute) => {
+        turns.push(turn);
+        return { text: await script(execute), usage: { inputTokens: 20_000, outputTokens: 100, costMicros: 900, meteredTokens: 4000 } };
+      };
+    }
+    try {
+      expect((await api.call(dee, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Check my whole month' })).status).toBe(200);
+    } finally {
+      [anthropic.turn, openai.turn] = stubs;
+    }
+    expect(answers.slice(0, 10).every((answer) => answer !== LOOKUP_LIMIT)).toBe(true);
+    expect(answers.slice(10, 12)).toEqual([LOOKUP_LIMIT, LOOKUP_LIMIT]);
+    expect(answers[12]).not.toBe(LOOKUP_LIMIT);
+    await settle();
+    // The meter counts the price-weighted tokens, not every cached one in full.
+    expect(await api.db.collection('ai_usage').findOne({ userId: dee.id, month: '2026-12' })).toMatchObject({ chatTokens: 4000, chatCostMicros: 900 });
   });
 
   it('uses scans: today’s are in its context, it finds them, looks again, and logs from one (LP-81)', async () => {

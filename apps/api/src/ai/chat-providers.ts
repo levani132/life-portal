@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiEffort, MealGuessModel, MealGuessProvider } from '@life-portal/shared-types';
-import { aiCallCostMicros } from '@life-portal/shared-domain';
+import { aiCallCostMicros, meteredTokens } from '@life-portal/shared-domain';
 import { CONFIG, type AppConfig } from '../config/configuration';
 
 /**
@@ -48,7 +48,8 @@ export interface ChatSource {
 
 export interface ChatTurnResult {
   text: string;
-  usage: { inputTokens: number; outputTokens: number; costMicros: number };
+  /** `meteredTokens` (spec 058): the tokens weighted by price, which the monthly meter counts. */
+  usage: { inputTokens: number; outputTokens: number; costMicros: number; meteredTokens?: number };
   refused?: true;
   /** Pages the answer cited, in order, each once. */
   sources?: ChatSource[];
@@ -99,6 +100,22 @@ const parseArgs = (text: string): unknown => {
   }
 };
 
+/**
+ * Spec 058: the messages with a cache breakpoint on the newest one, when it is the person's turn
+ * (their message or the tool results). Everything up to it is then read from the cache in the next
+ * round. A copy: the stored history is never changed. An assistant turn (a paused search) is left
+ * alone, since server-tool blocks take no breakpoint.
+ */
+export function withCacheBreakpoint(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const last = messages[messages.length - 1];
+  if (!last || last.role !== 'user') return messages;
+  const blocks: Anthropic.ContentBlockParam[] = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : [...last.content];
+  const end = blocks[blocks.length - 1];
+  if (!end) return messages;
+  blocks[blocks.length - 1] = { ...end, cache_control: { type: 'ephemeral' } } as Anthropic.ContentBlockParam;
+  return [...messages.slice(0, -1), { role: 'user', content: blocks }];
+}
+
 @Injectable()
 export class AnthropicChat implements ChatProvider {
   readonly provider = 'anthropic' as const;
@@ -123,7 +140,7 @@ export class AnthropicChat implements ChatProvider {
         ? { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: entry.image } }, { type: 'text', text: entry.text }] }
         : { role: entry.role, content: entry.text },
     );
-    const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0 };
+    const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0, meteredTokens: 0 };
     // LP-126: priced by kind (the fixed brief is cached); `inputTokens` stays every input token.
     const kinds = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
     let searches = 0;
@@ -149,7 +166,9 @@ export class AnthropicChat implements ChatProvider {
           // A history with tool calls must keep the tools defined; the last round only forbids using them.
           // No tools at all (a summary) sends none.
           ...(tools.length ? { tools, ...(last ? { tool_choice: { type: 'none' as const } } : {}) } : {}),
-          messages,
+          // Spec 058: the conversation so far is cached too, so each tool round re-reads it at the
+          // cache price instead of in full.
+          messages: withCacheBreakpoint(messages),
         });
         kinds.inputTokens += response.usage.input_tokens;
         kinds.cacheReadTokens += response.usage.cache_read_input_tokens ?? 0;
@@ -159,6 +178,7 @@ export class AnthropicChat implements ChatProvider {
         usage.outputTokens = kinds.outputTokens;
         searches += response.usage.server_tool_use?.web_search_requests ?? 0;
         usage.costMicros = aiCallCostMicros(model, kinds) + searches * WEB_SEARCH_MICROS;
+        usage.meteredTokens = meteredTokens(model, kinds);
         if (response.container?.id) container = response.container.id;
         if (response.stop_reason === 'refusal') return { text: '', usage, refused: true };
         for (const block of response.content) {
@@ -223,7 +243,7 @@ export class OpenAiChat implements ChatProvider {
           : { role: entry.role, content: entry.text },
       ),
     ];
-    const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0 };
+    const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0, meteredTokens: 0 };
     const openai = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
     for (let round = 0; ; round += 1) {
       const last = round >= CHAT_TOOL_ROUNDS;
@@ -271,6 +291,7 @@ export class OpenAiChat implements ChatProvider {
       const output = body.output ?? [];
       searches += output.filter((item) => item.type === 'web_search_call').length;
       usage.costMicros = aiCallCostMicros(model, openai) + searches * WEB_SEARCH_MICROS;
+      usage.meteredTokens = meteredTokens(model, openai);
       const parts = output.flatMap((item) => (item.type === 'message' ? (item.content ?? []) : []));
       if (parts.some((part) => part.type === 'refusal')) return { text: '', usage, refused: true };
       for (const part of parts) for (const note of part.annotations ?? []) if (note.type === 'url_citation') cited.push(note);

@@ -21,6 +21,22 @@ export interface AiCallTokens {
 }
 
 /**
+ * Spec 058 (phase 1): a call's tokens weighted by what they cost, in input-token equivalents:
+ * fresh input counts once, cache reads and writes at their price share, output at the model's
+ * output/input price ratio. The coach's monthly meter counts these, so caching shows in it.
+ */
+export function meteredTokens(model: Pick<MealGuessModel, 'provider' | 'inputPerMillion' | 'outputPerMillion' | 'cacheRead' | 'cacheWrite'>, tokens: AiCallTokens): number {
+  const cache = { read: model.cacheRead ?? CACHE_PRICES[model.provider].read, write: model.cacheWrite ?? CACHE_PRICES[model.provider].write };
+  const outputWeight = model.inputPerMillion > 0 ? model.outputPerMillion / model.inputPerMillion : 1;
+  return Math.round(
+    Math.max(0, tokens.inputTokens) +
+      Math.max(0, tokens.cacheReadTokens ?? 0) * cache.read +
+      Math.max(0, tokens.cacheWriteTokens ?? 0) * cache.write +
+      Math.max(0, tokens.outputTokens) * outputWeight,
+  );
+}
+
+/**
  * LP-126: what one call cost, in millionths of a dollar, with cached input priced as the provider
  * prices it (`CACHE_PRICES`), not at the full input rate. Integer (principle II).
  */

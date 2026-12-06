@@ -106,17 +106,18 @@ function Settings() {
         <div className="grid gap-3 sm:grid-cols-2">
           {model('photoModel', 'Photo model', 'The meal guess and label reading.')}
           {model('photoFallbackModel', 'Photo fallback', 'Once the month’s budget is spent, or the first provider is off.')}
-          {model('chatModel', 'Chat model')}
-          {model('chatFallbackModel', 'Chat fallback')}
+          {model('chatModel', 'Head coach model', 'Answers while the budget lasts.')}
+          {model('chatFallbackModel', 'Assistant coach model', 'Takes over once the budget is spent.')}
           {number('photosPerMonth', 'Photos a month')}
           {number('photosPerDay', 'Photos a day', 'The spam cap.')}
           {number('followUpsPerDay', 'Free follow-ups a day', 'After answering questions; never counted as photos.')}
           {number('chatMessagesPerDay', 'Chat messages a day')}
-          {number('chatTokensPerMonth', 'Chat tokens a month', 'People see a percentage only.')}
+          {number('chatTokensPerMonth', 'Chat tokens a month', 'Weighted by price: a cached re-read counts as a tenth. People see a percentage only.')}
           {number('maxReplyTokens', 'Longest chat reply (tokens)')}
           {effort('photoEffort', 'Photo thinking', 'More reads small things better, costs more and takes longer.')}
           {effort('chatEffort', 'Chat thinking')}
           {number('webSearchesPerMessage', 'Coach web searches per message', '0 turns web search off. About a cent each, counted in the budget.')}
+          {number('lookupsPerAnswer', 'Lookups per answer', 'Diary and database look-ups the coach may make for one answer (1–30). Cards are not counted.')}
           <Field label="Monthly AI budget ($)" hint={`Past it, the fallback models. Now ${dollars(current.budgetMicros)}.`}>
             <Input inputMode="decimal" value={String(current.budgetMicros / 1_000_000)} onChange={(event) => setTierValue('budgetMicros', Math.max(0, Math.round((Number(event.target.value) || 0) * 1_000_000)))} />
           </Field>

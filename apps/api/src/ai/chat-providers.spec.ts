@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { MEAL_GUESS_MODELS } from '@life-portal/shared-types';
 import type { AppConfig } from '../config/configuration';
-import { AnthropicChat, CHAT_TOOL_ROUNDS, chatSources, OpenAiChat, WEB_SEARCH_MICROS, type ChatTurn } from './chat-providers';
+import { AnthropicChat, CHAT_TOOL_ROUNDS, chatSources, OpenAiChat, WEB_SEARCH_MICROS, withCacheBreakpoint, type ChatTurn } from './chat-providers';
 
 const haiku = MEAL_GUESS_MODELS.find((model) => model.id === 'claude-haiku-5-5')!;
 const luna = MEAL_GUESS_MODELS.find((model) => model.id === 'gpt-6-luna')!;
@@ -42,9 +42,12 @@ describe('the AI coach’s providers (LP-54)', () => {
     expect(requests[0].system).toEqual([{ type: 'text', text: 'fixed', cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'today' }]);
     expect(requests[0].tools?.[0]).toMatchObject({ name: 'get_day', strict: true });
     expect(requests[0].tools?.[1]).toMatchObject({ name: 'propose_workout_plan', strict: false });
-    expect(requests[1].messages.at(-1)).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'protein 92 g' }] });
-    // Every input token is counted (2,600), but the 500 read from the cache cost a tenth (LP-126).
-    expect(result.usage).toEqual({ inputTokens: 2600, outputTokens: 60, costMicros: Math.round(0.1 * (2100 + 500 * 0.1) + 0.5 * 60) });
+    // Spec 058: the newest turn carries a cache breakpoint, so the next round re-reads it cheaply.
+    expect(requests[0].messages.at(-1)).toEqual({ role: 'user', content: [{ type: 'text', text: 'How much protein today?', cache_control: { type: 'ephemeral' } }] });
+    expect(requests[1].messages.at(-1)).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'protein 92 g', cache_control: { type: 'ephemeral' } }] });
+    // Every input token is counted (2,600), but the 500 read from the cache cost a tenth (LP-126);
+    // the meter weighs them the same way, output at five times input (spec 058).
+    expect(result.usage).toEqual({ inputTokens: 2600, outputTokens: 60, costMicros: Math.round(0.1 * (2100 + 500 * 0.1) + 0.5 * 60), meteredTokens: 2100 + 50 + 300 });
   });
 
   it('Anthropic: on the last round the tools stay defined but may not be used', async () => {
@@ -153,5 +156,24 @@ describe('the AI coach’s providers (LP-54)', () => {
   it('keeps only web links, each once, titled by host when untitled', () => {
     expect(chatSources([{ url: 'https://www.a.com/x' }, { url: 'https://www.a.com/x', title: 'again' }, { url: 'ftp://b' }, { url: 'nope' }])).toEqual([{ url: 'https://www.a.com/x', title: 'a.com' }]);
     expect(chatSources([])).toBeUndefined();
+  });
+});
+
+describe('withCacheBreakpoint (spec 058)', () => {
+  it('marks only the last block of the newest user turn, and changes nothing it was given', () => {
+    const messages: Anthropic.MessageParam[] = [
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: 'hello' },
+      { role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] },
+    ];
+    const marked = withCacheBreakpoint(messages);
+    expect(marked[2]).toEqual({ role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b', cache_control: { type: 'ephemeral' } }] });
+    expect(marked[0]).toBe(messages[0]);
+    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] });
+  });
+
+  it('leaves an assistant turn (a paused search) alone', () => {
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'searching' }];
+    expect(withCacheBreakpoint(messages)).toBe(messages);
   });
 });

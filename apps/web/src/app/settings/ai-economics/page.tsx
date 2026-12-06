@@ -44,7 +44,7 @@ function Economics() {
           Estimated revenue {cents(totalRevenue)} · recorded AI cost {dollars(totalCost)} · Anthropic {dollars(data.providers.anthropic)} · OpenAI {dollars(data.providers.openai)}
         </p>
         <div className="overflow-x-auto" data-no-tab-swipe>
-          <table className="w-full min-w-[40rem] text-sm">
+          <table className="w-full min-w-[48rem] text-sm">
             <thead className="text-left text-xs text-ink-faint">
               <tr>
                 <th className="py-1 font-medium">Tier</th>
@@ -54,6 +54,8 @@ function Economics() {
                 <th className="py-1 text-right font-medium">Revenue</th>
                 <th className="py-1 text-right font-medium">Photos</th>
                 <th className="py-1 text-right font-medium">Chat</th>
+                <th className="py-1 text-right font-medium">Head coach</th>
+                <th className="py-1 text-right font-medium">Assistant</th>
                 <th className="py-1 text-right font-medium">Average</th>
                 <th className="py-1 text-right font-medium">Top 5%</th>
               </tr>
@@ -68,6 +70,8 @@ function Economics() {
                   <td className="tabular py-1.5 text-right">{cents(row.revenueCents)}</td>
                   <td className="tabular py-1.5 text-right">{dollars(row.photoCostMicros)}</td>
                   <td className="tabular py-1.5 text-right">{dollars(row.chatCostMicros)}</td>
+                  <td className="tabular py-1.5 text-right">{dollars(row.headCostMicros ?? 0)}</td>
+                  <td className="tabular py-1.5 text-right">{dollars(row.assistantCostMicros ?? 0)}</td>
                   <td className="tabular py-1.5 text-right">{dollars(row.averageCostMicros)}</td>
                   <td className="tabular py-1.5 text-right">{dollars(row.worst5CostMicros)}</td>
                 </tr>

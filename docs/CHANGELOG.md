@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: The coach goes further on the same allowance
+
+- The coach re-reads the conversation from a cache between its steps and counts that at what it
+  costs, so the monthly chat allowance lasts several times longer. It also stops after a set
+  number of lookups for one answer and says what it could not check.
+
 ## 2026-12-06: The board has a "To be tested by AI" column
 
 - Finished work waits in a new column before To test. An assistant tests it first and marks the

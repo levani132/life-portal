@@ -285,6 +285,12 @@ const NUTRITION_TOOLS: ChatTool[] = [
 /** LP-119/120/121: the coach also reads training and proposes training and meal plans. */
 const TOOLS: ChatTool[] = [...NUTRITION_TOOLS, ...TRAINING_TOOLS, ...CARD_TOOLS];
 
+/** Spec 058: what the coach is told once it has used its lookups for one answer. */
+export const LOOKUP_LIMIT = 'Lookup limit reached for this answer: answer with what you have, and say what you could not check.';
+
+/** A tool that makes a card for the person to tap; never counted against the lookup cap. */
+export const isCardTool = (name: string) => name.startsWith('propose_');
+
 /** LP-82: folding older messages into the summary waits until at least this many have left the window. */
 const SUMMARY_BATCH = 16;
 const SUMMARY_SYSTEM =
@@ -472,11 +478,16 @@ export class AiChatService implements OnModuleInit {
     this.progress.set(userId, { steps: [], at: Date.now() });
     try {
       const context = await this.context(userId, today);
+      // Spec 058: lookups are capped per answer (a card is never refused, so a capped answer can
+      // still end in one). Past the cap the model is told in text, never by an error.
+      const lookupCap = grant.settings.lookupsPerAnswer ?? 10;
+      let lookups = 0;
       const ask = (turnHistory: typeof history) =>
         this.providers[model.provider].turn(
           model,
           { system: SYSTEM, context, history: turnHistory, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort, webSearches: grant.settings.webSearchesPerMessage ?? 0 },
-          (name, input) => {
+          async (name, input) => {
+            if (!isCardTool(name) && ++lookups > lookupCap) return LOOKUP_LIMIT;
             used.push(name);
             const label = stepLabel(name, input);
             const steps = this.progress.get(userId)?.steps ?? [];
@@ -496,7 +507,7 @@ export class AiChatService implements OnModuleInit {
         ]);
         // Made now: the first answer is true and says it best. Not made: the second says why.
         const onlyEarlier = /^ok\.?$/i.test(retry.text.trim());
-        result = { ...retry, ...(first.sources && !retry.sources ? { sources: first.sources } : {}), searches: (first.searches ?? 0) + (retry.searches ?? 0), text: cards.length || onlyEarlier ? first.text : retry.text, usage: { inputTokens: first.usage.inputTokens + retry.usage.inputTokens, outputTokens: first.usage.outputTokens + retry.usage.outputTokens, costMicros: first.usage.costMicros + retry.usage.costMicros } };
+        result = { ...retry, ...(first.sources && !retry.sources ? { sources: first.sources } : {}), searches: (first.searches ?? 0) + (retry.searches ?? 0), text: cards.length || onlyEarlier ? first.text : retry.text, usage: { inputTokens: first.usage.inputTokens + retry.usage.inputTokens, outputTokens: first.usage.outputTokens + retry.usage.outputTokens, costMicros: first.usage.costMicros + retry.usage.costMicros, ...(first.usage.meteredTokens !== undefined || retry.usage.meteredTokens !== undefined ? { meteredTokens: (first.usage.meteredTokens ?? first.usage.inputTokens + first.usage.outputTokens) + (retry.usage.meteredTokens ?? retry.usage.inputTokens + retry.usage.outputTokens) } : {}) } };
         if (!cards.length && !onlyEarlier && claimsCard(result.text)) result = { ...result, text: `${result.text}\n\n(No card was made this time. Ask again and I will try once more.)` };
       }
       // Which tools ran, by name only: never an input, a result or the person.

@@ -79,6 +79,9 @@ export class AiUsageRow {
   @Prop({ default: 0 }) chatTokens!: number;
   @Prop({ default: 0 }) photoCostMicros!: number;
   @Prop({ default: 0 }) chatCostMicros!: number;
+  /** Spec 058: the chat's cost split by coach (the tier's chat model is the head coach, anything else the assistant). */
+  @Prop({ default: 0 }) headCostMicros!: number;
+  @Prop({ default: 0 }) assistantCostMicros!: number;
   @Prop({ default: 0 }) failures!: number;
   /** Days this month the person reached the daily photo cap. */
   @Prop({ default: 0 }) capDays!: number;
@@ -147,6 +150,7 @@ const PLUS: AiTierSettings = {
   photoEffort: 'low',
   chatEffort: 'low',
   webSearchesPerMessage: 3,
+  lookupsPerAnswer: 10,
   budgetMicros: 1_000_000,
   features: { mealGuess: true, questions: true, chat: true, labels: true },
 };
@@ -239,6 +243,7 @@ export function checkAiSettings(input: AiSettings): AiSettings {
       photoEffort: effort(row.photoEffort, `${tier}.photoEffort`),
       chatEffort: effort(row.chatEffort, `${tier}.chatEffort`),
       webSearchesPerMessage: int(row.webSearchesPerMessage ?? 0, 0, 5, `${tier}.webSearchesPerMessage`),
+      lookupsPerAnswer: int(row.lookupsPerAnswer ?? PLUS.lookupsPerAnswer, 1, 30, `${tier}.lookupsPerAnswer`),
       budgetMicros: int(row.budgetMicros, 0, 100_000_000, `${tier}.budgetMicros`),
       features: {
         mealGuess: row.features?.mealGuess !== false,
@@ -421,7 +426,7 @@ export class AiCoreService implements OnModuleInit {
       value = defaultAiSettings(typeof legacy?.['model'] === 'string' ? legacy['model'] : undefined);
     }
     // Settings saved before a field existed get its default.
-    value = { ...value, plusYearPriceCents: value.plusYearPriceCents ?? { ...PLUS_PRICE_DEFAULT.year }, tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier, { photoEffort: 'low', chatEffort: 'low', webSearchesPerMessage: tier === 'free' ? 0 : PLUS.webSearchesPerMessage, ...value!.tiers[tier] }])) as AiSettings['tiers'] };
+    value = { ...value, plusYearPriceCents: value.plusYearPriceCents ?? { ...PLUS_PRICE_DEFAULT.year }, tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier, { photoEffort: 'low', chatEffort: 'low', webSearchesPerMessage: tier === 'free' ? 0 : PLUS.webSearchesPerMessage, lookupsPerAnswer: PLUS.lookupsPerAnswer, ...value!.tiers[tier] }])) as AiSettings['tiers'] };
     this.cache = { at: Date.now(), value };
     return value;
   }
@@ -527,7 +532,7 @@ export class AiCoreService implements OnModuleInit {
    * After a call: counts and cost for the person (month and day), the no-person daily totals,
    * and a usage warning when one is due. Never awaited by the feature; never throws.
    */
-  async record(userId: string, today: string, feature: AiFeature, model: MealGuessModel, usage: { inputTokens: number; outputTokens: number; costMicros: number }, failed = false): Promise<void> {
+  async record(userId: string, today: string, feature: AiFeature, model: MealGuessModel, usage: { inputTokens: number; outputTokens: number; costMicros: number; meteredTokens?: number }, failed = false): Promise<void> {
     try {
       const tier = await this.tierOf(userId, today);
       const month = monthOf(today);
@@ -535,8 +540,11 @@ export class AiCoreService implements OnModuleInit {
       const dayInc: Record<string, number> = {};
       if (failed) inc['failures'] = 1;
       else if (feature === 'chat' || feature === 'summary') {
-        inc['chatTokens'] = usage.inputTokens + usage.outputTokens;
+        // Spec 058: tokens weighted by price, so a cached re-read counts as what it costs.
+        inc['chatTokens'] = usage.meteredTokens ?? usage.inputTokens + usage.outputTokens;
         inc['chatCostMicros'] = usage.costMicros;
+        const settings = (await this.settings()).tiers[tier];
+        inc[model.id === settings.chatModel ? 'headCostMicros' : 'assistantCostMicros'] = usage.costMicros;
         if (feature === 'chat') {
           inc['chatMessages'] = 1;
           dayInc['chatMessages'] = 1;
@@ -658,6 +666,8 @@ export class AiCoreService implements OnModuleInit {
         revenueCents: paid.reduce((sum, row) => sum + netRevenueCents(settings.plusPriceCents.usd, row.plus!.source), 0),
         photoCostMicros: rows.reduce((sum, row) => sum + row.photoCostMicros, 0),
         chatCostMicros: rows.reduce((sum, row) => sum + row.chatCostMicros, 0),
+        headCostMicros: rows.reduce((sum, row) => sum + (row.headCostMicros ?? 0), 0),
+        assistantCostMicros: rows.reduce((sum, row) => sum + (row.assistantCostMicros ?? 0), 0),
         averageCostMicros: rows.length ? Math.round(costs.reduce((a, b) => a + b, 0) / rows.length) : 0,
         worst5CostMicros: costs.length ? costs[Math.min(costs.length - 1, Math.floor(costs.length * 0.05))] : 0,
       };

@@ -1,4 +1,4 @@
-import { aiCallCostMicros, cleanLabelReading, cleanLeftovers, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, leftoversPrompt, mealGuessCostMicros } from './meal-guess';
+import { aiCallCostMicros, meteredTokens, cleanLabelReading, cleanLeftovers, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, leftoversPrompt, mealGuessCostMicros } from './meal-guess';
 
 describe('meal guess (spec 052)', () => {
   it('prices a call in millionths of a dollar from the tokens used', () => {
@@ -148,5 +148,17 @@ describe('aiCallCostMicros (LP-126)', () => {
   });
   it('is the old price with no cache at all', () => {
     expect(aiCallCostMicros(haiku, { inputTokens: 1234, outputTokens: 99 })).toBe(mealGuessCostMicros(haiku, 1234, 99));
+  });
+});
+
+describe('meteredTokens (spec 058)', () => {
+  const haiku = { provider: 'anthropic' as const, inputPerMillion: 1, outputPerMillion: 5 };
+  it('weighs cache reads, writes and output by their price', () => {
+    expect(meteredTokens(haiku, { inputTokens: 1000, cacheReadTokens: 10_000, cacheWriteTokens: 2000, outputTokens: 500 })).toBe(1000 + 1000 + 2500 + 2500);
+  });
+  it('counts a cached re-read far below a fresh one', () => {
+    const fresh = meteredTokens(haiku, { inputTokens: 30_000, outputTokens: 0 });
+    const cached = meteredTokens(haiku, { inputTokens: 2000, cacheReadTokens: 28_000, outputTokens: 0 });
+    expect(cached).toBeLessThan(fresh / 4);
   });
 });

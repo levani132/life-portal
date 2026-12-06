@@ -27,7 +27,8 @@ Developer-only (`GET/PUT /ai/admin/settings`, `@AsPerson`). Per tier (`AiTierSet
 `budgetMicros`, `photoEffort` and `chatEffort` (`low`/`medium`/`high`: how hard the model
 thinks; settings saved before these existed read as `low`), `webSearchesPerMessage` (LP-205: 0–5
 web searches the coach may run for one message; 0 = none; saved settings without it read as 3,
-Free as 0) and `features { mealGuess, questions,
+Free as 0), `lookupsPerAnswer` (spec 058: 1–30 tool calls the coach may make for one answer,
+cards not counted; saved settings without it read as 10) and `features { mealGuess, questions,
 chat, labels }`. Global: `providers.<p>
 { enabled, monthlyCapMicros }`, `trialDays`, `plusYearPriceCents { usd, eur }` (LP-91, shown to buyers), `plusPriceCents { usd, eur }` (for the economics page
 only). Read through a 30-second cache, so a save applies within half a minute without a deploy.
@@ -126,6 +127,15 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   8,000 characters, at most 24 messages, starting with the person's) → up to 5 rounds of tool
   calls → the answer. `record('chat')` with the summed tokens and cost; a failed turn stores
   nothing and costs the person nothing. Both messages are stored only after an answer.
+- **Cost (spec 058, phase 1)**: on Anthropic, besides the fixed instructions, the newest user
+  turn (the message or the tool results) carries a cache breakpoint each round
+  (`withCacheBreakpoint()`), so the next round re-reads the conversation at the cache price.
+  `chatTokens` counts **metered** tokens (`meteredTokens()` in the domain lib): plain input at 1,
+  cache reads and writes at their price ratio, output at output/input price; the admin's
+  "Chat tokens a month" is in those units. A tool call past the tier's `lookupsPerAnswer` is
+  answered with `LOOKUP_LIMIT` (text, never an error); `propose_*` card tools are never counted.
+  `record()` splits the chat's cost into `headCostMicros` (the tier's `chatModel`) and
+  `assistantCostMicros` (anything else), shown per tier on the economics page.
 - **Providers**: `AnthropicChat` (official SDK, manual tool loop, strict tools, effort `low`) and
   `OpenAiChat` (Responses API, function tools, `store: false`, encrypted reasoning passed back
   between rounds). On the last round `tool_choice` is `none` (the tools stay defined, as a history with tool calls requires), so the model must answer.
