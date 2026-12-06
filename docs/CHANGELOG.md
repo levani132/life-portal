@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Signing out clears the app icon's number
+
+- The app icon no longer keeps the signed-out account's unread count. From the next app build,
+  that account's notifications are also removed from the phone's notification list.
+
 ## 2026-12-06: Your credits in the coach's menu
 
 - Tapping the coach's name at the top of the chat now also shows your credits (this month's and

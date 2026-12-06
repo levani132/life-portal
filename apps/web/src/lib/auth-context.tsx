@@ -14,7 +14,7 @@ import {
 } from 'react';
 import type { AuthSession, SignupPending, User } from '@life-portal/shared-types';
 import { api, ApiError, NetworkError, tokens } from './api';
-import { unregisterThisDevice } from './push';
+import { setBadge, unregisterThisDevice } from './push';
 import { forgetShownChats } from './chat-memory';
 import { storeSignOut } from './store-purchases';
 import { endsSession } from './load-error';
@@ -180,6 +180,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void clearNativeOutbox();
     // LP-143: the widgets stop showing this account's numbers.
     clearWidgets();
+    // The app icon's number was this account's unread count: it goes with the account.
+    setBadge(0);
     forgetKeptInMemory();
     forgetShownChats();
     forgetPresence();

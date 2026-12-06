@@ -70,11 +70,20 @@ public class LpPushPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Sign-out: no more notifications for this account, and none of its old ones or its icon
+    /// number left on the phone for whoever signs in next.
     @objc func unregister(_ call: CAPPluginCall) {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllDeliveredNotifications()
         DispatchQueue.main.async {
             UIApplication.shared.unregisterForRemoteNotifications()
             LpPushCenter.shared.forget()
-            call.resolve()
+            if #available(iOS 16.0, *) {
+                center.setBadgeCount(0) { _ in DispatchQueue.main.async { call.resolve() } }
+            } else {
+                UIApplication.shared.applicationIconBadgeNumber = 0
+                call.resolve()
+            }
         }
     }
 

@@ -260,3 +260,11 @@ was not sent (`no access`, `skipped (<shouldNotify reason>)`, `skipped (cannot s
 `skipped (suppressed, e.g. chat open)`, `no devices`, `collapsed into a recent one`) or, per
 device, the platform and the push service's answer (`fcm ok`, `apns gone`, `web failed`). It never
 holds an account, a device or any text, like the error log.
+
+## Signing out (LP-242)
+
+Sign-out (`forget()` in `auth-context.tsx`) sets the app icon badge to 0, since it was the
+account's unread count. The native `LpPush.unregister()` also removes every delivered
+notification and the badge on iOS, and cancels all notifications on Android, so nothing of the
+account stays on the phone for whoever signs in next.
+

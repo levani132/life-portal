@@ -112,6 +112,8 @@ class LpPushPlugin : Plugin() {
     /** Sign-out: this phone's token stops working; the next sign-in gets a new one. */
     @PluginMethod
     fun unregister(call: PluginCall) {
+        // Sign-out: this account's notifications (and the launcher's count from them) go too.
+        NotificationManagerCompat.from(context).cancelAll()
         if (!configured()) return call.resolve()
         FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { call.resolve() }
     }
