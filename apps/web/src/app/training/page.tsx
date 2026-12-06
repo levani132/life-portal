@@ -120,7 +120,7 @@ function Training() {
                 onClick={() => setTab(item.id)}
               >
                 <Icon className="h-4 w-4" aria-hidden />
-                <span className="truncate">{item.label}</span>
+                <span className="max-w-full text-center">{item.label}</span>
               </button>
             );
           })}

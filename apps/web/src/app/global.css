@@ -1265,3 +1265,15 @@ p a:not([class*='btn']) {
   text-underline-offset: 2px;
   text-decoration-thickness: 1px;
 }
+
+/*
+ * LP-207: with a large text size a tab's word no longer fits its share of the strip. It breaks
+ * onto a second line (hyphenated where the language allows) instead of running into the next
+ * tab. At the usual sizes nothing changes: only a word too wide for its tab is broken.
+ */
+.glass-tabs [role='tab'],
+.glass-tabs [aria-pressed] {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  line-height: 1.15;
+}

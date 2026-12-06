@@ -90,7 +90,7 @@ export function FoodHero({
               <Utensils className="h-3.5 w-3.5" />
               {day === today ? 'Today' : relativeDays(today, day)}
             </p>
-            <p className="truncate text-sm font-semibold">{formatDay(day)}</p>
+            <p className="break-words text-sm font-semibold">{formatDay(day)}</p>
           </div>
           {day !== today && (
             <button

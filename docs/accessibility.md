@@ -33,10 +33,11 @@ Any violation fails CI. Two rules are off, each for a reason:
   warning, danger, information, highlight, fresh; chat bubbles, badges, pills) is 2.0–4.2:1.
   v0 is not changed (themes.md); the fix is a preset or the active theme, and tightening
   `READABILITY_PAIRS` so the editor refuses it.
-- **Larger Text above 130%**: measured at 160% and 200% at phone width. No screen scrolls
-  sideways, but segmented tabs overlap (Friends, Training's sections, Food's Today/Foods/You),
-  and headings and stat tiles cut off ("A fresh …", the workout time tile). Needs tab rows that
-  scroll sideways and headings that wrap, then raising `MAX_SCALE` in `lib/text-scale.ts`.
+- **Larger Text above 130%**: measured at 160% and 200% at phone width (no screen scrolls
+  sideways). Fixed: a tab's word that no longer fits breaks onto a second line instead of running
+  into the next tab (`.glass-tabs`), and Training's weekly card and Food's date wrap instead of
+  cutting off. Still to do: the rest of the screens at 200% (sheets, the workout, chats), then
+  raising `MAX_SCALE` in `lib/text-scale.ts` (the cap is still 130%).
 - **VoiceOver, TalkBack and Voice Control** through the common tasks, on phones: reading order,
   focus after a dialog, live announcements (rest timer, saved/failed), the sortable grid, macro
   rings and swipe gestures (an alternative for each).

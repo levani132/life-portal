@@ -101,7 +101,7 @@ export function TrainingHeroView({
               {data?.openSessionId ? <Zap className="h-3.5 w-3.5" /> : <Flame className="h-3.5 w-3.5" />}
               This week
             </p>
-            <p className="mt-1 truncate text-base font-semibold sm:text-lg">{line}</p>
+            <p className="mt-1 break-words text-base font-semibold sm:text-lg">{line}</p>
           </div>
           {action}
         </div>
@@ -139,7 +139,7 @@ function LevelBar({ data, onRanks }: { data: Pick<TrainingLevel, 'level' | 'xpIn
         <span className="flex items-center gap-1.5 font-bold">
           <Star className="h-4 w-4 text-white/80" aria-hidden /> Level {data.level}
         </span>
-        <span className="truncate text-[11px] tabular-nums text-white/80">
+        <span className="break-words text-[11px] tabular-nums text-white/80">
           {toNext} XP to level {data.level + 1}
         </span>
       </div>
@@ -171,8 +171,8 @@ function Stat({ icon, value, label }: { icon: React.ReactNode; value: string; la
       <dt className="sr-only">{label}</dt>
       <dd>
         <span className="flex items-center gap-1 text-white/80">{icon}</span>
-        <span className="mt-1 block truncate text-xl font-bold tabular-nums leading-tight">{value}</span>
-        <span className="block truncate text-[11px] text-white/80">{label}</span>
+        <span className="mt-1 block break-words text-xl font-bold tabular-nums leading-tight">{value}</span>
+        <span className="block break-words text-[11px] leading-tight text-white/80">{label}</span>
       </dd>
     </div>
   );

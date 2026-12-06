@@ -238,7 +238,7 @@ function Nutrition() {
                 )}
               >
                 <Icon className="h-4 w-4" aria-hidden />
-                <span className="truncate">{option.label}</span>
+                <span className="max-w-full text-center">{option.label}</span>
               </button>
             );
           })}
