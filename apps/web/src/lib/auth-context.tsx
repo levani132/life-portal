@@ -229,6 +229,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** The signed-in person, or undefined outside the provider (a page or test without sign-in). */
+export function useSignedInUser(): User | undefined {
+  return useContext(AuthContext)?.user ?? undefined;
+}
+
 export function useAuth(): AuthState {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth must be used inside <AuthProvider>');

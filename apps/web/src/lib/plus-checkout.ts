@@ -9,7 +9,7 @@ import type {
   StoreSubscription,
 } from '@life-portal/shared-types';
 import { api } from './api';
-import { useAuth } from './auth-context';
+import { useSignedInUser } from './auth-context';
 import { revalidate, useApi } from './hooks';
 import { openPaddleCheckout } from './paddle';
 import { isNativeApp, nativePlatform } from './native';
@@ -89,7 +89,7 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
   const read = useApi<BillingStatus>('/billing', {
     refreshInterval: options?.poll ? 3000 : 0,
   });
-  const userId = useAuth().user?.id;
+  const userId = useSignedInUser()?.id;
   // LP-70/LP-71: inside an app the stores allow only their own payments: Plus is sold there
   // through RevenueCat where its key is set, and never through Paddle or a link to the web.
   const key = storeKey(read.data);
@@ -119,11 +119,11 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
   );
   const chosen =
     billing && !store
-      ? (currency ?? likelyCurrency(billing.prices))
+      ? (currency ?? likelyCurrency(billing.prices ?? {}))
       : undefined;
   const others =
     billing && !store
-      ? (Object.keys(billing.prices) as BillingCurrency[]).filter(
+      ? (Object.keys(billing.prices ?? {}) as BillingCurrency[]).filter(
           (each) => each !== chosen,
         )
       : [];
@@ -145,7 +145,7 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
       ? Math.round(storeMonth.package.product.price * 100)
       : undefined
     : billing && chosen
-      ? billing.prices[chosen]
+      ? billing.prices?.[chosen]
       : undefined;
   const interval: BillingInterval =
     yearCents == null ? 'month' : (picked ?? 'year');
