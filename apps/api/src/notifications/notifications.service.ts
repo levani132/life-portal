@@ -387,7 +387,9 @@ export class NotificationsService {
         ? null
         : this.graph.between(event.actorId, event.recipientId),
     ]);
-    if (!recipientAccess || !actorAccess) return;
+    // One line per notification says what became of it: a reason or the platforms, never a person.
+    const outcome = (what: string) => this.logger.log(`Push ${event.type}: ${what}`);
+    if (!recipientAccess || !actorAccess) return outcome('no access');
     const skip = shouldNotify({
       event,
       prefs: prefs ?? undefined,
@@ -397,14 +399,14 @@ export class NotificationsService {
       connection,
       selfAllowed: def.selfAllowed,
     });
-    if (skip) return;
-    if (def.canStillSee && !(await def.canStillSee(event))) return;
-    if (def.suppress && (await def.suppress(event))) return;
+    if (skip) return outcome(`skipped (${skip})`);
+    if (def.canStillSee && !(await def.canStillSee(event))) return outcome('skipped (cannot see)');
+    if (def.suppress && (await def.suppress(event))) return outcome('skipped (suppressed, e.g. chat open)');
     // Spec 040: a page's notifications go to its managers' devices, labelled as the page's.
     // A page run with AI hears nothing on its manager's phone about what other pages do to it:
     // with many such pages reacting to each other that would be hundreds a day. What a person
     // does still arrives, and the page's Activity lists everything.
-    if (page?.aiManaged && (await this.pageOf?.(event.actorId))) return;
+    if (page?.aiManaged && (await this.pageOf?.(event.actorId))) return outcome('skipped (page to AI page)');
     let holders = page ? page.managers.filter((id) => id !== event.actorId) : [event.recipientId];
     // A page's notification reaches a manager who has notifications on, and that type on.
     const managerPrefs = page && holders.length ? await this.preferences.find({ userId: { $in: holders } }).lean() : [];
@@ -422,9 +424,9 @@ export class NotificationsService {
       const quiet = new Set(managerPrefs.filter((row) => row.pagesWhileActing?.includes(event.recipientId)).map((row) => row.userId));
       devices = devices.filter((device) => !quiet.has(device.userId) || device.actingAs === event.recipientId);
     }
-    if (!devices.length) return;
+    if (!devices.length) return outcome('no devices');
     const others = await this.collapse(event, def.collapseKey(event), def.windowMs);
-    if (others === null) return;
+    if (others === null) return outcome('collapsed into a recent one');
     await this.sendToDevices(devices, event, def, prefs ?? undefined, others, page ? { id: event.recipientId, name: page.name } : undefined);
   }
 
@@ -457,6 +459,7 @@ export class NotificationsService {
         // A person's own message can be answered from the notification; a page's needs the app.
         const replyTo = event.type === 'message' && !page ? event.targetId : undefined;
         const result = await this.sender.send(device, payload, notificationChannel(event.type), replyTo);
+        this.logger.log(`Push ${event.type}: ${device.platform ?? 'web'} ${result}`);
         if (result === 'gone')
           await this.devices.deleteOne({ _id: device._id, endpoint: device.endpoint });
         else if (result === 'ok')

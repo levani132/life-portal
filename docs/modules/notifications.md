@@ -252,3 +252,11 @@ See [pages](pages.md).
 - Web: Menu → Manage pages → the page (`/settings/pages/:id`), "Notifications".
 - Tested in `integration/page-notifications.integration.ts`.
 
+
+## What became of a notification (LP-214)
+
+`deliver()` logs one line per notification: `Push <type>: <outcome>`. The outcome is a reason it
+was not sent (`no access`, `skipped (<shouldNotify reason>)`, `skipped (cannot see)`,
+`skipped (suppressed, e.g. chat open)`, `no devices`, `collapsed into a recent one`) or, per
+device, the platform and the push service's answer (`fcm ok`, `apns gone`, `web failed`). It never
+holds an account, a device or any text, like the error log.
