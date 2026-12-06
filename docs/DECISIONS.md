@@ -3919,3 +3919,14 @@ build, so turning sales on is a Render change. In the apps the store's free tria
 free week (and uses it up); without the store's trial no "free week" is offered there, because a
 purchase would charge at once. A store subscription cannot be cancelled by us, so deleting the
 account warns instead of cancelling, and asks RevenueCat to forget the person.
+
+## 2026-12-06: The Android app sells nothing for now (LP-71)
+
+Google Play has no merchant registration in Georgia (developer registration only), so the IE that
+publishes the Android app cannot sell Plus through Play billing, and Play forbids steering to the
+web purchase from inside the app. Android launches free: Plus is sold on the web (Paddle) and in the
+iPhone app (Apple pays individuals in Georgia), and web Plus works in the Android app. Apps that
+cannot sell offer no free week either. When Plus justifies it, a company in a supported country
+(the US company already considered for Stripe, or an Estonian or UK one) takes a new Play developer
+account and the app is transferred to it; the server side (RevenueCat, `REVENUECAT_GOOGLE_KEY`) is
+ready for that day.

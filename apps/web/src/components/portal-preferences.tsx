@@ -541,10 +541,10 @@ function SetupTrial({ onStarted }: { onStarted: () => void }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (!plan.data || !checkout.settled) return <Spinner />;
   // In the app the store's free trial is the free week; without it setup simply carries on.
-  if (checkout.store && !checkout.trialOffered) {
+  if (!checkout.trialOffered) {
     return (
       <p className="card p-5 text-sm text-ink-muted">
-        Plus is in Menu → AI this month whenever you want it.
+        {checkout.store ? 'Plus is in Menu → AI this month whenever you want it.' : 'Carry on: Free keeps all your tracking.'}
       </p>
     );
   }

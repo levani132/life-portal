@@ -59,7 +59,7 @@ export function TrialCard({
   const price = withCard ? checkout.price : undefined;
   const error = action.error ?? checkout.error;
   // In the app the store decides who gets its free trial: without it, there is no free week to offer.
-  if (checkout.settled && checkout.store && !checkout.trialOffered) return null;
+  if (checkout.settled && !checkout.trialOffered) return null;
   return (
     <section className="card space-y-2 p-5" aria-label="Free week of Plus">
       <p className="flex items-center gap-2 font-semibold">

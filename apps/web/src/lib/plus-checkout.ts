@@ -250,9 +250,11 @@ export function usePlusCheckout(options?: { poll?: boolean }) {
     store,
     /**
      * Whether "Start my free week" can mean what it says: on the web always; in the app only when
-     * the store will give this person its free trial on the chosen plan (one per Apple ID).
+     * the store will give this person its free trial on the chosen plan (one per Apple ID). An app
+     * that cannot sell (Android: Google Play has no merchants in Georgia; LP-71) offers none, since
+     * the server refuses the week without a card while payments are set up.
      */
-    trialOffered: !store || !!storePlan?.trialDays,
+    trialOffered: store ? !!storePlan?.trialDays : !isNativeApp(),
     /** The store's free trial in days, on the chosen plan. */
     storeTrialDays: storePlan?.trialDays,
     /** "Restore purchases", required by Apple: a subscription bought on this Apple ID or Google account. */

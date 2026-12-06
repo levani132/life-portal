@@ -237,6 +237,17 @@ used (`markTrialUsed`), so one account never gets both.
 - **Deleting the account** asks RevenueCat to delete the subscriber (best effort), but cannot
   cancel a store subscription: the deletion page warns while one renews.
 
+### Google Play: not possible from Georgia (2026-12-06)
+
+Google Play supports **developer** registration in Georgia but not **merchant** registration
+(Play Console Help, "Supported locations for developer and merchant registration"), so the
+Android app, published by the Georgian IE, cannot sell anything through Play billing, and Google's
+payments policy forbids pointing to the web purchase from inside it. The Android app therefore sells
+nothing (no `REVENUECAT_GOOGLE_KEY`) and offers no free week (`trialOffered` is false in an app
+that cannot sell: the server refuses the week without a card while Paddle is set up). Plus bought
+on the web works in it. The way out is a company in a supported country holding a new Play
+developer account, with the app transferred to it (DECISIONS 2026-12-06).
+
 ### Setting it up (owner)
 
 1. **App Store Connect** (needs the Paid Apps Agreement with bank and tax details: Business):
