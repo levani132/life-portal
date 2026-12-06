@@ -6,6 +6,7 @@ import type { AssistantOverview, AssistantPageStatus, AssistantUpcoming, Assista
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { Avatar } from '../../../components/avatar';
 import { OfficialMark } from '../../../components/follow';
+import { CreatePageButton } from '../../../components/identity-switcher';
 import { ErrorNote, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { revalidate, useAction, useApi } from '../../../lib/hooks';
@@ -75,7 +76,12 @@ function PagesOverview() {
       <ComingUp />
       <h2 className="mb-2 text-sm font-semibold">Pages</h2>
       {pages.length === 0 ? (
-        <p className="text-sm text-ink-muted">You have no pages yet.</p>
+        <div className="card space-y-3 p-5">
+          <p className="text-sm text-ink-muted">
+            You have no pages yet. A page posts as a brand, a coach or a club, and you can switch to it from the top of Menu.
+          </p>
+          <CreatePageButton />
+        </div>
       ) : (
         <ul className="card divide-y divide-border">
           {pages.map((page) => (

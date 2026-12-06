@@ -1,6 +1,7 @@
 'use client';
 import { GlassPill } from './glass-pill';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useApi } from '../lib/hooks';
 import type { ConnectionList, PeoplePage } from '@life-portal/shared-types';
 import { PersonCard, useSocialApi } from './social';
 import { ErrorNote, Spinner } from './ui';
@@ -16,6 +17,12 @@ export function Friends() {
   const page = !!actingPageId();
   const [kind, setKind] = useState<ConnectionList>(page ? 'blocked' : 'friends');
   const [skip, setSkip] = useState(0);
+  // LP-234: a link about waiting requests ("1 new") opens on Requests, and that tab says how many.
+  const requests = useApi<{ count: number; more: boolean }>(page ? null : '/social/requests/count');
+  useEffect(() => {
+    if (!page && new URLSearchParams(window.location.search).get('tab') === 'requests') setKind('incoming');
+  }, [page]);
+  const waiting = requests.data?.count ? `${requests.data.count}${requests.data.more ? '+' : ''}` : undefined;
   const result = useSocialApi<PeoplePage>(
     `/social/connections?kind=${kind}&skip=${skip}`,
   );
@@ -40,6 +47,11 @@ export function Friends() {
             }}
           >
             {LABELS[value]}
+            {value === 'incoming' && waiting && (
+              <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-info-solid px-1.5 text-[11px] font-semibold text-white" aria-label={`${waiting} waiting`}>
+                {waiting}
+              </span>
+            )}
           </button>
         ))}
       </div>

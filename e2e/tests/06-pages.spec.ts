@@ -106,3 +106,13 @@ test('a co-manager is invited by username and accepts in Menu', async ({ page })
   await expect(page.getByText('invited you to help run')).toHaveCount(0);
   await expect.poll(async () => (await call<{ pages: { id: string }[] }>(beka, 'GET', '/pages')).pages.map((row) => row.id)).toContain(made.id);
 });
+
+/** LP-239: Menu → Your pages with no page yet offers to create one. */
+test('Your pages, with none yet, offers to create one', async ({ page }) => {
+  const ana = await account('Ana');
+  await signIn(page, ana);
+  await page.goto('/settings/pages');
+  await expect(page.getByText('You have no pages yet.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Create a page' }).click();
+  await expect(page.getByRole('dialog', { name: 'Create a page' })).toBeVisible();
+});

@@ -109,3 +109,27 @@ test('finds a food in the world database, adds it and logs it (spec 050)', async
   const foods = await call<{ name: string; source: string }[]>(ana, 'GET', '/nutrition/foods');
   expect(foods.find((row) => row.name === `${word} oats, raw`)?.source).toBe('usda');
 });
+
+/** LP-225: a food made from the log sheet is the one chosen, amount ready, with no extra taps. */
+test('a food added while logging is chosen at once', async ({ page }) => {
+  const ana = await account('Ana');
+  const name = `E2E bread ${randomUUID().slice(0, 4)}`;
+  await signIn(page, ana);
+  await page.goto('/nutrition');
+  await page.getByRole('button', { name: 'Log food' }).first().click();
+  const sheet = page.getByRole('dialog').first();
+  await sheet.getByRole('combobox', { name: 'Search foods' }).fill(name);
+  await sheet.getByRole('button', { name: `Add “${name}” as a new food` }).click();
+  const form = page.getByRole('dialog', { name: 'Add a food' });
+  await expect(form.getByLabel('Name', { exact: true })).toHaveValue(name);
+  await form.getByLabel(/^Calories/).fill('250');
+  await form.getByLabel('Protein (g)', { exact: true }).fill('9');
+  await form.getByLabel('Carbs (g)', { exact: true }).fill('48');
+  await form.getByLabel('Fat (g)', { exact: true }).fill('3');
+  await form.getByRole('button', { name: 'Add food' }).click();
+  await expect(form).toBeHidden();
+  await expect(sheet.getByRole('button', { name: new RegExp(`Food: ${name}`) })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText(name).first()).toBeVisible();
+});

@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Smaller things that got in the way
+
+- A food you add while logging a meal is chosen straight away, with its amount ready.
+- "1 new" next to your friends opens the Requests tab, which now shows how many are waiting.
+- Menu → Your pages, with no page yet, has a "Create a page" button.
+
 ## 2026-12-06: Signing straight back in works
 
 - Signing out and back in within a couple of seconds (with saved passwords) no longer leaves a

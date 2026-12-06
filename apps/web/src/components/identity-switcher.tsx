@@ -397,6 +397,38 @@ function CreatePage({ onClose, onCreated }: { onClose: () => void; onCreated: (p
   );
 }
 
+/**
+ * LP-239: "Create a page" where a screen is about pages (Menu → Your pages) and there is none yet:
+ * the same dialog as the menu's list, and the app then opens as the new page, as it does there.
+ */
+export function CreatePageButton() {
+  const { user } = useAuth();
+  const pages = useApi<MyPages>('/pages');
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!user || !pages.data) return null;
+  if (pages.data.remaining !== null && pages.data.remaining <= 0) return null;
+  return (
+    <>
+      <button type="button" className="btn-primary gap-2" onClick={() => setCreating(true)}>
+        <Plus size={16} aria-hidden="true" />
+        Create a page
+      </button>
+      {error && <ErrorNote message={error} />}
+      {creating && (
+        <CreatePage
+          onClose={() => setCreating(false)}
+          onCreated={(page) => {
+            setCreating(false);
+            setError(null);
+            void switchTo(page.id, user.id).then(setError);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 /** The bar under the header while acting as a page: which page, and the way back. */
 /**
  * A link that says which identity it is for (`?as=<pageId>`, or `?as=me`): a page's notification

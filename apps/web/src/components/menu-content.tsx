@@ -49,7 +49,7 @@ export function MenuContent() {
         ...(data?.access.social
           ? [
               {
-                href: '/friends',
+                href: requests.data?.count ? '/friends?tab=requests' : '/friends',
                 label: 'Friends',
                 icon: Users,
                 ...(requests.data?.count ? { badge: `${requests.data.count}${requests.data.more ? '+' : ''}` } : {}),

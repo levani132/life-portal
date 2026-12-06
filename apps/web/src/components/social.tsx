@@ -873,7 +873,7 @@ function OwnStats({ person }: { person: SocialProfile }) {
   const count = person.friendCount ?? 0;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-      <Link href="/friends" className="flex items-center gap-1.5 hover:text-accent-hover">
+      <Link href={requests.data?.count ? '/friends?tab=requests' : '/friends'} className="flex items-center gap-1.5 hover:text-accent-hover">
         <span className="font-semibold tabular-nums">{count}</span>
         <span className="text-ink-muted">{count === 1 ? 'friend' : 'friends'}</span>
         {!!requests.data?.count && (

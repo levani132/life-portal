@@ -30,6 +30,7 @@ import {
   addDays,
   amountToServings,
   entryTotals,
+  perServingTotals,
   servingsToAmount,
 } from '@life-portal/shared-domain';
 import { foodWrites, useNutritionDay } from '../lib/nutrition-offline';
@@ -496,7 +497,11 @@ export function LogFoodModal({
           onClose={() => setAddingFood(null)}
           lookupAvailable
           initialName={addingFood.name}
-          onSaved={() => setAddingFood(null)}
+          onSaved={(created) => {
+            setAddingFood(null);
+            // LP-225: a food made for this meal is the one chosen, amount ready, like a world result.
+            if (created) pickFood({ ...created, perServing: perServingTotals(created), useCount: 0 });
+          }}
         />
       )}
     </>

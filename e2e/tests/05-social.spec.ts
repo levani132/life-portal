@@ -260,3 +260,19 @@ async function viewAsFriend(page: Page) {
   await page.getByRole('button', { name: 'View my profile as' }).filter({ visible: true }).first().click();
   await page.getByRole('menuitemradio', { name: 'A friend' }).click();
 }
+
+/** LP-234: "1 new" on your profile opens Requests, and the tab says how many are waiting. */
+test('a waiting friend request opens on Requests, with its count on the tab', async ({ page }) => {
+  const ana = await account('Ana');
+  const ben = await account('Ben');
+  for (const [who, name] of [[ana, 'ana'], [ben, 'ben']] as const) {
+    await call(who, 'PUT', '/social/me', { username: `${name}-${randomUUID().slice(0, 6)}`, displayName: name === 'ana' ? 'Ana' : 'Ben', bio: '', discoverable: true });
+  }
+  await call(ben, 'PUT', `/social/connections/${ana.id}`, { action: 'request' });
+  await signIn(page, ana);
+  await page.goto('/profile');
+  await page.getByRole('link', { name: /pending friend request/ }).first().click();
+  await expect(page.getByRole('tab', { name: /Requests/, selected: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Requests/ })).toContainText('1');
+  await expect(page.getByText('Ben').first()).toBeVisible();
+});
