@@ -136,6 +136,16 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   answered with `LOOKUP_LIMIT` (text, never an error); `propose_*` card tools are never counted.
   `record()` splits the chat's cost into `headCostMicros` (the tier's `chatModel`) and
   `assistantCostMicros` (anything else), shown per tier on the economics page.
+- **Two coaches (spec 058, phase 2)**: the Head coach is the tier's `chatModel`, the Assistant
+  coach its `chatFallbackModel`. `grant('chat', { coach })` gives the head coach unless it rests
+  (the month's budget is spent: `headResting.until` is the 1st; or its provider is off: no date)
+  or the assistant was asked for. The person's pick is `ai_chat_settings.coach` (absent = head),
+  set by `PUT /ai/chat/coach`, Plus and its free week only; on Free there is one coach and no
+  picker, and mentions are ignored. `coachMention()` reads a leading `@head` / `@assistant` for
+  one message (stored as typed, sent without it). `coachRoleLine()` goes first in the context
+  (not the cached instructions) and tells the coach who it is, never a model, token or cost; when
+  @head found the head coach resting, the answer row carries `headResting` and the web shows a
+  note above it. Each answer row stores `coach`; `record()` books its cost by that coach.
 - **Providers**: `AnthropicChat` (official SDK, manual tool loop, strict tools, effort `low`) and
   `OpenAiChat` (Responses API, function tools, `store: false`, encrypted reasoning passed back
   between rounds). On the last round `tool_choice` is `none` (the tools stay defined, as a history with tool calls requires), so the model must answer.

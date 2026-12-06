@@ -8,12 +8,14 @@
   `assistantCostMicros` totals (no person).
 - People's responses (`GET /ai/usage`, `/ai/plan`) are unchanged: still percentages.
 
-## Phase 2 (planned)
+## Phase 2 (done)
 
-- `ChatMessageView.coach?: 'head' | 'assistant'` on assistant messages.
-- `POST /ai/chat` body: optional `coach: 'head' | 'assistant'` (the picker), and the message's
-  leading `@head` / `@assistant` is read by the server.
-- `GET /ai/chat` gains `coach: { picked, headResting?: { until } }`.
+- `AiChatMessage.coach?: 'head' | 'assistant'` on answers (older ones from `onStandard`), and
+  `headResting?: { until? }` on an answer to @head while the head coach rested.
+- `PUT /ai/chat/coach { coach }` (Plus and its free week; 403 `AI_NOT_IN_TIER` on Free): the
+  header's pick, kept until changed. A message's leading `@head` / `@assistant` is read by the
+  server for that message only; the stored message keeps it, the model does not see it.
+- `GET /ai/chat` gains `coach: { picked, choosable, headResting?: { until? } }`.
 
 ## Phase 3 (planned)
 

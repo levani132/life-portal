@@ -4,6 +4,8 @@ import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'cla
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
+  AI_COACHES,
+  type AiCoach,
   AI_CHAT_MAX_LENGTH,
   AI_PAYLOAD_CARD_KINDS,
   AI_MEMORY_MAX,
@@ -26,7 +28,7 @@ import {
   type MealGuessProvider,
   type MealSlot,
 } from '@life-portal/shared-types';
-import { chatWindow, cleanJpeg, cleanMemory, meaningfulWords, mgToG } from '@life-portal/shared-domain';
+import { chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, meaningfulWords, mgToG } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { StorageService } from '../storage/storage.module';
@@ -97,6 +99,10 @@ export class AiChatMessageRow {
   @Prop({ required: true, maxlength: 8000 }) text!: string;
   @Prop({ type: [SchemaFactory.createForClass(AiLogCardRow)], default: undefined }) cards?: AiLogCardRow[];
   @Prop() onStandard?: boolean;
+  /** Spec 058: who answered (assistant rows only). */
+  @Prop({ type: String }) coach?: 'head' | 'assistant';
+  /** Spec 058: asked for the head coach while it rested; the day it is back, when known. */
+  @Prop({ type: Object }) headResting?: { until?: string };
   /** Pages from the web the answer drew on (url and title only). */
   @Prop({ type: [{ _id: false, url: String, title: String }], default: undefined }) sources?: { url: string; title: string }[];
   /** LP-83: a photo the person sent, kept like a scan (90 days, private); `photoSent` outlives it. */
@@ -135,6 +141,8 @@ export class AiChatSettingsRow {
   @Prop() weeklyReview?: boolean;
   /** The Monday of the last week looked back at, so a week is looked at once. */
   @Prop() reviewWeek?: string;
+  /** Spec 058: the coach picked in the header; absent means the head coach. */
+  @Prop({ type: String }) coach?: 'head' | 'assistant';
 }
 export const AiChatSettingsSchema = SchemaFactory.createForClass(AiChatSettingsRow);
 
@@ -377,22 +385,30 @@ export class AiChatService implements OnModuleInit {
   async view(userId: string, today: string, before?: string): Promise<AiChatView> {
     const filter: Record<string, unknown> = { userId };
     if (before && isValidObjectId(before)) filter['_id'] = { $lt: new Types.ObjectId(before) };
-    const [rows, memories, settings, access, tier] = await Promise.all([
+    const settings = await this.settings.findOne({ userId }).lean();
+    const [rows, memories, access, tier] = await Promise.all([
       this.messages.find(filter).sort({ _id: -1 }).limit(PAGE + 1).lean(),
       this.memories.find({ userId }).sort({ _id: 1 }).lean(),
-      this.settings.findOne({ userId }).lean(),
-      this.access(userId, today),
+      this.access(userId, today, settings?.coach),
       this.ai.tierOf(userId, today),
     ]);
     const page = rows.slice(0, PAGE).reverse();
+    const { headResting, ...open } = access;
     return {
-      ...access,
+      ...open,
       consented: !!(access.provider && settings?.consent?.[access.provider]),
       messages: await Promise.all(page.map((row) => this.withPhoto(row))),
       hasMore: rows.length > PAGE,
       memories: memories.map((row) => this.serializeMemory(row)),
       weeklyReview: { available: tier !== 'free', on: settings?.weeklyReview !== false },
+      coach: { picked: tier === 'free' ? 'head' : (settings?.coach ?? 'head'), choosable: tier !== 'free', ...(headResting ? { headResting } : {}) },
     };
+  }
+
+  /** Spec 058: the coach picked in the chat header, kept until changed. Plus (and its free week) only. */
+  async pickCoach(userId: string, today: string, coach: 'head' | 'assistant'): Promise<void> {
+    if ((await this.ai.tierOf(userId, today)) === 'free') throw new ForbiddenException({ code: 'AI_NOT_IN_TIER', message: 'Choosing the coach is part of Plus.', tier: 'free' });
+    await this.settings.updateOne({ userId }, coach === 'head' ? { $unset: { coach: '' } } : { $set: { coach } }, { upsert: true });
   }
 
   // ---------------------------------------------------------------- LP-123: the weekly look-back
@@ -453,13 +469,20 @@ export class AiChatService implements OnModuleInit {
       throw new BadRequestException({ code: 'NOT_A_PHOTO', message: 'That is not a photo the AI can read.' });
     }
     // LP-123: the look-back's request is the app's, written for the model; the chat shows a marker.
-    const message = options.review ? REVIEW_PROMPT : text.trim() || (photo ? 'What do you think of this photo?' : '');
+    // Spec 058: "@head" / "@assistant" first picks the coach for this message only.
+    const mention = options.review ? { text } : coachMention(text);
+    const message = options.review ? REVIEW_PROMPT : mention.text.trim() || (photo ? 'What do you think of this photo?' : '');
     if (!message) throw new BadRequestException('Write a message first.');
-    const grant = await this.ai.grant(userId, today, 'chat');
+    const consent = await this.settings.findOne({ userId }).lean();
+    const free = (await this.ai.tierOf(userId, today)) === 'free';
+    const asked = free ? undefined : (mention.coach ?? consent?.coach);
+    const grant = await this.ai.grant(userId, today, 'chat', { coach: asked });
     // LP-83: a photo is one of the person's photos too, so its allowance is checked first.
     if (photo) await this.ai.grant(userId, today, 'photo');
     const model = grant.model;
-    const consent = await this.settings.findOne({ userId }).lean();
+    const coach = grant.coach ?? 'head';
+    // Asked for the head coach (by @head) while it rests: the assistant says so first (FR-008).
+    const restingNote = !free && mention.coach === 'head' && coach === 'assistant' ? (grant.headResting ?? {}) : undefined;
     if (!consent?.consent?.[model.provider]) {
       throw new ForbiddenException({ code: 'CONSENT_REQUIRED', message: 'Agree to your diary going to the AI provider first.', provider: model.provider });
     }
@@ -485,7 +508,7 @@ export class AiChatService implements OnModuleInit {
       const ask = (turnHistory: typeof history) =>
         this.providers[model.provider].turn(
           model,
-          { system: SYSTEM, context, history: turnHistory, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort, webSearches: grant.settings.webSearchesPerMessage ?? 0 },
+          { system: SYSTEM, context: `${coachRoleLine(coach, grant.headResting, mention.coach)}\n${context}`, history: turnHistory, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort, webSearches: grant.settings.webSearchesPerMessage ?? 0 },
           async (name, input) => {
             if (!isCardTool(name) && ++lookups > lookupCap) return LOOKUP_LIMIT;
             used.push(name);
@@ -513,12 +536,12 @@ export class AiChatService implements OnModuleInit {
       // Which tools ran, by name only: never an input, a result or the person.
       this.logger.log(`AI chat turn: ${used.length ? used.join(', ') : 'no tools'}; ${cards.length} card(s); ${result.searches ?? 0} web search(es)`);
     } catch (error) {
-      void this.ai.record(userId, today, 'chat', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true);
+      void this.ai.record(userId, today, 'chat', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true, coach);
       throw new ServiceUnavailableException({ code: 'AI_CHAT_FAILED', message: error instanceof Error ? error.message : 'The AI could not answer. Try again.' });
     } finally {
       this.progress.delete(userId);
     }
-    void this.ai.record(userId, today, 'chat', model, result.usage);
+    void this.ai.record(userId, today, 'chat', model, result.usage, false, coach);
     // The photo counts as one of the month's photos; its cost is already in the chat call's.
     if (photo) void this.ai.record(userId, today, 'photo', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 });
     // LP-82: messages that have left the window are folded into the summary. Not awaited.
@@ -530,8 +553,8 @@ export class AiChatService implements OnModuleInit {
     const mineId = new Types.ObjectId();
     const files = photo ? await this.keepPhoto(userId, String(mineId), photo.bytes, thumbData) : {};
     const [mine, theirs] = await this.messages.create([
-      { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : message.slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(photo ? { photoSent: true, ...files, ...(files.photo ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
-      { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}), ...(result.sources && !result.refused ? { sources: result.sources } : {}) },
+      { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : (mention.coach && mention.text.trim() ? text.trim() : message).slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(photo ? { photoSent: true, ...files, ...(files.photo ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
+      { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}), coach, ...(restingNote ? { headResting: restingNote } : {}), ...(result.sources && !result.refused ? { sources: result.sources } : {}) },
     ]);
     return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
   }
@@ -806,10 +829,10 @@ export class AiChatService implements OnModuleInit {
 
   // ---- internals
 
-  private async access(userId: string, today: string): Promise<Pick<AiChatView, 'enabled' | 'limitMessage' | 'provider' | 'offerPlus'>> {
+  private async access(userId: string, today: string, picked?: 'head' | 'assistant'): Promise<Pick<AiChatView, 'enabled' | 'limitMessage' | 'provider' | 'offerPlus'> & { headResting?: { until?: string } }> {
     try {
-      const grant = await this.ai.grant(userId, today, 'chat');
-      return { enabled: true, provider: grant.model.provider };
+      const grant = await this.ai.grant(userId, today, 'chat', { coach: picked });
+      return { enabled: true, provider: grant.model.provider, ...(grant.headResting ? { headResting: grant.headResting } : {}) };
     } catch (error) {
       const response = (error as { response?: { code?: string; message?: string; tier?: string } }).response;
       // AI_OFF's own words are about photos; the chat says it in its own.
@@ -1111,7 +1134,7 @@ export class AiChatService implements OnModuleInit {
     return `A card is shown to add ${name}${brand ? ` (${brand})` : ''}, ${per100.energyKcal} kcal per 100 ${unit} (${source === 'label' ? 'from the label' : 'your estimate'})${log ? `, and to log ${log.amount} ${unit} (${log.energyKcal} kcal) for ${log.slot} on ${log.day}` : ''}. Nothing is saved until the person taps Add.`;
   }
 
-  private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; scanId?: string; review?: boolean; sources?: { url: string; title: string }[]; createdAt: Date }): AiChatMessage {
+  private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; coach?: 'head' | 'assistant'; headResting?: { until?: string }; scanId?: string; review?: boolean; sources?: { url: string; title: string }[]; createdAt: Date }): AiChatMessage {
     const edit = (card: AiLogCardRow) => (card.replaces ? { replaces: card.replaces, ...(card.changes ? { changes: card.changes } : {}) } : {});
     const card = (card: AiLogCardRow): AiCard =>
       isPayloadKind(card.kind)
@@ -1130,6 +1153,8 @@ export class AiChatService implements OnModuleInit {
       ...(row.cards?.length ? { cards: row.cards.map(card) } : {}),
       ...(row.scanId ? { scanId: row.scanId } : {}),
       ...(row.onStandard ? { onStandard: true as const } : {}),
+      ...(row.role === 'assistant' && !row.review ? { coach: row.coach ?? (row.onStandard ? 'assistant' : 'head') } : {}),
+      ...(row.headResting ? { headResting: row.headResting.until ? { until: row.headResting.until } : {} } : {}),
       ...(row.review ? { review: true as const } : {}),
       ...(row.sources?.length ? { sources: row.sources.map(({ url, title }) => ({ url, title })) } : {}),
       createdAt: new Date(row.createdAt).toISOString(),
@@ -1152,6 +1177,9 @@ class AiChatSendDto {
 }
 class AiChatReviewDto {
   @IsBoolean() on!: boolean;
+}
+class AiChatCoachDto {
+  @IsIn(AI_COACHES) coach!: AiCoach;
 }
 class AiChatConsentDto {
   @IsIn(MEAL_GUESS_PROVIDERS) provider!: MealGuessProvider;
@@ -1194,6 +1222,13 @@ export class AiChatController {
   @HttpCode(204)
   async setReview(@CurrentUser('userId') userId: string, @Body() dto: AiChatReviewDto) {
     await this.chat.setWeeklyReview(userId, dto.on);
+  }
+
+  /** Spec 058: the coach picked in the header. */
+  @Put('coach')
+  @HttpCode(204)
+  async pickCoach(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatCoachDto, @Query() _query: AiChatPageQuery) {
+    await this.chat.pickCoach(userId, today, dto.coach);
   }
 
   /** LP-123: the look-back now. */

@@ -16,13 +16,14 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
     id: '6b0000000000000000000001',
     role: 'assistant',
     text: 'Here is your breakfast. Tap Log if it looks right.',
+    coach: 'head',
     cards: [{ id: 'card-1', kind: 'log', day, slot: 'breakfast', status: 'proposed', items: [{ ref: { kind: 'own', foodId: food.id }, name: food.name, amount: 60, unit: 'g', energyKcal: 228, proteinMg: 7800 }] }],
     createdAt: new Date().toISOString(),
   };
   // The test server has no AI keys, so the view is stubbed too; consent is remembered here.
   let consented = false;
   await page.route('**/api/ai/chat?*', async (route) => {
-    await route.fulfill({ json: { enabled: true, provider: 'anthropic', consented, messages: [], hasMore: false, memories: [], weeklyReview: { available: false, on: false } } });
+    await route.fulfill({ json: { enabled: true, provider: 'anthropic', consented, messages: [], hasMore: false, memories: [], weeklyReview: { available: false, on: false }, coach: { picked: 'head', choosable: true } } });
   });
   await page.route('**/api/ai/chat/consent', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ provider: 'anthropic' });
@@ -61,10 +62,27 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText('Here is your breakfast.')).toBeVisible();
   await expect(page.getByText('228 kcal').first()).toBeVisible();
+  // Spec 058: the answer says which coach wrote it.
+  await expect(page.getByText('Head coach', { exact: true }).last()).toBeVisible();
   await snap(page, '09-ai-card');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '09-ai-card-dark');
   await page.emulateMedia({ colorScheme: 'light' });
+
+  // Spec 058: the header picks who answers; the pick is sent once and kept by the server.
+  let pickedCoach: unknown;
+  await page.route('**/api/ai/chat/coach?*', async (route) => {
+    pickedCoach = route.request().postDataJSON();
+    await route.fulfill({ status: 204 });
+  });
+  await page.getByRole('button', { name: 'Choose the coach' }).click();
+  await expect(page.getByText('The lighter coach', { exact: false })).toBeVisible();
+  await snap(page, '09-ai-coach-picker');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-coach-picker-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByRole('button', { name: /^Assistant coach/ }).click();
+  await expect.poll(() => pickedCoach).toEqual({ coach: 'assistant' });
 
   await page.getByRole('button', { name: 'Log', exact: true }).click();
   await expect(page.getByText('Logged', { exact: true })).toBeVisible();

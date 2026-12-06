@@ -159,6 +159,51 @@ describe('the AI chat', () => {
     expect(await api.db.collection('ai_usage').findOne({ userId: dee.id, month: '2026-12' })).toMatchObject({ chatTokens: 4000, chatCostMicros: 900 });
   });
 
+  it('has two coaches: labelled answers, a kept pick, @mentions for one message, and a resting head coach (spec 058)', async () => {
+    const eve = await api.account('eve');
+    const free = (await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    expect(free.coach).toEqual({ picked: 'head', choosable: false });
+    await api.call(eve, 'POST', '/ai/chat/consent', { provider: free.provider });
+    expect((await api.call(eve, 'PUT', `/ai/chat/coach?today=${TODAY}`, { coach: 'assistant' })).status).toBe(403);
+    script = async () => 'hi';
+    // On Free a mention changes nothing: one coach.
+    const freeReply = (await api.call<AiChatSendResult>(eve, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: '@assistant hello' })).body.messages[1];
+    expect(freeReply.coach).toBe('head');
+
+    await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { userId: eve.id, plus: { source: 'comp', active: true } } }, { upsert: true });
+    expect((await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body.coach).toEqual({ picked: 'head', choosable: true });
+    expect((await api.call(eve, 'PUT', `/ai/chat/coach?today=${TODAY}`, { coach: 'assistant' })).status).toBe(204);
+    expect((await api.call(eve, 'PUT', `/ai/chat/coach?today=${TODAY}`, { coach: 'boss' })).status).toBe(400);
+    expect((await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body.coach.picked).toBe('assistant');
+
+    const picked = (await api.call<AiChatSendResult>(eve, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'What now?' })).body.messages[1];
+    expect(picked.coach).toBe('assistant');
+    expect(turns.at(-1)!.context).toContain('You are the Assistant coach');
+    expect(turns.at(-1)!.context).not.toMatch(/haiku|sonnet|claude|gpt/i);
+
+    // @head for one message: the head coach answers, the mention is not sent, the pick stays.
+    const once = (await api.call<AiChatSendResult>(eve, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: '@head plan my week' })).body.messages;
+    expect(once[0].text).toBe('@head plan my week');
+    expect(once[1].coach).toBe('head');
+    expect(turns.at(-1)!.history.at(-1)!.text).toBe('plan my week');
+    expect(turns.at(-1)!.context).toContain('You are the Head coach');
+    expect((await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body.coach.picked).toBe('assistant');
+    await settle();
+    expect(await api.db.collection('ai_usage').findOne({ userId: eve.id, month: '2026-12' })).toMatchObject({ headCostMicros: 620, assistantCostMicros: 310 });
+
+    // The month's budget spent: the head coach rests until the 1st, and @head gets the assistant's note.
+    await api.db.collection('ai_usage').updateOne({ userId: eve.id, month: '2026-12' }, { $set: { photoCostMicros: 100_000_000 } });
+    await api.call(eve, 'PUT', `/ai/chat/coach?today=${TODAY}`, { coach: 'head' });
+    expect((await api.call<AiChatView>(eve, 'GET', `/ai/chat?today=${TODAY}`)).body.coach).toEqual({ picked: 'head', choosable: true, headResting: { until: '2027-01-01' } });
+    const resting = (await api.call<AiChatSendResult>(eve, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: '@head are you there?' })).body.messages[1];
+    expect(resting).toMatchObject({ coach: 'assistant', headResting: { until: '2027-01-01' } });
+    expect(turns.at(-1)!.context).toContain('They asked for the Head coach');
+    // Without a mention the assistant just answers, with no note.
+    const plain = (await api.call<AiChatSendResult>(eve, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'ok' })).body.messages[1];
+    expect(plain.coach).toBe('assistant');
+    expect(plain.headResting).toBeUndefined();
+  });
+
   it('uses scans: today’s are in its context, it finds them, looks again, and logs from one (LP-81)', async () => {
     const dia = await api.account('dia');
     const guessService = api.app.get(MealGuessService);

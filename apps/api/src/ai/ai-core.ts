@@ -278,6 +278,9 @@ export interface AiGrant {
   model: MealGuessModel;
   /** The month's budget is spent (or the first choice's provider is off): this is the fallback. */
   onStandard: boolean;
+  /** Spec 058, chat only: which coach this is, and whether the head coach is resting (back on `until`). */
+  coach?: 'head' | 'assistant';
+  headResting?: { until?: string };
 }
 
 /** Provider keys, as the rest of the AI code knows them. */
@@ -485,7 +488,7 @@ export class AiCoreService implements OnModuleInit {
    * past a monthly or daily allowance; past the money budget (or with the first choice's provider
    * off or over its cap) it grants the fallback model instead of refusing.
    */
-  async grant(userId: string, today: string, feature: AiFeature): Promise<AiGrant> {
+  async grant(userId: string, today: string, feature: AiFeature, options: { coach?: 'head' | 'assistant' } = {}): Promise<AiGrant> {
     const [settings, tier, row, day, spend] = await Promise.all([
       this.settings(),
       this.tierOf(userId, today),
@@ -523,6 +526,16 @@ export class AiCoreService implements OnModuleInit {
     const overBudget = spent >= tierSettings.budgetMicros;
     const first = modelById(feature === 'chat' ? tierSettings.chatModel : tierSettings.photoModel);
     const fallback = modelById(feature === 'chat' ? tierSettings.chatFallbackModel : tierSettings.photoFallbackModel);
+    if (feature === 'chat') {
+      // Spec 058: the head coach answers unless it is resting (the month's budget is spent, or its
+      // provider is off) or the person asked for the assistant; the assistant is the fallback.
+      const headOpen = !overBudget && this.providerOpen(first, settings, spend);
+      const headResting = headOpen ? undefined : overBudget ? { until: nextMonthStart(today) } : {};
+      if (headOpen && options.coach !== 'assistant') return { tier, settings: tierSettings, model: first, onStandard: false, coach: 'head' };
+      if (this.providerOpen(fallback, settings, spend)) return { tier, settings: tierSettings, model: fallback, onStandard: !headOpen, coach: 'assistant', ...(headResting ? { headResting } : {}) };
+      if (headOpen) return { tier, settings: tierSettings, model: first, onStandard: false, coach: 'head' };
+      throw new ForbiddenException({ code: 'AI_OFF', message: 'The AI is resting for a moment. Search instead; it will be back soon.' });
+    }
     if (!overBudget && this.providerOpen(first, settings, spend)) return { tier, settings: tierSettings, model: first, onStandard: false };
     if (this.providerOpen(fallback, settings, spend)) return { tier, settings: tierSettings, model: fallback, onStandard: true };
     throw new ForbiddenException({ code: 'AI_OFF', message: 'The AI is resting for a moment. Search instead; it will be back soon.' });
@@ -532,7 +545,7 @@ export class AiCoreService implements OnModuleInit {
    * After a call: counts and cost for the person (month and day), the no-person daily totals,
    * and a usage warning when one is due. Never awaited by the feature; never throws.
    */
-  async record(userId: string, today: string, feature: AiFeature, model: MealGuessModel, usage: { inputTokens: number; outputTokens: number; costMicros: number; meteredTokens?: number }, failed = false): Promise<void> {
+  async record(userId: string, today: string, feature: AiFeature, model: MealGuessModel, usage: { inputTokens: number; outputTokens: number; costMicros: number; meteredTokens?: number }, failed = false, coach?: 'head' | 'assistant'): Promise<void> {
     try {
       const tier = await this.tierOf(userId, today);
       const month = monthOf(today);
@@ -543,8 +556,8 @@ export class AiCoreService implements OnModuleInit {
         // Spec 058: tokens weighted by price, so a cached re-read counts as what it costs.
         inc['chatTokens'] = usage.meteredTokens ?? usage.inputTokens + usage.outputTokens;
         inc['chatCostMicros'] = usage.costMicros;
-        const settings = (await this.settings()).tiers[tier];
-        inc[model.id === settings.chatModel ? 'headCostMicros' : 'assistantCostMicros'] = usage.costMicros;
+        const head = coach ? coach === 'head' : model.id === (await this.settings()).tiers[tier].chatModel;
+        inc[head ? 'headCostMicros' : 'assistantCostMicros'] = usage.costMicros;
         if (feature === 'chat') {
           inc['chatMessages'] = 1;
           dayInc['chatMessages'] = 1;

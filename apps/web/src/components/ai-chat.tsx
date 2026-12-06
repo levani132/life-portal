@@ -3,9 +3,12 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Brain, CalendarCheck, Check, Globe, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, CalendarCheck, Check, ChevronDown, Globe, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
+  AI_COACH_LABELS,
+  AI_COACHES,
+  type AiCoach,
   type AiChatMessage,
   type AiChatProgress,
   type AiChatSendResult,
@@ -405,6 +408,72 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
   );
 }
 
+/** Spec 058: "resting until 1 Jan", or "resting for now" when no day is known. */
+function restingText(resting: { until?: string }): string {
+  return resting.until ? `resting until ${shortDay(resting.until)}` : 'resting for now';
+}
+
+const COACH_ABOUT: Record<AiCoach, string> = {
+  head: 'The senior coach: deeper analysis, longer plans.',
+  assistant: 'The lighter coach: quick questions, logging, everyday help.',
+};
+
+/**
+ * Spec 058: who answers, in the chat header. The pick is kept until changed; a resting head coach
+ * can still be picked, and the assistant answers until it is back.
+ */
+function CoachPicker({ coach, onPicked }: { coach: AiChatView['coach']; onPicked: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const answering: AiCoach = coach.headResting ? 'assistant' : coach.picked;
+  const label = (
+    <span className="block truncate text-xs text-ink-muted">
+      {AI_COACH_LABELS[answering]}
+      {coach.headResting && coach.picked === 'head' ? ` · head coach ${restingText(coach.headResting)}` : ''}
+    </span>
+  );
+  if (!coach.choosable) return label;
+  const pick = (next: AiCoach) => {
+    setError(null);
+    api
+      .put(`/ai/chat/coach?today=${todayLocal()}`, { coach: next })
+      .then(() => {
+        setOpen(false);
+        onPicked();
+      })
+      .catch((caught: unknown) => setError(errorText(caught, 'The coach could not be changed.')));
+  };
+  return (
+    <>
+      <button type="button" className="flex max-w-full items-center gap-0.5 text-left" onClick={() => setOpen(true)} aria-label="Choose the coach">
+        {label}
+        <ChevronDown size={12} className="shrink-0 text-ink-faint" aria-hidden />
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Who answers">
+        <div className="space-y-2">
+          {AI_COACHES.map((each) => (
+            <button
+              key={each}
+              type="button"
+              className={clsx('w-full rounded-2xl border px-4 py-3 text-left', coach.picked === each ? 'border-info-solid bg-info-solid/10' : 'border-border')}
+              onClick={() => pick(each)}
+            >
+              <span className="flex items-center justify-between gap-2 font-medium">
+                {AI_COACH_LABELS[each]}
+                {coach.picked === each && <Check size={16} className="shrink-0 text-info" aria-hidden />}
+              </span>
+              <span className="block text-sm text-ink-muted">{COACH_ABOUT[each]}</span>
+              {each === 'head' && coach.headResting && <span className="mt-0.5 block text-xs text-warning">Head coach is {restingText(coach.headResting)}. The assistant coach answers meanwhile.</span>}
+            </button>
+          ))}
+          <p className="text-xs text-ink-faint">Start a message with @head or @assistant to ask one coach just that once.</p>
+          {error && <p className="text-sm text-danger">{error}</p>}
+        </div>
+      </Modal>
+    </>
+  );
+}
+
 function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
   const mine = message.role === 'user';
   const [viewing, setViewing] = useState(false);
@@ -436,6 +505,15 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
           <img src={message.photo.photoUrl} alt="Your photo" className="w-full rounded-2xl" />
         </Modal>
       )}
+      {!mine && message.coach && <span className="mb-0.5 ml-1 text-[11px] font-medium text-ink-faint">{AI_COACH_LABELS[message.coach]}</span>}
+      {message.headResting && (
+        <span className="mb-1 max-w-[85%] text-[12px] text-ink-muted">
+          The head coach is {restingText(message.headResting)}.{' '}
+          <Link href="/settings/ai-usage" className="font-medium text-info underline">
+            AI this month
+          </Link>
+        </span>
+      )}
       <span
         className={clsx(
           'max-w-[85%] break-words px-3.5 py-2 text-[15px]',
@@ -458,7 +536,6 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
         ),
       )}
       {message.sources?.length ? <AnswerSources sources={message.sources} /> : null}
-      {message.onStandard && <span className="mt-0.5 text-[11px] text-ink-faint">Answered by the standard model: this month’s AI is used up.</span>}
     </div>
   );
 }
@@ -571,7 +648,10 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
           <ArrowLeft size={20} />
         </Link>
         <AiMark />
-        <span className="min-w-0 flex-1 truncate font-semibold">AI coach</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold leading-tight">AI coach</span>
+          {data.enabled && data.coach && <CoachPicker coach={data.coach} onPicked={() => void view.mutate()} />}
+        </span>
         <button type="button" className="btn-ghost px-2" onClick={() => setScansOpen(true)} aria-label="Your scans">
           <Images size={18} />
         </button>

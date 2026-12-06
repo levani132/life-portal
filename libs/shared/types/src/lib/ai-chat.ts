@@ -184,6 +184,10 @@ export interface AiChatMessage {
   cards?: AiCard[];
   /** The answer came from the fallback model (the month's budget was spent). */
   onStandard?: true;
+  /** Spec 058: who wrote the answer. Older answers: from `onStandard`. */
+  coach?: AiCoach;
+  /** Spec 058: the person asked for the head coach while it was resting; back on this day (YYYY-MM-DD), when known. */
+  headResting?: { until?: string };
   /** LP-83: a photo the person sent; links are signed and absent once its 90 days are over. */
   photo?: { thumbUrl?: string; photoUrl?: string };
   /** LP-102: the meal scan this message brought into the chat. */
@@ -201,6 +205,11 @@ export interface AiMemory {
   createdAt: string;
 }
 
+/** Spec 058: the two coaches in the chat. */
+export const AI_COACHES = ['head', 'assistant'] as const;
+export type AiCoach = (typeof AI_COACHES)[number];
+export const AI_COACH_LABELS: Record<AiCoach, string> = { head: 'Head coach', assistant: 'Assistant coach' };
+
 export interface AiChatView {
   /** Whether this person may chat now, and why not. */
   enabled: boolean;
@@ -215,6 +224,11 @@ export interface AiChatView {
   memories: AiMemory[];
   /** LP-123: the Monday look-back: on Plus (and its free week), and whether it is on. */
   weeklyReview: { available: boolean; on: boolean };
+  /**
+   * Spec 058: who answers next. `picked` is the person's choice in the header (default head);
+   * `choosable` is false on Free (one coach, no picker); `headResting` while the head coach is out.
+   */
+  coach: { picked: AiCoach; choosable: boolean; headResting?: { until?: string } };
 }
 
 /** LP-198: `GET /ai/chat/progress`: what the coach has done so far in the turn in flight, oldest first. */

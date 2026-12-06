@@ -1,4 +1,4 @@
-import { chatWindow, cleanMemory } from './ai-chat';
+import { coachMention, coachRoleLine, chatWindow, cleanMemory } from './ai-chat';
 
 const m = (role: 'user' | 'assistant', text: string) => ({ role, text });
 
@@ -20,5 +20,25 @@ describe('the AI chat window (LP-54)', () => {
     expect(cleanMemory('ok', 200)).toBeUndefined();
     expect(cleanMemory(42, 200)).toBeUndefined();
     expect(cleanMemory('a'.repeat(300), 200)).toHaveLength(200);
+  });
+});
+
+describe('the two coaches (spec 058)', () => {
+  it('reads @head and @assistant at the start of a message only', () => {
+    expect(coachMention('@head how was my week?')).toEqual({ coach: 'head', text: 'how was my week?' });
+    expect(coachMention('  @Assistant, log my oats')).toEqual({ coach: 'assistant', text: 'log my oats' });
+    expect(coachMention('@head-coach: plan please')).toEqual({ coach: 'head', text: 'plan please' });
+    expect(coachMention('@head')).toEqual({ coach: 'head', text: '' });
+    expect(coachMention('@headache today')).toEqual({ text: '@headache today' });
+    expect(coachMention('ask @head later')).toEqual({ text: 'ask @head later' });
+  });
+
+  it('tells each coach its role, and the assistant when the head coach is back', () => {
+    expect(coachRoleLine('head')).toContain('You are the Head coach');
+    expect(coachRoleLine('assistant')).toContain('picked you');
+    const resting = coachRoleLine('assistant', { until: '2027-01-01' }, 'head');
+    expect(resting).toContain('resting until 2027-01-01');
+    expect(resting).toContain('They asked for the Head coach');
+    for (const line of [coachRoleLine('head'), resting]) expect(line).not.toMatch(/claude|gpt|sonnet|haiku|token|cost/i);
   });
 });
