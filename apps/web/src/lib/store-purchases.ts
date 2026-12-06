@@ -129,10 +129,13 @@ export async function storePlans(
     const product = pkg.product;
     const trial =
       nativePlatform() === 'ios'
-        ? product.introPrice?.price === 0 &&
+        ? // Only a clear "not eligible" (1) hides the trial. Unknown (0, or no answer: TestFlight
+          // sometimes never answers) shows it: Apple's own sheet states the real terms before
+          // anyone confirms, and applies the offer only to people who may have it.
+          product.introPrice?.price === 0 &&
           (eligibility as Record<string, { status: number }>)[
             product.identifier
-          ]?.status === 2
+          ]?.status !== 1
           ? days(product.introPrice.period)
           : undefined
         : days(product.defaultOption?.freePhase?.billingPeriod?.iso8601);
