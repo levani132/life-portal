@@ -30,7 +30,8 @@ import {
 import { seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
-import { useApi } from '../lib/hooks';
+import { keptCopyNow, loadKeptCopy, useApi } from '../lib/hooks';
+import { shownThisSession } from '../lib/chat-memory';
 import { getWithOfflineCopy } from '../lib/offline/reads';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { typingIn, useIsOnline, useIsTyping } from '../lib/presence';
@@ -328,6 +329,28 @@ function mergeMessages(
   );
 }
 
+/**
+ * A chat's layout before its first answer: the header, an empty list and the message box where
+ * they will be, so opening a chat never shows a loading screen.
+ */
+function ConversationSkeleton({ frame }: { frame: ReturnType<typeof useKeyboardFrame> }) {
+  return (
+    <div data-kb-frame className="mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style} aria-busy="true">
+      <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
+        <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
+          <ArrowLeft size={20} />
+        </Link>
+        <span className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-ink/10" />
+        <span className="h-4 w-32 animate-pulse rounded bg-ink/10" />
+      </div>
+      <div className="min-h-0 flex-1" />
+      <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+        <div className="h-10 rounded-full bg-ink/10" />
+      </div>
+    </div>
+  );
+}
+
 export function Conversation({ id }: { id: string }) {
   // LP-110: always a fixed box the size of what is visible, like the post composer; the
   // keyboard only makes it shorter (lib/keyboard-frame.ts).
@@ -336,8 +359,11 @@ export function Conversation({ id }: { id: string }) {
   // LP-107: kept as the distance from the newest message, across the keyboard and older pages.
   const { atBottom, toBottom, hold } = useChatScroll(frameList);
   const view = useApi<ConversationView>(`/messages/conversations/${id}`);
-  const [messages, setMessages] = useState<ChatMessage[] | null>(null);
-  const [nextBefore, setNextBefore] = useState<string | undefined>();
+  const firstPage = `/messages/conversations/${id}/messages`;
+  // Drawn at once from this session's or the phone's copy; the fresh page replaces it.
+  const [early] = useState(() => shownThisSession.get(id) ?? keptCopyNow<MessagesPage>(firstPage));
+  const [messages, setMessages] = useState<ChatMessage[] | null>(early?.messages ?? null);
+  const [nextBefore, setNextBefore] = useState<string | undefined>(early?.nextBefore);
   const [pending, setPending] = useState<Pending[]>([]);
   const [otherLastReadAt, setOtherLastReadAt] = useState<string | undefined>();
   // Spec 057: in a group, each other member's read time ("Seen by 3").
@@ -371,11 +397,21 @@ export function Conversation({ id }: { id: string }) {
   // First page, newest 30.
   useEffect(() => {
     let cancelled = false;
+    let fresh = false;
+    // The phone's copy, while the network answers (only if nothing is shown yet).
+    if (!early)
+      void loadKeptCopy<MessagesPage>(firstPage).then((page) => {
+        if (cancelled || fresh || !page) return;
+        setMessages((current) => current ?? page.messages);
+        setNextBefore((current) => current ?? page.nextBefore);
+      });
     // LP-137: through the kept copy, so a chat opened before opens offline in the app.
-    getWithOfflineCopy<MessagesPage>(`/messages/conversations/${id}/messages`)
+    getWithOfflineCopy<MessagesPage>(firstPage)
       .then((page) => {
         if (cancelled) return;
-        setMessages(page.messages);
+        fresh = true;
+        stickToBottom.current = true;
+        setMessages((current) => mergeMessages(page.messages, (current ?? []).filter((message) => message.id > (page.messages[page.messages.length - 1]?.id ?? ''))));
         setNextBefore(page.nextBefore);
       })
       .catch(
@@ -386,11 +422,13 @@ export function Conversation({ id }: { id: string }) {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, early, firstPage]);
 
   useEffect(() => {
     latest.current = messages?.[messages.length - 1]?.id ?? latest.current;
-  }, [messages]);
+    // The newest 30 are what the next opening draws first.
+    if (messages) shownThisSession.set(id, { messages: messages.slice(-30), ...(messages.length > 30 ? { nextBefore: messages[messages.length - 30].id } : nextBefore ? { nextBefore } : {}) });
+  }, [messages, id, nextBefore]);
 
   const sync = useCallback(async () => {
     if (document.visibilityState !== 'visible') return;
@@ -542,7 +580,7 @@ export function Conversation({ id }: { id: string }) {
       />
     );
   if (!view.data || !messages)
-    return error ? <ErrorNote message={error} /> : <Spinner />;
+    return error ? <ErrorNote message={error} /> : <ConversationSkeleton frame={frame} />;
 
   const other = view.data.other;
   const stored = new Set(messages.map((m) => m.requestId).filter(Boolean));

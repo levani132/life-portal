@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Chats open at once
+
+- A chat no longer shows a loading screen: it draws its header and message box straight away, with
+  the last messages it showed before (and, in the app, the ones kept on the phone), then refreshes.
+
 ## 2026-12-06: Plus inside the iPhone and Android apps (testing)
 
 - The apps can sell Plus through the App Store and Google Play, monthly or yearly, with the store's

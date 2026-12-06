@@ -66,6 +66,28 @@ function useKeptCopy<T>(path: string | null): T | undefined {
   return keptInMemory.has(key) ? (keptInMemory.get(key) as T) : undefined;
 }
 
+/**
+ * A read kept on this phone (the app only, LP-137), for a screen that fetches outside `useApi`:
+ * synchronously when it was already read this session, else from the device. Undefined on the
+ * website or when nothing is kept.
+ */
+export function keptCopyNow<T>(path: string): T | undefined {
+  const key = nativePlatform() ? (offlineReadKey(path) ?? seenReadKey(path)) : undefined;
+  return key && keptInMemory.has(key) ? (keptInMemory.get(key) as T) : undefined;
+}
+
+export async function loadKeptCopy<T>(path: string): Promise<T | undefined> {
+  const key = nativePlatform() ? (offlineReadKey(path) ?? seenReadKey(path)) : undefined;
+  if (!key) return undefined;
+  if (keptInMemory.has(key)) return keptInMemory.get(key) as T;
+  const value = await waitForOfflineCache()
+    .then((cache) => cache?.get<T>(key))
+    .catch(() => undefined);
+  if (value === undefined || value === null) return undefined;
+  keptInMemory.set(key, value);
+  return value;
+}
+
 /** Sign-out: nothing kept for the last account stays in memory. */
 export function forgetKeptInMemory() {
   keptInMemory.clear();

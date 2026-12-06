@@ -15,6 +15,7 @@ import {
 import type { AuthSession, SignupPending, User } from '@life-portal/shared-types';
 import { api, ApiError, NetworkError, tokens } from './api';
 import { unregisterThisDevice } from './push';
+import { forgetShownChats } from './chat-memory';
 import { storeSignOut } from './store-purchases';
 import { endsSession } from './load-error';
 import { openVault } from './token-vault';
@@ -180,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // LP-143: the widgets stop showing this account's numbers.
     clearWidgets();
     forgetKeptInMemory();
+    forgetShownChats();
     forgetPresence();
     if (user) forgetHealthHere(user.id);
     setOfflineSession(false);
