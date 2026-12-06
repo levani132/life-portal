@@ -19,6 +19,7 @@ import type { FoodPost, PostPage } from '@life-portal/shared-types';
 import { postNutrition } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { useApi } from '../lib/hooks';
+import { masonryColumns } from '../lib/masonry';
 import { Avatar } from './avatar';
 import { ErrorNote } from './ui';
 
@@ -47,6 +48,7 @@ export function ExploreGrid({
   const [error, setError] = useState('');
   const sentinel = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
+  const columns = useColumns();
 
   const posts = useMemo(() => {
     const seen = new Set<string>();
@@ -95,9 +97,15 @@ export function ExploreGrid({
     return <p className="py-10 text-center text-sm text-ink-muted">{empty}</p>;
   return (
     <>
-      <div className="columns-2 gap-1.5 sm:columns-3" aria-label="Explore">
-        {posts.map((post, index) => (
-          <ExploreTile key={post.id} post={post} index={index} />
+      {/* Owner, 2026-12-06: filled in reading order, each tile into the shorter column, so more
+          tiles only ever add to the bottom (CSS columns filled the left one first and reshuffled). */}
+      <div className="flex items-start gap-1.5" aria-label="Explore">
+        {masonryColumns(posts.map((post, index) => tileHeight(post, index)), columns).map((column, at) => (
+          <div key={at} className="min-w-0 flex-1">
+            {column.map((index) => (
+              <ExploreTile key={posts[index].id} post={posts[index]} index={index} />
+            ))}
+          </div>
         ))}
       </div>
       <div ref={sentinel} />
@@ -105,6 +113,33 @@ export function ExploreGrid({
       {error && <ErrorNote message={error} />}
     </>
   );
+}
+
+/** Two columns on a phone, three from 640px (the `sm` breakpoint), as the wall had before. */
+function useColumns(): number {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const query = window.matchMedia('(min-width: 640px)');
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return wide ? 3 : 2;
+}
+
+/**
+ * A tile's expected height for a width of 1, only to keep the columns even: a picture's own
+ * proportions (as `ExploreTile` draws it), a rough size for the text tiles.
+ */
+function tileHeight(post: FoodPost, index: number): number {
+  const picture = post.media[0];
+  if (picture) return Math.min(1.25, Math.max(1, picture.height / Math.max(1, picture.width)));
+  if (post.kind) return 1;
+  if (post.training) return 1.05;
+  const lines = Math.ceil(((post.title?.length ?? 0) + (post.caption?.length ?? 0)) / 22);
+  return 0.45 + Math.min(index % 3 === 0 ? 8 : 5, Math.max(1, lines)) * 0.12;
 }
 
 const FOOD: Record<NonNullable<FoodPost['kind']>, { label: string; icon: LucideIcon; tone: string }> = {
