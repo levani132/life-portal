@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { isNativeApp } from '../lib/native';
 import type { MyPlan } from '@life-portal/shared-types';
 import {
   payingInStore,
@@ -136,6 +137,20 @@ export function PlusPurchase({ plan }: { plan: MyPlan }) {
             Change your plan or cancel there.
           </p>
         )}
+      </section>
+    );
+  }
+  // LP-71: in an app, a web subscription is described, never managed, whether or not the app can
+  // sell; "Restore purchases" cannot find it (it is not the store's).
+  const web = billing?.subscription;
+  if (isNativeApp() && web && ['active', 'trialing', 'past_due'].includes(web.status)) {
+    return (
+      <section className="card space-y-2 p-5">
+        <h2 className="font-semibold">Your subscription</h2>
+        <p className="text-sm text-ink-muted">
+          {web.endsAtPeriodEnd && web.until ? `Plus ends on ${longDate(web.until)} and will not renew.` : web.until ? `Plus renews on ${longDate(web.until)}.` : 'Plus is active.'}
+        </p>
+        <p className="text-[11px] text-ink-faint">You subscribed on the web, so it is managed there.</p>
       </section>
     );
   }
