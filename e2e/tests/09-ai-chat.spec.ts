@@ -76,12 +76,12 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
     await route.fulfill({ status: 204 });
   });
   await page.getByRole('button', { name: 'Choose the coach' }).click();
-  await expect(page.getByText('The lighter coach', { exact: false })).toBeVisible();
+  await expect(page.getByRole('listbox', { name: 'Who answers' })).toBeVisible();
   await snap(page, '09-ai-coach-picker');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '09-ai-coach-picker-dark');
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.getByRole('button', { name: /^Assistant coach/ }).click();
+  await page.getByRole('option', { name: /Assistant coach/ }).click();
   await expect.poll(() => pickedCoach).toEqual({ coach: 'assistant' });
 
   await page.getByRole('button', { name: 'Log', exact: true }).click();

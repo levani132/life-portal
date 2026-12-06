@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, Brain, CalendarCheck, Check, ChevronDown, Globe, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
@@ -414,63 +415,164 @@ function restingText(resting: { until?: string }): string {
 }
 
 const COACH_ABOUT: Record<AiCoach, string> = {
-  head: 'The senior coach: deeper analysis, longer plans.',
-  assistant: 'The lighter coach: quick questions, logging, everyday help.',
+  head: 'Deeper analysis and longer plans.',
+  assistant: 'Quick questions, logging, everyday help.',
 };
+const COACH_INITIALS: Record<AiCoach, string> = { head: 'HC', assistant: 'AC' };
 
 /**
- * Spec 058: who answers, in the chat header. The pick is kept until changed; a resting head coach
- * can still be picked, and the assistant answers until it is back.
+ * Spec 058: a coach drawn like a person you chat with: initials on their own tint and, when
+ * `status` is given, a presence dot (available, or resting).
  */
-function CoachPicker({ coach, onPicked }: { coach: AiChatView['coach']; onPicked: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const answering: AiCoach = coach.headResting ? 'assistant' : coach.picked;
-  const label = (
-    <span className="block truncate text-xs text-ink-muted">
-      {AI_COACH_LABELS[answering]}
-      {coach.headResting && coach.picked === 'head' ? ` · head coach ${restingText(coach.headResting)}` : ''}
+function CoachAvatar({ coach, size = 36, status }: { coach: AiCoach; size?: number; status?: 'available' | 'resting' }) {
+  return (
+    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }} aria-hidden>
+      <span
+        className={clsx(
+          'flex h-full w-full items-center justify-center rounded-full font-semibold tracking-tight',
+          coach === 'head' ? 'bg-accent-solid text-on-accent' : 'bg-info-solid/15 text-info',
+        )}
+        style={{ fontSize: Math.round(size * 0.36) }}
+      >
+        {COACH_INITIALS[coach]}
+      </span>
+      {status && (
+        <span
+          className={clsx('absolute bottom-0 right-0 rounded-full ring-2 ring-surface', status === 'available' ? 'bg-success-solid' : 'bg-warning-solid')}
+          style={{ width: Math.max(8, Math.round(size * 0.28)), height: Math.max(8, Math.round(size * 0.28)) }}
+        />
+      )}
     </span>
   );
-  if (!coach.choosable) return label;
+}
+
+/**
+ * Spec 058: the header of the coach's chat, like a chat with a person: who answers next, with a
+ * presence dot. On Plus, tapping it drops the two coaches down from the header (portalled to
+ * <body>, grown from the header); the pick is kept until changed. A resting head coach can still
+ * be picked: the assistant answers until it is back.
+ */
+function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach']; header: React.RefObject<HTMLDivElement | null>; onPicked: () => void }) {
+  const [open, setOpen] = useState<DOMRect | null>(null);
+  if (!coach) {
+    return (
+      <>
+        <AiMark />
+        <span className="min-w-0 flex-1 truncate font-semibold">AI coach</span>
+      </>
+    );
+  }
+  const answering: AiCoach = coach.headResting ? 'assistant' : coach.picked;
+  const status = coach.headResting && coach.picked === 'head' ? `Head coach ${restingText(coach.headResting)}` : 'AI coach · available';
+  const body = (
+    <>
+      <CoachAvatar coach={answering} status="available" />
+      <span className="min-w-0 flex-1 text-left">
+        <span className="flex items-center gap-1 font-semibold leading-tight">
+          <span className="truncate">{AI_COACH_LABELS[answering]}</span>
+          {coach.choosable && <ChevronDown size={16} className={clsx('shrink-0 text-ink-faint transition-transform duration-200', open && 'rotate-180')} aria-hidden />}
+        </span>
+        <span className="block truncate text-xs text-ink-muted">{status}</span>
+      </span>
+    </>
+  );
+  if (!coach.choosable) return <span className="flex min-w-0 flex-1 items-center gap-3">{body}</span>;
+  return (
+    <>
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl"
+        aria-haspopup="listbox"
+        aria-expanded={!!open}
+        aria-label="Choose the coach"
+        onClick={() => setOpen(open ? null : (header.current?.getBoundingClientRect() ?? null))}
+      >
+        {body}
+      </button>
+      {open && <CoachMenu coach={coach} below={open} onClose={() => setOpen(null)} onPicked={onPicked} />}
+    </>
+  );
+}
+
+/** The two coaches, dropped down under the header like a list of people. */
+function CoachMenu({ coach, below, onClose, onPicked }: { coach: AiChatView['coach']; below: DOMRect; onClose: () => void; onPicked: () => void }) {
+  const [shown, setShown] = useState(false);
+  const [picked, setPicked] = useState<AiCoach>(coach.picked);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    const esc = (event: KeyboardEvent) => event.key === 'Escape' && close();
+    document.addEventListener('keydown', esc);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', esc);
+    };
+  }, []);
+  const close = () => {
+    setShown(false);
+    setTimeout(onClose, 180);
+  };
   const pick = (next: AiCoach) => {
     setError(null);
+    const before = picked;
+    setPicked(next);
+    if (next === coach.picked) return close();
     api
       .put(`/ai/chat/coach?today=${todayLocal()}`, { coach: next })
       .then(() => {
-        setOpen(false);
         onPicked();
+        close();
       })
-      .catch((caught: unknown) => setError(errorText(caught, 'The coach could not be changed.')));
+      .catch((caught: unknown) => {
+        setPicked(before);
+        setError(errorText(caught, 'The coach could not be changed.'));
+      });
   };
-  return (
-    <>
-      <button type="button" className="flex max-w-full items-center gap-0.5 text-left" onClick={() => setOpen(true)} aria-label="Choose the coach">
-        {label}
-        <ChevronDown size={12} className="shrink-0 text-ink-faint" aria-hidden />
-      </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Who answers">
-        <div className="space-y-2">
-          {AI_COACHES.map((each) => (
+  return createPortal(
+    // Below the header, which stays sharp: the list drops out of it, and tapping it again closes.
+    <div className="fixed inset-x-0 bottom-0 z-[55]" style={{ top: below.bottom }} data-no-tab-swipe>
+      <button
+        type="button"
+        aria-label="Close"
+        className={clsx('absolute inset-0 bg-surface/40 backdrop-blur-md transition-opacity duration-200', shown ? 'opacity-100' : 'opacity-0')}
+        onClick={close}
+      />
+      <div
+        role="listbox"
+        aria-label="Who answers"
+        className={clsx(
+          'card absolute inset-x-3 mx-auto max-w-2xl origin-top overflow-hidden rounded-3xl p-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
+          shown ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-3 scale-y-75 opacity-0',
+        )}
+        style={{ top: 6 }}
+      >
+        <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-ink-faint">Who answers</p>
+        {AI_COACHES.map((each) => {
+          const resting = each === 'head' && coach.headResting;
+          return (
             <button
               key={each}
               type="button"
-              className={clsx('w-full rounded-2xl border px-4 py-3 text-left', coach.picked === each ? 'border-info-solid bg-info-solid/10' : 'border-border')}
+              role="option"
+              aria-selected={picked === each}
+              className={clsx('flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors', picked === each ? 'bg-ink/5' : 'active:bg-ink/5')}
               onClick={() => pick(each)}
             >
-              <span className="flex items-center justify-between gap-2 font-medium">
-                {AI_COACH_LABELS[each]}
-                {coach.picked === each && <Check size={16} className="shrink-0 text-info" aria-hidden />}
+              <CoachAvatar coach={each} size={48} status={resting ? 'resting' : 'available'} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{AI_COACH_LABELS[each]}</span>
+                <span className={clsx('block truncate text-xs font-medium', resting ? 'text-warning' : 'text-success')}>{resting ? restingText(resting).replace('resting', 'Resting') : 'Available'}</span>
+                <span className="block truncate text-xs text-ink-muted">{COACH_ABOUT[each]}</span>
               </span>
-              <span className="block text-sm text-ink-muted">{COACH_ABOUT[each]}</span>
-              {each === 'head' && coach.headResting && <span className="mt-0.5 block text-xs text-warning">Head coach is {restingText(coach.headResting)}. The assistant coach answers meanwhile.</span>}
+              {picked === each && <Check size={18} className="shrink-0 text-accent" aria-hidden />}
             </button>
-          ))}
-          <p className="text-xs text-ink-faint">Start a message with @head or @assistant to ask one coach just that once.</p>
-          {error && <p className="text-sm text-danger">{error}</p>}
-        </div>
-      </Modal>
-    </>
+          );
+        })}
+        <p className="px-3 pb-2 pt-1 text-[11px] text-ink-faint">Start a message with @head or @assistant to ask one of them just once.</p>
+        {error && <p className="px-3 pb-2 text-sm text-danger">{error}</p>}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -505,7 +607,12 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
           <img src={message.photo.photoUrl} alt="Your photo" className="w-full rounded-2xl" />
         </Modal>
       )}
-      {!mine && message.coach && <span className="mb-0.5 ml-1 text-[11px] font-medium text-ink-faint">{AI_COACH_LABELS[message.coach]}</span>}
+      {!mine && message.coach && (
+        <span className="mb-1 ml-0.5 flex items-center gap-1.5 text-[11px] font-medium text-ink-faint">
+          <CoachAvatar coach={message.coach} size={18} />
+          {AI_COACH_LABELS[message.coach]}
+        </span>
+      )}
       {message.headResting && (
         <span className="mb-1 max-w-[85%] text-[12px] text-ink-muted">
           The head coach is {restingText(message.headResting)}.{' '}
@@ -564,6 +671,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   // LP-61: a draft from a meal photo that was not kept as a scan.
   const [composerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
   const [clearOpen, setClearOpen] = useState(false);
+  const headerRef = useRef<HTMLDivElement>(null);
   const [hasMore, setHasMore] = useState(false);
 
   useEffect(() => {
@@ -643,15 +751,11 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
 
   return (
     <div data-kb-frame className="mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style}>
-      <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
+      <div ref={headerRef} className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
         <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
           <ArrowLeft size={20} />
         </Link>
-        <AiMark />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold leading-tight">AI coach</span>
-          {data.enabled && data.coach && <CoachPicker coach={data.coach} onPicked={() => void view.mutate()} />}
-        </span>
+        <CoachHeader coach={data.enabled ? data.coach : undefined} header={headerRef} onPicked={() => void view.mutate()} />
         <button type="button" className="btn-ghost px-2" onClick={() => setScansOpen(true)} aria-label="Your scans">
           <Images size={18} />
         </button>

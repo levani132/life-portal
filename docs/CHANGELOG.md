@@ -6,7 +6,8 @@ User-visible changes. Newest first.
 
 - On Plus the AI coach is two coaches. The Head coach answers by default; the Assistant coach is
   the lighter one and takes over while the Head coach is resting. Each answer says who wrote it.
-- Tap the name under "AI coach" to choose who answers; it stays until you change it. Start a
+- Tap the coach's name at the top of the chat: the two coaches drop down like contacts, each with
+  their own picture and whether they are available or resting. Your choice stays until you change it. Start a
   message with @head or @assistant to ask one of them just that once.
 
 ## 2026-12-06: The coach goes further on the same allowance
