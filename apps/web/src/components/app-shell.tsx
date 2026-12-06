@@ -228,7 +228,7 @@ function Portal({ children }: { children: ReactNode }) {
               )}
               <SyncStatus />
             </div>
-            <Link href="/" aria-label="Home">
+            <Link href="/" aria-label="LifePortal, Home">
               <Wordmark className="wordmark-title" plus={plan.data?.tier === 'plus'} />
             </Link>
             <div className="flex items-center justify-end gap-1 pr-2">

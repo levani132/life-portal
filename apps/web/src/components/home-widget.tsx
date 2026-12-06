@@ -267,7 +267,6 @@ export function HomeWidget({
           href={card.href}
           draggable={false}
           tabIndex={state.editing || readOnly ? -1 : undefined}
-          aria-label={`Open ${card.title}`}
           onClick={open}
           className="flex items-center gap-2 text-sm font-semibold hover:text-accent"
         >

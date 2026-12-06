@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Accessibility, first pass
+
+- With Reduce Motion on, nothing animates on its own any more.
+- Links inside sentences are underlined, and screen readers say each button's visible words first.
+- Automated accessibility checks now run on the main screens on every change.
+
 ## 2026-12-06: Visitors and the sign-up funnel in Numbers
 
 - Menu → Numbers (developer) shows visits to the public website pages, which pages, where visits

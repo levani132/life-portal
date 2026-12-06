@@ -801,7 +801,7 @@ export function PostCard({
             <TrainingAttachmentView training={post.training} />
           ) : (
             // On a feed card: a summary, and the whole of it opens the post.
-            <Link href={`/posts/${post.id}`} className="block" aria-label={`Open post: ${post.training.label}`}>
+            <Link href={`/posts/${post.id}`} className="block">
               <TrainingAttachmentView training={post.training} compact />
               <span className="mt-3 inline-block text-sm text-accent">Open post →</span>
             </Link>

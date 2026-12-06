@@ -127,7 +127,7 @@ export function FoodHero({
                 type="button"
                 disabled={future}
                 aria-pressed={selected}
-                aria-label={`${formatDay(item.day)}${item.logged ? `, ${item.eatenKcal.toLocaleString()} kcal` : ', nothing logged'}`}
+                aria-label={`${WEEKDAYS[weekdayOf(item.day)]} ${Number(item.day.slice(8, 10))}, ${formatDay(item.day)}${item.logged ? `, ${item.eatenKcal.toLocaleString()} kcal` : ', nothing logged'}`}
                 onClick={() => onChange(item.day)}
                 className={clsx(
                   'flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 transition-colors disabled:opacity-40',
@@ -137,6 +137,7 @@ export function FoodHero({
                 <span className={clsx('text-[10px] font-semibold', selected ? 'text-slate-500' : 'text-white/75')}>
                   {WEEKDAYS[weekdayOf(item.day)]}
                 </span>
+                {/* LP-207: a space between, so the button's visible text reads "M 30" and starts its spoken name. */}{' '}
                 <span className="text-sm font-bold tabular-nums leading-tight">{Number(item.day.slice(8, 10))}</span>
                 <span className={clsx('mt-0.5 h-1 w-full overflow-hidden rounded-full', selected ? 'bg-slate-900/15' : 'bg-white/25')} aria-hidden>
                   <span

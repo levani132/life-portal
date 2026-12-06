@@ -1237,3 +1237,31 @@ html.native-camera-on body {
 html.native-camera-on [data-native-camera] {
   visibility: visible;
 }
+
+/*
+ * LP-207: with Reduce Motion on, nothing moves on its own: every animation and transition ends at
+ * once, in its final state, and scrolling jumps. The rules above give some screens a still look of
+ * their own; this is the floor for everything else (folder-open dialogs, menus, loaders, toasts).
+ * Movement that follows the finger (the header, swipes, dragging) is the person's own and stays.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * LP-207: a link inside a sentence is underlined, so it is told apart from the words around it by
+ * more than its colour (WCAG 1.4.1). Buttons styled as links keep their own look.
+ */
+p a:not([class*='btn']) {
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}

@@ -804,7 +804,6 @@ function SlotSection({
           type="button"
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
           aria-expanded={!collapsed}
-          aria-label={`${label}: ${collapsed ? 'show' : 'hide'} its foods`}
           onClick={() => setCollapsed(!collapsed)}
         >
           <span

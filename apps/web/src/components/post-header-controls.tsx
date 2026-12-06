@@ -66,7 +66,7 @@ export function PostAudienceControl({
   const Icon = shown.icon;
   if (!isOwner)
     return (
-      <span title={shown.label} aria-label={shown.label}>
+      <span role="img" title={shown.label} aria-label={shown.label}>
         <Icon size={13} aria-hidden="true" />
       </span>
     );

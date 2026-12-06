@@ -19,7 +19,7 @@ export function LegalPage({ title, lead, children }: { title: string; lead: stri
   return (
     <div className="mx-auto max-w-2xl px-5 pb-16 pt-[max(1.5rem,var(--top-chrome))]">
       <header className="mb-8">
-        <Link href="/" className="text-lg" aria-label="Back to the app">
+        <Link href="/" className="text-lg" aria-label="LifePortal, back to the app">
           <Wordmark />
         </Link>
         <nav aria-label="Documents" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -42,7 +42,7 @@ export function LegalSection({ title, children }: { title: string; children: Rea
   return (
     <section>
       <h2 className="mb-2 text-base font-semibold">{title}</h2>
-      <div className="space-y-3 text-sm leading-relaxed text-ink-muted [&_a]:text-accent [&_a:hover]:underline [&_li]:ml-5 [&_li]:list-disc [&_strong]:font-semibold [&_strong]:text-ink [&_ul]:space-y-1.5">
+      <div className="space-y-3 text-sm leading-relaxed text-ink-muted [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 [&_li]:ml-5 [&_li]:list-disc [&_strong]:font-semibold [&_strong]:text-ink [&_ul]:space-y-1.5">
         {children}
       </div>
     </section>
