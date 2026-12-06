@@ -37,6 +37,7 @@ import {
   isViewing,
   messagePreview,
   pairKey,
+  UNREAD_LINES,
 } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -518,16 +519,21 @@ export class MessagesService implements OnModuleInit {
       const blocked = row.kind === 'group' ? new Set(await this.graph.blockedUserIds(userId)) : new Set<string>();
       // Not awaited: a failing push service never fails the send.
       for (const otherId of otherIds.filter((other) => !blocked.has(other))) {
-        void this.notifications.notify({
-          type: 'message',
-          recipientId: otherId,
-          actorId: userId,
-          actorName: actor.displayName,
-          targetId: id,
-          messageKind: stored.kind === 'event' || stored.kind === 'challenge' ? 'text' : stored.kind,
-          ...(stored.text ? { messageText: stored.text } : {}),
-          ...(row.kind === 'group' && row.title ? { groupTitle: row.title } : {}),
-        });
+        void this.unreadForNotification(row, otherId)
+          .catch(() => ({}))
+          .then((unread) =>
+            this.notifications.notify({
+              type: 'message',
+              recipientId: otherId,
+              actorId: userId,
+              actorName: actor.displayName,
+              targetId: id,
+              messageKind: stored.kind === 'event' || stored.kind === 'challenge' ? 'text' : stored.kind,
+              ...(stored.text ? { messageText: stored.text } : {}),
+              ...(row.kind === 'group' && row.title ? { groupTitle: row.title } : {}),
+              ...unread,
+            }),
+          );
       }
     }
     return this.dto(stored, userId);
@@ -828,6 +834,36 @@ export class MessagesService implements OnModuleInit {
   }
 
   // ------------------------------------------------------------------ inbox
+
+  /**
+   * Owner, 2026-12-06: what a message notification can list: the recipient's unread messages in
+   * this chat (since they last read it), newest `UNREAD_LINES`, oldest first, as short lines. A
+   * photo or video is only "Photo"/"Video", a shared post "Shared a post"; in a group each line
+   * names its sender, and people the recipient blocked are left out.
+   */
+  private async unreadForNotification(row: ConversationRow, recipientId: string): Promise<{ unreadLines?: string[]; unreadCount?: number }> {
+    const conversationId = String(row._id);
+    const filter = { ...this.unreadFilter(conversationId, recipientId, this.member(row, recipientId)?.lastReadAt), kind: { $in: ['text', 'media', 'post'] as ('text' | 'media' | 'post')[] } };
+    const blocked = row.kind === 'group' ? new Set(await this.graph.blockedUserIds(recipientId)) : new Set<string>();
+    const recent = (await this.messages.find(filter).sort({ createdAt: -1 }).limit(UNREAD_LINES + blocked.size).lean())
+      .filter((message) => !blocked.has(message.senderId))
+      .slice(0, UNREAD_LINES)
+      .reverse();
+    if (!recent.length) return {};
+    const unreadCount = await this.messages.countDocuments(blocked.size ? { ...filter, senderId: { $nin: [recipientId, ...blocked] } } : filter);
+    const people = row.kind === 'group' ? await this.people([...new Set(recent.map((message) => message.senderId))]) : undefined;
+    const unreadLines = recent.map((message) => {
+      const text =
+        message.kind === 'post'
+          ? 'Shared a post'
+          : message.kind === 'media'
+            ? (message.media ?? []).some((item) => item.kind === 'video') ? 'Video' : 'Photo'
+            : (message.text ?? '');
+      const sender = people?.get(message.senderId)?.displayName;
+      return sender ? `${sender}: ${text}` : text;
+    });
+    return { unreadLines, unreadCount };
+  }
 
   private unreadFilter(conversationId: string, userId: string, since?: Date) {
     return {

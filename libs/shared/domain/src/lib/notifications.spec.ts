@@ -324,6 +324,21 @@ describe('notificationText for messages', () => {
   });
 });
 
+describe('notificationText for several unread messages (owner, 2026-12-06)', () => {
+  const base = { type: 'message' as const, actorName: 'Ana', messageKind: 'text' as const, messageText: 'and you?' };
+  it('lists the newest unread lines with previews on, oldest first', () => {
+    const lines = ['one', 'two', 'three', 'four', 'and you?'];
+    expect(notificationText({ ...base, unreadLines: lines, unreadCount: 5 }, { showCommentPreviews: false, showMessagePreviews: true }).body).toBe('two\nthree\nfour\nand you?');
+  });
+  it('counts them, never shows them, with previews off', () => {
+    expect(notificationText({ ...base, unreadLines: ['hi', 'and you?'], unreadCount: 2 }, { showCommentPreviews: false }).body).toBe('sent you 2 messages');
+    expect(notificationText({ ...base, groupTitle: 'Gym crew', unreadCount: 3 }, { showCommentPreviews: false }).body).toBe('3 new messages');
+  });
+  it('is the single message as before when only one is unread', () => {
+    expect(notificationText({ ...base, unreadLines: ['and you?'], unreadCount: 1 }, { showCommentPreviews: false, showMessagePreviews: true }).body).toBe('and you?');
+  });
+});
+
 describe('badgeEarnedText', () => {
   it('names one badge at its tier, and counts several', () => {
     expect(badgeEarnedText('loggingStreak', 30).body).toMatch(/30/);

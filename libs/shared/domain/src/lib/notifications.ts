@@ -87,6 +87,8 @@ export function notificationTag(type: NotificationType, collapseKey: string): st
 
 const TITLE_LIMIT = 60;
 const PREVIEW_LIMIT = 80;
+/** At most this many unread messages are listed in one message notification. */
+export const UNREAD_LINES = 4;
 
 function clip(text: string, limit: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -107,7 +109,7 @@ export function notificationText(
     NotificationEvent,
     'type' | 'actorName' | 'postTitle' | 'commentText' | 'messageKind' | 'messageText'
   > &
-    Partial<Pick<NotificationEvent, 'pageName' | 'groupTitle'>> &
+    Partial<Pick<NotificationEvent, 'pageName' | 'groupTitle' | 'unreadLines' | 'unreadCount'>> &
     Partial<Pick<NotificationEvent, 'targetId' | 'badgeTier' | 'count'>>,
   options: {
     showCommentPreviews: boolean;
@@ -135,8 +137,18 @@ export function notificationText(
       const heading = event.groupTitle ? `${title} in ${clip(event.groupTitle, PREVIEW_LIMIT)}` : title;
       if (event.messageKind === 'event') return { title: heading, body: event.messageText ? clip(event.messageText, PREVIEW_LIMIT) : 'added you to a group' };
       const base = event.messageKind === 'post' ? 'shared a post' : event.messageKind === 'media' ? (event.groupTitle ? 'sent a photo' : 'sent you a photo') : event.groupTitle ? 'sent a message' : 'sent you a message';
+      const unread = event.unreadCount ?? 0;
+      // Owner, 2026-12-06: several unread messages show together, like other messengers: the
+      // newest lines with previews on, a count without them.
+      if (options.showMessagePreviews && (event.unreadLines?.length ?? 0) > 1) {
+        const lines = event.unreadLines!.slice(-UNREAD_LINES).map((line) => clip(line, PREVIEW_LIMIT));
+        return { title: heading, body: lines.join('\n') };
+      }
+      if (!options.showMessagePreviews && unread > 1) {
+        return { title: heading, body: event.groupTitle ? `${unread} new messages` : `sent you ${unread} messages` };
+      }
       const preview =
-        options.showMessagePreviews && event.messageKind !== 'post' && event.messageText
+        options.showMessagePreviews && event.messageKind !== 'post' && event.messageKind !== 'media' && event.messageText
           ? clip(event.messageText, PREVIEW_LIMIT)
           : '';
       return { title: heading, body: preview || base };

@@ -49,6 +49,13 @@ export interface NotificationEvent {
   messageText?: string;
   /** Spec 057: the group a message was written in ("Ana in Gym crew"). */
   groupTitle?: string;
+  /**
+   * For `message` (owner, 2026-12-06): the recipient's unread messages in this chat, oldest first,
+   * as short lines ("Photo" for media, never a caption; "Ana: hi" in a group), at most
+   * `UNREAD_LINES`; and how many are unread in all. Shown as lines only with previews on.
+   */
+  unreadLines?: string[];
+  unreadCount?: number;
   /** For `pageInvite` (targetId is the page): its name. */
   pageName?: string;
   /** For `badgeEarned` (targetId is the badge id): its tier, and how many awards arrived together. */

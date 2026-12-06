@@ -208,3 +208,12 @@ group is a conversation of `kind: 'group'` with `title` (40), `emoji` and `admin
   added notifies the people added.
 - **Account deletion**: the account leaves each group, its own messages and photos go, and an
   empty group is deleted. Direct chats go with their messages, as before.
+
+## Several unread messages in one notification (LP-215, owner 2026-12-06)
+
+The `message` notification of a chat (one per chat, a newer one replaces the older) lists the
+recipient's unread messages there: `unreadForNotification()` reads those newer than their
+`lastReadAt`, newest `UNREAD_LINES` (4), oldest first, as short lines: the text, "Photo"/"Video"
+for media (never a caption), "Shared a post"; in a group `Name: text`, without people the recipient
+blocked. `notificationText()` shows the lines only with message previews on; without them it says
+"sent you N messages" ("N new messages" in a group). One unread message reads as before.

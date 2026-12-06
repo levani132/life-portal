@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Message notifications show the last few messages
+
+- A chat's notification lists its unread messages (up to four) instead of only the newest, with
+  each sender's name in a group. With message previews off it says how many arrived.
+
 ## 2026-12-06: Chats open at once
 
 - A chat no longer shows a loading screen: it draws its header and message box straight away, with
