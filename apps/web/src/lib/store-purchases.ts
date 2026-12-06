@@ -38,18 +38,49 @@ export function storeKey(
 let sdk: Promise<Purchases> | undefined;
 let signedIn: string | undefined;
 
+/**
+ * The SDK's calls can stay unanswered (seen while App Store Connect still had the products as
+ * "Missing Metadata"): a screen waiting on one would spin forever. Every call here gives up after
+ * a while and the screen carries on as if nothing were for sale.
+ */
+function within<T>(work: Promise<T>, ms = 15_000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () =>
+        reject(
+          new Error('The App Store did not answer. Try again in a moment.'),
+        ),
+      ms,
+    );
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 /** RevenueCat, started once and signed in as this account (before any read or purchase). */
 async function purchases(key: string, userId: string): Promise<Purchases> {
   sdk ??= import('@revenuecat/purchases-capacitor').then(
     async ({ Purchases }) => {
-      await Purchases.configure({ apiKey: key, appUserID: userId });
+      await within(Purchases.configure({ apiKey: key, appUserID: userId }));
       signedIn = userId;
       return Purchases;
     },
   );
-  const ready = await sdk;
+  // A start that failed or timed out is tried again next time, not remembered.
+  const ready = await sdk.catch((error: unknown) => {
+    sdk = undefined;
+    throw error;
+  });
   if (signedIn !== userId) {
-    await ready.logIn({ appUserID: userId });
+    await within(ready.logIn({ appUserID: userId }));
     signedIn = userId;
   }
   return ready;
@@ -71,7 +102,7 @@ export async function storePlans(
   userId: string,
 ): Promise<StorePlan[]> {
   const rc = await purchases(key, userId);
-  const offering = (await rc.getOfferings()).current;
+  const offering = (await within(rc.getOfferings())).current;
   const chosen = [
     ...(offering?.annual
       ? [{ interval: 'year' as const, package: offering.annual }]
@@ -85,13 +116,14 @@ export async function storePlans(
   // Google offers the free phase in `defaultOption` only to people who may have it.
   const eligibility =
     nativePlatform() === 'ios'
-      ? await rc
-          .checkTrialOrIntroductoryPriceEligibility({
+      ? await within(
+          rc.checkTrialOrIntroductoryPriceEligibility({
             productIdentifiers: chosen.map(
               (plan) => plan.package.product.identifier,
             ),
-          })
-          .catch(() => ({}) as Record<string, { status: number }>)
+          }),
+          8_000,
+        ).catch(() => ({}) as Record<string, { status: number }>)
       : undefined;
   return chosen.map(({ interval, package: pkg }) => {
     const product = pkg.product;
@@ -134,7 +166,7 @@ export async function storeBuy(
 /** "Restore purchases": the store's subscription for this Apple ID or Google account, again. */
 export async function storeRestore(key: string, userId: string): Promise<void> {
   const rc = await purchases(key, userId);
-  await rc.restorePurchases();
+  await within(rc.restorePurchases(), 30_000);
   await api.post<BillingStatus>('/billing/store/sync');
 }
 
@@ -153,6 +185,6 @@ export function storeManageUrl(store: 'apple' | 'google'): string {
 export async function storeSignOut(): Promise<void> {
   if (!sdk || !signedIn) return;
   signedIn = undefined;
-  const rc = await sdk;
-  await rc.logOut().catch(() => undefined);
+  const rc = await sdk.catch(() => undefined);
+  await rc?.logOut().catch(() => undefined);
 }
