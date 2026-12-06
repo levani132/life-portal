@@ -1,4 +1,9 @@
 import {
+  VISIT_PAGES,
+  VISIT_SOURCES,
+  type SiteCount,
+  type VisitPage,
+  type VisitSource,
   USAGE_KINDS,
   USAGE_RETENTION_STEPS,
   USAGE_RETENTION_WINDOW_DAYS,
@@ -23,6 +28,44 @@ export interface UsageInput {
   signups: { userId: string; day: string }[];
   /** Activity in the look-back window. */
   events: UsageEvent[];
+  /** LP-45: the daily counters (visits, where they came from, codes sent). */
+  counts?: SiteCount[];
+}
+
+/**
+ * LP-45: which public page a path is, or undefined for anything else (the app's own screens are
+ * never counted).
+ */
+export function visitPage(pathname: string): VisitPage | undefined {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/') return 'home';
+  if (path === '/pricing') return 'pricing';
+  if (path === '/login') return 'login';
+  if (path === '/register') return 'register';
+  if (path === '/support') return 'support';
+  if (['/terms', '/privacy', '/rules', '/refunds', '/delete-account'].includes(path)) return 'legal';
+  if (/^\/(@|u\/)[^/]+$/.test(path)) return 'portal';
+  if (/^\/posts\/[^/]+$/.test(path)) return 'post';
+  return undefined;
+}
+
+const SEARCH = /(^|\.)(google|bing|duckduckgo|yahoo|yandex|ecosia|baidu|brave|startpage|qwant)\./;
+const SOCIAL = /(^|\.)(facebook|fb|instagram|twitter|x|t|threads|tiktok|linkedin|reddit|pinterest|youtube|lnkd)\.(com|net|co|me|in)$/;
+const MESSAGING = /(^|\.)(whatsapp|wa|telegram|t\.me|messenger|discord|slack|viber|signal)(\.|$)/;
+const STORE = /(^|\.)(apps\.apple\.com|play\.google\.com)$/;
+
+/**
+ * LP-45: where a visit came from, from the referring host only (never a path or a query). Our own
+ * host, or none, is a direct visit.
+ */
+export function visitSource(referrerHost: string | undefined, ownHosts: string[] = []): VisitSource {
+  const host = (referrerHost ?? '').trim().toLowerCase().replace(/^www\./, '');
+  if (!host || ownHosts.some((own) => host === own || host.endsWith(`.${own}`))) return 'direct';
+  if (STORE.test(host)) return 'store';
+  if (MESSAGING.test(host) || host === 't.me') return 'messaging';
+  if (SEARCH.test(host)) return 'search';
+  if (SOCIAL.test(host) || host === 't.co') return 'social';
+  return 'other';
 }
 
 /**
@@ -102,5 +145,23 @@ export function usageReport(input: UsageInput): UsageReport {
     newAccountsActivated: newInRange.filter((signup) => everActive.has(signup.userId)).length,
     retention,
     days,
+    ...siteFigures(input.counts ?? [], from, today, days.map((day) => day.day), newInRange.length, newInRange.filter((signup) => everActive.has(signup.userId)).length),
+  };
+}
+
+/** LP-45: visits and the sign-up funnel from the daily counters, for the days in range. */
+function siteFigures(counts: SiteCount[], from: string, today: string, dayList: string[], accounts: number, activated: number): Pick<UsageReport, 'visits' | 'signupFunnel'> {
+  const inRange = counts.filter((row) => row.day >= from && row.day <= today);
+  const sum = (metric: SiteCount['metric'], key?: string) => inRange.filter((row) => row.metric === metric && (key === undefined || row.key === key)).reduce((total, row) => total + row.count, 0);
+  const visitsOn = new Map<string, number>();
+  for (const row of inRange) if (row.metric === 'visit') visitsOn.set(row.day, (visitsOn.get(row.day) ?? 0) + row.count);
+  return {
+    visits: {
+      total: sum('visit'),
+      byPage: Object.fromEntries(VISIT_PAGES.map((page) => [page, sum('visit', page)])) as Record<VisitPage, number>,
+      bySource: Object.fromEntries(VISIT_SOURCES.map((source) => [source, sum('source', source)])) as Record<VisitSource, number>,
+      days: dayList.map((day) => ({ day, visits: visitsOn.get(day) ?? 0 })),
+    },
+    signupFunnel: { registerVisits: sum('visit', 'register'), codesSent: sum('codeSent'), accounts, activated },
   };
 }

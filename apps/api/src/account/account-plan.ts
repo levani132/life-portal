@@ -127,6 +127,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   theme_settings: noPerson('Which theme is active.'),
   error_events: noPerson('Scrubbed error counts.'),
   sync_health_daily: noPerson('Daily counters with no account.'),
+  site_counts_daily: noPerson('LP-45: daily counts of public-page visits, where they came from (a group), and sign-up codes sent. No address, cookie or account.'),
   dev_mail: noPerson('Development only; never written in production.'),
 
   // ---- the team's board (spec 049): work on the app, shared by the team

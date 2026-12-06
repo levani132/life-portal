@@ -1,4 +1,4 @@
-import { usageReport, type UsageEvent } from './usage';
+import { visitPage, visitSource, usageReport, type UsageEvent } from './usage';
 
 const TODAY = '2026-11-22';
 const ev = (userId: string, day: string, kind: UsageEvent['kind'] = 'food'): UsageEvent => ({ userId, day, kind });
@@ -63,3 +63,52 @@ describe('usageReport', () => {
     expect(report.retention.every((step) => step.eligible === 0 && step.returned === 0)).toBe(true);
   });
 });
+
+describe('visits and sign-up (LP-45)', () => {
+  it('counts only the public pages, never the app\'s own screens', () => {
+    expect(visitPage('/')).toBe('home');
+    expect(visitPage('/pricing/')).toBe('pricing');
+    expect(visitPage('/register')).toBe('register');
+    expect(visitPage('/privacy')).toBe('legal');
+    expect(visitPage('/@ana')).toBe('portal');
+    expect(visitPage('/u/ana')).toBe('portal');
+    expect(visitPage('/posts/6b0000000000000000000001')).toBe('post');
+    for (const path of ['/nutrition', '/messages/ai', '/settings/numbers', '/posts/abc/edit', '/@ana/food']) expect(visitPage(path)).toBeUndefined();
+  });
+
+  it('groups where a visit came from by host only', () => {
+    const own = ['lifeportal.one'];
+    expect(visitSource(undefined, own)).toBe('direct');
+    expect(visitSource('lifeportal.one', own)).toBe('direct');
+    expect(visitSource('www.google.com', own)).toBe('search');
+    expect(visitSource('duckduckgo.com', own)).toBe('search');
+    expect(visitSource('l.instagram.com', own)).toBe('social');
+    expect(visitSource('t.co', own)).toBe('social');
+    expect(visitSource('web.whatsapp.com', own)).toBe('messaging');
+    expect(visitSource('t.me', own)).toBe('messaging');
+    expect(visitSource('apps.apple.com', own)).toBe('store');
+    expect(visitSource('someblog.example', own)).toBe('other');
+  });
+
+  it('adds up visits by page, source and day, and the funnel, within the range', () => {
+    const report = usageReport({
+      today: '2026-12-10',
+      range: 7,
+      totalAccounts: 1,
+      signups: [{ userId: 'a', day: '2026-12-09' }],
+      events: [{ userId: 'a', day: '2026-12-09', kind: 'food' }],
+      counts: [
+        { day: '2026-12-09', metric: 'visit', key: 'home', count: 10 },
+        { day: '2026-12-09', metric: 'visit', key: 'register', count: 4 },
+        { day: '2026-12-10', metric: 'visit', key: 'home', count: 2 },
+        { day: '2026-12-09', metric: 'source', key: 'search', count: 7 },
+        { day: '2026-12-09', metric: 'codeSent', key: 'all', count: 2 },
+        { day: '2026-11-01', metric: 'visit', key: 'home', count: 99 },
+      ],
+    });
+    expect(report.visits).toMatchObject({ total: 16, byPage: { home: 12, register: 4, pricing: 0 }, bySource: { search: 7, direct: 0 } });
+    expect(report.visits.days.find((day) => day.day === '2026-12-09')?.visits).toBe(14);
+    expect(report.signupFunnel).toEqual({ registerVisits: 4, codesSent: 2, accounts: 1, activated: 1 });
+  });
+});
+

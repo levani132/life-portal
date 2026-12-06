@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { useState } from 'react';
-import { USAGE_RANGES, type PortalState, type UsageDay, type UsageRange, type UsageReport } from '@life-portal/shared-types';
+import { USAGE_RANGES, VISIT_PAGES, VISIT_SOURCES, type PortalState, type UsageDay, type UsageRange, type UsageReport, type UsageVisits, type VisitPage, type VisitSource } from '@life-portal/shared-types';
 import { formatDay } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { ErrorNote, Spinner } from '../../../components/ui';
@@ -70,6 +70,21 @@ function Numbers() {
           </div>
 
           <section className="card p-5">
+            <h2 className="text-sm font-semibold">Signing up, {range} days</h2>
+            <p className="mt-0.5 text-xs text-ink-faint">Where people drop off between opening the sign-up page and doing something in the app.</p>
+            <Funnel
+              steps={[
+                { label: 'Opened sign-up', value: data.signupFunnel.registerVisits },
+                { label: 'Were sent a code', value: data.signupFunnel.codesSent },
+                { label: 'Made an account', value: data.signupFunnel.accounts },
+                { label: 'Did something', value: data.signupFunnel.activated },
+              ]}
+            />
+          </section>
+
+          <Visitors visits={data.visits} range={range} />
+
+          <section className="card p-5">
             <h2 className="text-sm font-semibold">Who comes back</h2>
             <p className="mt-0.5 text-xs text-ink-faint">
               Of accounts created in the last 90 days: how many did something a day, a week or a month after joining, or later.
@@ -109,6 +124,89 @@ function Numbers() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Each step against the first, as a bar, with the share kept from the step before. */
+function Funnel({ steps }: { steps: { label: string; value: number }[] }) {
+  const top = Math.max(1, steps[0]?.value ?? 0, ...steps.map((step) => step.value));
+  return (
+    <ol className="mt-4 space-y-2.5">
+      {steps.map((step, index) => (
+        <li key={step.label}>
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span>{step.label}</span>
+            <span className="tabular-nums">
+              <strong>{step.value}</strong>
+              {index > 0 && <span className="ml-2 text-xs text-ink-faint">{percent(step.value, steps[index - 1].value)}</span>}
+            </span>
+          </div>
+          <div className="mt-1 h-2 rounded-full bg-surface-raised">
+            <div className="h-2 rounded-full bg-accent-solid" style={{ width: `${(step.value / top) * 100}%` }} />
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const PAGE_LABELS: Record<VisitPage, string> = {
+  home: 'Home',
+  pricing: 'Pricing',
+  login: 'Sign in',
+  register: 'Sign up',
+  support: 'Support',
+  legal: 'Terms and privacy',
+  portal: 'Portals',
+  post: 'Shared posts',
+};
+const SOURCE_LABELS: Record<VisitSource, string> = {
+  direct: 'Direct or unknown',
+  search: 'Search engines',
+  social: 'Social networks',
+  messaging: 'Messengers',
+  store: 'App stores',
+  other: 'Other sites',
+};
+
+/** LP-45: visits to the public pages: how many, which pages, where visits came from. */
+function Visitors({ visits, range }: { visits: UsageVisits; range: UsageRange }) {
+  const busiest = Math.max(1, ...visits.days.map((day) => day.visits));
+  return (
+    <section className="card p-5">
+      <h2 className="text-sm font-semibold">Visitors, {range} days</h2>
+      <p className="mt-0.5 text-xs text-ink-faint">
+        Views of the public pages on the website, counted without cookies and without knowing who is looking. The apps and their screens are not counted.
+      </p>
+      <p className="mt-3 text-2xl font-bold tabular-nums tracking-tight">{visits.total}</p>
+      <div className="mt-3 grid gap-5 sm:grid-cols-2">
+        <dl className="space-y-1.5 text-sm">
+          <dt className="text-xs font-medium text-ink-faint">Pages</dt>
+          {VISIT_PAGES.filter((page) => visits.byPage[page] > 0).map((page) => (
+            <dd key={page} className="flex justify-between gap-3">
+              <span>{PAGE_LABELS[page]}</span>
+              <span className="tabular-nums">{visits.byPage[page]}</span>
+            </dd>
+          ))}
+          {visits.total === 0 && <dd className="text-ink-faint">None yet.</dd>}
+        </dl>
+        <dl className="space-y-1.5 text-sm">
+          <dt className="text-xs font-medium text-ink-faint">Came from (first page of a visit)</dt>
+          {VISIT_SOURCES.filter((source) => visits.bySource[source] > 0).map((source) => (
+            <dd key={source} className="flex justify-between gap-3">
+              <span>{SOURCE_LABELS[source]}</span>
+              <span className="tabular-nums">{visits.bySource[source]}</span>
+            </dd>
+          ))}
+          {VISIT_SOURCES.every((source) => !visits.bySource[source]) && <dd className="text-ink-faint">None yet.</dd>}
+        </dl>
+      </div>
+      <div className="mt-4 flex h-16 items-end gap-0.5" aria-label="Visits per day" role="img">
+        {visits.days.map((day) => (
+          <span key={day.day} title={`${formatDay(day.day)}: ${day.visits}`} className="flex-1 rounded-t bg-accent-solid/70" style={{ height: `${Math.max(2, (day.visits / busiest) * 100)}%` }} />
+        ))}
+      </div>
+    </section>
   );
 }
 

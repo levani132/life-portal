@@ -1,4 +1,5 @@
 import { OutboxSyncController, OutboxSyncKeys } from './outbox-sync';
+import { UsageModule } from '../usage/usage.module';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -37,6 +38,7 @@ import { OAuthFlow, OAuthFlowSchema, UserIdentity, UserIdentitySchema } from './
       { name: UserIdentity.name, schema: UserIdentitySchema },
     ]),
     MailModule,
+    UsageModule,
     PassportModule,
     JwtModule.register({}),
   ],

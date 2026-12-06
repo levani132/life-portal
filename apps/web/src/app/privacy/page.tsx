@@ -37,7 +37,14 @@ export default function PrivacyPage() {
           <li><strong>Notification details,</strong> if you allow notifications: the address your phone or browser gives us to deliver them, and, if you manage pages, which of them that device is using the app as.</li>
         </ul>
         <p>
-          We do not use advertising or tracking cookies and we run no third-party analytics. The app keeps one cookie
+          We do not use advertising or tracking cookies and we run no third-party analytics. On the website we count
+          views of the public pages (the home page, pricing, sign-in and sign-up, support, the legal pages, portals and
+          shared posts) to see where visitors come from and where signing up stops: each view adds one to a daily
+          total for that page and, for the first page of a visit, for the kind of site you came from (a search engine,
+          a social network, a messenger, an app store, another site, or none). Nothing else is kept: no cookie, no
+          address, no browser details, no link you came from, and nothing that connects a view to you or to an
+          account. The app&apos;s own screens and the iPhone and Android apps are not counted. The totals are kept
+          for about 13 months. The app keeps one cookie
           that holds your sign-in. On your own device it also keeps a copy of your recent food, training and your own
           posts, so it works without a connection, and, so that it opens at once, the Home you saw last: your Food and
           Training widgets and the newest posts of your feed, which can include posts by friends and pages that you could

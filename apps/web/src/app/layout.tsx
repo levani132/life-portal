@@ -10,6 +10,7 @@ import { ThemeLoader } from '../components/theme-loader';
 import { ThemeSync } from '../components/theme-preference';
 import { AuthProvider } from '../lib/auth-context';
 import { PortalShell } from '../components/app-shell';
+import { VisitCounter } from '../components/visit-counter';
 import { ServiceWorkerRegistration } from '../components/service-worker';
 import { NativeShell } from '../components/native-shell';
 import { AppLockScreen } from '../components/app-lock';
@@ -83,6 +84,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body>
         <ThemeSync />
+        <VisitCounter />
         <AuthProvider>
           <ThemeLoader />
           <ErrorWatch />

@@ -8,6 +8,7 @@ import {
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { SiteCountsService } from '../usage/usage.module';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -65,6 +66,7 @@ export class AuthService {
     private readonly verification: EmailVerificationService,
     @InjectModel(SignupCode.name) private readonly signupCodes: Model<SignupCode>,
     @Optional() @Inject(MAILER) private readonly mailer: Mailer | null = null,
+    @Optional() private readonly siteCounts: SiteCountsService | null = null,
   ) {
     void timingDummy();
   }
@@ -141,6 +143,8 @@ export class AuthService {
         { upsert: true },
       );
       void mailer.send(signupCodeEmail(email, dto.name.trim(), code, SIGNUP_CODE_MINUTES, web)).catch((error: Error) => this.logger.error(`Could not send a sign-up code: ${error.message}`));
+      // LP-45: the sign-up funnel counts codes sent to new addresses (a number, never the address).
+      this.siteCounts?.codeSent();
     }
     return { pending: 'code', email, minutes: SIGNUP_CODE_MINUTES };
   }

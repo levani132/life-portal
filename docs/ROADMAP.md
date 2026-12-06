@@ -140,10 +140,10 @@ three have moved into the numbered steps, because friends already use the app.
      days, how many new accounts did anything, who came back after 1, 7 and 30 days, and how
      many logged food, trained, weighed in, posted or engaged, with a table per day. Computed
      on read; totals only.
-   - **Then where sign-up loses people and where visitors come from:** a counter for the public
-     pages with no cookie and no person, our own (like sync health) or a self-hosted tool such
-     as Plausible or Umami. The privacy policy says there is no third-party analytics; using an
-     outside service changes that page and is a decision, not a detail.
+   - ~~**Then where sign-up loses people and where visitors come from.**~~ Done 2026-12-06
+     (LP-45): our own counter for the public pages, no cookie and no person
+     (`site_counts_daily`), and the sign-up funnel, in Menu → Numbers. An outside tool (Plausible,
+     Umami) would still be a decision for the privacy page.
    - **Never:** a per-person history of what someone looked at, health information in
      analytics, or third-party trackers with cookies.
 4. ~~**Switch on what is built.**~~ Done 2026-11-22: the owner switched every feature on for

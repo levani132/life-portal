@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-06: Visitors and the sign-up funnel in Numbers
+
+- Menu → Numbers (developer) shows visits to the public website pages, which pages, where visits
+  came from, and where signing up stops. Counted without cookies and without knowing who is
+  looking; the privacy page says so.
+
 ## 2026-12-06: Smaller things that got in the way
 
 - A food you add while logging a meal is chosen straight away, with its amount ready.

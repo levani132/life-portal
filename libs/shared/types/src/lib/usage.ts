@@ -46,6 +46,51 @@ export interface UsageReport {
   newAccountsActivated: number;
   retention: UsageRetention[];
   days: UsageDay[];
+  /** LP-45: visits to the public pages in the range (no cookie, no person). */
+  visits: UsageVisits;
+  /** LP-45: where sign-up loses people, in the range. */
+  signupFunnel: UsageSignupFunnel;
+}
+
+/**
+ * LP-45: the public pages a visit is counted for. Anything else (the app's own screens) is never
+ * counted: what a signed-in person looks at is not recorded.
+ */
+export const VISIT_PAGES = ['home', 'pricing', 'login', 'register', 'support', 'legal', 'portal', 'post'] as const;
+export type VisitPage = (typeof VISIT_PAGES)[number];
+
+/** Where a visit came from, as a group; the referring address itself is never stored. */
+export const VISIT_SOURCES = ['direct', 'search', 'social', 'messaging', 'store', 'other'] as const;
+export type VisitSource = (typeof VISIT_SOURCES)[number];
+
+export interface UsageVisits {
+  /** Page views of the public pages. */
+  total: number;
+  byPage: Record<VisitPage, number>;
+  /** Where the first page of each visit came from. */
+  bySource: Record<VisitSource, number>;
+  days: { day: string; visits: number }[];
+}
+
+export interface UsageSignupFunnel {
+  /** Views of the sign-up page. */
+  registerVisits: number;
+  /** Sign-up codes emailed to new addresses. */
+  codesSent: number;
+  /** Accounts created (the code was entered). */
+  accounts: number;
+  /** Of those, how many did anything. */
+  activated: number;
+}
+
+/** LP-45: one daily counter (`site_counts_daily`): a day, what, a bounded key, how many. */
+export const SITE_COUNT_METRICS = ['visit', 'source', 'codeSent'] as const;
+export type SiteCountMetric = (typeof SITE_COUNT_METRICS)[number];
+export interface SiteCount {
+  day: string;
+  metric: SiteCountMetric;
+  key: string;
+  count: number;
 }
 
 /** How far back accounts are looked at for retention. */

@@ -3974,3 +3974,15 @@ with arbitrary `custom_data`. In the iPhone app they are App Store consumables r
 RevenueCat's subscriber (`non_subscriptions`), never from the app or the webhook body. The budget
 in AI settings now limits photos only; the chat's limit is credits.
 
+## 2026-12-06: Our own visit counter, not an analytics service (LP-45)
+
+The privacy page promises no third-party analytics, and the owner's rule is "never a per-person
+history". A daily counter of our own, like sync health's, answers the two questions the roadmap
+asked (where visitors come from, where sign-up loses them) with nothing that can name anyone: a
+page from a fixed list, a source group from the referring host (the host itself is not kept),
+and codes sent as a number. Only public website pages count, never the app's screens or the
+native apps, so nothing about what a signed-in person looks at is recorded. Bots are skipped by
+their browser name; the endpoint is open, so a determined person could inflate a number, which
+matters little for a counter used to see trends. Plausible or Umami would add sessions and
+devices; that would be a privacy-page decision, not a detail.
+

@@ -47,12 +47,36 @@ because retention needs it.
   allowed only here and in `AccountService` (DECISIONS, 2026-11-22).
 - A new kind of activity is one line in `USAGE_SOURCES`.
 
+## Visitors and the sign-up funnel (LP-45)
+
+Our own counter, not an outside analytics service (the privacy page says there is none).
+
+- **`site_counts_daily`** (`SiteCountRow`, no person, in `ACCOUNT_PLAN` as `noPerson`): day (in
+  `USAGE_TIMEZONE`), metric (`visit`, `source`, `codeSent`), a bounded key, a count, `expiresAt`
+  (400 days, a Mongo TTL). Nothing else: no address, cookie, browser, path or referring address.
+- **`POST /api/public/visit { page, from?, landing? }`** (`@Public`, `@AsPerson`, 204): `page` is
+  one of `VISIT_PAGES` (home, pricing, login, register, support, legal, portal, post);
+  `from` is the referring host only, turned by `visitSource()` into a group (`VISIT_SOURCES`:
+  direct, search, social, messaging, store, other) and forgotten; only the first page of a visit
+  (`landing`) counts a source. Crawlers and link previews (by their browser name) are ignored.
+- **The web** (`components/visit-counter.tsx`, in the root layout) sends one per view of a public
+  page (`visitPage()` decides which paths are; the app's own screens never are), never from the
+  native apps or an automated browser, and stores nothing on the device.
+- **Sign-up codes** sent to new addresses are counted in `AuthService.startSignup()` (a number;
+  the existing-address branch is not counted, so the count says nothing about any address).
+- **The report** adds `visits` (total, by page, by source, per day) and `signupFunnel` (sign-up
+  page views → codes sent → accounts made → accounts that did something), all in the range;
+  `usageReport()` computes them from the counters (pure, tested).
+
 ## Not here
 
-Visits, where people come from, and where sign-up loses them: the second part of the roadmap
-step, which needs something that counts page views.
+A per-person history of what anyone looked at, health information in analytics, and third-party
+trackers with cookies: never (roadmap step 3).
 
 ## Tests
+
+`integration/site-counts.integration.ts`: visits, sources, bots and unknown pages ignored, what a
+row holds, codes sent, and the report.
 
 `libs/shared/domain/src/lib/usage.spec.ts` (counts, windows, retention, an empty app) and
 `apps/api/src/usage/usage.module.spec.ts` (sources exist, kinds, developer only, no id in the

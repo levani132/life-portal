@@ -34,7 +34,8 @@ describe('UsageService', () => {
         return [];
       },
     };
-    const service = new UsageService(store, access as never);
+    const counts = { since: async () => [{ day: TODAY, metric: 'visit' as const, key: 'home', count: 3 }] };
+    const service = new UsageService(store, access as never, counts as never);
     await expect(service.report('someone', 7, TODAY)).rejects.toBeInstanceOf(ForbiddenException);
     const report = await service.report(DEV, 7, TODAY);
     // The look-back covers retention (90 days) whatever range is shown.
@@ -42,6 +43,7 @@ describe('UsageService', () => {
     expect(asked.every((entry) => entry.endsWith(':2026-08-25'))).toBe(true);
     expect(report).toMatchObject({ totalAccounts: 4, newAccounts: 1, activeToday: 2, active7: 3, newAccountsActivated: 1 });
     expect(report.people).toEqual({ food: 2, training: 1, weight: 0, post: 0, social: 1 });
+    expect(report.visits.byPage.home).toBe(3);
     expect(JSON.stringify(report)).not.toMatch(/u1|u2|u3|old/);
   });
 });

@@ -1,13 +1,14 @@
-import { Controller, Get, Header, Inject, Injectable, Module, Query } from '@nestjs/common';
-import { InjectConnection } from '@nestjs/mongoose';
-import { IsIn, IsOptional, Matches } from 'class-validator';
+import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Injectable, Logger, Module, Post, Query } from '@nestjs/common';
+import { InjectConnection, InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
-import type { Connection } from 'mongoose';
-import { USAGE_RANGES, USAGE_RETENTION_WINDOW_DAYS, type UsageKind, type UsageRange, type UsageReport } from '@life-portal/shared-types';
-import { addDays, usageReport, type UsageEvent } from '@life-portal/shared-domain';
+import type { Connection, Model } from 'mongoose';
+import { USAGE_RANGES, USAGE_RETENTION_WINDOW_DAYS, VISIT_PAGES, type SiteCount, type SiteCountMetric, type UsageKind, type UsageRange, type UsageReport, type VisitPage } from '@life-portal/shared-types';
+import { addDays, usageReport, visitSource, type UsageEvent } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
-import { CurrentUser } from '../auth/current-user.decorator';
+import { CurrentUser, Public } from '../auth/current-user.decorator';
 import { AsPerson } from '../auth/acting';
+import { CONFIG, type AppConfig } from '../config/configuration';
 
 /** The zone a timestamp's day is read in. The app's people are in Georgia; a day string is used as it is. */
 export const USAGE_TIMEZONE = 'Asia/Tbilisi';
@@ -39,6 +40,71 @@ export const USAGE_SOURCES: UsageSource[] = [
 ];
 
 type Pair = { userId: string; day: string };
+
+/** LP-45: counters are kept this long (a year, for comparing seasons), then Mongo deletes them. */
+export const SITE_COUNT_RETENTION_DAYS = 400;
+
+/**
+ * LP-45: one daily counter: a day (in `USAGE_TIMEZONE`), a metric, a bounded key, a count, and
+ * when it goes. Nothing else: no address, no cookie, no browser, no path beyond the page's name,
+ * no referring address beyond its group. Like `sync_health_daily`, it cannot name anyone.
+ */
+@Schema({ collection: 'site_counts_daily', timestamps: false, versionKey: false })
+export class SiteCountRow {
+  @Prop({ required: true }) day!: string;
+  @Prop({ required: true }) metric!: string;
+  @Prop({ required: true }) key!: string;
+  @Prop({ required: true, default: 0 }) count!: number;
+  @Prop({ required: true }) expiresAt!: Date;
+}
+export const SiteCountSchema = SchemaFactory.createForClass(SiteCountRow);
+SiteCountSchema.index({ day: 1, metric: 1, key: 1 }, { unique: true });
+SiteCountSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+/** Today in `USAGE_TIMEZONE`, the day sign-ups are counted in too. */
+export function usageDay(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: USAGE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** Crawlers and link previews are not visitors. */
+const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|embedly|headless|lighthouse|monitor|curl|wget|python|axios|node-fetch/i;
+
+/**
+ * LP-45: the counters behind "where visitors come from and where sign-up loses them". Counting
+ * is never awaited by the request it describes and never throws.
+ */
+@Injectable()
+export class SiteCountsService {
+  private readonly logger = new Logger(SiteCountsService.name);
+  constructor(@InjectModel(SiteCountRow.name) private readonly rows: Model<SiteCountRow>) {}
+
+  count(entries: [SiteCountMetric, string][], now = new Date()): void {
+    const day = usageDay(now);
+    const expiresAt = new Date(Date.parse(`${day}T00:00:00Z`) + (SITE_COUNT_RETENTION_DAYS + 1) * DAY_MS);
+    void this.rows
+      .bulkWrite(
+        entries.map(([metric, key]) => ({ updateOne: { filter: { day, metric, key }, update: { $inc: { count: 1 }, $setOnInsert: { expiresAt } }, upsert: true } })),
+        { ordered: false },
+      )
+      .catch((error: unknown) => this.logger.warn(`could not count: ${(error as Error).message}`));
+  }
+
+  /** A visit to a public page; the first page of a visit also counts where it came from. */
+  visit(page: VisitPage, from: string | undefined, landing: boolean, userAgent: string | undefined, ownHosts: string[]): void {
+    if (!userAgent || BOT.test(userAgent)) return;
+    this.count([['visit', page], ...(landing ? [['source', visitSource(from, ownHosts)] as [SiteCountMetric, string]] : [])]);
+  }
+
+  /** LP-45: a sign-up code went to a new address. */
+  codeSent(): void {
+    this.count([['codeSent', 'all']]);
+  }
+
+  async since(sinceDay: string): Promise<SiteCount[]> {
+    const rows = await this.rows.find({ day: { $gte: sinceDay } }).select('day metric key count').lean();
+    return rows.map((row) => ({ day: row.day, metric: row.metric as SiteCountMetric, key: row.key, count: row.count }));
+  }
+}
 
 /** The database calls behind the report, so a test can stand in for Mongo. */
 export interface UsageStore {
@@ -102,21 +168,23 @@ export class UsageService {
   constructor(
     @Inject(USAGE_STORE) private readonly store: UsageStore,
     private readonly access: AccessService,
+    private readonly counts: SiteCountsService,
   ) {}
 
   async report(userId: string, range: UsageRange, today: string): Promise<UsageReport> {
     this.access.requireDeveloper(userId);
     const since = addDays(today, -(Math.max(range, USAGE_RETENTION_WINDOW_DAYS) - 1));
-    const [totalAccounts, signups, ...perSource] = await Promise.all([
+    const [totalAccounts, signups, counts, ...perSource] = await Promise.all([
       this.store.accounts(),
       this.store.signups(since),
+      this.counts.since(since),
       ...USAGE_SOURCES.map((source) => this.store.pairs(source, since, today)),
     ]);
     const within = (pair: Pair) => pair.day >= since && pair.day <= today;
     const events: UsageEvent[] = perSource.flatMap((pairs, index) =>
       pairs.filter(within).map((pair) => ({ ...pair, kind: USAGE_SOURCES[index].kind })),
     );
-    return usageReport({ today, range, totalAccounts, signups: signups.filter(within), events });
+    return usageReport({ today, range, totalAccounts, signups: signups.filter(within), events, counts: counts as SiteCount[] });
   }
 }
 
@@ -140,8 +208,48 @@ export class UsageController {
   }
 }
 
+class VisitDto {
+  @IsIn(VISIT_PAGES) page!: VisitPage;
+  /** The referring host only (the browser sends no path or query); absent within the site. */
+  @IsOptional() @IsString() @MaxLength(253) from?: string;
+  /** The first page of this visit: only that one says where the visit came from. */
+  @IsOptional() @IsIn([true, false]) landing?: boolean;
+}
+
+/**
+ * LP-45: a visit to a public page, from the browser. Open (`@Public`), answers 204 whatever it is
+ * sent, and stores only counters (`SiteCountsService`). The privacy page describes it.
+ */
+@Public()
+@AsPerson()
+@Controller('public/visit')
+export class VisitController {
+  constructor(
+    private readonly counts: SiteCountsService,
+    @Inject(CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  @Post()
+  @HttpCode(204)
+  visit(@Body() dto: VisitDto, @Headers('user-agent') userAgent?: string): void {
+    const own = [this.config.webBaseUrl, ...(this.config.corsOrigins ?? [])]
+      .filter((url): url is string => typeof url === 'string' && !!url)
+      .map((url) => {
+        try {
+          return new URL(url).hostname.replace(/^www\./, '');
+        } catch {
+          return '';
+        }
+      })
+      .filter(Boolean);
+    this.counts.visit(dto.page, dto.from, dto.landing === true, userAgent, own);
+  }
+}
+
 @Module({
-  controllers: [UsageController],
-  providers: [UsageService, { provide: USAGE_STORE, useClass: MongoUsageStore }],
+  imports: [MongooseModule.forFeature([{ name: SiteCountRow.name, schema: SiteCountSchema }])],
+  controllers: [UsageController, VisitController],
+  providers: [UsageService, SiteCountsService, { provide: USAGE_STORE, useClass: MongoUsageStore }],
+  exports: [SiteCountsService],
 })
 export class UsageModule {}
