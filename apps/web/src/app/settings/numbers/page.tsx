@@ -167,6 +167,7 @@ const SOURCE_LABELS: Record<VisitSource, string> = {
   social: 'Social networks',
   messaging: 'Messengers',
   store: 'App stores',
+  paid: 'Paid ads',
   other: 'Other sites',
 };
 

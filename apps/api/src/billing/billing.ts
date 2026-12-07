@@ -11,6 +11,18 @@ import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
+import { SubscriptionEventRow, SubscriptionEventSchema, SubscriptionEventsService } from './subscription-events';
+import type { SubscriptionSnapshot } from '@life-portal/shared-domain';
+
+/** Spec 059: a store subscription row as a snapshot, for counting what changed. */
+function storeSnapshot(row: { status: string; until?: string; endsAtPeriodEnd: boolean }, now: Date): SubscriptionSnapshot {
+  const today = now.toISOString().slice(0, 10);
+  return { paid: row.status !== 'expired' && (!row.until || row.until >= today), trial: row.status === 'trialing', ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: row.endsAtPeriodEnd };
+}
+/** Spec 059: a web (Paddle or Stripe) subscription row as a snapshot. */
+function webSnapshot(row: { status?: string; until?: string; endsAtPeriodEnd?: boolean }): SubscriptionSnapshot {
+  return { paid: !!row.status && PAID_STATUSES.has(row.status), trial: row.status === 'trialing', ...(row.until ? { until: row.until } : {}), endsAtPeriodEnd: !!row.endsAtPeriodEnd };
+}
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { Today } from '../common/today';
 import { AiCoreModule } from '../ai/ai-core.module';
@@ -134,6 +146,7 @@ export class StoreBillingService {
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly gateway: RevenueCatGateway,
     private readonly ai: AiCoreService,
+    private readonly events: SubscriptionEventsService,
   ) {}
 
   /** The public SDK keys for the apps, where set. */
@@ -182,6 +195,7 @@ export class StoreBillingService {
       if (before) {
         await this.ai.setPaidPlus(userId, before.store, false, before.until);
         await this.rows.deleteOne({ userId });
+        await this.events.changed(userId, before.store, storeSnapshot(before, now), { paid: false, trial: false }, { interval: before.interval, sandbox: before.sandbox });
         await this.reconcile(userId, now);
       }
       return undefined;
@@ -196,6 +210,14 @@ export class StoreBillingService {
     );
     if (before && before.store !== state.store) await this.ai.setPaidPlus(userId, before.store, false, before.until);
     await this.ai.setPaidPlus(userId, state.store, state.paid, state.until);
+    // Spec 059: a trial, a payment, a renewal, a cancellation or an end, counted (no person).
+    await this.events.changed(
+      userId,
+      state.store,
+      before && before.store === state.store ? storeSnapshot(before, now) : undefined,
+      { paid: state.paid, trial: state.status === 'trialing', ...(state.until ? { until: state.until } : {}), endsAtPeriodEnd: state.endsAtPeriodEnd },
+      { interval: state.interval, sandbox: state.sandbox },
+    );
     if (state.trialStartedOn) await this.ai.markTrialUsed(userId, state.trialStartedOn);
     if (state.sandbox && state.paid) this.logger.log(`Plus from a ${state.store} sandbox purchase (${state.status}).`);
     if (!state.paid) await this.reconcile(userId, now);
@@ -260,6 +282,7 @@ export class BillingService {
     private readonly paddle: PaddleGateway,
     private readonly ai: AiCoreService,
     private readonly access: AccessService,
+    private readonly events: SubscriptionEventsService,
     private readonly store: StoreBillingService,
   ) {}
 
@@ -474,6 +497,8 @@ export class BillingService {
       if (!Number.isFinite(returned) || paid === undefined || returned < paid) return;
     }
     const subscription = await this.paddle.subscription(subscriptionId, env);
+    const owner = await this.customers.findOne({ subscriptionId }).select('userId interval currency').lean();
+    if (owner && env !== 'sandbox') await this.events.record(owner.userId, 'paddle', ['refund'], { interval: owner.interval, currency: owner.currency });
     if (subscription.status !== 'canceled') await this.paddle.cancelNow(subscriptionId, env);
     await this.syncPaddle(await this.paddle.subscription(subscriptionId, env), env);
   }
@@ -586,6 +611,13 @@ export class BillingService {
       { upsert: true },
     );
     await this.ai.setPaidPlus(userId, 'paddle', paid, until);
+    await this.events.changed(
+      userId,
+      'paddle',
+      row?.subscriptionId === subscription.id ? webSnapshot(row) : undefined,
+      { paid, trial: subscription.status === 'trialing', ...(until ? { until } : {}), endsAtPeriodEnd: subscription.scheduled_change?.action === 'cancel' },
+      { interval, currency, sandbox: env === 'sandbox' },
+    );
     if (!paid) await this.store.reconcile(userId);
     if (subscription.status === 'trialing') await this.ai.markTrialUsed(userId, subscription.started_at?.slice(0, 10) ?? new Date().toISOString().slice(0, 10));
   }
@@ -617,6 +649,13 @@ export class BillingService {
       { upsert: true },
     );
     await this.ai.setPaidPlus(userId, 'stripe', paid, until);
+    await this.events.changed(
+      userId,
+      'stripe',
+      row?.subscriptionId === subscription.id ? webSnapshot(row) : undefined,
+      { paid, trial: subscription.status === 'trialing', ...(until ? { until } : {}), endsAtPeriodEnd: subscription.cancel_at_period_end },
+      { currency, sandbox: !subscription.livemode },
+    );
     if (!paid) await this.store.reconcile(userId);
     if (subscription.status === 'trialing') await this.ai.markTrialUsed(userId, dayOf(subscription.start_date) ?? new Date().toISOString().slice(0, 10));
   }
@@ -731,11 +770,12 @@ export class BillingController {
       { name: BillingCustomerRow.name, schema: BillingCustomerSchema },
       { name: StoreSubscriptionRow.name, schema: StoreSubscriptionSchema },
       { name: User.name, schema: UserSchema },
+      { name: SubscriptionEventRow.name, schema: SubscriptionEventSchema },
     ]),
     AiCoreModule,
   ],
   controllers: [BillingController],
-  providers: [BillingService, StripeGateway, PaddleGateway, RevenueCatGateway, StoreBillingService],
-  exports: [BillingService],
+  providers: [BillingService, StripeGateway, PaddleGateway, RevenueCatGateway, StoreBillingService, SubscriptionEventsService],
+  exports: [BillingService, SubscriptionEventsService],
 })
 export class BillingModule {}

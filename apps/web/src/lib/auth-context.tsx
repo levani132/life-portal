@@ -1,5 +1,6 @@
 'use client';
 
+import { takeArrival } from '../components/visit-counter';
 import { mutate } from 'swr';
 
 import { useRouter } from 'next/navigation';
@@ -148,6 +149,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await mutate(() => true, undefined, { revalidate: true });
       setOfflineSession(false);
       setUser(session.user);
+      // Spec 059: where this visit came from, for a new account (the server ignores an older one).
+      const arrival = takeArrival();
+      if (arrival) void api.post('/auth/arrival', arrival).catch(() => undefined);
       router.push(to);
     },
     [router],

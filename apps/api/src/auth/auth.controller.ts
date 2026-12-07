@@ -26,6 +26,15 @@ import { SecurityService } from './security/security.service';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from './acting';
 import { AppleAuthService } from './apple/apple-auth.service';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { VISIT_SOURCES, type VisitSource } from '@life-portal/shared-types';
+
+class ArrivalDto {
+  @IsIn(VISIT_SOURCES) group!: VisitSource;
+  @IsOptional() @IsString() @MaxLength(100) source?: string;
+  @IsOptional() @IsString() @MaxLength(100) medium?: string;
+  @IsOptional() @IsString() @MaxLength(100) campaign?: string;
+}
 
 @AsPerson()
 @Controller('auth')
@@ -140,6 +149,17 @@ export class AuthController {
       if (fromCookie || !dto.refreshToken) this.cookies.clear(req, res);
       throw error;
     }
+  }
+
+  /**
+   * Spec 059: where a new account came from (the first public page's group and campaign tags),
+   * sent by the web once, just after the account was made. Kept only the first time, and only
+   * within minutes of the account being made; 204 either way.
+   */
+  @Post('arrival')
+  @HttpCode(204)
+  async arrival(@CurrentUser('userId') userId: string, @Body() dto: ArrivalDto): Promise<void> {
+    await this.auth.recordArrival(userId, dto);
   }
 
   /** Signs this device out. */

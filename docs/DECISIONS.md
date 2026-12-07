@@ -4033,3 +4033,14 @@ default; on iPhone it is UIKit's shake gesture, because the web's motion events 
 prompt there, and a feature that asks for motion access on first launch would be asked about
 before anyone knew what it was for.
 
+## 2026-12-07: Where people came from is kept with the account; payments are counted without a person (spec 059)
+
+The owner decided to judge marketing by paying users per channel and campaign, not by visits. That
+needs a link from a campaign to an account, so the account keeps its arrival (a source group and
+campaign tags, cleaned): personal data, on the privacy page, never shown per person, deleted with
+the account. Payments are recorded as events with no id but with the arrival campaign and sign-up
+week copied in, so revenue per campaign and cohort survives an account's deletion without keeping
+anyone. The arrival is sent once after sign-in and kept only for an account minutes old, which
+covers email, Google and Apple sign-ups the same way; the Google and Apple redirects hold it in the
+tab's session storage for the few seconds they take.
+

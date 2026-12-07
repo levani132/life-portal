@@ -1,5 +1,6 @@
 'use client';
 
+import { holdArrival } from './visit-counter';
 import { useState } from 'react';
 import { startApple } from '../lib/apple-signin';
 import { AuthCancelled } from '../lib/native-auth';
@@ -29,6 +30,7 @@ export function AppleButton({ label = 'Continue with Apple' }: { label?: string 
         onClick={() => {
           setPending(true);
           setFailed(false);
+          holdArrival();
           void startApple().catch((error: unknown) => {
             setPending(false);
             if (!(error instanceof AuthCancelled) && (error as { code?: string }).code !== 'cancelled') setFailed(true);

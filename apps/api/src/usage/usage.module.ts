@@ -4,7 +4,7 @@ import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator'
 import { Type } from 'class-transformer';
 import type { Connection, Model } from 'mongoose';
 import { USAGE_RANGES, USAGE_RETENTION_WINDOW_DAYS, VISIT_PAGES, type SiteCount, type SiteCountMetric, type UsageKind, type UsageRange, type UsageReport, type VisitPage } from '@life-portal/shared-types';
-import { addDays, usageReport, visitSource, type UsageEvent } from '@life-portal/shared-domain';
+import { addDays, arrivalFrom, campaignKey, usageReport, type UsageEvent } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { CurrentUser, Public } from '../auth/current-user.decorator';
 import { AsPerson } from '../auth/acting';
@@ -90,10 +90,31 @@ export class SiteCountsService {
       .catch((error: unknown) => this.logger.warn(`could not count: ${(error as Error).message}`));
   }
 
-  /** A visit to a public page; the first page of a visit also counts where it came from. */
-  visit(page: VisitPage, from: string | undefined, landing: boolean, userAgent: string | undefined, ownHosts: string[]): void {
+  /** Campaign keys counted today, so a flood of made-up tags stops at `CAMPAIGNS_PER_DAY` (then "other"). */
+  private campaigns = { day: '', keys: new Set<string>() };
+
+  /**
+   * A visit to a public page; the first page of a visit also counts where it came from and, when
+   * its link carried campaign tags (spec 059), which campaign. Tags are cleaned to a short safe
+   * form; only the group, source and campaign are kept, as counts.
+   */
+  visit(page: VisitPage, from: string | undefined, landing: boolean, userAgent: string | undefined, ownHosts: string[], tags: { source?: string; medium?: string; campaign?: string } = {}): void {
     if (!userAgent || BOT.test(userAgent)) return;
-    this.count([['visit', page], ...(landing ? [['source', visitSource(from, ownHosts)] as [SiteCountMetric, string]] : [])]);
+    const entries: [SiteCountMetric, string][] = [['visit', page]];
+    if (landing) {
+      const search = new URLSearchParams({ ...(tags.source ? { utm_source: tags.source } : {}), ...(tags.medium ? { utm_medium: tags.medium } : {}), ...(tags.campaign ? { utm_campaign: tags.campaign } : {}) });
+      const arrival = arrivalFrom(`?${search.toString()}`, from, ownHosts);
+      entries.push(['source', arrival.group]);
+      if (arrival.source || arrival.campaign) {
+        const day = usageDay(new Date());
+        if (this.campaigns.day !== day) this.campaigns = { day, keys: new Set() };
+        let key = campaignKey(arrival);
+        if (!this.campaigns.keys.has(key) && this.campaigns.keys.size >= CAMPAIGNS_PER_DAY) key = 'other|other';
+        else this.campaigns.keys.add(key);
+        entries.push(['campaign', key]);
+      }
+    }
+    this.count(entries);
   }
 
   /** LP-45: a sign-up code went to a new address. */
@@ -209,12 +230,19 @@ export class UsageController {
   }
 }
 
+/** Distinct campaigns counted in a day before the rest count as "other". */
+export const CAMPAIGNS_PER_DAY = 100;
+
 class VisitDto {
   @IsIn(VISIT_PAGES) page!: VisitPage;
   /** The referring host only (the browser sends no path or query); absent within the site. */
   @IsOptional() @IsString() @MaxLength(253) from?: string;
   /** The first page of this visit: only that one says where the visit came from. */
   @IsOptional() @IsIn([true, false]) landing?: boolean;
+  /** Spec 059: the first page's campaign tags (`utm_source`, `utm_medium`, `utm_campaign`). */
+  @IsOptional() @IsString() @MaxLength(100) source?: string;
+  @IsOptional() @IsString() @MaxLength(100) medium?: string;
+  @IsOptional() @IsString() @MaxLength(100) campaign?: string;
 }
 
 /**
@@ -243,7 +271,7 @@ export class VisitController {
         }
       })
       .filter(Boolean);
-    this.counts.visit(dto.page, dto.from, dto.landing === true, userAgent, own);
+    this.counts.visit(dto.page, dto.from, dto.landing === true, userAgent, own, { source: dto.source, medium: dto.medium, campaign: dto.campaign });
   }
 }
 

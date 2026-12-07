@@ -1,3 +1,5 @@
+import { cleanTag } from '@life-portal/shared-domain';
+import type { VisitSource } from '@life-portal/shared-types';
 import {
   BadRequestException,
   ConflictException,
@@ -413,6 +415,12 @@ export class AuthService {
 
   get inviteRequired(): boolean {
     return Boolean(this.config.registrationInviteCode);
+  }
+
+  /** Spec 059: keeps where a new account came from, once, within 15 minutes of it being made. */
+  async recordArrival(userId: string, input: { group: VisitSource; source?: string; medium?: string; campaign?: string }): Promise<void> {
+    const arrival = { group: input.group, ...Object.fromEntries((['source', 'medium', 'campaign'] as const).map((key) => [key, cleanTag(input[key])]).filter(([, value]) => value)) };
+    await this.userModel.updateOne({ _id: userId, arrival: { $exists: false }, createdAt: { $gte: new Date(Date.now() - 15 * 60_000) } }, { $set: { arrival } });
   }
 
   /** A new account without a password, for Continue with Google (#28). The caller checked the invite. */

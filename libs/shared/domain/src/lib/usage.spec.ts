@@ -1,4 +1,4 @@
-import { visitPage, visitSource, usageReport, type UsageEvent } from './usage';
+import { arrivalFrom, campaignKey, cleanTag, visitPage, visitSource, usageReport, type UsageEvent } from './usage';
 
 const TODAY = '2026-11-22';
 const ev = (userId: string, day: string, kind: UsageEvent['kind'] = 'food'): UsageEvent => ({ userId, day, kind });
@@ -113,3 +113,14 @@ describe('visits and sign-up (LP-45)', () => {
   });
 });
 
+
+describe('arrival (spec 059)', () => {
+  it('reads campaign tags in a safe short form, and a paid medium as a paid visit', () => {
+    expect(arrivalFrom('?utm_source=Meta&utm_medium=cpc&utm_campaign=NZ Hook A!', 'l.facebook.com')).toEqual({ group: 'paid', source: 'meta', medium: 'cpc', campaign: 'nz-hook-a' });
+    expect(arrivalFrom('', 'www.google.com')).toEqual({ group: 'search' });
+    expect(arrivalFrom('?utm_source=newsletter', undefined)).toEqual({ group: 'direct', source: 'newsletter' });
+    expect(cleanTag('x'.repeat(60))).toHaveLength(40);
+    expect(cleanTag('  !!  ')).toBeUndefined();
+    expect(campaignKey({ source: 'meta' })).toBe('meta|-');
+  });
+});

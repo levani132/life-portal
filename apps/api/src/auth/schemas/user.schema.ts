@@ -58,6 +58,12 @@ export class User {
 
   // Missing on legacy accounts; resolved as internal without changing stored data.
   // Spec 049: `team` is the testers and developers who work on the app with its owner.
+  /**
+   * Spec 059: where the account came from (the first public page's source group and campaign
+   * tags), set once just after it was made. Never shown per person; deleted with the account.
+   */
+  @Prop({ type: Object }) arrival?: { group: string; source?: string; medium?: string; campaign?: string };
+
   @Prop({ type: String, enum: ['production', 'internal', 'team'] })
   cohort?: 'production' | 'internal' | 'team';
 

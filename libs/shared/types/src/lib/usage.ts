@@ -60,7 +60,7 @@ export const VISIT_PAGES = ['home', 'pricing', 'login', 'register', 'support', '
 export type VisitPage = (typeof VISIT_PAGES)[number];
 
 /** Where a visit came from, as a group; the referring address itself is never stored. */
-export const VISIT_SOURCES = ['direct', 'search', 'social', 'messaging', 'store', 'other'] as const;
+export const VISIT_SOURCES = ['direct', 'search', 'social', 'messaging', 'store', 'paid', 'other'] as const;
 export type VisitSource = (typeof VISIT_SOURCES)[number];
 
 export interface UsageVisits {
@@ -84,7 +84,7 @@ export interface UsageSignupFunnel {
 }
 
 /** LP-45: one daily counter (`site_counts_daily`): a day, what, a bounded key, how many. */
-export const SITE_COUNT_METRICS = ['visit', 'source', 'codeSent'] as const;
+export const SITE_COUNT_METRICS = ['visit', 'source', 'codeSent', 'campaign'] as const;
 export type SiteCountMetric = (typeof SITE_COUNT_METRICS)[number];
 export interface SiteCount {
   day: string;
@@ -96,3 +96,22 @@ export interface SiteCount {
 /** How far back accounts are looked at for retention. */
 export const USAGE_RETENTION_WINDOW_DAYS = 90;
 export const USAGE_RETENTION_STEPS = [1, 7, 30] as const;
+
+/**
+ * Spec 059 (FR-005): where an account came from, kept with it (owner, 2026-12-07): the first public
+ * page's source group and its campaign tags, in short safe forms. Never shown per person; deleted
+ * with the account; on the privacy page.
+ */
+export interface Arrival {
+  group: VisitSource;
+  source?: string;
+  medium?: string;
+  campaign?: string;
+}
+
+
+/** Spec 059: what happened to a subscription, as counted (no person). */
+export const SUBSCRIPTION_EVENT_KINDS = ['trial', 'paid', 'renewal', 'cancelled', 'ended', 'refund'] as const;
+export type SubscriptionEventKind = (typeof SUBSCRIPTION_EVENT_KINDS)[number];
+/** Where a subscription is paid. */
+export type SubscriptionProvider = 'paddle' | 'stripe' | 'apple' | 'google';

@@ -1,6 +1,7 @@
 import {
   VISIT_PAGES,
   VISIT_SOURCES,
+  type Arrival,
   type SiteCount,
   type VisitPage,
   type VisitSource,
@@ -166,3 +167,29 @@ function siteFigures(counts: SiteCount[], from: string, today: string, dayList: 
     signupFunnel: { registerVisits: sum('visit', 'register'), codesSent: sum('codeSent'), accounts, activated },
   };
 }
+
+/** A campaign tag as kept: lower case, letters, digits, `.`, `_` and `-`, at most 40. */
+export function cleanTag(value: string | null | undefined): string | undefined {
+  const tag = (value ?? '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return tag || undefined;
+}
+
+/** `utm_medium` values that mean a paid ad. */
+const PAID_MEDIUM = /^(cpc|ppc|cpm|paid|paid[-_]?social|paid[-_]?search|ads?|display|paidsocial)$/;
+
+/**
+ * Spec 059: where a visit came from, from the first page's address (its `utm_*` tags) and the
+ * referring host: a paid ad when its medium says so, otherwise the referrer's group. Pure.
+ */
+export function arrivalFrom(search: string, referrerHost: string | undefined, ownHosts: string[] = []): Arrival {
+  const params = new URLSearchParams(search);
+  const source = cleanTag(params.get('utm_source'));
+  const medium = cleanTag(params.get('utm_medium'));
+  const campaign = cleanTag(params.get('utm_campaign'));
+  const group: VisitSource = medium && PAID_MEDIUM.test(medium) ? 'paid' : visitSource(referrerHost, ownHosts);
+  return { group, ...(source ? { source } : {}), ...(medium ? { medium } : {}), ...(campaign ? { campaign } : {}) };
+}
+
+/** The key a campaign is counted under: `source|campaign`, `-` for a missing part. */
+export const campaignKey = (arrival: Pick<Arrival, 'source' | 'campaign'>) => `${arrival.source ?? '-'}|${arrival.campaign ?? '-'}`;
+

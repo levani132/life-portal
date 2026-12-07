@@ -68,6 +68,25 @@ Our own counter, not an outside analytics service (the privacy page says there i
   page views → codes sent → accounts made → accounts that did something), all in the range;
   `usageReport()` computes them from the counters (pure, tested).
 
+## Channels, campaigns and payments (spec 059, LP-252)
+
+- **Arrival** (owner, 2026-12-07: "track where users arrive from, the channel, the campaign,
+  everything"): the first public page of a visit gives `arrivalFrom(search, referrer)` (domain):
+  the source group (a paid ad when `utm_medium` is cpc, paid_social…, otherwise the referrer's) and
+  `utm_source`, `utm_medium`, `utm_campaign` as `cleanTag()` short forms. The web holds it in memory
+  (`components/visit-counter.tsx`); for Google or Apple sign-in it waits in the tab's session
+  storage while the page leaves and is removed on return. After any sign-in the web sends it once
+  (`POST /auth/arrival`); the server keeps it on `users.arrival` only if none is set and the
+  account is under 15 minutes old. Never shown per person; deleted with the account.
+- **Campaign counts**: the visit counter adds `campaign` (`source|campaign`) to `site_counts_daily`
+  on a landing page with tags; at most `CAMPAIGNS_PER_DAY` (100) distinct a day, the rest "other".
+- **Subscription events** (`subscription_events`, no person, kept): `subscriptionEvents(before,
+  after)` (domain) turns two readings of one subscription into trial, paid, renewal, cancelled or
+  ended; `SubscriptionEventsService.changed()` is called from the App Store, Paddle and Stripe
+  syncs, and refunds are recorded from Paddle's adjustment. Each row: day, kind, provider, plan,
+  currency, the list price as an estimated amount, and the account's arrival group, campaign and
+  sign-up week. Sandbox purchases are not counted. Tests: `integration/arrival.integration.ts`.
+
 ## Not here
 
 A per-person history of what anyone looked at, health information in analytics, and third-party

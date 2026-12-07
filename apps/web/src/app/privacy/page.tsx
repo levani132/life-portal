@@ -44,7 +44,12 @@ export default function PrivacyPage() {
           a social network, a messenger, an app store, another site, or none). Nothing else is kept: no cookie, no
           address, no browser details, no link you came from, and nothing that connects a view to you or to an
           account. The app&apos;s own screens and the iPhone and Android apps are not counted. The totals are kept
-          for about 13 months. The app keeps one cookie
+          for about 13 months. If the link you arrived by carried campaign tags (for example from one of our ads),
+          the campaign&apos;s name is counted the same way. When you create an account, we keep with it where that
+          visit came from: the kind of site and the campaign tags, never the address or anything else. We use it
+          only to count which of our ads and channels bring people who stay; it is never shown to anyone and is
+          deleted with your account. If you sign up with Google or Apple, it waits in that browser tab while you
+          sign in and is removed straight after. The app keeps one cookie
           that holds your sign-in. On your own device it also keeps a copy of your recent food, training and your own
           posts, so it works without a connection, and, so that it opens at once, the Home you saw last: your Food and
           Training widgets and the newest posts of your feed, which can include posts by friends and pages that you could
