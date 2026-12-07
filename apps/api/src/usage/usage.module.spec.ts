@@ -22,6 +22,8 @@ describe('UsageService', () => {
     const asked: string[] = [];
     const store: UsageStore = {
       accounts: async () => 4,
+      arrivals: async () => [],
+      rowsPerDay: async () => [],
       signups: async () => [
         { userId: 'u1', day: '2026-11-21' },
         { userId: 'old', day: '2026-08-01' },

@@ -85,7 +85,26 @@ Our own counter, not an outside analytics service (the privacy page says there i
   ended; `SubscriptionEventsService.changed()` is called from the App Store, Paddle and Stripe
   syncs, and refunds are recorded from Paddle's adjustment. Each row: day, kind, provider, plan,
   currency, the list price as an estimated amount, and the account's arrival group, campaign and
-  sign-up week. Sandbox purchases are not counted. Tests: `integration/arrival.integration.ts`.
+  sign-up week. Sandbox purchases are not counted.
+- **The report** (`GET /usage/analytics?from&to&today`, developer only, `AnalyticsModule`):
+  `analyticsReport()` (domain, pure) builds it from accounts with their arrival
+  (`UsageStore.arrivals`, team and pages left out), who-did-something-which-day pairs and rows per
+  day from `USAGE_SOURCES`, the daily site counts, the subscription events and
+  `BillingService.paidNow()` (prices from settings, no ids). It answers the funnel (visits →
+  sign-up page → codes → accounts → activated → free week → paid) with the same funnel for the
+  window just before (`previous`), channels and campaigns each with accounts, activated, trials,
+  paid and revenue, retention per sign-up week (day 1, weeks 2 and 3, day 30+; `null` when the
+  cohort is too young), subscription events per day, revenue per day, MRR (a yearly plan counts a
+  twelfth), paying and in a free week now, and feature use per day. **Activated** = food or a
+  workout on 3 different days within the first 7 (`ACTIVATION_DAYS`, `ACTIVATION_WINDOW_DAYS`).
+  Revenue is the list price, before fees, per currency (not converted). At most 400 days.
+- **The screen**: Menu → Growth (`/settings/growth`, linked from Numbers): 7/30/90 days or dates,
+  the funnel against the period before, tables with a CSV download each (counts only, made in the
+  browser), retention, charts of subscription events, revenue and feature use, and a link to AI
+  economics for AI cost.
+- Tests: `integration/arrival.integration.ts`, `integration/analytics.integration.ts` (developer
+  only, a campaign followed from the visit to the payment, no id in the answer or the events),
+  `libs/shared/domain/src/lib/analytics.spec.ts`.
 
 ## Not here
 

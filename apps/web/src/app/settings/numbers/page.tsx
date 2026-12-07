@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import clsx from 'clsx';
 import { useState } from 'react';
 import { USAGE_RANGES, VISIT_PAGES, VISIT_SOURCES, type PortalState, type UsageDay, type UsageRange, type UsageReport, type UsageVisits, type VisitPage, type VisitSource } from '@life-portal/shared-types';
@@ -34,6 +36,11 @@ function Numbers() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Numbers" subtitle="How many people use the app, and what for. Totals only; no person is shown." />
+      <p className="-mt-2 mb-4 text-sm">
+        <Link href="/settings/growth" className="text-accent hover:underline">
+          Growth: funnel, campaigns, retention and revenue →
+        </Link>
+      </p>
       <div className="mb-4 flex gap-2" role="group" aria-label="Range">
         {USAGE_RANGES.map((days) => (
           <button

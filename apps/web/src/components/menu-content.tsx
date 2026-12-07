@@ -112,6 +112,8 @@ export function MenuContent() {
               { href: '/settings/people', label: 'People', icon: Users },
               { href: '/settings/access', label: 'Feature access', icon: Flag },
               { href: '/settings/numbers', label: 'Numbers', icon: BarChart3 },
+              // Spec 059: where people come from, who pays and who stays.
+              { href: '/settings/growth', label: 'Growth', icon: BarChart3 },
               // LP-256: what members reported (the shake or Menu).
               { href: '/settings/feedback', label: 'Feedback inbox', icon: MessageSquareWarning },
               ...(data?.access.foodPosts && data.access.social && data.access.nutrition

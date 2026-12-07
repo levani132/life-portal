@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Growth (developer)
+
+- Menu → Growth: where people come from (channel and ad campaign), the funnel from a visit to a
+  payment against the period before, who comes back by sign-up week, subscriptions, revenue and
+  what people use, with a CSV of every table. Counts only, never a person.
+
 ## 2026-12-07: Import your workouts from Liftoff, Strong or Hevy
 
 - Menu → Your data and account → Import workouts: choose your app's export file, check how each

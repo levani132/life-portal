@@ -12,7 +12,7 @@ import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
 import { SubscriptionEventRow, SubscriptionEventSchema, SubscriptionEventsService } from './subscription-events';
-import type { SubscriptionSnapshot } from '@life-portal/shared-domain';
+import type { PaidNow, SubscriptionSnapshot } from '@life-portal/shared-domain';
 
 /** Spec 059: a store subscription row as a snapshot, for counting what changed. */
 function storeSnapshot(row: { status: string; until?: string; endsAtPeriodEnd: boolean }, now: Date): SubscriptionSnapshot {
@@ -154,6 +154,11 @@ export class StoreBillingService {
     const config = this.config.revenueCat;
     if (!config || (!config.appleKey && !config.googleKey)) return undefined;
     return { ...(config.appleKey ? { apple: config.appleKey } : {}), ...(config.googleKey ? { google: config.googleKey } : {}) };
+  }
+
+  /** Spec 059: store subscriptions paying or in a trial now, not the sandbox's. */
+  paying(today: string) {
+    return this.rows.find({ status: { $ne: 'expired' }, sandbox: { $ne: true }, $or: [{ until: { $exists: false } }, { until: { $gte: today } }] }).select('userId store status interval').lean();
   }
 
   async subscription(userId: string): Promise<StoreSubscription | undefined> {
@@ -539,6 +544,29 @@ export class BillingService {
     if (!(await this.users.exists({ _id: order.userId }))) return;
     const boughtOn = (transaction.billed_at ?? transaction.created_at ?? new Date().toISOString()).slice(0, 10);
     await this.ai.grantLot({ userId: order.userId, provider: 'paddle', purchaseId: transaction.id, packId: order.packId, credits: order.credits, boughtOn, ...(env === 'sandbox' ? { sandbox: true } : {}) });
+  }
+
+  /**
+   * Spec 059: the subscriptions giving Plus right now, for monthly recurring revenue: where each is
+   * paid, its plan and whether it is still a trial, with the plan's list price. No ids; the team's
+   * and sandbox ones left out.
+   */
+  async paidNow(today: string): Promise<PaidNow[]> {
+    const team = new Set((await this.access.teamPeople()).map((person) => person.id));
+    const [web, store] = await Promise.all([
+      this.customers.find({ status: { $in: [...PAID_STATUSES] }, $or: [{ until: { $exists: false } }, { until: { $gte: today } }], environment: { $ne: 'sandbox' } }).select('userId provider status interval currency').lean(),
+      this.store.paying(today),
+    ]);
+    // The prices set in AI settings (the defaults where none is set); the stores price per country.
+    const settings = await this.ai.settings();
+    const price = (interval?: string, currency?: string) => {
+      const table = interval === 'year' ? (settings.plusYearPriceCents ?? PLUS_PRICE_DEFAULT.year) : interval === 'month' ? settings.plusPriceCents : undefined;
+      return table ? (table as Record<string, number>)[currency ?? 'usd'] : undefined;
+    };
+    return [
+      ...web.filter((row) => !team.has(row.userId)).map((row) => ({ provider: row.provider ?? 'stripe', interval: row.interval, currency: row.currency ?? 'usd', trial: row.status === 'trialing', priceCents: price(row.interval, row.currency) })),
+      ...store.filter((row) => !team.has(row.userId)).map((row) => ({ provider: row.store, interval: row.interval, currency: 'usd', trial: row.status === 'trialing', priceCents: price(row.interval, 'usd') })),
+    ].map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)) as unknown as PaidNow);
   }
 
   /** Before an account is erased: its subscription is cancelled at once, so nobody is charged for a deleted account. */

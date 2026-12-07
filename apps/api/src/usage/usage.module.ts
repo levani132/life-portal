@@ -3,7 +3,7 @@ import { InjectConnection, InjectModel, MongooseModule, Prop, Schema, SchemaFact
 import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { Connection, Model } from 'mongoose';
-import { USAGE_RANGES, USAGE_RETENTION_WINDOW_DAYS, VISIT_PAGES, type SiteCount, type SiteCountMetric, type UsageKind, type UsageRange, type UsageReport, type VisitPage } from '@life-portal/shared-types';
+import { USAGE_RANGES, USAGE_RETENTION_WINDOW_DAYS, VISIT_PAGES, type SiteCount, type SiteCountMetric, type UsageKind, type UsageRange, type UsageReport, type VisitPage, type Arrival } from '@life-portal/shared-types';
 import { addDays, arrivalFrom, campaignKey, usageReport, type UsageEvent } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { CurrentUser, Public } from '../auth/current-user.decorator';
@@ -134,6 +134,10 @@ export interface UsageStore {
   pairs(source: UsageSource, sinceDay: string, today: string): Promise<Pair[]>;
   signups(sinceDay: string): Promise<Pair[]>;
   accounts(): Promise<number>;
+  /** Spec 059: accounts made since a day, with their arrival; never the team's. */
+  arrivals(sinceDay: string): Promise<{ userId: string; day: string; arrival?: Arrival }[]>;
+  /** Spec 059: rows of one source written per day since a day (meals, workouts, …): counts only. */
+  rowsPerDay(source: UsageSource, sinceDay: string, today: string): Promise<{ day: string; count: number }[]>;
 }
 export const USAGE_STORE = 'USAGE_STORE';
 
@@ -176,6 +180,27 @@ export class MongoUsageStore implements UsageStore {
 
   accounts(): Promise<number> {
     return this.connection.collection('users').countDocuments({ kind: { $ne: 'page' } });
+  }
+
+  async arrivals(sinceDay: string): Promise<{ userId: string; day: string; arrival?: Arrival }[]> {
+    const rows = await this.connection
+      .collection('users')
+      .aggregate<{ _id: unknown; d: string; arrival?: Arrival }>([
+        { $match: { createdAt: { $gte: startOf(sinceDay) }, kind: { $ne: 'page' }, cohort: { $ne: 'team' } } },
+        { $project: { d: dayOf('createdAt'), arrival: 1 } },
+      ])
+      .toArray();
+    return rows.map((row) => ({ userId: String(row._id), day: row.d, ...(row.arrival ? { arrival: row.arrival } : {}) }));
+  }
+
+  async rowsPerDay(source: UsageSource, sinceDay: string, today: string): Promise<{ day: string; count: number }[]> {
+    const day = source.day ? field(source.day) : dayOf(source.at as string);
+    const match = source.day ? { [source.day]: { $gte: sinceDay, $lte: today } } : { [source.at as string]: { $gte: startOf(sinceDay) } };
+    const rows = await this.connection
+      .collection(source.collection)
+      .aggregate<{ _id: string; n: number }>([{ $match: { ...match, ...source.match } }, { $group: { _id: day, n: { $sum: 1 } } }])
+      .toArray();
+    return rows.map((row) => ({ day: String(row._id), count: row.n }));
   }
 }
 
@@ -279,6 +304,6 @@ export class VisitController {
   imports: [MongooseModule.forFeature([{ name: SiteCountRow.name, schema: SiteCountSchema }])],
   controllers: [UsageController, VisitController],
   providers: [UsageService, SiteCountsService, { provide: USAGE_STORE, useClass: MongoUsageStore }],
-  exports: [SiteCountsService],
+  exports: [SiteCountsService, USAGE_STORE],
 })
 export class UsageModule {}
