@@ -4004,3 +4004,12 @@ whenever it is read (constitution principle 3; "today" explicit). `plus` stays s
 answer for older readers and is never what decides. The billing reconcile stays as a net for
 rows written before.
 
+## 2026-12-07: iPad, turning with the screen (LP-209)
+
+Owner's go. A release with iPad can never drop it, so the choice was how, not whether. The web
+screens already lay out at tablet and desktop widths, so the iPad app is the same app, not a
+second layout. It is not locked to portrait full screen (`UIRequiresFullScreen`): Apple is
+retiring that key and iPadOS windows resize, so the app has to cope with any shape anyway. The
+one native part that assumed an upright phone was the cameras; on iPad they follow the window's
+orientation (`LpCameraRotation`), and a phone keeps its fixed 90° so nothing changes there.
+

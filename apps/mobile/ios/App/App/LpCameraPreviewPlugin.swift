@@ -52,6 +52,8 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
     private var webBackground: UIColor?
     private var readBarcodes = false
     private var lastRead = Date.distantPast
+    /// LP-209: how the picture is turned to match the screen; read on the main thread, used on the session queue.
+    private var rotation: CGFloat = 90
     private var photoDelegate: LpPreviewPhotoDelegate?
 
     // MARK: Lifecycle
@@ -92,6 +94,8 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
                 } else {
                     self.place(rect)
                 }
+                self.rotation = LpCameraRotation.angle(in: webView)
+                self.layer.map { LpCameraRotation.apply(self.rotation, to: $0.connection) }
                 self.sessionQueue.async {
                     self.configure(front: front)
                     DispatchQueue.main.async { call.resolve() }
@@ -145,6 +149,15 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         container?.frame = rect
         layer?.frame = container?.bounds ?? .zero
         CATransaction.commit()
+        // LP-209: an iPad turned while the camera shows; never mid-recording, where it would bend the video.
+        let angle = LpCameraRotation.angle(in: bridge?.webView)
+        guard angle != rotation else { return }
+        rotation = angle
+        LpCameraRotation.apply(angle, to: layer?.connection)
+        sessionQueue.async {
+            LpCameraRotation.apply(angle, to: self.photoOutput.connection(with: .video))
+            if !self.movieOutput.isRecording { LpCameraRotation.apply(angle, to: self.movieOutput.connection(with: .video)) }
+        }
     }
 
     private static func rect(_ call: CAPPluginCall) -> CGRect {
@@ -191,19 +204,9 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
                 // The post camera keeps a selfie as it was seen on screen; otherwise as others see it.
                 connection.isVideoMirrored = front && mirrorFront
             }
-            if #available(iOS 17.0, *) {
-                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-            } else if connection.isVideoOrientationSupported {
-                connection.videoOrientation = .portrait
-            }
+            LpCameraRotation.apply(rotation, to: connection)
         }
-        if let connection = movieOutput.connection(with: .video) {
-            if #available(iOS 17.0, *) {
-                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-            } else if connection.isVideoOrientationSupported {
-                connection.videoOrientation = .portrait
-            }
-        }
+        LpCameraRotation.apply(rotation, to: movieOutput.connection(with: .video))
         session.commitConfiguration()
         if !session.isRunning { session.startRunning() }
     }
@@ -359,5 +362,36 @@ final class LpPreviewPhotoDelegate: NSObject, AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         guard error == nil, let data = photo.fileDataRepresentation(), let image = UIImage(data: data) else { return done(nil) }
         done(LpPhotoPicker.jpeg(image))
+    }
+}
+
+/// LP-209: the angle a camera's picture is turned so it is upright on the screen. These cameras
+/// are held upright on a phone (90, as before); an iPad turns with its screen, so its picture and
+/// photos follow the window's orientation. Read on the main thread.
+enum LpCameraRotation {
+    static func angle(in view: UIView?) -> CGFloat {
+        guard UIDevice.current.userInterfaceIdiom == .pad, let orientation = view?.window?.windowScene?.interfaceOrientation else { return 90 }
+        switch orientation {
+        case .landscapeRight: return 0
+        case .landscapeLeft: return 180
+        case .portraitUpsideDown: return 270
+        default: return 90
+        }
+    }
+
+    static func apply(_ angle: CGFloat, to connection: AVCaptureConnection?) {
+        guard let connection else { return }
+        if #available(iOS 17.0, *) {
+            if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
+        } else if connection.isVideoOrientationSupported {
+            let orientation: AVCaptureVideoOrientation
+            switch angle {
+            case 0: orientation = .landscapeRight
+            case 180: orientation = .landscapeLeft
+            case 270: orientation = .portraitUpsideDown
+            default: orientation = .portrait
+            }
+            connection.videoOrientation = orientation
+        }
     }
 }

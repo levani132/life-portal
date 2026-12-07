@@ -8,10 +8,12 @@
  *   `raw-ios/`: the iPhone app itself on an iPhone 16 Pro Max simulator against a local stack
  *   filled by seed-local.mjs (docs/store/app-store.md says how). The whole screen shows. A screen
  *   that needs Plus says so in its line (App Store guideline 2.3.2).
+ * - The App Store's iPad set, 2064 × 2752 (13-inch), from `raw-ipad/`: the same screens on an
+ *   iPad Pro 13-inch simulator, portrait (LP-209).
  *
  *   npm i --no-save sharp && node e2e/store/compose.mjs
  *
- * Writes apps/mobile/assets/store/play-screens/ and appstore-screens/. A set whose raw folder is
+ * Writes apps/mobile/assets/store/play-screens/, appstore-screens/ and appstore-ipad-screens/. A set whose raw folder is
  * missing is skipped. Edit the SHOTS lists to change the order or the words.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
@@ -47,6 +49,8 @@ const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const TARGETS = [
   { folder: 'play-screens', raw: 'raw', shots: PLAY_SHOTS, W: 1080, H: 1920 },
   { folder: 'appstore-screens', raw: 'raw-ios', shots: APPSTORE_SHOTS, W: 1206, H: 2622, whole: true },
+  // LP-209: the 13-inch iPad size App Store Connect asks for, from an iPad simulator (portrait).
+  { folder: 'appstore-ipad-screens', raw: 'raw-ipad', shots: APPSTORE_SHOTS, W: 2064, H: 2752, whole: true },
 ];
 
 for (const { folder, raw, shots: SHOTS, W, H, whole: showWhole } of TARGETS) {

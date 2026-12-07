@@ -492,8 +492,9 @@ written to the runner's temp folder only for the build and deleted after.
 
 **iOS to TestFlight.** The `ios-release` job (Actions → native → Run workflow with platform `both`
 or `ios`, or a pushed tag `ios-v<x.y.z>`; versions as for Android, starting at 1.0.0, tags
-`ios-v*`). Team **SV43ML6496**; **iPhone only** (`TARGETED_DEVICE_FAMILY = 1` on all three targets: the
-screens are made for phones, and iPad can be added later but not removed after release); App Store Connect app "LifePortal: Life in One Place" (bundle id
+`ios-v*`). Team **SV43ML6496**; **iPhone and iPad** (`TARGETED_DEVICE_FAMILY = "1,2"` on all three targets
+since LP-209, 2026-12-07; it was iPhone only before, and iPad can never be removed after a release
+that has it); App Store Connect app "LifePortal: Life in One Place" (bundle id
 `one.lifeportal.app`; the home screen still says LifePortal, `CFBundleDisplayName`). Signing is
 Xcode's automatic signing with an **App Store Connect API key**, so no certificate or profile is
 kept in the repository or secrets: `-allowProvisioningUpdates` lets Xcode fetch or create what the
@@ -518,3 +519,18 @@ The owner publishes as an individual (Georgian individual entrepreneur), so the 
 owner's name as the developer. Google Play's personal accounts must run a closed test with at
 least 12 testers for 14 days before the first production release. Subscriptions in the apps are
 the stores' own (RevenueCat), not Paddle.
+
+## iPad (LP-209)
+
+The same app on iPad, owner's go 2026-12-07. The web screens already lay out for tablet and
+desktop widths, so nothing is iPad-specific in the web app. What changes on iPad:
+
+- **It turns.** `UISupportedInterfaceOrientations~ipad` allows all four, so the app rotates and can
+  share the screen (Split View, Slide Over, Stage Manager); a phone keeps its own list.
+- **The cameras follow the screen.** On a phone they are held upright (picture and photos at 90°,
+  as before). On iPad `LpCameraRotation` turns the preview, photos and video to the window's
+  orientation: the progress camera on every layout, the food and post camera when the page moves
+  its window (`setRect`; the food camera now also does that on `resize`). A recording keeps the
+  angle it started with.
+- **No Live Activity:** iPad has none; starting one fails quietly (`try?`), the workout runs as usual.
+- Widgets and the share extension work on iPad unchanged.

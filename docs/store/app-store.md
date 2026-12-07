@@ -102,10 +102,12 @@ made by the same script.
 
 **Screenshots:** "iPhone with Dynamic Island (medium display)", the 6.3-inch size App Store
 Connect asks for: `apps/mobile/assets/store/appstore-screens/` (seven, 1206 × 2622; it refused
-1320 × 2868 there), uploaded in their numbered order; Apple scales them for other iPhones. No iPad
-screenshots: the app is **iPhone only** (`TARGETED_DEVICE_FAMILY = 1` on every target, 2026-12-06),
-because its screens are made for phones and Apple lets iPad be added later but never removed once
-released.
+1320 × 2868 there), uploaded in their numbered order; Apple scales them for other iPhones.
+
+**iPad** (LP-209, owner, 2026-12-07): the app runs on iPad (`TARGETED_DEVICE_FAMILY = "1,2"` on
+every target), so App Store Connect also needs the "iPad 13-inch display" set:
+`apps/mobile/assets/store/appstore-ipad-screens/` (the same seven, 2064 × 2752, portrait). A
+version released with iPad can never drop it again.
 
 | # | File | Headline | Line under it |
 |---|---|---|---|
@@ -140,6 +142,8 @@ made-up account on a **local** stack, never production:
    food, home, training history, the portal and the post; run it with `plus` (Plus, the coach's
    chat) and take the coach; `free` takes Plus away again. Save them to `e2e/store/raw-ios/` as
    `food`, `home`, `coach`, `workout`, `training`, `portal`, `post` (`.png`, 1320 × 2868).
+   For iPad, the same seven on an **iPad Pro 13-inch** simulator, portrait, saved to
+   `e2e/store/raw-ipad/` (2064 × 2752).
 5. `npm i --no-save sharp && node e2e/store/compose.mjs && node e2e/store/header.mjs` frames them
    and makes the header and search image. Run `npm run mobile:sync` again without the variable so
    the app points at production.

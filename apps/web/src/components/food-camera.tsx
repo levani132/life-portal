@@ -114,11 +114,15 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   // On the way to Post the picture settles into the bottom half, as the browser camera's does.
   useEffect(() => {
     if (!native || !ready) return;
-    const frame = requestAnimationFrame(() => void nativePreview.setRect(rectOf(picture.current)));
-    const timer = window.setTimeout(() => void nativePreview.setRect(rectOf(picture.current)), 320);
+    const place = () => void nativePreview.setRect(rectOf(picture.current));
+    const frame = requestAnimationFrame(place);
+    const timer = window.setTimeout(place, 320);
+    // LP-209: an iPad turned, or its window resized beside another app.
+    window.addEventListener('resize', place);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
+      window.removeEventListener('resize', place);
     };
   }, [native, ready, leaving]);
   useEffect(() => {

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: LifePortal on iPad
+
+- The iPhone app also runs on iPad, in either orientation and beside other apps. The cameras turn
+  with the iPad. Live workouts on the Lock Screen stay iPhone-only (iPad has none).
+
 ## 2026-12-07: Bigger text sizes
 
 - The app follows the phone's text size up to 160% (it stopped at 130%). Titles that used to be

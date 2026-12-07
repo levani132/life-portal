@@ -118,7 +118,10 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var prefersStatusBarHidden: Bool { true }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+    // LP-209: upright on a phone; an iPad keeps whatever way it is held (it may share the screen).
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait }
+    /// LP-209: how the picture is turned to match the screen; read on the main thread.
+    private var rotation: CGFloat = 90
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -138,6 +141,11 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         preview.frame = previewView.bounds
+        let angle = LpCameraRotation.angle(in: view)
+        LpCameraRotation.apply(angle, to: preview.connection)
+        guard angle != rotation else { return }
+        rotation = angle
+        sessionQueue.async { LpCameraRotation.apply(angle, to: self.photoOutput.connection(with: .video)) }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -168,11 +176,7 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
                 connection.automaticallyAdjustsVideoMirroring = false
                 connection.isVideoMirrored = false
             }
-            if #available(iOS 17.0, *) {
-                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-            } else if connection.isVideoOrientationSupported {
-                connection.videoOrientation = .portrait
-            }
+            LpCameraRotation.apply(rotation, to: connection)
         }
         session.commitConfiguration()
         if !session.isRunning { session.startRunning() }
