@@ -4145,3 +4145,25 @@ over the picture's own fade instead.
   every open starts it again (`lib/camera-stream.ts`).
 - "Your profile" under your name in the rail reads "Your portal" (owner).
 
+## LP-265: Menu is never a page on a desktop; Home continues the widgets' grid (2026-12-07)
+
+Owner, 2026-12-07, after trying it:
+- **Menu has no page on a desktop.** The rail's Menu is a button that turns the rail into the menu
+  (it stays so until its back arrow, wherever its items lead); `/menu` opened on a desktop goes
+  Home with the rail open as the menu (`openRailMenu()`, remembered if the rail mounts later).
+  The modules are the menu's last items: the cards on the Menu screen did nothing but link.
+- **Scrollbars** are thin and show only while you hover what scrolls or scroll it
+  (`lib/scrollbars.ts` marks the scrolled element for a moment; CSS cannot tell scrolling). The
+  rail's list reaches its border, so its scrollbar is not set off by a gap. No `transition` on
+  `*` for it: a rule on every element would override each element's own transitions.
+- **Dropdowns from a header** (a chat's options, the coach's): the whole screen dims and blurs and
+  only the tapped name (or the coach's header) stays sharp, as a copy where it was; a veil from the
+  header down left the desktop's columns sharp beside it. On a desktop the list hangs from the name.
+- **Home's feed continues the widgets' grid**: the feed under the first two widget columns, the side
+  column under the third, with the same gap. A centred 640 px feed beside a fixed 300 px column
+  lined up with nothing above it.
+- **Wallpaper on a desktop** stays behind an open chat (the chats column is beside it, and the chat
+  lets the picture through a little) and behind Activity, which is a rail screen there. Tool
+  screens (Settings, Food, Training, a post) stay plain: they are for reading and editing.
+- Activity, Create and Log food light only their own rail item and have no back arrow on a desktop.
+

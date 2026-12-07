@@ -1621,3 +1621,28 @@ html[data-nav='none']::view-transition-new(*) {
     --portal-cols: 8;
   }
 }
+
+/*
+ * LP-265: scrollbars on a desktop (owner, 2026-12-07): thin, and invisible until you hover what
+ * scrolls or scroll it (`lib/scrollbars.ts` marks it `data-scrolling` for a moment). The page's own
+ * scrollbar shows only while scrolling, since the pointer is always over the page.
+ */
+@media (min-width: 1024px) {
+  html:not([data-app]):not([data-native]),
+  html:not([data-app]):not([data-native]) * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  html:not([data-app]):not([data-native]) :not(html):hover,
+  html:not([data-app]):not([data-native])[data-scrolling],
+  html:not([data-app]):not([data-native]) [data-scrolling] {
+    scrollbar-color: rgb(var(--ink) / 0.28) transparent;
+  }
+}
+
+/* LP-265: an open chat on a desktop lets the wallpaper through, a little, like the chats column. */
+@media (min-width: 1024px) {
+  html[data-wallpaper]:not([data-app]):not([data-native]) .desk-chat-frame {
+    background-color: rgb(var(--surface) / 0.82);
+  }
+}

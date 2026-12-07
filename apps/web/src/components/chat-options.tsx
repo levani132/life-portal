@@ -3,24 +3,26 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { Bell, BellOff, Check, Images, Plus, User, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MORE_REACTIONS, QUICK_REACTIONS, type ChatMessage, type MessagesPage, type PostMedia, type SharedPostCard } from '@life-portal/shared-types';
 import { api, ApiError } from '../lib/api';
 import { haptic } from '../lib/haptics';
+import { isDesktop } from '../lib/desk';
 import { ErrorNote, Modal, Spinner } from './ui';
 
 const errorText = (caught: unknown, fallback: string) => (caught instanceof ApiError ? caught.message : fallback);
 
 /**
- * LP-266: a chat's options, dropped down from the header when its name is tapped, like the AI
- * coach's (portalled to <body>, under the header, which stays sharp). Each option is one row, so
- * more can be added: who it is (or the group's people), what a double tap sends, what was shared,
- * notifications.
+ * LP-266: a chat's options, dropped down from the name when it is tapped (portalled to <body>).
+ * The whole screen dims and blurs, and only the name stays sharp above it, as a copy where it was
+ * (owner, 2026-12-07: a veil from the header down left the desktop's columns sharp beside it).
+ * Each option is one row, so more can be added: who it is (or the group's people), what a double
+ * tap sends, what was shared, notifications.
  */
 export function ChatOptions({
   conversationId,
-  below,
+  anchor,
   profileHref,
   onPeople,
   quickReaction,
@@ -30,7 +32,8 @@ export function ChatOptions({
   onClose,
 }: {
   conversationId: string;
-  below: DOMRect;
+  /** What was tapped (the name in the header): drawn sharp over the veil, the list under it. */
+  anchor: HTMLElement;
   /** A direct chat: the other person's profile. */
   profileHref?: string;
   /** A group: its people and settings. */
@@ -70,22 +73,45 @@ export function ChatOptions({
   };
   const row = 'flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors active:bg-ink/5';
   const choices = [...new Set([quickReaction, ...QUICK_REACTIONS])];
+  const [rect] = useState(() => anchor.getBoundingClientRect());
+  // On a desktop the list hangs from the name; on a phone it spans the screen under it.
+  const [beside] = useState(() => isDesktop());
+  const top = rect.bottom + 8;
+  const copy = useCallback(
+    (host: HTMLDivElement | null) => {
+      if (!host || host.firstChild) return;
+      const clone = anchor.cloneNode(true) as HTMLElement;
+      clone.removeAttribute('id');
+      clone.setAttribute('aria-hidden', 'true');
+      clone.tabIndex = -1;
+      host.append(clone);
+    },
+    [anchor],
+  );
   return createPortal(
-    <div className="fixed inset-x-0 bottom-0 z-[55]" style={{ top: below.bottom }} data-no-tab-swipe>
+    <div className="fixed inset-0 z-[55]" data-no-tab-swipe>
       <button
         type="button"
         aria-label="Close"
-        className={clsx('absolute inset-0 bg-surface/40 backdrop-blur-md transition-opacity duration-200', shown ? 'opacity-100' : 'opacity-0')}
+        className={clsx('absolute inset-0 bg-surface/50 backdrop-blur-md transition-opacity duration-200', shown ? 'opacity-100' : 'opacity-0')}
+        onClick={close}
+      />
+      {/* The name, sharp, exactly where it was; tapping it again closes. */}
+      <div
+        ref={copy}
+        className="absolute cursor-pointer [&>*]:pointer-events-none"
+        style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
         onClick={close}
       />
       <div
         role="dialog"
         aria-label="Chat options"
         className={clsx(
-          'card absolute inset-x-3 mx-auto max-h-[calc(100%-1.5rem)] max-w-2xl origin-top overflow-y-auto overscroll-contain rounded-3xl p-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
+          'card absolute origin-top overflow-y-auto overscroll-contain rounded-3xl p-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
+          beside ? 'w-[min(420px,calc(100vw-1.5rem))] origin-top-left' : 'inset-x-3 mx-auto max-w-2xl',
           shown ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-3 scale-y-75 opacity-0',
         )}
-        style={{ top: 6 }}
+        style={{ top, maxHeight: `calc(100dvh - ${top}px - 0.75rem)`, ...(beside ? { left: Math.max(12, rect.left) } : {}) }}
       >
         {profileHref && (
           <Link href={profileHref} className={row} onClick={close}>

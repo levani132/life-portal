@@ -263,9 +263,11 @@ export function Dashboard() {
             : undefined
         }
       >
-      {/* LP-265: at desktop width the feed is a column, with what is around it in a second one. */}
-      <div className="desk:mt-4 desk:grid desk:grid-cols-[minmax(0,1fr)_300px] desk:items-start desk:gap-10">
-      <div className="min-w-0 desk:mx-auto desk:w-full desk:max-w-[640px]">
+      {/* LP-265: at desktop width the feed and what is around it continue the widgets' grid: the
+          feed under the first two widget columns, the side column under the third, with the same
+          gap (owner, 2026-12-07: a centred feed beside a fixed column left odd gaps). */}
+      <div className="desk:mt-4 desk:grid desk:grid-cols-3 desk:items-start desk:gap-3">
+      <div className="min-w-0 desk:col-span-2">
       {/* LP-256: once, that anyone can report a problem (shake or Menu). */}
       {!isPage && <ReportTip />}
       {/* Spec 032: posts written offline, before they are published. */}
@@ -288,7 +290,7 @@ export function Dashboard() {
       )}
 
       </div>
-      <aside className="desk:sticky desk:top-6 desk:space-y-4" aria-label="Around your portal">
+      <aside className="desk:sticky desk:top-6 desk:flex desk:flex-col desk:gap-3 desk:pt-4 desk:[&>*]:!mt-0" aria-label="Around your portal">
       {portal.data && !portal.data.setupCompleted && (
         <Link
           href="/setup"

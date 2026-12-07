@@ -56,6 +56,7 @@ import { ProfileView } from './social';
 import { useBadgeCheckOnStart } from '../lib/badges';
 import { TabHost, type HostTab } from './tab-host';
 import { DesktopRail } from './desktop-rail';
+import { startScrollbars } from '../lib/scrollbars';
 import { WorkoutBar } from './training/workout-bar';
 import { StartPickHost } from './training/start-pick-host';
 import { LoadProblem } from './load-problem';
@@ -132,7 +133,12 @@ function Portal({ children }: { children: ReactNode }) {
   useEffect(() => {
     startPressFeedback();
     startImageFallback();
-    return startScreenNav();
+    const stopScrollbars = startScrollbars();
+    const stopNav = startScreenNav();
+    return () => {
+      stopNav();
+      stopScrollbars();
+    };
   }, []);
   // LP-138: in the app, what waits to be sent is sent by the phone even with the app closed.
   useNativeOutbox(userId);
@@ -212,7 +218,7 @@ function Portal({ children }: { children: ReactNode }) {
     <div className="min-h-screen desk:pl-[76px] wide:pl-[244px]">
       {/* A conversation has its own header (back, the person, mute), and only that. */}
       {!inChat && (
-        <ScrollHeader revealed={revealedCount} onReveal={revealChrome} deskHidden={current >= 0}>
+        <ScrollHeader revealed={revealedCount} onReveal={revealChrome} deskHidden={current >= 0 || RAIL_OWN.some((path) => pathname.startsWith(path))}>
           {/* Name in the middle, Activity on the right. New posts start from the tab bar. */}
           <div className="header-row mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-2 py-2">
             {/* Spec 027: the sync state, when there is one. Empty and the same size otherwise. */}
@@ -450,7 +456,9 @@ function Portal({ children }: { children: ReactNode }) {
             href: tab.href,
             label: tab.label,
             icon: tab.icon,
-            active: tab.active,
+            // The rail's own items (Activity, Create, Log food) light only themselves on a desktop;
+            // on a phone they are reached from Home, which stays lit.
+            active: tab.active && !RAIL_OWN.some((path) => pathname.startsWith(path)),
             ...(tab.label === 'Messages' ? { badge: unreadMessages } : {}),
           }))}
         profile={{
@@ -684,6 +692,9 @@ const NEW_POST = 'new-post' as const;
  * The last tab is your profile when social is on (its menu button opens Menu), and Menu itself
  * otherwise, so an account without social still reaches settings in one tap.
  */
+/** LP-265: screens with their own item in the desktop rail. */
+const RAIL_OWN = ['/activity', '/new', '/log'];
+
 const LAST_TAB_HREF = { profile: '/profile', menu: '/menu' } as const;
 
 function OwnProfile() {

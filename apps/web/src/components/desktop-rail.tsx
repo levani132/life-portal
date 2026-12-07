@@ -4,12 +4,14 @@ import clsx from 'clsx';
 import { ArrowLeft, Bell, Camera, ChevronDown, ChevronRight, LogOut, Menu, SquarePlus, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { RAIL_MENU_EVENT, takeRailMenuRequest } from '../lib/desk';
 import { createPortal } from 'react-dom';
-import type { MyPages, PortalState } from '@life-portal/shared-types';
+import { MODULES, type ModuleId, type MyPages, type PortalState } from '@life-portal/shared-types';
 import { useAuth } from '../lib/auth-context';
 import { useApi } from '../lib/hooks';
 import { IdentitySwitcher } from './identity-switcher';
 import { useMenuSections, type MenuSection } from './menu-content';
+import { WIDGET_ICONS } from './home-widget';
 import { useActivityCount } from './notifications';
 import { Wordmark } from './wordmark';
 
@@ -57,7 +59,19 @@ export function DesktopRail({
   // Back from Menu's list shows the main screens again without leaving the screen that is open.
   const [mainAnyway, setMainAnyway] = useState(false);
   useEffect(() => setMainAnyway(false), [pathname]);
-  const menu = onMenuPath(pathname) && !mainAnyway;
+  // Owner, 2026-12-07: on a desktop Menu is never a page; the rail itself becomes the menu, and
+  // stays so until its back arrow, wherever its items lead.
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    const open = () => {
+      takeRailMenuRequest();
+      setMenuOpen(true);
+    };
+    if (takeRailMenuRequest()) setMenuOpen(true);
+    window.addEventListener(RAIL_MENU_EVENT, open);
+    return () => window.removeEventListener(RAIL_MENU_EVENT, open);
+  }, []);
+  const menu = menuOpen || (onMenuPath(pathname) && !mainAnyway);
   return (
     <nav
       aria-label="Main navigation"
@@ -75,7 +89,14 @@ export function DesktopRail({
       <ProfileRow {...profile} />
       <div className="my-3 h-px shrink-0 bg-border" aria-hidden />
       {menu ? (
-        <MenuList pathname={pathname} onBack={() => setMainAnyway(true)} />
+        <MenuList
+          pathname={pathname}
+          access={access}
+          onBack={() => {
+            setMenuOpen(false);
+            setMainAnyway(true);
+          }}
+        />
       ) : (
         <>
           <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
@@ -100,7 +121,17 @@ export function DesktopRail({
               </li>
             )}
           </ul>
-          <RailLink href="/menu" label="Menu" icon={Menu} active={false} />
+          <button
+            type="button"
+            title="Menu"
+            onClick={() => setMenuOpen(true)}
+            className="group flex h-12 shrink-0 items-center gap-4 rounded-xl px-3 text-[15px] text-ink-muted transition-colors hover:bg-ink/5 hover:text-ink"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center transition-transform group-active:scale-90">
+              <Menu size={24} strokeWidth={1.9} aria-hidden />
+            </span>
+            <span className="hidden wide:inline">Menu</span>
+          </button>
         </>
       )}
     </nav>
@@ -187,8 +218,17 @@ function IdentityDropdown({ below, onClose }: { below: DOMRect; onClose: () => v
 }
 
 /** Menu's own list in the rail: a way back, its groups (the team's fold away), and Sign out. */
-function MenuList({ pathname, onBack }: { pathname: string; onBack: () => void }) {
-  const { sections } = useMenuSections();
+function MenuList({ pathname, access, onBack }: { pathname: string; access: PortalState['access']; onBack: () => void }) {
+  const { sections: menuSections, portal, page } = useMenuSections();
+  // Owner, 2026-12-07: your modules are the menu's last items (they only lead to the module).
+  const modules = page
+    ? []
+    : MODULES.filter((module) => access[module.id] && (portal?.selectedModules ?? []).includes(module.id)).map((module) => ({
+        href: module.href,
+        label: module.name,
+        icon: MODULE_ICONS[module.id],
+      }));
+  const sections: MenuSection[] = modules.length ? [...menuSections, { title: 'Modules', items: modules }] : menuSections;
   const { logout } = useAuth();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -198,7 +238,8 @@ function MenuList({ pathname, onBack }: { pathname: string; onBack: () => void }
         </span>
         <span className="hidden wide:inline">Menu</span>
       </button>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-3">
+      {/* Reaches the rail's edge, so its (thin, hover-only) scrollbar sits on the border. */}
+      <div className="-mr-3 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-3 pr-3">
         {sections.map((section) => (
           <RailSection key={section.title} section={section} pathname={pathname} />
         ))}
@@ -217,6 +258,18 @@ function MenuList({ pathname, onBack }: { pathname: string; onBack: () => void }
     </div>
   );
 }
+
+const MODULE_ICONS: Record<ModuleId, LucideIcon> = {
+  nutrition: WIDGET_ICONS.nutrition,
+  money: WIDGET_ICONS.cashflow,
+  stocks: WIDGET_ICONS.stocks,
+  loans: WIDGET_ICONS.loans,
+  items: WIDGET_ICONS.items,
+  personal: WIDGET_ICONS.personal,
+  projects: WIDGET_ICONS.projects,
+  epam: WIDGET_ICONS.board,
+  training: WIDGET_ICONS.training,
+};
 
 const FOLD_KEY = 'lp.menu.open:';
 

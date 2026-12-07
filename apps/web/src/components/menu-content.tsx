@@ -26,6 +26,8 @@ import { useAuth } from '../lib/auth-context';
 import { useApi } from '../lib/hooks';
 import { IdentitySwitcher } from './identity-switcher';
 import { isTeam, openBugReport } from '../lib/team';
+import { usePathname, useRouter } from 'next/navigation';
+import { isDesktop, openRailMenu } from '../lib/desk';
 export type MenuItem = { href: string; label: string; icon: typeof Users; badge?: string; onClick?: () => void };
 export type MenuSection = { title: string; items: MenuItem[]; folded?: 'open' | 'closed' };
 
@@ -169,6 +171,15 @@ export function useMenuSections(): { sections: MenuSection[]; page: boolean; por
 
 export function MenuContent() {
   const { logout } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+  // Owner, 2026-12-07: on a desktop Menu is not a page: the rail is the menu. (Without social,
+  // Menu is also the last tab, which stays mounted: hence the path, so each visit redirects.)
+  useEffect(() => {
+    if (pathname !== '/menu' || !isDesktop()) return;
+    openRailMenu();
+    router.replace('/');
+  }, [router, pathname]);
   const { sections, portal: data } = useMenuSections();
   // LP-92: the invitation to Plus (the free week, the offer, or keeping a cancelled plan).
   const plan = useApi<MyPlan>(data?.access.nutrition && !data.page ? `/ai/plan?today=${todayLocal()}` : null);

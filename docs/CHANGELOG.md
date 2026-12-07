@@ -11,6 +11,9 @@ User-visible changes. Newest first.
 - On a computer, opening a chat slides in only the chat, and other screens fade in gently. A post
   with photos shows them beside its comments. Portal widgets are sized for the wider screen.
 - In a browser, the camera turns off as soon as you leave it.
+- On a computer, Menu opens in the left rail itself, with your modules at the end; Home's feed and
+  side column line up with the widgets; scrollbars are thin and show only when needed; your
+  wallpaper stays behind an open chat and Activity.
 
 ## 2026-12-07: Delivered, double tap to react, chat options
 

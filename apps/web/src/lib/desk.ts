@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 /**
  * LP-265: shared desktop layout classes (`desk:` is a wide browser window, never the apps; see
  * tailwind.config.js). A full-screen phone page (the post composer, the food camera) becomes a
@@ -12,4 +14,33 @@ export function isDesktop(): boolean {
   if (typeof window === 'undefined') return false;
   const html = document.documentElement;
   return !html.hasAttribute('data-app') && !html.hasAttribute('data-native') && window.matchMedia('(min-width: 1024px)').matches;
+}
+
+/** Asks the desktop rail to become the menu (Menu has no page of its own on a desktop). */
+export const RAIL_MENU_EVENT = 'lp:rail-menu';
+
+let railMenuAsked = false;
+/** Opens the rail as the menu, now or as soon as the rail mounts (it may come after the asker). */
+export function openRailMenu(): void {
+  railMenuAsked = true;
+  window.dispatchEvent(new Event(RAIL_MENU_EVENT));
+}
+/** The rail's side: whether the menu was asked for before it was listening (and forget it). */
+export function takeRailMenuRequest(): boolean {
+  const asked = railMenuAsked;
+  railMenuAsked = false;
+  return asked;
+}
+
+/** `isDesktop()` as state, following the window's width. */
+export function useIsDesktop(): boolean {
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)');
+    const update = () => setDesktop(isDesktop());
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return desktop;
 }

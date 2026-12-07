@@ -38,6 +38,7 @@ import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../
 import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
 import { shownThisSession } from '../lib/chat-memory';
 import { getWithOfflineCopy } from '../lib/offline/reads';
+import { useIsDesktop } from '../lib/desk';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { typingIn, useIsOnline, useIsTyping } from '../lib/presence';
 import { OwnWallpaper } from './portal-wallpaper';
@@ -119,6 +120,7 @@ export const FRIENDS_KEY = '/social/connections?kind=friends&skip=0&widgets=none
  * rail), with the open chat to its right; `pane` is that column drawn beside an open chat.
  */
 export function Inbox({ pane = false }: { pane?: boolean }) {
+  const desktop = useIsDesktop();
   const pathname = usePathname();
   const live = useLiveConnected();
   const inbox = useApi<InboxEntry[]>('/messages/conversations', {
@@ -138,7 +140,9 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
       <p className="hidden px-2 pb-4 text-xl font-bold text-ink desk:block">Messages</p>
       {/* Your wallpaper, behind every tab (owner, 2026-12-02): one picture shared with Home, so
           moving between tabs never has to draw it again. */}
-      <OwnWallpaper enabled={!pane} />
+      {/* On a desktop the chats beside an open chat keep the wallpaper behind both (owner,
+          2026-12-07); on a phone that column is never on screen. */}
+      <OwnWallpaper enabled={!pane || desktop} />
       {/* The friends row sits on the picture itself; the list starts the glass (owner, 2026-12-02). */}
       <FriendBalloons
         people={friends.data?.people}
@@ -427,7 +431,7 @@ export function Conversation({ id }: { id: string }) {
   // LP-266: when the other phone had the chat (Delivered), and what a double tap sends.
   const [otherDeliveredAt, setOtherDeliveredAt] = useState<string | undefined>();
   const [quickReaction, setQuickReaction] = useState<string>(DEFAULT_QUICK_REACTION);
-  const [options, setOptions] = useState<DOMRect | null>(null);
+  const [options, setOptions] = useState<HTMLElement | null>(null);
   const header = useRef<HTMLDivElement>(null);
   // Spec 057: in a group, each other member's read time ("Seen by 3").
   const [otherReads, setOtherReads] = useState<string[]>([]);
@@ -658,8 +662,9 @@ export function Conversation({ id }: { id: string }) {
     }
   }
 
-  function openOptions() {
-    setOptions((open) => (open ? null : (header.current?.getBoundingClientRect() ?? null)));
+  function openOptions(event: React.MouseEvent<HTMLElement>) {
+    const tapped = event.currentTarget;
+    setOptions((open) => (open ? null : tapped));
   }
 
   async function toggleMute() {
@@ -707,7 +712,7 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style}>
+    <div data-kb-frame className={clsx('desk-chat-frame relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style}>
       {/* Owner, 2026-12-07: no bar. Round glass buttons (drawn by iOS in the app) and the person's
           name float over the messages, which scroll under a soft veil, as in Instagram. */}
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
@@ -871,7 +876,7 @@ export function Conversation({ id }: { id: string }) {
       {options && (
         <ChatOptions
           conversationId={id}
-          below={options}
+          anchor={options}
           profileHref={!group && other.userId ? `/people/${other.userId}` : undefined}
           onPeople={group ? () => setGroupOpen(true) : undefined}
           quickReaction={quickReaction}

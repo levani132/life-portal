@@ -17,7 +17,6 @@ const SCREENS = [
   ['home', '/'],
   ['profile', '/profile'],
   ['post', 'POST'],
-  ['menu', '/menu'],
   ['food', '/nutrition'],
   ['training', '/training'],
   ['settings', '/settings'],
@@ -52,9 +51,11 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
   await expect(page.getByRole('dialog', { name: 'Use the app as' })).toBeVisible();
   await snap(page, '21-desk-identity');
   await page.keyboard.press('Escape');
-  await rail.getByRole('link', { name: 'Menu' }).click();
-  await expect(page).toHaveURL(/\/menu$/);
+  // Menu has no page on a desktop: the rail becomes the menu, the modules last.
+  await rail.getByRole('button', { name: 'Menu' }).click();
+  await expect(page).toHaveURL(/\/$/);
   await expect(rail.getByRole('link', { name: 'Settings' })).toBeVisible();
+  await expect(rail.getByRole('link', { name: 'Training' })).toBeVisible();
   await expect(rail.getByRole('link', { name: 'Home', exact: true })).toHaveCount(0);
   await snap(page, '21-desk-rail-menu');
   await rail.getByRole('link', { name: 'Privacy and sharing' }).click();
@@ -62,6 +63,19 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
   await expect(rail.getByRole('link', { name: 'Privacy and sharing' })).toHaveAttribute('aria-current', 'page');
   await rail.getByRole('button', { name: 'Back' }).click();
   await expect(rail.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
+  // A link to /menu (an old bookmark) opens the rail's menu over Home instead of a page.
+  await page.goto('/menu');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(rail.getByRole('link', { name: 'Privacy and sharing' })).toBeVisible();
+  await rail.getByRole('button', { name: 'Back' }).click();
+
+  // A chat's options: the screen dims and blurs, only the name stays sharp, the list hangs from it.
+  const { id: chat } = await call<{ id: string }>(ana, 'POST', '/messages/conversations', { userId: beka.id });
+  await page.goto(`/messages/${chat}`);
+  await page.getByRole('button', { name: 'Beka: chat options' }).click();
+  await expect(page.getByRole('dialog', { name: 'Chat options' })).toBeVisible();
+  await snap(page, '21-desk-chat-options');
+  await page.keyboard.press('Escape');
 
   for (const wallpaper of [false, true]) {
     if (wallpaper) await call(ana, 'PUT', '/social/me/wallpaper', { preset: 'dusk' });

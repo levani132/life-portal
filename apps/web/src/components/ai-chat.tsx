@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import Link from 'next/link';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Brain, CalendarCheck, Check, ChevronDown, Globe, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
 import {
@@ -458,7 +458,7 @@ function CoachAvatar({ coach, size = 36, status }: { coach: AiCoach; size?: numb
  * be picked: the assistant answers until it is back.
  */
 function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach']; header: React.RefObject<HTMLDivElement | null>; onPicked: () => void }) {
-  const [open, setOpen] = useState<DOMRect | null>(null);
+  const [open, setOpen] = useState<HTMLElement | null>(null);
   const [buying, setBuying] = useState(false);
   if (!coach) {
     return (
@@ -490,14 +490,14 @@ function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach'];
         aria-haspopup="dialog"
         aria-expanded={!!open}
         aria-label={coach.choosable ? 'Choose the coach' : 'Your coach'}
-        onClick={() => setOpen(open ? null : (header.current?.getBoundingClientRect() ?? null))}
+        onClick={() => setOpen(open ? null : header.current)}
       >
         {body}
       </button>
       {open && (
         <CoachMenu
           coach={coach}
-          below={open}
+          anchor={open}
           onClose={() => setOpen(null)}
           onPicked={onPicked}
           onBuy={() => {
@@ -516,7 +516,20 @@ function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach'];
  * credits with "Get more credits" and the way to all of AI this month, so the chat answers "how
  * much is left" without leaving it.
  */
-function CoachMenu({ coach, below, onClose, onPicked, onBuy }: { coach: AiChatView['coach']; below: DOMRect; onClose: () => void; onPicked: () => void; onBuy: () => void }) {
+function CoachMenu({ coach, anchor, onClose, onPicked, onBuy }: { coach: AiChatView['coach']; anchor: HTMLElement; onClose: () => void; onPicked: () => void; onBuy: () => void }) {
+  // LP-265: the whole screen dims and blurs; the header stays sharp above it as a copy where it was
+  // (a veil from the header down left the desktop's columns sharp beside it).
+  const [below] = useState(() => anchor.getBoundingClientRect());
+  const copy = useCallback(
+    (host: HTMLDivElement | null) => {
+      if (!host || host.firstChild) return;
+      const clone = anchor.cloneNode(true) as HTMLElement;
+      clone.removeAttribute('id');
+      clone.setAttribute('aria-hidden', 'true');
+      host.append(clone);
+    },
+    [anchor],
+  );
   const usage = useApi<AiUsageMe>(`/ai/usage?today=${todayLocal()}`);
   const credits = usage.data?.credits;
   const [shown, setShown] = useState(false);
@@ -552,22 +565,28 @@ function CoachMenu({ coach, below, onClose, onPicked, onBuy }: { coach: AiChatVi
       });
   };
   return createPortal(
-    // Below the header, which stays sharp: the list drops out of it, and tapping it again closes.
-    <div className="fixed inset-x-0 bottom-0 z-[55]" style={{ top: below.bottom }} data-no-tab-swipe>
+    // Everything dims; the header is drawn sharp where it was, and the list drops out of it.
+    <div className="fixed inset-0 z-[55]" data-no-tab-swipe>
       <button
         type="button"
         aria-label="Close"
-        className={clsx('absolute inset-0 bg-surface/40 backdrop-blur-md transition-opacity duration-200', shown ? 'opacity-100' : 'opacity-0')}
+        className={clsx('absolute inset-0 bg-surface/50 backdrop-blur-md transition-opacity duration-200', shown ? 'opacity-100' : 'opacity-0')}
+        onClick={close}
+      />
+      <div
+        ref={copy}
+        className="absolute cursor-pointer [&>*]:pointer-events-none"
+        style={{ left: below.left, top: below.top, width: below.width, height: below.height }}
         onClick={close}
       />
       <div
         role="dialog"
         aria-label={coach.choosable ? 'Who answers' : 'Your coach'}
         className={clsx(
-          'card absolute inset-x-3 mx-auto max-h-[calc(100%-1.5rem)] max-w-2xl origin-top overflow-y-auto overscroll-contain rounded-3xl p-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
+          'card absolute inset-x-3 mx-auto max-w-2xl origin-top overflow-y-auto overscroll-contain rounded-3xl p-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
           shown ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-3 scale-y-75 opacity-0',
         )}
-        style={{ top: 6 }}
+        style={{ top: below.bottom + 6, maxHeight: `calc(100dvh - ${below.bottom + 6}px - 0.75rem)` }}
       >
         {coach.choosable && (
           <div role="listbox" aria-label="Who answers">
