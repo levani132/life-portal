@@ -6,10 +6,13 @@ Anyone signed in can report a problem or send an idea from anywhere, and is told
 ## How people report
 
 - **Shake the phone.** On by default, with a switch in the report sheet (`lp.shake` on the device).
-  In the iPhone app it is UIKit's own shake gesture (`MainViewController.motionEnded` →
-  `NativeChromePlugin` event `shake`), which asks for no permission. On Android and in browsers
-  it is `devicemotion` (three sharp jolts within a second); Safari on an iPhone must ask for motion
-  access from a tap, so there it starts off until the switch is turned on.
+  Everywhere it is `devicemotion` (three sharp jolts within a second). The iPhone app also passes
+  on UIKit's own shake gesture (`UIWindow.motionEnded` → `NativeChromePlugin` event `shake`),
+  heard on the window because the view controller missed it (LP-260); the web listens to both,
+  since an app built before LP-256 sends no `shake`. In the app, iOS still wants motion access
+  asked from a tap: Capacitor grants it without a prompt, so the first tap asks. Safari on an
+  iPhone shows a real prompt, so there shaking starts off until the switch (or the Home tip's
+  "Turn on shaking") is tapped.
 - **Menu → Report a problem**, for everyone.
 - **Home says so once** (`ReportTip`, dismissed for good on the device).
 

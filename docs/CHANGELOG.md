@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Shaking to report works
+
+- In the iPhone app shaking opens Report a problem on every screen, even before the next app
+  version. In Safari on an iPhone, Home's tip has a "Turn on shaking" button (Safari asks first).
+
 ## 2026-12-07: Growth (developer)
 
 - Menu → Growth: where people come from (channel and ad campaign), the funnel from a visit to a

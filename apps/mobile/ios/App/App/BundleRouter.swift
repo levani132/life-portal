@@ -1,5 +1,6 @@
 import Capacitor
 import Foundation
+import UIKit
 
 /// LP-130: which file of the bundled web app answers an address. A copy of
 /// `apps/web/src/lib/native-routes.ts` (the reference, with its test): change both together.
@@ -61,13 +62,6 @@ class MainViewController: CAPBridgeViewController {
         webView?.allowsBackForwardNavigationGestures = true
     }
 
-    /// LP-256: shaking the phone opens "Report a problem". UIKit's own shake gesture needs no
-    /// motion permission (the web's devicemotion does on iOS); NativeChromePlugin passes it on.
-    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
-        if motion == .motionShake { NotificationCenter.default.post(name: .lpShake, object: nil) }
-        super.motionEnded(motion, with: event)
-    }
-
     /// LP-139: the app's own plugins (sign-in sheets), beside the ones `cap sync` lists.
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LpAuthPlugin())
@@ -82,5 +76,16 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(LpCameraPreviewPlugin())
         bridge?.registerPluginInstance(LpPushPlugin())
         bridge?.registerPluginInstance(LpSharePlugin())
+    }
+}
+
+/// LP-256: shaking the phone opens "Report a problem". UIKit's own shake gesture needs no motion
+/// permission (the web's devicemotion does on iOS); NativeChromePlugin passes it on. Heard on the
+/// window, the end of every responder chain: the view controller missed it whenever the web
+/// view's content held first responder and nothing passed the event up, or nothing held it.
+extension UIWindow {
+    override open func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        if motion == .motionShake { NotificationCenter.default.post(name: .lpShake, object: nil) }
+        super.motionEnded(motion, with: event)
     }
 }

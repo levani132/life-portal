@@ -7,7 +7,7 @@ import { Vibrate } from 'lucide-react';
 import { FEEDBACK_MAX_LENGTH, type BugContext, type FeedbackKind } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { revalidate, useAction } from '../lib/hooks';
-import { REPORT_BUG_EVENT, openBugReport, shakeAllowed, setShakeAllowed, type BugReportFrom } from '../lib/team';
+import { REPORT_BUG_EVENT, SHAKE_CHANGED_EVENT, allowShake, openBugReport, shakeAllowed, setShakeAllowed, type BugReportFrom } from '../lib/team';
 import { nativePluginAvailable } from '../lib/native';
 import { NativeChrome } from '../lib/native-chrome';
 import { Field, Input, Modal, Textarea } from './ui';
@@ -39,6 +39,9 @@ export function BugReporter({ enabled, team }: { enabled: boolean; team: boolean
 
   useEffect(() => {
     setShaking(shakeAllowed());
+    const changed = (event: Event) => setShaking(Boolean((event as CustomEvent<boolean>).detail));
+    window.addEventListener(SHAKE_CHANGED_EVENT, changed);
+    return () => window.removeEventListener(SHAKE_CHANGED_EVENT, changed);
   }, []);
 
   const show = (detail: BugReportFrom = {}) => {
@@ -65,9 +68,17 @@ export function BugReporter({ enabled, team }: { enabled: boolean; team: boolean
     return () => void handle.then((h) => h.remove()).catch(() => undefined);
   }, [enabled, shaking]);
 
-  // Elsewhere: three sharp jolts within a second, from the browser's motion events.
+  // Everywhere, the app too: three sharp jolts within a second, from the browser's motion events.
+  // The app listens to both because an app built before LP-256 never sends `shake`, and UIKit's
+  // shake does not reach every screen; opening the sheet twice is harmless. In the app iOS still
+  // wants `requestPermission()` from a tap before it sends motion, but Capacitor grants it without
+  // asking, so the first tap anywhere does it.
   useEffect(() => {
-    if (!enabled || !shaking || nativePluginAvailable('NativeChrome')) return;
+    if (!enabled || !shaking) return;
+    const motion = (typeof DeviceMotionEvent !== 'undefined' ? DeviceMotionEvent : undefined) as MotionPermission | undefined;
+    const unlock = () => void motion?.requestPermission?.().catch(() => undefined);
+    const inApp = nativePluginAvailable('NativeChrome') && !!motion?.requestPermission;
+    if (inApp) window.addEventListener('pointerdown', unlock, { once: true, capture: true });
     let jolts: number[] = [];
     let last = { x: 0, y: 0, z: 0 };
     const onMotion = (event: DeviceMotionEvent) => {
@@ -85,20 +96,19 @@ export function BugReporter({ enabled, team }: { enabled: boolean; team: boolean
       }
     };
     window.addEventListener('devicemotion', onMotion);
-    return () => window.removeEventListener('devicemotion', onMotion);
+    return () => {
+      window.removeEventListener('devicemotion', onMotion);
+      if (inApp) window.removeEventListener('pointerdown', unlock, { capture: true });
+    };
   }, [enabled, shaking]);
 
   async function toggleShake() {
     if (shaking) {
       setShakeAllowed(false);
-      setShaking(false);
       return;
     }
     // iOS Safari asks for motion access, and only from a tap; the app and other browsers do not.
-    const motion = (typeof DeviceMotionEvent !== 'undefined' ? DeviceMotionEvent : undefined) as MotionPermission | undefined;
-    if (!nativePluginAvailable('NativeChrome') && motion?.requestPermission && (await motion.requestPermission().catch(() => 'denied')) !== 'granted') return;
-    setShakeAllowed(true);
-    setShaking(true);
+    await allowShake();
   }
 
   if (!enabled) return null;
@@ -198,7 +208,10 @@ const TIP_KEY = 'lp.tip.report';
  */
 export function ReportTip() {
   const [show, setShow] = useState(false);
+  // Safari on an iPhone sends no motion until it is asked from a tap: the tip offers that tap.
+  const [needsTap, setNeedsTap] = useState(false);
   useEffect(() => {
+    setNeedsTap(!shakeAllowed());
     try {
       setShow(!window.localStorage.getItem(TIP_KEY));
     } catch {
@@ -233,6 +246,11 @@ export function ReportTip() {
           >
             Report something
           </button>
+          {needsTap && (
+            <button type="button" className="btn-ghost" onClick={() => void allowShake().then((on) => on && dismiss())}>
+              Turn on shaking
+            </button>
+          )}
           <button type="button" className="btn-ghost" onClick={dismiss}>
             Got it
           </button>
