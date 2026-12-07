@@ -251,13 +251,15 @@ export function Dashboard() {
 
       {/* Over a wallpaper the feed is solid and full width, so it slides up over the fixed picture
           as you scroll, and the picture shows only above it. It also covers the page's bottom
-          padding, so the picture never peeks out under the tab bar. */}
+          padding, so the picture never peeks out under the tab bar. LP-265: on a desktop the
+          column would be a box over the picture; there the feed is cards over the picture's own
+          fade to the page's colour. */}
       <div
         className={
           wallpaper
             ? // The owner's idea: the feed's own top edge fades from the page's colour to clear,
               // upwards, so the picture melts into the feed wherever it starts and as it scrolls.
-              "relative -mx-[var(--page-gutter)] -mb-[calc(6rem+env(safe-area-inset-bottom))] min-h-[60vh] bg-surface px-[var(--page-gutter)] pb-[calc(6rem+env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:-z-10 before:inset-x-0 before:bottom-full before:h-40 before:bg-gradient-to-t before:from-surface before:to-transparent before:content-['']"
+              "relative -mx-[var(--page-gutter)] -mb-[calc(6rem+env(safe-area-inset-bottom))] min-h-[60vh] bg-surface px-[var(--page-gutter)] pb-[calc(6rem+env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:-z-10 before:inset-x-0 before:bottom-full before:h-40 before:bg-gradient-to-t before:from-surface before:to-transparent before:content-[''] desk:bg-transparent desk:before:hidden"
             : undefined
         }
       >

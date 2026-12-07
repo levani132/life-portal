@@ -4104,3 +4104,23 @@ either member for both, because two different hearts in one chat would read as t
 The chat's options are a dropdown from the header like the AI coach's, a list of rows, so the
 "shared media" row and whatever comes next are added without a new screen.
 
+## LP-265: the desktop rail becomes Menu, and the wallpaper is cropped for a wide window (2026-12-07)
+
+Owner, 2026-12-07: your profile is the rail's first item, set apart from the rest, with a
+dropdown for who you use the app as (the same list as Menu's, `IdentitySwitcher`). Pressing Menu
+turns the rest of the rail into Menu's own groups (`useMenuSections()`, shared with the Menu
+screen) with a back arrow and Sign out; the profile stays. Menu's screens (`/menu`, `/settings/*`,
+`/library`, `/setup`, `/friends`) keep that list while they are open, so the screen you are on is
+lit in it; the back arrow shows the main items again without leaving the screen. On a wide
+desktop the Menu screen therefore drops its own lists and switcher and keeps the Plus invitation
+and the modules.
+
+The wallpapers are drawn for a phone, tall, with their scene in the top half. A wide window shows
+a strip of a tall picture, and from the top that strip was sky alone. On a desktop the strip is
+taken around the scene (`object-position: 50% 24%`), the veil reaches the page's colour at 92% of
+the window instead of 65%, the rail is glass over it, and the chats column is see-through without
+a blur: a backdrop filter makes an element the box its fixed children are placed in, and the
+"Your messages" placeholder beside the column is one of them (it vanished). Home's feed is not a
+solid sheet on a desktop: held to its column it was a pale box over the picture; the feed is cards
+over the picture's own fade instead.
+

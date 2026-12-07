@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Desktop menu in the side rail, and wallpapers on a computer
+
+- On a computer your profile is first in the left rail, with a dropdown to use the app as one of
+  your pages. Menu turns the rail into the menu itself, with a back arrow.
+- Your wallpaper now shows its picture on a wide screen (it was only the sky), behind a see-through
+  rail and chats list.
+
 ## 2026-12-07: Delivered, double tap to react, chat options
 
 - Under your last message: Sent, then Delivered once their phone has it (their app opened or the

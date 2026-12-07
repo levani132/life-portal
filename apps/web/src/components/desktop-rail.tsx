@@ -1,10 +1,15 @@
 'use client';
 
 import clsx from 'clsx';
-import { Bell, Camera, Menu, SquarePlus, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Bell, Camera, ChevronDown, ChevronRight, LogOut, Menu, SquarePlus, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import type { PortalState } from '@life-portal/shared-types';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { MyPages, PortalState } from '@life-portal/shared-types';
+import { useAuth } from '../lib/auth-context';
+import { useApi } from '../lib/hooks';
+import { IdentitySwitcher } from './identity-switcher';
+import { useMenuSections, type MenuSection } from './menu-content';
 import { useActivityCount } from './notifications';
 import { Wordmark } from './wordmark';
 
@@ -13,19 +18,26 @@ export interface RailItem {
   label: string;
   icon: LucideIcon;
   active: boolean;
-  /** A photo instead of the icon (your profile). */
-  picture?: ReactNode;
-  badge?: number;
+  badge?: number | string;
 }
+
+/** Screens reached from Menu: while one is open, the rail shows Menu's list (owner, 2026-12-07). */
+const MENU_PATHS = ['/menu', '/settings', '/library', '/setup', '/friends'];
+const onMenuPath = (pathname: string) => MENU_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 
 /**
  * LP-265: the desktop's navigation, a rail down the left edge (`desk:` only: a wide browser
  * window, never the native apps). Icons alone from 1024 px, with their names from 1280 px. The
  * phone's floating tab bar and the header's name and bell step aside for it. Always in the tree,
  * hidden below the desktop width, so the shell keeps one shape on every route.
+ *
+ * Owner, 2026-12-07: your profile comes first, set apart, with a dropdown to use the app as one of
+ * your pages. Menu turns the rest of the rail into Menu's own list (the profile stays), with a
+ * back arrow to the main screens; Menu's screens keep that list while they are open.
  */
 export function DesktopRail({
   items,
+  profile,
   pathname,
   access,
   createHref,
@@ -33,6 +45,8 @@ export function DesktopRail({
   plus,
 }: {
   items: RailItem[];
+  /** Your profile (or the page you act as): first, apart from the rest. */
+  profile: { href: string; name: string; picture: ReactNode; active: boolean; badge?: number };
   pathname: string;
   access: PortalState['access'];
   createHref: string | null;
@@ -40,13 +54,17 @@ export function DesktopRail({
   plus: boolean;
 }) {
   const activity = useActivityCount(access);
+  // Back from Menu's list shows the main screens again without leaving the screen that is open.
+  const [mainAnyway, setMainAnyway] = useState(false);
+  useEffect(() => setMainAnyway(false), [pathname]);
+  const menu = onMenuPath(pathname) && !mainAnyway;
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed inset-y-0 left-0 z-40 hidden w-[76px] flex-col border-r border-border bg-surface px-3 pb-5 pt-7 desk:flex wide:w-[244px]"
+      className="desk-rail fixed inset-y-0 left-0 z-40 hidden w-[76px] flex-col border-r border-border bg-surface px-3 pb-5 pt-7 desk:flex wide:w-[244px]"
       data-nav="none"
     >
-      <Link href="/" aria-label="LifePortal, Home" className="mb-8 flex h-10 items-center px-3">
+      <Link href="/" aria-label="LifePortal, Home" className="mb-6 flex h-10 shrink-0 items-center px-3">
         <span className="hidden wide:block">
           <Wordmark className="text-xl" plus={plus} />
         </span>
@@ -54,51 +72,231 @@ export function DesktopRail({
           L
         </span>
       </Link>
-      <ul className="flex flex-1 flex-col gap-1">
-        {items.map((item) => (
-          <li key={item.href}>
-            <RailLink href={item.href} label={item.label} icon={item.icon} active={item.active} picture={item.picture} badge={item.badge} />
-          </li>
-        ))}
-        {activity.available && (
-          <li>
-            <RailLink href="/activity" label="Activity" icon={Bell} active={pathname === '/activity'} badge={activity.count} />
-          </li>
-        )}
-        {createHref && (
-          <li>
-            <RailLink href={createHref} label="Create" icon={SquarePlus} active={pathname === createHref} />
-          </li>
-        )}
-        {canLog && (
-          <li>
-            <RailLink href="/log" label="Log food" icon={Camera} active={pathname === '/log'} />
-          </li>
-        )}
-      </ul>
-      <RailLink href="/menu" label="Menu" icon={Menu} active={pathname === '/menu' || pathname.startsWith('/settings')} />
+      <ProfileRow {...profile} />
+      <div className="my-3 h-px shrink-0 bg-border" aria-hidden />
+      {menu ? (
+        <MenuList pathname={pathname} onBack={() => setMainAnyway(true)} />
+      ) : (
+        <>
+          <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+            {items.map((item) => (
+              <li key={item.href}>
+                <RailLink {...item} />
+              </li>
+            ))}
+            {activity.available && (
+              <li>
+                <RailLink href="/activity" label="Activity" icon={Bell} active={pathname === '/activity'} badge={activity.count} />
+              </li>
+            )}
+            {createHref && (
+              <li>
+                <RailLink href={createHref} label="Create" icon={SquarePlus} active={pathname === createHref} />
+              </li>
+            )}
+            {canLog && (
+              <li>
+                <RailLink href="/log" label="Log food" icon={Camera} active={pathname === '/log'} />
+              </li>
+            )}
+          </ul>
+          <RailLink href="/menu" label="Menu" icon={Menu} active={false} />
+        </>
+      )}
     </nav>
   );
 }
 
-function RailLink({ href, label, icon: Icon, active, picture, badge }: { href: string; label: string; icon: LucideIcon; active: boolean; picture?: ReactNode; badge?: number }) {
+/**
+ * Your profile at the top of the rail, and beside it (wide rail only) the dropdown for who you use
+ * the app as: yourself or a page you manage, the same list as Menu's.
+ */
+function ProfileRow({ href, name, picture, active, badge }: { href: string; name: string; picture: ReactNode; active: boolean; badge?: number }) {
+  const pages = useApi<MyPages>('/pages');
+  const row = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<DOMRect | null>(null);
+  // Only when there is someone else to be, or a page to create.
+  const canSwitch = !!pages.data && (pages.data.pages.length > 0 || pages.data.remaining !== 0);
+  return (
+    <div ref={row} className="flex shrink-0 items-center gap-1">
+      <Link
+        href={href}
+        title={name}
+        aria-current={active ? 'page' : undefined}
+        className={clsx(
+          'group relative flex h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 text-[15px] transition-colors hover:bg-ink/5',
+          active ? 'font-semibold text-ink' : 'text-ink',
+        )}
+      >
+        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center">
+          {picture}
+          {!!badge && <Badge value={badge} />}
+        </span>
+        <span className="hidden min-w-0 wide:block">
+          <span className="block truncate font-semibold leading-tight">{name}</span>
+          <span className="block truncate text-xs leading-tight text-ink-muted">Your profile</span>
+        </span>
+      </Link>
+      {canSwitch && (
+        <button
+          type="button"
+          className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink wide:flex"
+          aria-label="Use the app as"
+          aria-haspopup="dialog"
+          aria-expanded={!!open}
+          onClick={() => setOpen(open ? null : (row.current?.getBoundingClientRect() ?? null))}
+        >
+          <ChevronDown size={18} className={clsx('transition-transform duration-200', open && 'rotate-180')} aria-hidden />
+        </button>
+      )}
+      {open && <IdentityDropdown below={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/** Dropped down under the profile row, like the chat's options: who you use the app as. */
+function IdentityDropdown({ below, onClose }: { below: DOMRect; onClose: () => void }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    const esc = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    document.addEventListener('keydown', esc);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [onClose]);
+  return createPortal(
+    <div className="fixed inset-0 z-[55]">
+      <button type="button" aria-label="Close" className="absolute inset-0 cursor-default" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-label="Use the app as"
+        className={clsx(
+          'card absolute max-h-[70vh] w-80 origin-top-left overflow-y-auto overscroll-contain rounded-2xl px-5 py-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
+          shown ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-2 scale-95 opacity-0',
+        )}
+        style={{ top: below.bottom + 4, left: below.left }}
+      >
+        <p className="pt-2 text-xs font-semibold uppercase tracking-wide text-ink-faint">Use the app as</p>
+        <IdentitySwitcher inSheet />
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Menu's own list in the rail: a way back, its groups (the team's fold away), and Sign out. */
+function MenuList({ pathname, onBack }: { pathname: string; onBack: () => void }) {
+  const { sections } = useMenuSections();
+  const { logout } = useAuth();
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <button type="button" onClick={onBack} title="Back" aria-label="Back" className="mb-2 flex h-11 shrink-0 items-center gap-4 rounded-xl px-3 text-[15px] font-semibold text-ink transition-colors hover:bg-ink/5">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center">
+          <ArrowLeft size={22} aria-hidden />
+        </span>
+        <span className="hidden wide:inline">Menu</span>
+      </button>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-3">
+        {sections.map((section) => (
+          <RailSection key={section.title} section={section} pathname={pathname} />
+        ))}
+      </div>
+      <button
+        type="button"
+        title="Sign out"
+        onClick={() => void logout()}
+        className="flex h-11 shrink-0 items-center gap-4 rounded-xl px-3 text-[15px] text-ink-muted transition-colors hover:bg-ink/5 hover:text-ink"
+      >
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center">
+          <LogOut size={20} strokeWidth={1.9} aria-hidden />
+        </span>
+        <span className="hidden wide:inline">Sign out</span>
+      </button>
+    </div>
+  );
+}
+
+const FOLD_KEY = 'lp.menu.open:';
+
+function RailSection({ section, pathname }: { section: MenuSection; pathname: string }) {
+  // The same folding as Menu's screen, remembered under the same key.
+  const [open, setOpen] = useState(section.folded !== 'closed');
+  useEffect(() => {
+    if (!section.folded) return;
+    try {
+      const kept = localStorage.getItem(FOLD_KEY + section.title);
+      if (kept !== null) setOpen(kept === '1');
+    } catch {
+      /* private mode: as it starts */
+    }
+  }, [section.title, section.folded]);
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try {
+      localStorage.setItem(FOLD_KEY + section.title, next ? '1' : '0');
+    } catch {
+      /* not remembered */
+    }
+  };
+  return (
+    <section>
+      {section.folded ? (
+        <button type="button" aria-expanded={open} onClick={toggle} className="mb-1 hidden w-full items-center gap-1 px-3 text-[11px] font-semibold uppercase tracking-wide text-ink-faint hover:text-ink-muted wide:flex">
+          <ChevronRight size={12} className={clsx('transition-transform', open && 'rotate-90')} aria-hidden />
+          <span className="flex-1 text-left">{section.title}</span>
+          {!open && <span className="font-normal normal-case tracking-normal">{section.items.length}</span>}
+        </button>
+      ) : (
+        <h2 className="mb-1 hidden px-3 text-[11px] font-semibold uppercase tracking-wide text-ink-faint wide:block">{section.title}</h2>
+      )}
+      {open && (
+        <ul className="flex flex-col gap-0.5">
+          {section.items.map((item) => (
+            <li key={item.href}>
+              {item.onClick ? (
+                <button type="button" title={item.label} onClick={item.onClick} className="flex h-10 w-full items-center gap-4 rounded-xl px-3 text-left text-[14px] text-ink-muted transition-colors hover:bg-ink/5 hover:text-ink">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center">
+                    <item.icon size={20} strokeWidth={1.9} aria-hidden />
+                  </span>
+                  <span className="hidden truncate wide:inline">{item.label}</span>
+                </button>
+              ) : (
+                <RailLink href={item.href} label={item.label} icon={item.icon} active={pathname === item.href.split('?')[0]} badge={item.badge} small />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Badge({ value }: { value: number | string }) {
+  return (
+    <span className="absolute -right-1.5 -top-1 min-w-[18px] rounded-full bg-danger-solid px-1 text-center text-[10px] font-semibold leading-[18px] text-white">
+      {typeof value === 'number' && value > 99 ? '99+' : value}
+    </span>
+  );
+}
+
+function RailLink({ href, label, icon: Icon, active, badge, small = false }: { href: string; label: string; icon: LucideIcon; active: boolean; badge?: number | string; small?: boolean }) {
   return (
     <Link
       href={href}
       title={label}
       aria-current={active ? 'page' : undefined}
       className={clsx(
-        'group relative flex h-12 items-center gap-4 rounded-xl px-3 text-[15px] transition-colors hover:bg-ink/5',
-        active ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink',
+        'group relative flex items-center gap-4 rounded-xl px-3 transition-colors hover:bg-ink/5',
+        small ? 'h-10 text-[14px]' : 'h-12 text-[15px]',
+        active ? 'bg-ink/5 font-semibold text-ink' : 'text-ink-muted hover:text-ink',
       )}
     >
       <span className="relative flex h-7 w-7 shrink-0 items-center justify-center transition-transform group-active:scale-90">
-        {picture ?? <Icon size={24} strokeWidth={active ? 2.5 : 1.9} aria-hidden />}
-        {!!badge && (
-          <span className="absolute -right-1.5 -top-1 min-w-[18px] rounded-full bg-danger-solid px-1 text-center text-[10px] font-semibold leading-[18px] text-white">
-            {badge > 99 ? '99+' : badge}
-          </span>
-        )}
+        <Icon size={small ? 20 : 24} strokeWidth={active ? 2.5 : 1.9} aria-hidden />
+        {!!badge && <Badge value={badge} />}
       </span>
       <span className="hidden truncate wide:inline">{label}</span>
     </Link>

@@ -235,8 +235,8 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
  * 1280 px), 360 px wide; a chat, or the empty state, takes the rest. Fixed, like the chat's own
  * frame (`lib/keyboard-frame.ts`), so neither scrolls the window.
  */
-const DESK_INBOX = 'desk:fixed desk:inset-y-0 desk:left-[76px] desk:z-30 desk:mx-0 desk:w-[360px] desk:max-w-none desk:overflow-y-auto desk:border-r desk:border-border desk:bg-surface desk:px-3 desk:pt-7 wide:left-[244px]';
-const DESK_CHAT_AREA = 'desk:fixed desk:inset-y-0 desk:right-0 desk:left-[436px] wide:left-[604px]';
+const DESK_INBOX = 'desk-glass desk:fixed desk:inset-y-0 desk:left-[76px] desk:z-30 desk:mx-0 desk:w-[360px] desk:max-w-none desk:overflow-y-auto desk:border-r desk:border-border desk:bg-surface desk:px-3 desk:pt-7 wide:left-[244px]';
+const DESK_CHAT_AREA = 'desk:fixed desk:z-10 desk:inset-y-0 desk:right-0 desk:left-[436px] wide:left-[604px]';
 export const DESK_CHAT_FRAME = 'desk:!left-[436px] desk:max-w-none desk:px-8 wide:!left-[604px]';
 
 /**

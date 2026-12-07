@@ -444,14 +444,22 @@ function Portal({ children }: { children: ReactNode }) {
         plus={plan.data?.tier === 'plus'}
         createHref={canPost || isPage ? '/new' : null}
         canLog={canLog}
-        items={tabs.map((tab) => ({
-          href: tab.href,
-          label: tab.href === LAST_TAB_HREF.profile ? 'Profile' : tab.label,
-          icon: tab.icon,
-          active: tab.active,
-          ...(tab.href === LAST_TAB_HREF.profile ? { picture: <Avatar name={me.data?.displayName ?? user.name} url={me.data?.avatarUrl} size={26} />, badge: requests.data?.count } : {}),
-          ...(tab.label === 'Messages' ? { badge: unreadMessages } : {}),
-        }))}
+        items={tabs
+          .filter((tab) => tab.href !== LAST_TAB_HREF.profile && tab.href !== LAST_TAB_HREF.menu)
+          .map((tab) => ({
+            href: tab.href,
+            label: tab.label,
+            icon: tab.icon,
+            active: tab.active,
+            ...(tab.label === 'Messages' ? { badge: unreadMessages } : {}),
+          }))}
+        profile={{
+          href: portal.data.access.social ? LAST_TAB_HREF.profile : LAST_TAB_HREF.menu,
+          name: me.data?.displayName ?? user.name,
+          picture: <Avatar name={me.data?.displayName ?? user.name} url={me.data?.avatarUrl} size={36} />,
+          active: pathname === LAST_TAB_HREF.profile || pathname === `/people/${actingPageId() ?? user.id}`,
+          badge: requests.data?.count,
+        }}
       />
       {/* Always in the tree (the shell's tree never changes shape); open only after a long press. */}
       <IdentityFolder from={choosingIdentity} onClose={() => setChoosingIdentity(null)} />

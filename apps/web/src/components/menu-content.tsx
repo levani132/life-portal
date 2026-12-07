@@ -26,16 +26,20 @@ import { useAuth } from '../lib/auth-context';
 import { useApi } from '../lib/hooks';
 import { IdentitySwitcher } from './identity-switcher';
 import { isTeam, openBugReport } from '../lib/team';
-export function MenuContent() {
-  const { logout } = useAuth();
+export type MenuItem = { href: string; label: string; icon: typeof Users; badge?: string; onClick?: () => void };
+export type MenuSection = { title: string; items: MenuItem[]; folded?: 'open' | 'closed' };
+
+/**
+ * Menu's groups, for the Menu screen and (LP-265) the desktop rail, which turns into this list
+ * when Menu is pressed. A page's menu is shorter: its profile and blocked accounts.
+ */
+export function useMenuSections(): { sections: MenuSection[]; page: boolean; portal?: PortalState } {
   const { data } = useApi<PortalState>('/portal');
-  // LP-92: the invitation to Plus (the free week, the offer, or keeping a cancelled plan).
-  const plan = useApi<MyPlan>(data?.access.nutrition && !data.page ? `/ai/plan?today=${todayLocal()}` : null);
   const requests = useApi<{ count: number; more: boolean }>(
     data?.access.social ? '/social/requests/count' : null,
   );
-  type Item = { href: string; label: string; icon: typeof Users; badge?: string; onClick?: () => void };
-  type Section = { title: string; items: Item[]; folded?: 'open' | 'closed' };
+  type Item = MenuItem;
+  type Section = MenuSection;
   const team = isTeam(data?.cohort) && !data?.page;
   const developer = data?.cohort === 'developer';
   const foodAdmin = developer && !!data?.access.nutrition;
@@ -146,6 +150,28 @@ export function MenuContent() {
         ]
       : []),
   ].filter((section) => section.items.length > 0);
+  if (data?.page)
+    return {
+      page: true,
+      portal: data,
+      sections: [
+        {
+          title: 'The page',
+          items: [
+            { href: '/settings/profile', label: 'Edit the page’s profile', icon: Settings },
+            { href: '/friends', label: 'Blocked accounts', icon: Users },
+          ],
+        },
+      ],
+    };
+  return { sections, page: false, portal: data };
+}
+
+export function MenuContent() {
+  const { logout } = useAuth();
+  const { sections, portal: data } = useMenuSections();
+  // LP-92: the invitation to Plus (the free week, the offer, or keeping a cancelled plan).
+  const plan = useApi<MyPlan>(data?.access.nutrition && !data.page ? `/ai/plan?today=${todayLocal()}` : null);
   // Spec 040: acting as a page, the menu is the switcher and the page's own profile.
   if (data?.page) {
     return (
@@ -171,13 +197,16 @@ export function MenuContent() {
   }
   return (
     <div className="mx-auto max-w-2xl">
-      <IdentitySwitcher />
+      {/* LP-265: on a wide desktop the rail holds who you are and Menu's list. */}
+      <div className="wide:hidden">
+        <IdentitySwitcher />
+      </div>
       {plan.data && (
         <div className="mb-3 empty:hidden">
           <PlusInvite plan={plan.data} />
         </div>
       )}
-      <div className="space-y-6">
+      <div className="space-y-6 wide:hidden">
         {sections.map((section) =>
           section.folded ? (
             <FoldedSection key={section.title} section={section} startOpen={section.folded === 'open'} />
@@ -189,7 +218,7 @@ export function MenuContent() {
           ),
         )}
       </div>
-      <h2 className="mb-3 mt-8 text-sm font-semibold">Your modules</h2>
+      <h2 className="mb-3 mt-8 text-sm font-semibold wide:mt-2">Your modules</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         {MODULES.filter(
           (m) => data?.access[m.id] && data.selectedModules.includes(m.id),
@@ -204,14 +233,13 @@ export function MenuContent() {
           </Link>
         ))}
       </div>
-      <button type="button" className="btn mt-8" onClick={() => void logout()}>
+      <button type="button" className="btn mt-8 wide:hidden" onClick={() => void logout()}>
         Sign out
       </button>
     </div>
   );
 }
 
-type MenuItem = { href: string; label: string; icon: typeof Users; badge?: string; onClick?: () => void };
 
 function MenuList({ items }: { items: MenuItem[] }) {
   return (

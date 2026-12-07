@@ -166,13 +166,13 @@ function acquire(src: string): SharedLayer {
   img.src = kept ?? src;
   if (kept) img.addEventListener('error', () => (img.src = src), { once: true });
   img.alt = '';
-  img.className = 'absolute inset-0 h-full w-full object-cover object-top';
+  img.className = 'wallpaper-picture absolute inset-0 h-full w-full object-cover object-top';
   img.decoding = 'async';
   img.setAttribute('fetchpriority', 'high');
   // Fully the page's own colour from two thirds down: the presets are drawn dark at the bottom,
   // and in light mode an 80% veil over that came out a muddy grey.
   const veil = document.createElement('div');
-  veil.className = 'absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/35 via-35% to-surface to-65%';
+  veil.className = 'wallpaper-veil absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/35 via-35% to-surface to-65%';
   // No veil that changes with scrolling (owner, 2026-12-03): each tab keeps its own scroll, so it
   // dimmed the picture differently per tab and the picture jumped on every switch. Content that is
   // read over it has its own glass or solid panel instead.

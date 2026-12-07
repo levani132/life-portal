@@ -1,0 +1,80 @@
+import { randomUUID } from 'node:crypto';
+import { account, call, expect, signIn, snap, test } from '../support';
+
+/**
+ * LP-265: the app in a desktop browser (1024 px and wider): the rail instead of the tab bar, and
+ * each main screen laid out for the width, with and without a wallpaper. Screenshots for review.
+ */
+test.use({
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 1,
+  isMobile: false,
+  hasTouch: false,
+  userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+});
+
+const SCREENS = [
+  ['home', '/'],
+  ['profile', '/profile'],
+  ['post', 'POST'],
+  ['menu', '/menu'],
+  ['food', '/nutrition'],
+  ['training', '/training'],
+  ['settings', '/settings'],
+  ['activity', '/activity'],
+  ['friends', '/friends'],
+  ['search', '/search'],
+  ['messages', '/messages'],
+] as const;
+
+test('the main screens on a desktop, with and without a wallpaper', async ({ page }) => {
+  test.setTimeout(180_000);
+  const ana = await account('Ana');
+  const beka = await account('Beka');
+  await call(ana, 'GET', '/social/me');
+  await call(beka, 'GET', '/social/me');
+  await call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
+  await call(beka, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
+  const post = await call<{ id: string }>(ana, 'POST', '/posts', { requestId: randomUUID(), title: '', caption: 'Morning run along the river, then oats.', audience: 'public' });
+  await call(beka, 'POST', `/posts/${post.id}/comments`, { text: 'Looks great', requestId: randomUUID() });
+  await call(beka, 'POST', '/posts', { requestId: randomUUID(), title: '', caption: 'Leg day done. Squats felt light today.', audience: 'friends' });
+  await signIn(page, ana);
+
+  // Owner, 2026-12-07: the profile first, with who you use the app as; Menu turns the rail into
+  // Menu's list, with a way back.
+  await page.goto('/');
+  const rail = page.getByRole('navigation', { name: 'Main navigation' }).filter({ visible: true });
+  await expect(rail.getByRole('link', { name: 'Ana' })).toBeVisible();
+  await rail.getByRole('button', { name: 'Use the app as' }).click();
+  await expect(page.getByRole('dialog', { name: 'Use the app as' })).toBeVisible();
+  await snap(page, '21-desk-identity');
+  await page.keyboard.press('Escape');
+  await rail.getByRole('link', { name: 'Menu' }).click();
+  await expect(page).toHaveURL(/\/menu$/);
+  await expect(rail.getByRole('link', { name: 'Settings' })).toBeVisible();
+  await expect(rail.getByRole('link', { name: 'Home', exact: true })).toHaveCount(0);
+  await snap(page, '21-desk-rail-menu');
+  await rail.getByRole('link', { name: 'Privacy and sharing' }).click();
+  await expect(page).toHaveURL(/\/settings\/privacy$/);
+  await expect(rail.getByRole('link', { name: 'Privacy and sharing' })).toHaveAttribute('aria-current', 'page');
+  await rail.getByRole('button', { name: 'Back' }).click();
+  await expect(rail.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
+
+  for (const wallpaper of [false, true]) {
+    if (wallpaper) await call(ana, 'PUT', '/social/me/wallpaper', { preset: 'dusk' });
+    for (const [name, path] of SCREENS) {
+      await page.goto(path === 'POST' ? `/posts/${post.id}` : path);
+      await page.waitForLoadState('networkidle').catch(() => undefined);
+      await page.waitForTimeout(600);
+      // The phone's tab bar is never shown on a desktop; the rail is.
+      await expect(page.getByRole('navigation', { name: 'Main navigation' }).filter({ visible: true })).toHaveCount(1);
+      const shot = `21-desk-${name}${wallpaper ? '-wallpaper' : ''}`;
+      await snap(page, shot);
+      if (name === 'home' || name === 'profile') {
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await snap(page, `${shot}-dark`);
+        await page.emulateMedia({ colorScheme: 'light' });
+      }
+    }
+  }
+});
