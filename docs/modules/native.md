@@ -534,3 +534,13 @@ desktop widths, so nothing is iPad-specific in the web app. What changes on iPad
   angle it started with.
 - **No Live Activity:** iPad has none; starting one fails quietly (`try?`), the workout runs as usual.
 - Widgets and the share extension work on iPad unchanged.
+
+## Header buttons that flow together (owner, 2026-12-07)
+
+On iOS 26 the web's glass buttons (`NativeGlassButton` → `LpButtonLayer`) are each a piece of
+interactive `UIGlassEffect` inside one `UIGlassContainerEffect` (spacing 6 pt, under the web's 8 pt
+gap): apart at rest, a pressed button grows and stretches toward the finger, and neighbours flow
+into each other as it is dragged, as in Instagram and the system's apps. The badge sits on the
+layer above the glass. Before iOS 26 they stay plain buttons. This needs an app build; the web
+side is unchanged.
+

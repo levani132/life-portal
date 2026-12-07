@@ -685,20 +685,42 @@ struct LpButtonSpec {
 /// A see-through layer over the page holding the glass buttons; touches anywhere else pass through.
 final class LpButtonLayer: UIView {
     var onTap: ((String) -> Void)?
-    private var views: [String: (button: UIButton, badge: UILabel)] = [:]
+    /// `glass` on iOS 26: the button's own piece of interactive glass, inside `container`.
+    private var views: [String: (button: UIButton, badge: UILabel, glass: UIVisualEffectView?)] = [:]
+    /// iOS 26: every button's glass sits in one container, so buttons near each other flow into one
+    /// another while one is pressed and dragged, and each stretches toward the finger, as in the
+    /// system's own apps and Instagram (owner, 2026-12-07). Before iOS 26 the buttons stand alone.
+    private let container: UIVisualEffectView?
 
     override init(frame: CGRect) {
+        if #available(iOS 26.0, *) {
+            let effect = UIGlassContainerEffect()
+            // Below the 8 pt the web leaves between neighbours: apart at rest, flowing together once
+            // one grows under a finger and is dragged toward the other.
+            effect.spacing = 6
+            container = UIVisualEffectView(effect: effect)
+        } else {
+            container = nil
+        }
         super.init(frame: frame)
         backgroundColor = .clear
+        if let container {
+            container.frame = bounds
+            container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(container)
+        }
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
     }
 
+    /// Only the buttons take touches; everything between them goes to the page.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard !isHidden, alpha > 0.01 else { return nil }
-        for (button, _) in views.values where !button.isHidden && button.frame.contains(point) {
+        for (button, _, glass) in views.values {
+            let shown = glass ?? button
+            guard !shown.isHidden, shown.convert(shown.bounds, to: self).contains(point) else { continue }
             return button
         }
         return nil
@@ -711,7 +733,8 @@ final class LpButtonLayer: UIView {
         }
         let wanted = Set(specs.map(\.id))
         for (id, view) in views where !wanted.contains(id) {
-            view.button.removeFromSuperview()
+            (view.glass ?? view.button).removeFromSuperview()
+            view.badge.removeFromSuperview()
             views[id] = nil
         }
         for spec in specs {
@@ -719,9 +742,16 @@ final class LpButtonLayer: UIView {
             // A symbol alone: a square of the smaller side, centred where the web put it (round).
             // With text: the web's own width, a capsule.
             let side = min(spec.frame.width, spec.frame.height)
-            view.button.frame = spec.title == nil
+            let rect = spec.title == nil
                 ? CGRect(x: spec.frame.midX - side / 2, y: spec.frame.midY - side / 2, width: side, height: side)
                 : spec.frame
+            if let glass = view.glass {
+                glass.frame = rect
+                glass.layer.cornerRadius = rect.height / 2
+                view.button.frame = glass.bounds
+            } else {
+                view.button.frame = rect
+            }
             var config = view.button.configuration ?? Self.baseConfiguration()
             config.image = UIImage(systemName: spec.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: spec.title == nil ? 17 : 14, weight: .medium))
             config.title = spec.title
@@ -734,21 +764,25 @@ final class LpButtonLayer: UIView {
                 config.attributedTitle = nil
             }
             view.button.configuration = config
-            view.button.overrideUserInterfaceStyle = spec.dark ? .dark : .unspecified
+            (view.glass ?? view.button).overrideUserInterfaceStyle = spec.dark ? .dark : .unspecified
             view.button.isEnabled = !spec.disabled
             view.button.accessibilityLabel = spec.badge.map { "\(spec.label), \($0) new" } ?? spec.label
             view.badge.text = spec.badge.map { " \($0) " }
             view.badge.isHidden = spec.badge == nil
             view.badge.sizeToFit()
             let badgeWidth = max(18, view.badge.bounds.width)
-            view.badge.frame = CGRect(x: side - badgeWidth + 4, y: -4, width: badgeWidth, height: 18)
+            // On iOS 26 the badge sits on this layer, above the glass (the glass clips to its shape).
+            view.badge.frame = view.glass == nil
+                ? CGRect(x: side - badgeWidth + 4, y: -4, width: badgeWidth, height: 18)
+                : CGRect(x: rect.maxX - badgeWidth + 4, y: rect.minY - 4, width: badgeWidth, height: 18)
         }
     }
 
     private static func baseConfiguration() -> UIButton.Configuration {
         var config: UIButton.Configuration
         if #available(iOS 26.0, *) {
-            config = .glass()
+            // The glass is the button's own effect view; the button only draws the symbol.
+            config = .plain()
         } else {
             config = .gray()
         }
@@ -757,7 +791,7 @@ final class LpButtonLayer: UIView {
         return config
     }
 
-    private func make(_ id: String) -> (button: UIButton, badge: UILabel) {
+    private func make(_ id: String) -> (button: UIButton, badge: UILabel, glass: UIVisualEffectView?) {
         let button = UIButton(configuration: Self.baseConfiguration())
         button.addAction(UIAction { [weak self] _ in
             UISelectionFeedbackGenerator().selectionChanged()
@@ -771,10 +805,23 @@ final class LpButtonLayer: UIView {
         badge.layer.cornerRadius = 9
         badge.clipsToBounds = true
         badge.isHidden = true
-        button.addSubview(badge)
-        button.clipsToBounds = false
-        addSubview(button)
-        let view = (button: button, badge: badge)
+        var glass: UIVisualEffectView?
+        if #available(iOS 26.0, *), let container {
+            let effect = UIGlassEffect()
+            effect.isInteractive = true
+            let piece = UIVisualEffectView(effect: effect)
+            piece.clipsToBounds = true
+            piece.layer.cornerCurve = .continuous
+            piece.contentView.addSubview(button)
+            container.contentView.addSubview(piece)
+            addSubview(badge)
+            glass = piece
+        } else {
+            button.addSubview(badge)
+            button.clipsToBounds = false
+            addSubview(button)
+        }
+        let view = (button: button, badge: badge, glass: glass)
         views[id] = view
         return view
     }
