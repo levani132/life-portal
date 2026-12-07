@@ -290,7 +290,8 @@ For each existing page, in this order:
    replies, likes, reposts, follows and messages, each naming its post or comment. Read the
    thread (get_post_comments) and answer every comment from someone else that you have not
    answered (comment_on_post with replyTo). Then list_page_conversations and answer unread
-   messages (reply_in_conversation). A page only replies, within 7 days of the person's last
+   messages (reply_in_conversation), and react to one with react_to_message (one emoji, like a
+   person would: a thank-you or a laugh, not on every message). A page only replies, within 7 days of the person's last
    message: never write first, and if a send is refused, leave it until they write again. A kind or useful comment on the page's post that needs no
    answer, like it instead (like_comment; get_post_comments says likedByPage, so never twice).
    get_post_likers says who liked a post; use it to see which pages engage with yours, never to

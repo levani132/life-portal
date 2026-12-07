@@ -13,6 +13,8 @@ export const NOTIFICATION_TYPES = [
   'postLike',
   'postRepost',
   'message',
+  /** LP-264: someone reacted to your message. */
+  'messageReaction',
   'badgeEarned',
   'restOver',
   /** Spec 053: AI this month (on pace to run out, 90%, 100%). Personal, sent with `remind()`. */
@@ -47,6 +49,8 @@ export interface NotificationEvent {
   /** For `message`: what was sent, and its text (shown only with message previews on). */
   messageKind?: 'text' | 'post' | 'media' | 'event';
   messageText?: string;
+  /** LP-264: the emoji of a `messageReaction`. */
+  reaction?: string;
   /** Spec 057: the group a message was written in ("Ana in Gym crew"). */
   groupTitle?: string;
   /**

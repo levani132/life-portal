@@ -171,6 +171,7 @@ Current types:
 | `postLike` | PostEngagementService | 15 min | post | `/posts/:id` |
 | `postRepost` | PostEngagementService | 15 min | post | `/posts/:id` |
 | `message` | MessagesService | none (replaces per conversation) | conversation | `/messages/:id` |
+| `messageReaction` | MessagesService (LP-264; quiet when muted or open) | none | `react:` + conversation | `/messages/:id` |
 | `badgeEarned` | BadgesService (`selfAllowed`) | none (one per evaluation) | recipient | `/profile?badge=:id` |
 | `restOver` | RestAlarmService (`personal`, sent with `remind()`) | none | session | `/training` |
 | `tournamentEnrollmentOpen` | TournamentsService (`personal`, `remind()`) | none | season | `/training` |

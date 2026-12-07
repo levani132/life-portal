@@ -276,6 +276,8 @@ export class AccountService {
         await this.store.deleteMany('post_media', { postId: { $in: ownMedia.map((row) => `msg:${String(row['_id'])}`) } });
       }
       await this.store.deleteMany('messages', { conversationId: { $in: groupIds }, senderId: userId });
+      // LP-264: the account's reactions to other people's messages go too.
+      await this.store.updateMany('messages', { conversationId: { $in: groupIds }, 'reactions.userId': userId }, { $pull: { reactions: { userId } } });
       await this.store.updateMany('conversations', { _id: { $in: groupIds.map((id) => new Types.ObjectId(id)) } }, { $pull: { memberIds: userId, members: { userId } } });
       const empty = (await this.store.find('conversations', { _id: { $in: groupIds.map((id) => new Types.ObjectId(id)) }, memberIds: { $size: 0 } })).map((row) => String(row['_id']));
       if (empty.length) {

@@ -109,7 +109,7 @@ export function notificationText(
     NotificationEvent,
     'type' | 'actorName' | 'postTitle' | 'commentText' | 'messageKind' | 'messageText'
   > &
-    Partial<Pick<NotificationEvent, 'pageName' | 'groupTitle' | 'unreadLines' | 'unreadCount'>> &
+    Partial<Pick<NotificationEvent, 'pageName' | 'groupTitle' | 'reaction' | 'unreadLines' | 'unreadCount'>> &
     Partial<Pick<NotificationEvent, 'targetId' | 'badgeTier' | 'count'>>,
   options: {
     showCommentPreviews: boolean;
@@ -152,6 +152,11 @@ export function notificationText(
           ? clip(event.messageText, PREVIEW_LIMIT)
           : '';
       return { title: heading, body: preview || base };
+    }
+    case 'messageReaction': {
+      const heading = event.groupTitle ? `${title} in ${clip(event.groupTitle, PREVIEW_LIMIT)}` : title;
+      const preview = options.showMessagePreviews && event.messageText ? `: ${clip(event.messageText, PREVIEW_LIMIT)}` : '';
+      return { title: heading, body: `reacted ${event.reaction ?? '❤️'} to your message${preview}` };
     }
     case 'commentReply': {
       const preview = options.showCommentPreviews && event.commentText ? clip(event.commentText, PREVIEW_LIMIT) : '';

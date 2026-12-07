@@ -1511,6 +1511,23 @@ export class PageAssistantService {
             return { result: { id: (sent as unknown as Record<string, unknown>)['id'] }, targetId: conversationId };
           }),
       },
+      {
+        name: 'react_to_message',
+        description:
+          'React as the page to a message in one of its conversations (LP-264): one emoji, such as ❤️ 😂 😮 😢 😡 👍. A new reaction replaces the page’s earlier one on that message; emoji null takes it back. The person is told, like a like. Use it the way a person would: a thank-you or a laugh, not on every message.',
+        shape: { pageId, conversationId: id, messageId: id, emoji: z.string().max(16).nullable() },
+        run: (personId, args) =>
+          this.counted(personId, args, 'message', 'react_to_message', async (page) => {
+            const conversationId = String(args['conversationId']);
+            const messageId = String(args['messageId']);
+            if (args['emoji'] === null) {
+              await this.messages.unreact(page, conversationId, messageId);
+              return { result: { messageId, reactions: [] as unknown[], reaction: null as string | null }, targetId: conversationId };
+            }
+            const message = await this.messages.react(page, conversationId, messageId, String(args['emoji']));
+            return { result: { messageId, reactions: (message.reactions ?? []) as unknown[], reaction: (message.myReaction ?? null) as string | null }, targetId: conversationId };
+          }),
+      },
     ];
     return tools;
   }

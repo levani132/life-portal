@@ -56,14 +56,14 @@ test('a photo with a caption goes into a chat and shows in the bubble', async ({
   await snap(page, '10-message-photo-dark');
   await page.emulateMedia({ colorScheme: 'light' });
 
-  // LP-85: forward it to Cy from the message's options.
+  // LP-85: forward it to Cy from the message's menu (LP-264: a long press, here a right click).
   let forwarded: Record<string, unknown> | undefined;
   await page.route('**/api/messages/conversations/*/messages/*/forward', async (route) => {
     forwarded = route.request().postDataJSON();
     await route.fulfill({ status: 201, json: { id: '6b0000000000000000000012', mine: true, kind: 'media', createdAt: new Date().toISOString(), media: [] } });
   });
-  await page.getByRole('button', { name: 'Message options' }).last().click();
-  await page.getByRole('button', { name: 'Forward' }).click();
+  await page.getByRole('button', { name: 'Open the photo' }).last().click({ button: 'right' });
+  await page.getByRole('dialog', { name: 'Message options' }).getByRole('button', { name: 'Forward' }).click();
   await page.getByRole('dialog', { name: 'Forward to' }).getByRole('button', { name: /Cy/ }).click();
   await expect(page.getByText('Sent to Cy.')).toBeVisible();
   expect(forwarded).toMatchObject({ to: withCy, requestId: expect.any(String) });

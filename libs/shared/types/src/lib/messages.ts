@@ -64,8 +64,24 @@ export interface ChatMessage {
   card?: 'invite' | 'standings' | 'results';
   /** Spec 057: a card the app posted (weekly standings, results); no one sent it. */
   auto?: true;
+  /**
+   * LP-264: reactions, one per person, most given first; `userIds` say who (the viewer's own
+   * reaction is also `myReaction`). Absent when there are none.
+   */
+  reactions?: MessageReaction[];
+  myReaction?: string;
   createdAt: string;
 }
+
+/** LP-264: one emoji on a message and who gave it. */
+export interface MessageReaction {
+  emoji: string;
+  userIds: string[];
+}
+
+/** LP-264: the quick reactions above a long-pressed message; `+` offers `MORE_REACTIONS`. */
+export const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍'] as const;
+export const MORE_REACTIONS = ['🔥', '👏', '🙏', '💪', '🎉', '😍', '🤔', '😅', '🥲', '😴', '🤤', '🍕', '🥗', '🏋️', '🏃', '✅', '💯', '👀'] as const;
 
 /** Spec 057: a group's limits. */
 export const GROUP_LIMITS = { title: 40, members: 100 } as const;
@@ -108,6 +124,8 @@ export interface SyncResult {
   messages: ChatMessage[];
   /** Messages unsent since `since`, so older bubbles can update too. */
   unsentIds: string[];
+  /** LP-264: older messages whose reactions changed since `since`, as they stand now. */
+  reacted?: ChatMessage[];
   otherLastReadAt?: string;
   /** Spec 057: a group's other members' read times. */
   otherReads?: string[];

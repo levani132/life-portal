@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: React to messages, long-press menu, swipe for times
+
+- Long-press a message (right-click on a computer) to react with an emoji, copy, forward or
+  unsend it. The person who wrote it is told. Tap the reactions under a message to see who.
+- Drag a chat to the left to see when each message was sent.
+
 ## 2026-12-07: Screens slide in and out
 
 - Opening a chat, a post, a profile or a settings screen (from a list or a notification) slides it

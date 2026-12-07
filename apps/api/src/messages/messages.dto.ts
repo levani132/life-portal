@@ -84,3 +84,8 @@ export class UpdateGroupDto {
 export class AddMembersDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(GROUP_LIMITS.members - 1) @IsMongoId({ each: true }) userIds!: string[];
 }
+
+/** LP-264: one emoji; checked again by the service. */
+export class ReactionDto {
+  @IsString() @MaxLength(16) emoji!: string;
+}

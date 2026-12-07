@@ -325,6 +325,7 @@ describe('NotificationsService preferences and activity', () => {
       postLike: false,
       postRepost: true,
       message: true,
+      messageReaction: true,
       badgeEarned: true,
       restOver: true,
       tournamentEnrollmentOpen: true,

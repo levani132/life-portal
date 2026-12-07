@@ -93,8 +93,12 @@ it('makes a group of friends, talks in it, and runs it', async () => {
 
   // Deleting Dato's account takes him and his messages out; the group goes on.
   await say(dato, id, 'Hi all');
+  // LP-264: and his reactions to other people's messages.
+  const bekaLine = (await lines(beka, id)).filter((line) => line.mine && line.kind === 'text').at(-1);
+  if (bekaLine) await api.call(dato, 'PUT', `/messages/conversations/${id}/messages/${bekaLine.id}/reaction`, { emoji: '🔥' });
   const { AccountService } = await import('../apps/api/src/account/account.service');
   await api.app.get(AccountService).erase(dato.id);
+  if (bekaLine) expect((await lines(beka, id)).find((line) => line.id === bekaLine.id)?.reactions).toBeUndefined();
   const left = (await api.call<ConversationView>(beka, 'GET', `/messages/conversations/${id}`)).body;
   expect(left.group?.members.map((member) => member.userId)).toEqual([beka.id]);
   expect((await lines(beka, id)).some((line) => line.text === 'Hi all')).toBe(false);

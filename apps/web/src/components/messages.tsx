@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Bell, BellOff, ImagePlus, MoreHorizontal, Send, Trophy, Users, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, ImagePlus, Send, Trophy, Users, X } from 'lucide-react';
 import {
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGE_MEDIA,
@@ -45,12 +45,13 @@ import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { postTimeLabel } from '../lib/post-time';
 import { useSocialApi } from '../lib/social-hooks';
 import { actingPageId } from '../lib/identity';
+import { useAuth } from '../lib/auth-context';
+import { MessageActions, REVEAL_PX, ReactionBadge, reactionPeople, useLongPress, useRevealTimes } from './message-actions';
 import { ByPersonMark, PageMark } from './identity-switcher';
 import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
 import { AiChatRow } from './ai-chat';
 import { GroupAvatar, GroupSheet, NewGroupSheet } from './groups';
 import { ChallengeCard, GroupChallenges } from './challenges';
-import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 import { clearNativeNotification } from '../lib/native-push';
 import { NativeGlassButton } from './native-glass-button';
 import { CHAT_GLASS_BUTTON } from '../lib/chat-chrome';
@@ -331,6 +332,18 @@ function separatorLabel(at: string): string {
 }
 
 
+/** LP-264: a message with your reaction set (or taken off), before the server answers. */
+function withMyReaction(message: ChatMessage, myId: string, emoji: string | null): ChatMessage {
+  const others = (message.reactions ?? []).map((r) => ({ ...r, userIds: r.userIds.filter((u) => u !== myId) })).filter((r) => r.userIds.length);
+  const reactions = emoji
+    ? others.some((r) => r.emoji === emoji)
+      ? others.map((r) => (r.emoji === emoji ? { ...r, userIds: [...r.userIds, myId] } : r))
+      : [...others, { emoji, userIds: [myId] }]
+    : others;
+  const { myReaction: _old, reactions: _list, ...rest } = message;
+  return { ...rest, ...(reactions.length ? { reactions } : {}), ...(emoji ? { myReaction: emoji } : {}) };
+}
+
 function mergeMessages(
   current: ChatMessage[],
   incoming: ChatMessage[],
@@ -396,6 +409,23 @@ export function Conversation({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [unsendId, setUnsendId] = useState<string | null>(null);
   const [forwarding, setForwarding] = useState<string | null>(null);
+  // LP-264: the long-pressed message and where it was on screen.
+  const [actions, setActions] = useState<{ message: ChatMessage; rect: DOMRect } | null>(null);
+  const closeActions = useCallback(() => setActions(null), []);
+  const { user } = useAuth();
+  const myId = actingPageId() ?? user?.id;
+  useRevealTimes(frameList, !!view.data && messages !== null);
+  // LP-264: your reaction, shown at once and corrected by the server's answer.
+  const react = (messageId: string, emoji: string | null) => {
+    setMessages((current) => (current ?? []).map((m) => (m.id === messageId && myId ? withMyReaction(m, myId, emoji) : m)));
+    const path = `/messages/conversations/${id}/messages/${messageId}/reaction`;
+    const request = emoji ? api.put<ChatMessage>(path, { emoji }) : api.delete(path);
+    void request
+      .then((stored) => {
+        if (stored && typeof stored === 'object' && 'id' in stored) setMessages((current) => mergeMessages(current ?? [], [stored as ChatMessage]));
+      })
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The reaction could not be sent.'));
+  };
   const since = useRef<string | undefined>(undefined);
   const latest = useRef<string | undefined>(undefined);
   const stickToBottom = useRef(true);
@@ -469,9 +499,11 @@ export function Conversation({ id }: { id: string }) {
       setOtherLastReadAt(result.otherLastReadAt);
       if (result.otherReads) setOtherReads(result.otherReads);
       setCanSend(result.canSend);
-      if (result.messages.length || result.unsentIds.length)
+      if (result.messages.length || result.unsentIds.length || result.reacted?.length)
         setMessages((current) => {
-          const merged = mergeMessages(current ?? [], result.messages);
+          // LP-264: older messages whose reactions changed are replaced as they stand now.
+          const known = new Set((current ?? []).map((m) => m.id));
+          const merged = mergeMessages(current ?? [], [...result.messages, ...(result.reacted ?? []).filter((m) => known.has(m.id))]);
           const unsent = new Set(result.unsentIds);
           return merged.map((m) =>
             unsent.has(m.id)
@@ -621,6 +653,8 @@ export function Conversation({ id }: { id: string }) {
   const lastIsMine =
     said[said.length - 1]?.mine && !shownPending.length;
   const group = view.data.group;
+  // LP-264: who a reaction is from, for its list.
+  const people = reactionPeople(myId, other, group?.members);
   const seenBy = group && lastMine ? otherReads.filter((at) => at >= lastMine.createdAt).length : 0;
   const seen = lastIsMine
     ? group
@@ -696,7 +730,7 @@ export function Conversation({ id }: { id: string }) {
         </div>
       </div>
 
-      <div ref={frameList} className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pb-3 pt-[calc(var(--chat-top)+3.75rem)]">
+      <div ref={frameList} data-no-tab-swipe className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-3 pt-[calc(var(--chat-top)+3.75rem)]">
         <OlderMessages hasMore={!!nextBefore} load={loadOlder} root={frameList.current} />
         {!messages.length && !shownPending.length && (
           <p className="py-10 text-center text-sm text-ink-faint">
@@ -725,12 +759,9 @@ export function Conversation({ id }: { id: string }) {
                 )}
             <Bubble
               message={message}
-              onUnsend={
-                message.mine && message.kind !== 'unsent'
-                  ? () => setUnsendId(message.id)
-                  : undefined
-              }
-              onForward={message.kind !== 'unsent' ? () => setForwarding(message.id) : undefined}
+              onActions={message.kind !== 'unsent' ? (rect) => setActions({ message, rect }) : undefined}
+              people={people}
+              onRemoveReaction={() => react(message.id, null)}
             />
               </>
             )}
@@ -804,6 +835,17 @@ export function Conversation({ id }: { id: string }) {
         onPick={(to) => api.post(`/messages/conversations/${id}/messages/${forwarding}/forward`, { requestId: crypto.randomUUID(), to })}
       />
 
+      {actions && (
+        <MessageActions
+          message={actions.message}
+          rect={actions.rect}
+          bubble={<div className={clsx('flex', actions.message.mine ? 'justify-end' : 'justify-start')}><BubbleBody message={actions.message} /></div>}
+          onClose={closeActions}
+          onReact={canSend ? (emoji) => react(actions.message.id, emoji) : undefined}
+          onForward={() => setForwarding(actions.message.id)}
+          onUnsend={actions.message.mine ? () => setUnsendId(actions.message.id) : undefined}
+        />
+      )}
       <Modal
         open={!!unsendId}
         title="Unsend message?"
@@ -898,105 +940,66 @@ function PostCard({ post, mine }: { post: SharedPostCard; mine: boolean }) {
   );
 }
 
+/**
+ * One message. LP-264: a long press (right click) opens its menu and reactions
+ * (`message-actions.tsx`), its reactions sit under it, and its time waits past the right edge
+ * for the conversation to be dragged left.
+ */
 function Bubble({
   message,
-  onUnsend,
-  onForward,
+  onActions,
+  people,
+  onRemoveReaction,
 }: {
   message: ChatMessage;
-  onUnsend?: () => void;
-  /** LP-85: any message that is not unsent can be forwarded. */
-  onForward?: () => void;
+  onActions?: (rect: DOMRect) => void;
+  people: (userId: string) => string;
+  onRemoveReaction: () => void;
 }) {
-  const [menu, setMenu] = useState(false);
+  const press = useLongPress((rect) => onActions?.(rect));
   const mine = message.mine;
-  // The options sit on the inner side of the bubble: left of yours, right of theirs.
-  const options = (onUnsend || onForward) && (
-    <span className={clsx('relative', !mine && 'order-last')}>
-      <button
-        type="button"
-        className="rounded-full p-1 text-ink-faint opacity-60 hover:opacity-100"
-        aria-label="Message options"
-        aria-expanded={menu}
-        onClick={(event) => {
-          // LP-73: in the iPhone app, the system's own action sheet.
-          if (nativeActionsAvailable()) {
-            void chooseNativeAction([
-              ...(onForward ? [{ id: 'forward', label: 'Forward' }] : []),
-              ...(onUnsend ? [{ id: 'unsend', label: 'Unsend', destructive: true }] : []),
-            ], undefined, event.currentTarget).then((chosen) => (chosen === 'forward' ? onForward?.() : chosen === 'unsend' ? onUnsend?.() : undefined));
-            return;
-          }
-          setMenu((open) => !open);
-        }}
+  return (
+    <div className={clsx('reveal-row relative flex flex-col', mine ? 'items-end' : 'items-start')}>
+      <div
+        className={clsx('flex w-full select-none [-webkit-touch-callout:none]', mine ? 'justify-end' : 'justify-start')}
+        {...(onActions ? press : {})}
       >
-        <MoreHorizontal size={16} />
-      </button>
-      {menu && (
-        <span className={clsx('absolute top-7 z-10 flex flex-col overflow-hidden rounded-lg border border-border bg-surface text-sm shadow-lg', mine ? 'right-0' : 'left-0')}>
-          {onForward && (
-            <button
-              type="button"
-              className="whitespace-nowrap px-3 py-2 text-left text-ink hover:bg-surface-raised"
-              onClick={() => {
-                setMenu(false);
-                onForward();
-              }}
-            >
-              Forward
-            </button>
-          )}
-          {onUnsend && (
-            <button
-              type="button"
-              className="whitespace-nowrap px-3 py-2 text-left text-danger hover:bg-surface-raised"
-              onClick={() => {
-                setMenu(false);
-                onUnsend();
-              }}
-            >
-              Unsend
-            </button>
-          )}
+        <BubbleBody message={message} />
+      </div>
+      <ReactionBadge message={message} people={people} onRemove={onRemoveReaction} />
+      <span
+        aria-hidden
+        className="absolute top-1/2 -translate-y-1/2 text-center text-[11px] text-ink-faint"
+        style={{ right: -REVEAL_PX, width: REVEAL_PX }}
+      >
+        {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      </span>
+    </div>
+  );
+}
+
+/** What a message shows: its words, photo, shared post, or that it was unsent. */
+function BubbleBody({ message }: { message: ChatMessage }) {
+  const mine = message.mine;
+  if (message.kind === 'unsent')
+    return <span className="rounded-2xl border border-border px-3.5 py-2 text-sm italic text-ink-faint">Message unsent</span>;
+  if (message.kind === 'post' && message.post) return <SharedPost post={message.post} mine={mine} />;
+  if (message.kind === 'media' && message.media) return <MediaBubble media={message.media} text={message.text} mine={mine} />;
+  return (
+    <span
+      className={clsx(
+        'max-w-[78%] whitespace-pre-wrap break-words px-3.5 py-2 text-[15px]',
+        mine ? 'rounded-2xl rounded-br-md bg-info-solid text-white' : 'rounded-2xl rounded-bl-md bg-surface-raised text-ink',
+      )}
+      title={new Date(message.createdAt).toLocaleString()}
+    >
+      {message.text}
+      {message.byPerson && (
+        <span className="mt-1 block">
+          <ByPersonMark />
         </span>
       )}
     </span>
-  );
-  return (
-    <div
-      className={clsx(
-        'group flex items-center gap-1',
-        mine ? 'justify-end' : 'justify-start',
-      )}
-    >
-      {options}
-      {message.kind === 'unsent' ? (
-        <span className="rounded-2xl border border-border px-3.5 py-2 text-sm italic text-ink-faint">
-          Message unsent
-        </span>
-      ) : message.kind === 'post' && message.post ? (
-        <SharedPost post={message.post} mine={mine} />
-      ) : message.kind === 'media' && message.media ? (
-        <MediaBubble media={message.media} text={message.text} mine={mine} />
-      ) : (
-        <span
-          className={clsx(
-            'max-w-[78%] whitespace-pre-wrap break-words px-3.5 py-2 text-[15px]',
-            mine
-              ? 'rounded-2xl rounded-br-md bg-info-solid text-white'
-              : 'rounded-2xl rounded-bl-md bg-surface-raised text-ink',
-          )}
-          title={new Date(message.createdAt).toLocaleString()}
-        >
-          {message.text}
-          {message.byPerson && (
-            <span className="mt-1 block">
-              <ByPersonMark />
-            </span>
-          )}
-        </span>
-      )}
-    </div>
   );
 }
 

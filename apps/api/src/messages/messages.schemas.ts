@@ -70,6 +70,10 @@ export class Message {
   /** LP-84: the uploads, checked by `MediaService.reserve()` and claimed as `msg:<id>`. */
   @Prop({ type: [Object], default: undefined }) media?: AttachedMedia[];
   @Prop() unsentAt?: Date;
+  /** LP-264: one reaction per person; `reactedAt` is the last change, for the open chat's sync. */
+  @Prop({ type: [{ _id: false, userId: { type: String, required: true }, emoji: { type: String, required: true, maxlength: 16 } }], default: undefined })
+  reactions?: { userId: string; emoji: string }[];
+  @Prop() reactedAt?: Date;
   /** Spec 045: written by a person on a page run with AI, not by its assistant. */
   @Prop() byPerson?: boolean;
   @Prop({ required: true }) createdAt!: Date;
@@ -79,3 +83,4 @@ MessageSchema.index({ conversationId: 1, senderId: 1, requestId: 1 }, { unique: 
 // Pages, "last message" and unread counts all scan one conversation newest first.
 MessageSchema.index({ conversationId: 1, _id: -1 });
 MessageSchema.index({ senderId: 1, createdAt: -1 });
+MessageSchema.index({ conversationId: 1, reactedAt: 1 }, { sparse: true });

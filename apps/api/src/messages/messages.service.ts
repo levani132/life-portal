@@ -181,6 +181,19 @@ export class MessagesService implements OnModuleInit {
         return !member || member.muted === true || isViewing(member.viewingAt, this.now());
       },
     });
+    // LP-264: a reaction to your message, opening the chat; quiet when muted or open, like a message.
+    this.notifications.register({
+      type: 'messageReaction',
+      requires: ['messages'],
+      windowMs: 0,
+      collapseKey: (event) => `react:${event.targetId}`,
+      url: (event) => `/messages/${event.targetId}`,
+      suppress: async (event) => {
+        const conversation = await this.conversations.findOne({ _id: event.targetId, memberIds: event.recipientId }).lean();
+        const member = conversation?.members.find((m) => m.userId === event.recipientId);
+        return !member || member.muted === true || isViewing(member.viewingAt, this.now());
+      },
+    });
     this.notifications.registerBadgeSource({ unseen: (userId) => this.unreadCount(userId) });
   }
 
@@ -364,6 +377,7 @@ export class MessagesService implements OnModuleInit {
       ...(row.byPerson ? { byPerson: true } : {}),
       ...(sender ? { sender } : {}),
       ...(row.auto ? { auto: true as const } : {}),
+      ...(row.reactions?.length && !row.unsentAt ? reactionsFor(row.reactions, viewerId) : {}),
       createdAt: row.createdAt.toISOString(),
     };
     if (row.kind === 'event' && row.event) return { ...base, kind: 'event', text: eventText(row.senderId, row.event, viewerId, people ?? new Map()) };
@@ -417,7 +431,7 @@ export class MessagesService implements OnModuleInit {
     );
     // Live: the other member sees "read" at once, only when something of theirs was unread.
     if (this.live && (await this.messages.exists(this.unreadFilter(id, userId, readBefore)))) this.live.publish(otherIds, { type: 'chat', conversationId: id });
-    const [fresh, unsent, reason] = await Promise.all([
+    const [fresh, unsent, reason, reacted] = await Promise.all([
       after
         ? this.messages
             .find({ conversationId: id, _id: { $gt: after } })
@@ -432,12 +446,21 @@ export class MessagesService implements OnModuleInit {
             .lean()
         : Promise.resolve([] as { _id: Types.ObjectId }[]),
       this.cannotSendIn(userId, row),
+      // LP-264: older messages whose reactions changed, as they stand now.
+      since && after
+        ? this.messages
+            .find({ conversationId: id, reactedAt: { $gte: new Date(since) }, _id: { $lte: after } })
+            .limit(100)
+            .lean()
+        : Promise.resolve([] as MessageRow[]),
     ]);
     const otherLastReadAt = row.kind === 'group' ? undefined : this.member(row, otherIds[0] ?? userId)?.lastReadAt;
     const { people, shown } = await this.forGroup(row, userId, fresh);
+    const changed = (await this.forGroup(row, userId, reacted)).shown;
     return {
       messages: await Promise.all(shown.map((m) => this.dto(m, userId, people))),
       unsentIds: unsent.map((m) => String(m._id)),
+      ...(changed.length ? { reacted: await Promise.all(changed.map((m) => this.dto(m, userId, people))) } : {}),
       ...(otherLastReadAt ? { otherLastReadAt: otherLastReadAt.toISOString() } : {}),
       ...(row.kind === 'group' ? { otherReads: this.otherReads(row, userId) } : {}),
       canSend: !reason,
@@ -600,6 +623,57 @@ export class MessagesService implements OnModuleInit {
     const newest = await this.messages.findOne({ conversationId: id }).sort({ createdAt: -1, _id: -1 }).select('_id').lean();
     if (newest && String(newest._id) === messageId) for (const otherId of this.others(row, userId)) void this.notifications.retract({ type: 'message', recipientId: otherId, actorId: userId, targetId: id });
     this.live?.publish(row.memberIds ?? [userId, this.other(row, userId)], { type: 'chat', conversationId: id });
+    return { success: true };
+  }
+
+  /**
+   * LP-264: a reaction to a message, one per person (a new one replaces it). Any member may react
+   * to anything a person wrote that is still there; the writer hears of it like a like.
+   */
+  async react(userId: string, id: string, messageId: string, emoji: string): Promise<ChatMessage> {
+    const row = await this.mine(userId, id);
+    if (!isValidObjectId(messageId)) throw new NotFoundException('Message not found.');
+    const clean = emoji.trim();
+    if (!isReactionEmoji(clean)) throw new BadRequestException('A reaction is one emoji.');
+    const message = await this.messages.findOne({ _id: messageId, conversationId: id, unsentAt: { $exists: false }, kind: { $in: ['text', 'post', 'media'] } }).lean();
+    if (!message) throw new NotFoundException('Message not found.');
+    const before = message.reactions?.find((r) => r.userId === userId)?.emoji;
+    const now = this.now();
+    await this.messages.updateOne({ _id: messageId }, { $pull: { reactions: { userId } } });
+    const updated = await this.messages.findOneAndUpdate(
+      { _id: messageId },
+      { $push: { reactions: { userId, emoji: clean } }, $set: { reactedAt: now } },
+      { returnDocument: 'after' },
+    ).lean();
+    this.live?.publish(row.memberIds, { type: 'chat', conversationId: id });
+    if (message.senderId !== userId && before !== clean && row.memberIds.includes(message.senderId)) {
+      const actor = await this.social.own(userId);
+      void this.notifications.notify({
+        type: 'messageReaction',
+        recipientId: message.senderId,
+        actorId: userId,
+        actorName: actor.displayName,
+        targetId: id,
+        reaction: clean,
+        ...(message.kind === 'text' && message.text ? { messageText: message.text } : {}),
+        ...(row.kind === 'group' && row.title ? { groupTitle: row.title } : {}),
+      });
+    }
+    return this.dto(updated ?? message, userId);
+  }
+
+  /** LP-264: takes your reaction off a message. Taking one that is not there succeeds. */
+  async unreact(userId: string, id: string, messageId: string): Promise<{ success: true }> {
+    const row = await this.mine(userId, id);
+    if (!isValidObjectId(messageId)) throw new NotFoundException('Message not found.');
+    const message = await this.messages.findOneAndUpdate(
+      { _id: messageId, conversationId: id, 'reactions.userId': userId },
+      { $pull: { reactions: { userId } }, $set: { reactedAt: this.now() } },
+    ).select('senderId').lean();
+    if (message) {
+      this.live?.publish(row.memberIds, { type: 'chat', conversationId: id });
+      if (message.senderId !== userId) void this.notifications.retract({ type: 'messageReaction', recipientId: message.senderId, actorId: userId, targetId: id }).catch(() => undefined);
+    }
     return { success: true };
   }
 
@@ -984,4 +1058,19 @@ export function eventText(actorId: string, event: GroupEvent, viewerId: string, 
     case 'renamed':
       return `${actor} named the group ${event.title ?? ''}`.trim();
   }
+}
+
+/** LP-264: one emoji (with its skin tone, variation and joined parts) or one flag, nothing else. */
+const ONE_EMOJI = /^(?:\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})*(?:\u{200D}\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})*)*|\p{Regional_Indicator}{2})$/u;
+export function isReactionEmoji(text: string): boolean {
+  return text.length > 0 && text.length <= 16 && ONE_EMOJI.test(text);
+}
+
+/** LP-264: a message's reactions for one reader: grouped by emoji, most given first. */
+export function reactionsFor(rows: { userId: string; emoji: string }[], viewerId: string): Pick<ChatMessage, 'reactions' | 'myReaction'> {
+  const byEmoji = new Map<string, string[]>();
+  for (const row of rows) byEmoji.set(row.emoji, [...(byEmoji.get(row.emoji) ?? []), row.userId]);
+  const reactions = [...byEmoji].map(([emoji, userIds]) => ({ emoji, userIds })).sort((a, b) => b.userIds.length - a.userIds.length);
+  const mine = rows.find((row) => row.userId === viewerId)?.emoji;
+  return { reactions, ...(mine ? { myReaction: mine } : {}) };
 }

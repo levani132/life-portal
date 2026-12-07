@@ -26,7 +26,7 @@ import {
   SendMessageDto,
   ForwardMessageDto,
   ShareScanDto,
-  SyncDto, OnlineSettingDto, CreateGroupDto, UpdateGroupDto, AddMembersDto } from './messages.dto';
+  SyncDto, OnlineSettingDto, CreateGroupDto, UpdateGroupDto, AddMembersDto, ReactionDto } from './messages.dto';
 import {
   Conversation,
   ConversationSchema,
@@ -143,6 +143,22 @@ export class MessagesController {
     @Param('messageId') messageId: string,
   ) {
     return this.messages.unsend(userId, id, messageId);
+  }
+  /** LP-264: your reaction to a message (one per person; a new one replaces it). */
+  @Put('conversations/:id/messages/:messageId/reaction') react(
+    @CurrentUser('userId') userId: string,
+    @Param('id') id: string,
+    @Param('messageId') messageId: string,
+    @Body() dto: ReactionDto,
+  ) {
+    return this.messages.react(userId, id, messageId, dto.emoji);
+  }
+  @Delete('conversations/:id/messages/:messageId/reaction') unreact(
+    @CurrentUser('userId') userId: string,
+    @Param('id') id: string,
+    @Param('messageId') messageId: string,
+  ) {
+    return this.messages.unreact(userId, id, messageId);
   }
   @Put('conversations/:id/mute') mute(
     @CurrentUser('userId') userId: string,

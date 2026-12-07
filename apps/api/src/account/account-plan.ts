@@ -119,7 +119,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   feed_metric_keys: noPerson('Keyed by a keyed hash of account and day, unreadable without the server secret; gone within 8 days.'),
   feed_metrics_daily: noPerson('Daily totals with no account.'),
   conversations: { kind: 'custom', how: 'A direct conversation is deleted with its messages. A group (spec 057) loses the account and its messages and photos; an empty group is deleted.' },
-  messages: { kind: 'custom', how: 'Deleted with their conversation. The export holds the ones the account sent.' },
+  messages: { kind: 'custom', how: 'Deleted with their conversation; in a group that goes on, the account\'s messages and its reactions to others\' (LP-264) go. The export holds the ones the account sent.' },
 
   // ---- the app
   feature_policies: noPerson('Feature switches per group.'),

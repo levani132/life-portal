@@ -1423,3 +1423,15 @@ html[data-nav='none']::view-transition-new(*) {
     animation: none !important;
   }
 }
+
+/*
+ * LP-264: dragging a chat left shows each message's time (components/message-actions.tsx). The
+ * rows move only while `data-revealing` is set; at rest none is transformed, so nothing fixed
+ * inside a message (a photo opened full screen) is ever trapped in it.
+ */
+[data-revealing] .reveal-row {
+  transform: translateX(calc(var(--reveal, 0px) * -1));
+}
+[data-revealing='settle'] .reveal-row {
+  transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
+}

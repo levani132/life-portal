@@ -318,6 +318,11 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
     label: 'Messages',
     hint: 'From friends, unless you muted that conversation',
   },
+  {
+    type: 'messageReaction',
+    label: 'Message reactions',
+    hint: 'Someone reacted to your message',
+  },
   { type: 'badgeEarned', label: 'Badges', hint: 'When you earn a new badge' },
   {
     type: 'restOver',
@@ -600,6 +605,8 @@ function activityText(item: ActivityItem): string {
       return `${who} reposted ${post}`;
     case 'message':
       return `${who} sent you a message`;
+    case 'messageReaction':
+      return `${who} reacted to your message`;
     case 'badgeEarned':
       return badgeEarnedText(item.badgeId ?? '', item.badgeTier).body;
     case 'restOver':

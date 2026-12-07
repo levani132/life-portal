@@ -237,3 +237,32 @@ blocked. `notificationText()` shows the lines only with message previews on; wit
 "sent you N messages" ("N new messages" in a group). One unread message reads as before.
 On Android the folded notification shows one line, the newest (`LpMessagingService.newestLine`),
 and the opened one all of them in order; the stack's summary lists each chat's newest line.
+
+## Long press, reactions and times (LP-264, owner 2026-12-07)
+
+Like Instagram's chat:
+
+- **Long press** a message (a right click with a mouse) opens its menu over a blurred chat
+  (`components/message-actions.tsx`, `MessageActions`, portalled to `<body>`): the message stays
+  where it was, the reactions above it (`QUICK_REACTIONS`, `+` for `MORE_REACTIONS`), and below it
+  the time it was sent, Copy (words only), Forward, and Unsend on your own. The click that ends a
+  long press is swallowed, so a photo or a shared post does not open too. The old "…" button is
+  gone. Bubbles are `select-none` with no iOS callout; Copy is the way to copy.
+- **Reactions**: `messages.reactions` is `{ userId, emoji }[]`, one per person (a new one replaces
+  it), and `reactedAt` the last change. `PUT …/messages/:messageId/reaction { emoji }` and `DELETE`
+  (taking one that is not there succeeds); members only, only on a text, post or photo message
+  still there, and only one emoji (`isReactionEmoji`: one pictograph with its skin tone,
+  variation and joined parts, or a flag). A message's `reactions` are grouped by emoji with who
+  gave each (`userIds`) and `myReaction`; an unsent message shows none. The open chat's `sync`
+  returns `reacted`: older messages whose reactions changed since `since`, as they stand now. The
+  writer gets a `messageReaction` notification ("reacted ❤️ to your message", the words only
+  with previews on), quiet when muted or open like a message, taken back when the reaction is.
+  Under a bubble the badge shows up to three emoji and a count; tapping it lists who, and your
+  own row takes yours back. Deleting an account takes its reactions out of a group that goes on
+  (`ACCOUNT_PLAN`); a direct chat goes whole, as before.
+- **Times**: dragging the conversation left (`useRevealTimes`, a non-passive `touchmove` from the
+  list's mount) moves every message left up to `REVEAL_PX` and shows its time at the right edge;
+  letting go slides back. Rows are transformed only while `data-revealing` is set on the list
+  (`global.css`), never at rest.
+- Tests: `integration/message-reactions.integration.ts`, `integration/groups.integration.ts`
+  (deletion), `e2e/tests/12a-chat-reactions.spec.ts`.

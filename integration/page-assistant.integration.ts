@@ -444,4 +444,23 @@ describe('the assistant for pages', () => {
     expect(named.status).toBe(201);
     expect(named.body.result).toMatchObject({ name: 'White rice, cooked', checked: true, hasPhoto: false });
   });
+
+  it('reacts to a message as the page (LP-264)', async () => {
+    const ana = await api.account('ana');
+    const beka = await api.account('beka');
+    await allow(ana);
+    const call = await connector(ana);
+    const pageId = String((await call('create_page', { name: 'Robot cafe', username: name('cafe') })).body.result?.['id']);
+    await api.call(beka, 'GET', '/social/me');
+    const opened = await api.call<{ id: string }>(beka, 'POST', '/messages/conversations', { userId: pageId });
+    expect(opened.status).toBeLessThan(300);
+    const sent = await api.call<{ id: string }>(beka, 'POST', `/messages/conversations/${opened.body.id}/messages`, { requestId: randomUUID(), text: 'Loved the soup' });
+    const reacted = await call('react_to_message', { pageId, conversationId: opened.body.id, messageId: sent.body.id, emoji: '❤️' });
+    expect(reacted.status).toBe(201);
+    expect(reacted.body.result).toMatchObject({ reaction: '❤️', reactions: [{ emoji: '❤️', userIds: [pageId] }] });
+    const page = (await api.call<{ messages: { id: string; reactions?: unknown }[] }>(beka, 'GET', `/messages/conversations/${opened.body.id}/messages`)).body;
+    expect(page.messages.find((m) => m.id === sent.body.id)?.reactions).toEqual([{ emoji: '❤️', userIds: [pageId] }]);
+    expect((await call('react_to_message', { pageId, conversationId: opened.body.id, messageId: sent.body.id, emoji: null })).status).toBe(201);
+    expect((await api.call<{ messages: { id: string; reactions?: unknown }[] }>(beka, 'GET', `/messages/conversations/${opened.body.id}/messages`)).body.messages.find((m) => m.id === sent.body.id)?.reactions).toBeUndefined();
+  });
 });
