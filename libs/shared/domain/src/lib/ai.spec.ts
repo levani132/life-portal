@@ -1,4 +1,4 @@
-import { effectiveTier, monthShare, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning } from './ai';
+import { currentPlus, effectiveTier, monthShare, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning } from './ai';
 
 describe('AI tiers and allowances (spec 053)', () => {
   it('works out the tier on a day: Plus wins, then a current trial, else Free', () => {
@@ -49,3 +49,33 @@ describe('AI tiers and allowances (spec 053)', () => {
     expect(netRevenueCents(500, 'comp')).toBe(0);
   });
 });
+
+describe('Plus from every source (LP-247)', () => {
+  const TODAY = '2026-12-07';
+  it('stays on while any source is current, whichever ended first', () => {
+    // Paid on the web to 1 January, then bought in the app; the app's ended.
+    const webThenStore = { plusSources: { paddle: { active: true, until: '2027-01-01' }, apple: { active: false, until: '2026-12-06' } } };
+    expect(currentPlus(webThenStore, TODAY)).toEqual({ source: 'paddle', active: true, until: '2027-01-01' });
+    // The other way: the app's renews, the web one was refunded.
+    const storeThenWeb = { plusSources: { apple: { active: true, until: '2027-01-06' }, paddle: { active: false, until: '2027-01-01' } } };
+    expect(currentPlus(storeThenWeb, TODAY)).toEqual({ source: 'apple', active: true, until: '2027-01-06' });
+    expect(effectiveTier(storeThenWeb, TODAY)).toBe('plus');
+  });
+
+  it('shows the longest-lasting source, a gift with no end first', () => {
+    expect(currentPlus({ plusSources: { paddle: { active: true, until: '2027-01-01' }, apple: { active: true, until: '2027-02-01' } } }, TODAY)?.source).toBe('apple');
+    expect(currentPlus({ plusSources: { paddle: { active: true, until: '2027-01-01' }, comp: { active: true } } }, TODAY)).toEqual({ source: 'comp', active: true });
+  });
+
+  it('ends only when every source has ended, and reports the last one', () => {
+    const ended = { plusSources: { paddle: { active: true, until: '2026-12-01' }, apple: { active: false, until: '2026-12-05' } } };
+    expect(currentPlus(ended, TODAY)).toEqual({ source: 'apple', active: false, until: '2026-12-05' });
+    expect(effectiveTier(ended, TODAY)).toBe('free');
+  });
+
+  it('reads a row from before sources, and adds its single Plus to the sources', () => {
+    expect(effectiveTier({ plus: { source: 'paddle', active: true, until: '2027-01-01' } }, TODAY)).toBe('plus');
+    expect(currentPlus({ plus: { source: 'apple', active: false, until: '2026-12-06' }, plusSources: { paddle: { active: true, until: '2027-01-01' } } }, TODAY)?.source).toBe('paddle');
+  });
+});
+

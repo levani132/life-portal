@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Plus is right however and wherever you bought it
+
+- Plus now looks at every place it can come from at once (the web, the App Store, a gift) and is
+  on while any of them is, so one ending can never switch off Plus another still pays for.
+
 ## 2026-12-07: Plus stays on while any of your subscriptions pays
 
 - With Plus paid on the web and then bought again in the iPhone app, the app's subscription ending

@@ -7,6 +7,7 @@ import type { BillingStatus, MyPlan } from '@life-portal/shared-types';
 import type Stripe from 'stripe';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { StripeGateway } from '../apps/api/src/billing/billing';
+import { AiCoreService } from '../apps/api/src/ai/ai-core';
 import { RevenueCatGateway, type RevenueCatSubscriber } from '../apps/api/src/billing/revenuecat';
 import { startApi, type TestApi } from './harness';
 
@@ -180,15 +181,44 @@ describe('Plus on the web', () => {
     await api.call(eve, 'POST', '/billing/store/sync');
     expect(await plan()).toMatchObject({ tier: 'plus', source: 'paddle', until: '2099-01-01' });
 
-    // An account already caught by it (Plus off, the web still paying) is put right when billing is read.
-    await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { plus: { source: 'apple', active: false, until: '2020-01-01' } } });
+    // An account caught by it before per-source Plus (LP-247): one Plus, off, the web still paying.
+    // Reading billing puts it right.
+    await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { plus: { source: 'apple', active: false, until: '2020-01-01' } }, $unset: { plusSources: '' } });
     expect((await plan()).tier).toBe('free');
     expect((await api.call(eve, 'GET', '/billing')).status).toBe(200);
     expect(await plan()).toMatchObject({ tier: 'plus', source: 'paddle' });
 
+    // The other way round (LP-247): paid in the app, then on the web; the web one is refunded and
+    // ends, and the app's, still renewing, keeps Plus.
+    const fay = await api.account('fay');
+    const fayPlan = async () => (await api.call<MyPlan>(fay, 'GET', `/ai/plan?today=${today}`)).body;
+    subscribers.set(fay.id, store('2099-03-01T10:00:00Z'));
+    await api.call(fay, 'POST', '/billing/store/sync');
+    expect(await fayPlan()).toMatchObject({ tier: 'plus', source: 'apple' });
+    const ai = api.app.get(AiCoreService);
+    await ai.setPaidPlus(fay.id, 'paddle', true, '2099-01-01');
+    await ai.setPaidPlus(fay.id, 'paddle', false, '2026-12-01');
+    expect(await fayPlan()).toMatchObject({ tier: 'plus', source: 'apple', until: '2099-03-01' });
+    await ai.setPaidPlus(fay.id, 'apple', false, '2026-12-01');
+    expect((await fayPlan()).tier).toBe('free');
+    // A gift from the developer outlives any payment that starts and ends after it.
+    const developer = await api.account('developer');
+    const config = api.app.get<{ developerUserId?: string }>(CONFIG);
+    config.developerUserId = developer.id;
+    try {
+      await ai.comp(developer.id, fay.id, { plus: true });
+      await ai.setPaidPlus(fay.id, 'paddle', true, '2099-01-01');
+      await ai.setPaidPlus(fay.id, 'paddle', false, '2026-12-01');
+      expect(await fayPlan()).toMatchObject({ tier: 'plus', source: 'comp' });
+      await ai.comp(developer.id, fay.id, { plus: false });
+      expect((await fayPlan()).tier).toBe('free');
+    } finally {
+      config.developerUserId = undefined;
+    }
+
     // Nothing paying anywhere: Free stays Free.
     await api.db.collection('billing_customers').updateOne({ userId: eve.id }, { $set: { status: 'canceled', until: '2020-01-01' } });
-    await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { plus: { source: 'paddle', active: false, until: '2020-01-01' } } });
+    await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { plus: { source: 'paddle', active: false, until: '2020-01-01' } }, $unset: { plusSources: '' } });
     await api.call(eve, 'GET', '/billing');
     expect((await plan()).tier).toBe('free');
   });

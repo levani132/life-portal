@@ -3994,3 +3994,13 @@ when billing is read, it looks at the subscriptions we store (web and store) and
 on from one that still pays. The owner found it: paid on the web, bought again in TestFlight, the
 sandbox subscription expired, and the account showed Free beside "Plus ends on 1 January 2027".
 
+## 2026-12-07: Plus per source, worked out on read (LP-247)
+
+LP-246 put Plus back after the fact; the owner asked that it could not go wrong in either
+direction. A single `plus` with one source can't: whichever source wrote last owns it, so a store
+ending after a web purchase, a web refund after a store purchase, or any payment after a gift
+could each switch it off. Each source now keeps its own grant and Plus is derived from all of them
+whenever it is read (constitution principle 3; "today" explicit). `plus` stays stored as the last
+answer for older readers and is never what decides. The billing reconcile stays as a net for
+rows written before.
+

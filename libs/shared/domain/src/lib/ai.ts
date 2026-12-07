@@ -1,18 +1,61 @@
 import type { AiTier, EntitlementSource } from '@life-portal/shared-types';
 
 /** A person's stored entitlement, as the rules need it. Days are YYYY-MM-DD. */
+/** LP-247: what one source says about Plus; absent `until` means until it is ended. */
+export interface PlusGrant {
+  active: boolean;
+  until?: string;
+}
+
 export interface EntitlementFacts {
-  /** Plus from a payment or the developer; absent `until` means until cancelled. */
+  /**
+   * Plus as last worked out from `plusSources` (kept for older rows and for reading at a glance).
+   * Never decides Plus on its own when `plusSources` is there.
+   */
   plus?: { source: EntitlementSource; until?: string; active: boolean };
+  /**
+   * LP-247: Plus per source (the developer's gift, Paddle, Stripe, the App Store, Google Play),
+   * each written only by its own source. Plus is on while any of them is current.
+   */
+  plusSources?: Partial<Record<EntitlementSource, PlusGrant>>;
   trialStartedOn?: string;
   trialUntil?: string;
   trialOffers?: number;
   lastTrialOfferOn?: string;
 }
 
+/** Every source's grant, a row from before LP-247 included (its single `plus`). */
+export function plusGrants(facts: EntitlementFacts | undefined): [EntitlementSource, PlusGrant][] {
+  const grants = Object.entries(facts?.plusSources ?? {}).filter((entry): entry is [EntitlementSource, PlusGrant] => !!entry[1]);
+  const legacy = facts?.plus;
+  if (legacy && !grants.some(([source]) => source === legacy.source)) grants.push([legacy.source, { active: legacy.active, ...(legacy.until ? { until: legacy.until } : {}) }]);
+  return grants;
+}
+
+/** When two sources are equally good, the one shown: a gift, then the web, then the stores. */
+const SOURCE_ORDER: EntitlementSource[] = ['comp', 'paddle', 'stripe', 'apple', 'google', 'trial'];
+
+/**
+ * LP-247: Plus on `today`, from every source at once. On while any source is current; the one
+ * shown is the one that lasts longest (no end date beats any date). When none is current, the
+ * one that ended last, as ended. Pure: "today" is explicit.
+ */
+export function currentPlus(facts: EntitlementFacts | undefined, today: string): { source: EntitlementSource; until?: string; active: boolean } | undefined {
+  const grants = plusGrants(facts);
+  if (!grants.length) return undefined;
+  const better = (a: [EntitlementSource, PlusGrant], b: [EntitlementSource, PlusGrant]) => {
+    const ua = a[1].until ?? '9999-12-31';
+    const ub = b[1].until ?? '9999-12-31';
+    return ua !== ub ? (ua > ub ? a : b) : SOURCE_ORDER.indexOf(a[0]) <= SOURCE_ORDER.indexOf(b[0]) ? a : b;
+  };
+  const current = grants.filter(([, grant]) => grant.active && (!grant.until || today <= grant.until));
+  const [source, grant] = (current.length ? current : grants).reduce(better);
+  return { source, active: current.length > 0, ...(grant.until ? { until: grant.until } : {}) };
+}
+
 /** Spec 053: the tier on `today`. Plus wins over a trial; nothing current means Free. */
 export function effectiveTier(facts: EntitlementFacts | undefined, today: string): AiTier {
-  if (facts?.plus?.active && (!facts.plus.until || today <= facts.plus.until)) return 'plus';
+  if (currentPlus(facts, today)?.active) return 'plus';
   if (facts?.trialUntil && today <= facts.trialUntil) return 'trial';
   return 'free';
 }

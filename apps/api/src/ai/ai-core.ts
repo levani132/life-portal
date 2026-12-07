@@ -22,7 +22,7 @@ import {
   type MealGuessProvider,
   type MyPlan,
 } from '@life-portal/shared-types';
-import { coachCredits, creditLotExpiry, effectiveTier, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
+import { coachCredits, creditLotExpiry, currentPlus, effectiveTier, plusGrants, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -45,6 +45,8 @@ export class EntitlementRow {
   @Prop({ required: true, unique: true }) userId!: string;
   /** Plus from a payment, a store or the developer. */
   @Prop({ type: Object }) plus?: { source: EntitlementSource; until?: string; active: boolean };
+  /** LP-247: Plus per source, each written only by its own source; `plus` is worked out from them. */
+  @Prop({ type: Object }) plusSources?: Partial<Record<EntitlementSource, { active: boolean; until?: string }>>;
   @Prop() trialStartedOn?: string;
   @Prop() trialUntil?: string;
   /** Gentle reminders that a free week is waiting: how many, and the last one's day. */
@@ -409,10 +411,11 @@ export class AiCoreService implements OnModuleInit {
   async plan(userId: string, today: string): Promise<MyPlan> {
     const [facts, settings] = await Promise.all([this.facts(userId), this.settings()]);
     const tier = effectiveTier(facts, today);
-    const until = tier === 'plus' ? facts?.plus?.until : tier === 'trial' ? facts?.trialUntil : undefined;
+    const plus = currentPlus(facts, today);
+    const until = tier === 'plus' ? plus?.until : tier === 'trial' ? facts?.trialUntil : undefined;
     return {
       tier,
-      ...(tier === 'plus' && facts?.plus ? { source: facts.plus.source } : tier === 'trial' ? { source: 'trial' as const } : {}),
+      ...(tier === 'plus' && plus ? { source: plus.source } : tier === 'trial' ? { source: 'trial' as const } : {}),
       ...(until ? { until } : {}),
       trialAvailable: !facts?.trialStartedOn && tier === 'free',
       trialDays: settings.trialDays,
@@ -465,8 +468,7 @@ export class AiCoreService implements OnModuleInit {
   async comp(developerId: string, userId: string, input: { plus: boolean; until?: string }): Promise<MyPlan> {
     this.access.requireDeveloper(developerId);
     if (!isValidObjectId(userId) || !(await this.users.exists({ _id: userId }))) throw new BadRequestException('No such account.');
-    if (input.plus) await this.entitlements.updateOne({ userId }, { $set: { plus: { source: 'comp', active: true, ...(input.until ? { until: input.until } : {}) } } }, { upsert: true });
-    else await this.entitlements.updateOne({ userId, 'plus.source': 'comp' }, { $unset: { plus: '' } });
+    await this.writePlusSource(userId, 'comp', input.plus ? { active: true, ...(input.until ? { until: input.until } : {}) } : null);
     const today = new Date().toISOString().slice(0, 10);
     return this.plan(userId, today);
   }
@@ -478,15 +480,26 @@ export class AiCoreService implements OnModuleInit {
     return this.plan(userId, today);
   }
 
-  /** Payment providers' only door (webhooks, later): Plus on or off from a source. */
+  /**
+   * Payment providers' only door: what one source says about Plus. LP-247: each source keeps its
+   * own grant, so a source ending never ends Plus that another still gives (a web subscription
+   * paid to the end of its year, a store one that renews, a gift).
+   */
   async setPaidPlus(userId: string, source: Exclude<EntitlementSource, 'trial' | 'comp'>, active: boolean, until?: string): Promise<void> {
-    const plus = { source, active, ...(until ? { until } : {}) };
-    if (active) {
-      await this.entitlements.updateOne({ userId }, { $set: { plus } }, { upsert: true });
-      return;
-    }
-    // Ending one source never ends Plus that another gave (an App Store subscription, a gift).
-    await this.entitlements.updateOne({ userId, $or: [{ plus: { $exists: false } }, { 'plus.source': source }] }, { $set: { plus } });
+    await this.writePlusSource(userId, source, { active, ...(until ? { until } : {}) });
+  }
+
+  /**
+   * One source's grant (`null` removes it), then `plus` worked out again from every source for
+   * reading at a glance. A row from before sources keeps its single Plus as that source's grant.
+   */
+  private async writePlusSource(userId: string, source: EntitlementSource, grant: { active: boolean; until?: string } | null): Promise<void> {
+    const row = await this.entitlements.findOne({ userId }).lean();
+    const sources: Partial<Record<EntitlementSource, { active: boolean; until?: string }>> = Object.fromEntries(plusGrants(row ?? undefined));
+    if (grant) sources[source] = grant;
+    else delete sources[source];
+    const plus = currentPlus({ plusSources: sources }, new Date().toISOString().slice(0, 10));
+    await this.entitlements.updateOne({ userId }, { $set: { plusSources: sources, ...(plus ? { plus } : {}) }, ...(plus ? {} : { $unset: { plus: '' } }) }, { upsert: true });
   }
 
   // ---- settings
@@ -856,13 +869,13 @@ export class AiCoreService implements OnModuleInit {
     const tiers = AI_TIERS.map((tier) => {
       const rows = usage.filter((row) => row.tier === tier);
       const costs = rows.map((row) => row.photoCostMicros + row.chatCostMicros).sort((a, b) => b - a);
-      const paid = entitlements.filter((row) => tier === 'plus' && effectiveTier(row, today) === 'plus' && row.plus && row.plus.source !== 'comp');
+      const paid = entitlements.filter((row) => tier === 'plus' && effectiveTier(row, today) === 'plus' && currentPlus(row, today)?.source !== 'comp');
       return {
         tier,
         people: countIn(tier),
         active: rows.length,
         paying: paid.length,
-        revenueCents: paid.reduce((sum, row) => sum + netRevenueCents(settings.plusPriceCents.usd, row.plus!.source), 0),
+        revenueCents: paid.reduce((sum, row) => sum + netRevenueCents(settings.plusPriceCents.usd, currentPlus(row, today)!.source), 0),
         photoCostMicros: rows.reduce((sum, row) => sum + row.photoCostMicros, 0),
         chatCostMicros: rows.reduce((sum, row) => sum + row.chatCostMicros, 0),
         headCostMicros: rows.reduce((sum, row) => sum + (row.headCostMicros ?? 0), 0),

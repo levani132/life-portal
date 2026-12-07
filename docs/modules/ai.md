@@ -12,7 +12,8 @@ tier:
 
 | `entitlements` field | Meaning |
 | --- | --- |
-| `plus { source, active, until? }` | Plus from `comp` (given by the developer) or, later, `stripe` / `apple` / `google`. Lapsed `until` = Free. |
+| `plusSources.<source> { active, until? }` | LP-247: Plus per source (`comp`, `paddle`, `stripe`, `apple`, `google`); Plus is on while any is current (see "Plus from every source"). |
+| `plus { source, active, until? }` | The last answer worked out from `plusSources` (older rows: the only Plus). Never decides on its own. |
 | `trialStartedOn`, `trialEndsOn` | The opt-in free week. Once used, `trialAvailable` is false. |
 | `trialOffersSeen`, `trialOfferSeenOn` | The gentle reminder: at most `TRIAL_REMINDERS` (3), `TRIAL_REMINDER_GAP_DAYS` (21) apart. |
 
@@ -106,6 +107,19 @@ tokens, money or model names), `onStandard` (the photo budget), the plan. Shown 
 `usageWarning()` from pace, not a flat threshold: 70% used before 70% of the month has gone →
 `pace`; 90% → `p90`; 100% → `p100`, each at most once a month (`ai_usage.warned`). No banners on
 everyday screens.
+
+## Plus from every source (LP-247)
+
+`entitlements.plusSources` holds Plus per source (`comp`, `paddle`, `stripe`, `apple`, `google`),
+each `{ active, until? }` and written only by its own source: payments through `setPaidPlus()`,
+the developer's gift through `comp()`. **Plus is worked out on read** by `currentPlus()`
+(domain, pure, tested): on while any source is active and not past its `until`; the source shown
+is the longest-lasting (no end beats any date; ties: gift, web, stores). `entitlements.plus` is
+that answer stored at the last write, for reading at a glance; a row from before sources is read
+through it (`plusGrants()` adds it as its source). So one source ending (a TestFlight sandbox
+subscription expiring, a web refund) never ends Plus another still gives, whichever came first.
+The billing side also re-checks its stored subscriptions (`reconcile()`, LP-246) for rows from
+before sources.
 
 ## Plan and trial
 
