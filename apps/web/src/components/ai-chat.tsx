@@ -461,7 +461,7 @@ function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach'];
     return (
       <>
         <AiMark />
-        <span className="min-w-0 flex-1 truncate font-semibold">AI coach</span>
+        <span className="min-w-0 flex-1 break-words font-semibold leading-tight">AI coach</span>
       </>
     );
   }
@@ -472,7 +472,7 @@ function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach'];
       <CoachAvatar coach={answering} status="available" />
       <span className="min-w-0 flex-1 text-left">
         <span className="flex items-center gap-1 font-semibold leading-tight">
-          <span className="truncate">{AI_COACH_LABELS[answering]}</span>
+          <span className="line-clamp-2 break-words leading-tight">{AI_COACH_LABELS[answering]}</span>
           <ChevronDown size={16} className={clsx('shrink-0 text-ink-faint transition-transform duration-200', open && 'rotate-180')} aria-hidden />
         </span>
         <span className="block truncate text-xs text-ink-muted">{status}</span>

@@ -18,7 +18,12 @@ import { nativePlatform, nativePluginAvailable } from './native';
  * "Text size" in Settings can turn it off on this device (`lp.textSize` = `standard`).
  */
 export const MIN_SCALE = 0.85;
-export const MAX_SCALE = 1.3;
+/**
+ * LP-207: raised from 1.3 after the main screens, the log sheet, the workout, the coach chat and
+ * settings were checked at 1.6 and 2.0 at phone width; above 1.3 the tab strips scroll sideways
+ * (`data-large-text`). 2.0 still cuts the meal chips, the coach header and the workout bar.
+ */
+export const MAX_SCALE = 1.6;
 const KEY = 'lp.textSize';
 
 export type TextSizeChoice = 'phone' | 'standard';

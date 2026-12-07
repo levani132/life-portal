@@ -359,7 +359,7 @@ export function Modal({
         aria-label={title}
       >
         <div className="mb-4 flex items-center justify-between gap-2">
-          <h3 className="min-w-0 truncate text-sm font-semibold">{title}</h3>
+          <h3 className="min-w-0 break-words text-sm font-semibold">{title}</h3>
           {headerAction && <div className="ml-auto shrink-0">{headerAction}</div>}
           <button
             type="button"

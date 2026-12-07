@@ -33,12 +33,13 @@ Any violation fails CI. Two rules are off, each for a reason:
   warning, danger, information, highlight, fresh; chat bubbles, badges, pills) is 2.0–4.2:1.
   v0 is not changed (themes.md); the fix is a preset or the active theme, and tightening
   `READABILITY_PAIRS` so the editor refuses it.
-- **Larger Text above 130%**: measured at 160% and 200% at phone width (no screen scrolls
-  sideways). Ready for it: above 130% `lib/text-scale.ts` sets `data-large-text` on `<html>`,
-  and then a glass tab strip keeps each word whole and scrolls sideways instead of letting tabs
-  run into each other (`.glass-tabs` in `global.css`); Training's weekly card and Food's date
-  wrap instead of cutting off. Breaking words letter by letter was tried and read worse. Still to do: the rest of the screens at 200% (sheets, the workout, chats), then
-  raising `MAX_SCALE` in `lib/text-scale.ts` (the cap is still 130%).
+- **Larger Text**: the cap is **160%** (was 130%; `MAX_SCALE` in `lib/text-scale.ts`). Checked at
+  160% and 200% at phone width: Home, Food (and the log sheet), Training (and a workout), Messages,
+  the coach chat, Search, profile, Menu, Settings, AI this month, Friends. Above 130% `<html>` gets
+  `data-large-text`, and a glass tab strip keeps each word whole and scrolls sideways; titles that
+  used to cut off wrap (dialog titles, the workout's title and bar, the coach header, Training's
+  weekly card, Food's date). At 200% the meal chips in the log sheet still cut "Breakfast", and
+  the screens not listed have not been checked, so the cap stays at 160% for now.
 - **VoiceOver, TalkBack and Voice Control** through the common tasks, on phones: reading order,
   focus after a dialog, live announcements (rest timer, saved/failed), the sortable grid, macro
   rings and swipe gestures (an alternative for each).

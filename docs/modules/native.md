@@ -249,7 +249,7 @@ and Safari) it is measured from `font: -apple-system-body` (17px at the default 
 needs no native code; in the Android app `LpDisplay.textScale()` reads the system font scale and
 sets the web view's own `textZoom` to 100 so nothing is scaled twice (`fontScale` is in
 `configChanges`, so changing it does not restart the app; it is read again on return). Capped to
-0.85–1.3: every main screen was checked at phone width at both ends (no screen wider than the
+0.85–1.6 (LP-207 raised it from 1.3; see `docs/accessibility.md`): every main screen was checked at phone width at both ends (no screen wider than the
 phone; Home's widget row is in rem since). Settings → Text size can set "Standard" on a device.
 Fixed `px` heights on text containers break this; use rem.
 

@@ -297,7 +297,7 @@ export function WorkoutSession({
               <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80">
                 {open ? (paused ? 'Paused' : 'In progress') : 'Finished'} · {formatDay(session.day)}
               </p>
-              <h2 className="truncate text-lg font-bold leading-snug">
+              <h2 className="line-clamp-2 break-words text-lg font-bold leading-snug">
                 {session.plan ? session.plan.workoutName : open ? 'Workout' : `Workout · ${formatDay(session.day)}`}
               </h2>
               {session.plan && <p className="truncate text-sm text-white/85">{session.plan.planName}</p>}

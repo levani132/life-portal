@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Bigger text sizes
+
+- The app follows the phone's text size up to 160% (it stopped at 130%). Titles that used to be
+  cut short now wrap, and tab rows that no longer fit scroll sideways.
+
 ## 2026-12-07: Android shows the newest message first
 
 - A chat's notification on Android, folded, now shows its newest message instead of the oldest of

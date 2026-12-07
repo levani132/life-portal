@@ -217,7 +217,7 @@ function Bar({ session }: { session: SessionDetail }) {
           <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-success-solid ring-2 ring-train-legs-solid motion-safe:animate-pulse" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">
+          <span className="block line-clamp-2 break-words text-sm font-semibold leading-tight">
             {session.isStale ? 'Unfinished workout' : (focus.current?.snapshot.name ?? 'Ready to finish')}
           </span>
           <span className="block truncate text-[11px] text-white/80">
