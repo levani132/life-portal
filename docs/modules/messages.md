@@ -21,8 +21,14 @@ Schemas are in `apps/api/src/messages/messages.schemas.ts`. Nothing derived is s
 
 - **`conversations`**:
   - Fields: `kind: 'direct'`, `pair` (sorted member IDs; partial unique index, so one per
-    pair), `memberIds` (indexed) and per-member `members[{userId, lastReadAt?, viewingAt?,
-    muted?}]`.
+    pair), `memberIds` (indexed) and per-member `members[{userId, lastReadAt?, deliveredAt?,
+    viewingAt?, muted?}]`, and `quickReaction?` (LP-266: what a double tap sends, one emoji;
+    absent means ❤️; either member changes it for both).
+  - `deliveredAt` (LP-266) is when that member's phone last had the chat's newest message:
+    set by `markDelivered()` when their app fetches the inbox or the unread count (at most
+    once per 10 seconds per person), when a push of a message is accepted for one of their
+    devices (the notification type's `onDelivered`), and by every `sync`. It only moves when
+    something from someone else arrived after it, and each move tells the others live.
   - A future group conversation keeps the members shape and has no `pair`.
 - **`messages`**:
   - Fields: `conversationId`, `senderId`, `requestId` (client UUID; unique per conversation and
@@ -45,7 +51,9 @@ otherwise. Every response is `private, no-store`, and the service worker never c
 | `GET /conversations` | Inbox, at most 50: newest last message first; only conversations with messages |
 | `GET /unread` | `{count}`: conversations with unread messages (the Messages tab count) |
 | `POST /conversations {userId}` | Get-or-create with a friend. 403 otherwise, and nothing is created |
-| `GET /conversations/:id` | The other person, `canSend` (and why not), `muted`, `otherLastReadAt` |
+| `GET /conversations/:id` | The other person, `canSend` (and why not), `muted`, `otherLastReadAt`, `otherDeliveredAt` (direct), `quickReaction` |
+| `PUT /conversations/:id/quick-reaction {emoji}` | LP-266: what a double tap sends, for both members; one emoji (400 otherwise). Tells the others live |
+| `GET /conversations/:id/shared?before=` | LP-266: photos, videos and posts shared in the chat, newest first, 30 a page; read like the chat itself (links signed per read, posts re-checked) |
 | `GET /conversations/:id/messages?before=` | 30 per page, oldest first within the page |
 | `POST /conversations/:id/sync {after?, since?}` | The poll: messages after `after`, IDs unsent since `since`, the other member's read time, `canSend`, `serverTime`. **Records that the caller has read and is viewing the conversation** |
 | `POST /conversations/:id/messages {requestId, text \| postId}` | A retried `requestId` returns the original. 403 when they can't message, 400 for a post the sender can't see, 429 above 30 per minute |
@@ -112,7 +120,15 @@ the messages scroll under a fading, blurred veil (`.chat-header-veil`).
 - `Conversation`:
   - bubbles and time labels for gaps over 15 minutes;
   - optimistic sending (a failed bubble retries on tap with the same `requestId`);
-  - "Sent"/"Seen" under your last message;
+  - "Sent" / "Delivered" / "Seen" under your last message (`seenLabel()`, LP-266);
+  - a double tap on a message reacts with the chat's `quickReaction`; a tap on a photo or a
+    shared post waits a moment for a second tap before opening it (`useLongPress`'s `onDouble`);
+  - a forward button beside every photo, video or post, as in Instagram;
+  - no text selection anywhere in the list (`.chat-list` in `global.css`), so a long press only
+    opens the message's menu; copying is in that menu;
+  - tapping the name in the header drops the chat's options down from it
+    (`components/chat-options.tsx`, like the AI coach's): the profile or the group's people,
+    shared photos and posts, the double tap's reaction, notifications. New options are new rows;
   - unsend from the "…" menu;
   - older pages load by themselves when the reader scrolls near the top (`OlderMessages`, LP-107), with the place kept by `useChatScroll()` (the distance from the newest message, also kept when the keyboard opens or closes);
   - a mute toggle.

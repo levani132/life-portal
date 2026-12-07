@@ -66,4 +66,29 @@ describe('message reactions', () => {
     await api.call(beka, 'DELETE', `/messages/conversations/${conversation}/messages/${sent.id}`);
     expect((await api.call(ana, 'PUT', path, { emoji: '👍' })).status).toBe(404);
   });
+
+  it('says Delivered once the other phone has the chat, keeps one quick reaction for both, and lists what was shared (LP-266)', async () => {
+    const { a: ana, b: beka, conversation } = await friends(['dina', 'eko']);
+    const sent = (await api.call<ChatMessage>(ana, 'POST', `/messages/conversations/${conversation}/messages`, { requestId: randomUUID(), text: 'Gym at 7?' })).body;
+    const view = async () => (await api.call<{ otherDeliveredAt?: string; otherLastReadAt?: string; quickReaction: string }>(ana, 'GET', `/messages/conversations/${conversation}`)).body;
+    expect((await view()).otherDeliveredAt).toBeUndefined();
+    // Beka's app reads the inbox: his phone has it now.
+    await api.call(beka, 'GET', '/messages/conversations');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const delivered = await view();
+    expect(Date.parse(delivered.otherDeliveredAt ?? '')).toBeGreaterThanOrEqual(Date.parse(sent.createdAt));
+    expect(delivered.otherLastReadAt).toBeUndefined();
+
+    // The double tap's reaction: ❤️ until either changes it, then the same for both.
+    expect(delivered.quickReaction).toBe('❤️');
+    expect((await api.call(beka, 'PUT', `/messages/conversations/${conversation}/quick-reaction`, { emoji: '🔥' })).status).toBe(200);
+    expect((await view()).quickReaction).toBe('🔥');
+    expect((await api.call(beka, 'PUT', `/messages/conversations/${conversation}/quick-reaction`, { emoji: 'fire' })).status).toBe(400);
+
+    // Shared: photos, videos and posts only; a text is not there.
+    const shared = (await api.call<{ messages: ChatMessage[] }>(beka, 'GET', `/messages/conversations/${conversation}/shared`)).body;
+    expect(shared.messages).toEqual([]);
+    const stranger = await api.account('fio');
+    expect((await api.call(stranger, 'GET', `/messages/conversations/${conversation}/shared`)).status).toBeGreaterThanOrEqual(403);
+  });
 });

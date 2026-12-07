@@ -1,4 +1,5 @@
 import {
+  Logger,
   BadRequestException,
   ForbiddenException,
   HttpException,
@@ -28,6 +29,7 @@ import {
   type GroupInfo,
   type InboxEntry,
   type MessagesPage,
+  DEFAULT_QUICK_REACTION,
   type SharedPostCard,
   type SyncResult,
   type ChallengeView,
@@ -173,6 +175,8 @@ export class MessagesService implements OnModuleInit {
       // One notification per conversation: a newer one replaces the older on the device.
       collapseKey: (event) => event.targetId,
       url: (event) => `/messages/${event.targetId}`,
+      // LP-266: the notification reached a phone, so the message is delivered there.
+      onDelivered: (event) => this.markDelivered(event.recipientId, event.targetId, true),
       suppress: async (event) => {
         const conversation = await this.conversations
           .findOne({ _id: event.targetId, memberIds: event.recipientId })
@@ -313,6 +317,7 @@ export class MessagesService implements OnModuleInit {
         ...(reason ? { cannotSendReason: reason } : {}),
         muted: this.member(row, userId)?.muted === true,
         otherReads: this.otherReads(row, userId),
+        quickReaction: row.quickReaction ?? DEFAULT_QUICK_REACTION,
       };
     }
     const otherId = this.other(row, userId);
@@ -321,6 +326,7 @@ export class MessagesService implements OnModuleInit {
       this.cannotSend(userId, otherId),
     ]);
     const otherLastReadAt = this.member(row, otherId)?.lastReadAt;
+    const otherDeliveredAt = this.member(row, otherId)?.deliveredAt;
     return {
       id: String(row._id),
       other: this.person(people, otherId),
@@ -328,6 +334,8 @@ export class MessagesService implements OnModuleInit {
       ...(reason ? { cannotSendReason: reason } : {}),
       muted: this.member(row, userId)?.muted === true,
       ...(otherLastReadAt ? { otherLastReadAt: otherLastReadAt.toISOString() } : {}),
+      ...(otherDeliveredAt ? { otherDeliveredAt: otherDeliveredAt.toISOString() } : {}),
+      quickReaction: row.quickReaction ?? DEFAULT_QUICK_REACTION,
     };
   }
 
@@ -427,7 +435,7 @@ export class MessagesService implements OnModuleInit {
     const readBefore = this.member(row, userId)?.lastReadAt;
     await this.conversations.updateOne(
       { _id: id, 'members.userId': userId },
-      { $set: { 'members.$.lastReadAt': now, 'members.$.viewingAt': now } },
+      { $set: { 'members.$.lastReadAt': now, 'members.$.viewingAt': now, 'members.$.deliveredAt': now } },
     );
     // Live: the other member sees "read" at once, only when something of theirs was unread.
     if (this.live && (await this.messages.exists(this.unreadFilter(id, userId, readBefore)))) this.live.publish(otherIds, { type: 'chat', conversationId: id });
@@ -455,6 +463,7 @@ export class MessagesService implements OnModuleInit {
         : Promise.resolve([] as MessageRow[]),
     ]);
     const otherLastReadAt = row.kind === 'group' ? undefined : this.member(row, otherIds[0] ?? userId)?.lastReadAt;
+    const otherDeliveredAt = row.kind === 'group' ? undefined : this.member(row, otherIds[0] ?? userId)?.deliveredAt;
     const { people, shown } = await this.forGroup(row, userId, fresh);
     const changed = (await this.forGroup(row, userId, reacted)).shown;
     return {
@@ -462,6 +471,8 @@ export class MessagesService implements OnModuleInit {
       unsentIds: unsent.map((m) => String(m._id)),
       ...(changed.length ? { reacted: await Promise.all(changed.map((m) => this.dto(m, userId, people))) } : {}),
       ...(otherLastReadAt ? { otherLastReadAt: otherLastReadAt.toISOString() } : {}),
+      ...(otherDeliveredAt ? { otherDeliveredAt: otherDeliveredAt.toISOString() } : {}),
+      quickReaction: row.quickReaction ?? DEFAULT_QUICK_REACTION,
       ...(row.kind === 'group' ? { otherReads: this.otherReads(row, userId) } : {}),
       canSend: !reason,
       serverTime: now.toISOString(),
@@ -624,6 +635,68 @@ export class MessagesService implements OnModuleInit {
     if (newest && String(newest._id) === messageId) for (const otherId of this.others(row, userId)) void this.notifications.retract({ type: 'message', recipientId: otherId, actorId: userId, targetId: id });
     this.live?.publish(row.memberIds ?? [userId, this.other(row, userId)], { type: 'chat', conversationId: id });
     return { success: true };
+  }
+
+  // ------------------------------------------------------------------ delivered (LP-266)
+
+  private deliveredChecked = new Map<string, number>();
+  private readonly logger = new Logger('MessagesService');
+
+  /**
+   * LP-266: the person's phone has their chats (their app read the inbox or the unread count, or a
+   * notification reached it): each conversation with something newer from someone else is marked
+   * delivered to them, and the senders hear it, so "Sent" turns into "Delivered". At most every
+   * 10 s per person from the app's reads; a push always counts. Never throws.
+   */
+  async markDelivered(userId: string, conversationId?: string, force = false): Promise<void> {
+    try {
+      const now = this.now();
+      if (!force && !conversationId) {
+        const last = this.deliveredChecked.get(userId) ?? 0;
+        if (now.getTime() - last < 10_000) return;
+        this.deliveredChecked.set(userId, now.getTime());
+        if (this.deliveredChecked.size > 5000) this.deliveredChecked.clear();
+      }
+      const rows = await this.conversations.find({ memberIds: userId, ...(conversationId ? { _id: conversationId } : {}) }).limit(500).lean();
+      for (const row of rows) {
+        const before = this.member(row, userId)?.deliveredAt;
+        const fresh = await this.messages.exists({ conversationId: String(row._id), senderId: { $ne: userId }, ...(before ? { createdAt: { $gt: before } } : {}) });
+        if (!fresh) continue;
+        await this.conversations.updateOne({ _id: row._id, 'members.userId': userId }, { $set: { 'members.$.deliveredAt': now } });
+        this.live?.publish(this.others(row, userId), { type: 'chat', conversationId: String(row._id) });
+      }
+    } catch (error) {
+      this.logger.warn(`Could not mark messages delivered: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** LP-266: what a double tap sends in this chat; either member changes it for both. */
+  async setQuickReaction(userId: string, id: string, emoji: string): Promise<{ quickReaction: string }> {
+    const row = await this.mine(userId, id);
+    const clean = emoji.trim();
+    if (!isReactionEmoji(clean)) throw new BadRequestException('A quick reaction is one emoji.');
+    await this.conversations.updateOne({ _id: id }, { $set: { quickReaction: clean } });
+    this.live?.publish(row.memberIds, { type: 'chat', conversationId: id });
+    return { quickReaction: clean };
+  }
+
+  /**
+   * LP-266: the photos, videos and posts shared in a chat, newest first, for its "Shared" sheet:
+   * the same messages as in the chat, read the same way (links signed per read, posts re-checked).
+   */
+  async shared(userId: string, id: string, before?: string): Promise<MessagesPage> {
+    const conversation = await this.mine(userId, id);
+    const rows = await this.messages
+      .find({ conversationId: id, kind: { $in: ['media', 'post'] }, unsentAt: { $exists: false }, ...(before && isValidObjectId(before) ? { _id: { $lt: before } } : {}) })
+      .sort({ _id: -1 })
+      .limit(SHARED_PAGE + 1)
+      .lean();
+    const page = rows.slice(0, SHARED_PAGE);
+    const { people, shown } = await this.forGroup(conversation, userId, page);
+    return {
+      messages: await Promise.all(shown.map((row) => this.dto(row, userId, people))),
+      ...(rows.length > SHARED_PAGE ? { nextBefore: String(page[page.length - 1]._id) } : {}),
+    };
   }
 
   /**
@@ -951,6 +1024,7 @@ export class MessagesService implements OnModuleInit {
 
   /** Newest conversations first, derived from their latest messages (research R3). */
   async inbox(userId: string): Promise<InboxEntry[]> {
+    void this.markDelivered(userId);
     const rows = await this.conversations.find({ memberIds: userId }).limit(500).lean();
     if (!rows.length) return [];
     const ids = rows.map((r) => String(r._id));
@@ -1011,6 +1085,7 @@ export class MessagesService implements OnModuleInit {
 
   /** Conversations with at least one unread message: the header icon and badge. */
   async unreadCount(userId: string): Promise<number> {
+    void this.markDelivered(userId);
     const rows = await this.conversations.find({ memberIds: userId }).limit(500).lean();
     const flags = await Promise.all(
       rows.map((row) =>
@@ -1059,6 +1134,9 @@ export function eventText(actorId: string, event: GroupEvent, viewerId: string, 
       return `${actor} named the group ${event.title ?? ''}`.trim();
   }
 }
+
+/** LP-266: shared photos and posts per page of the chat's "Shared" sheet. */
+const SHARED_PAGE = 30;
 
 /** LP-264: one emoji (with its skin tone, variation and joined parts) or one flag, nothing else. */
 const ONE_EMOJI = /^(?:\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})*(?:\u{200D}\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})*)*|\p{Regional_Indicator}{2})$/u;

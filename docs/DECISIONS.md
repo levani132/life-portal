@@ -4088,3 +4088,19 @@ the shell keeps one shape and the first navigation in the page is the one on scr
 two columns: the chats beside the rail and the open chat (or "Your messages") to their right,
 both fixed, like the chat's own frame. Home's widgets become a grid, three to a row, with the feed
 in a 640 px column and what is around the portal in a sticky side column.
+
+## LP-266: "Delivered" is when their phone had it, stored per member (2026-12-07)
+
+Other apps say Delivered once the message reached the device. We have two moments that prove it:
+the recipient's app fetched their chats (the inbox or the unread count, which the tab bar asks
+for on every open), and a push of the message was accepted for one of their devices. Either sets
+the member's `deliveredAt`, which, like `lastReadAt`, is a fact about that member and not a
+derived figure; "Sent / Delivered / Seen" is still worked out on read (`seenLabel()`). An accepted
+push is not proof the phone showed it (APNs and FCM only queue it), but it is what the other apps
+mean too. The inbox path is throttled to one check per person every 10 seconds, and a member's
+time only moves when someone else wrote after it, so polling does not write. Groups keep "Seen by
+N" and show no Delivered. The double tap's emoji is one per chat (`quickReaction`), changed by
+either member for both, because two different hearts in one chat would read as two languages.
+The chat's options are a dropdown from the header like the AI coach's, a list of rows, so the
+"shared media" row and whatever comes next are added without a new screen.
+

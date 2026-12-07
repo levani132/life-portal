@@ -463,4 +463,21 @@ describe('the assistant for pages', () => {
     expect((await call('react_to_message', { pageId, conversationId: opened.body.id, messageId: sent.body.id, emoji: null })).status).toBe(201);
     expect((await api.call<{ messages: { id: string; reactions?: unknown }[] }>(beka, 'GET', `/messages/conversations/${opened.body.id}/messages`)).body.messages.find((m) => m.id === sent.body.id)?.reactions).toBeUndefined();
   });
+
+  it('lists what was shared in a page’s chat and sets its double tap (LP-266)', async () => {
+    const ana = await api.account('ana');
+    const beka = await api.account('beka');
+    await allow(ana);
+    const call = await connector(ana);
+    const pageId = String((await call('create_page', { name: 'Robot bakery', username: name('bakery') })).body.result?.['id']);
+    await api.call(beka, 'GET', '/social/me');
+    const opened = await api.call<{ id: string }>(beka, 'POST', '/messages/conversations', { userId: pageId });
+    await api.call(beka, 'POST', `/messages/conversations/${opened.body.id}/messages`, { requestId: randomUUID(), text: 'Hi' });
+    const shared = await call('get_shared_in_conversation', { pageId, conversationId: opened.body.id });
+    expect(shared.status).toBe(201);
+    expect(shared.body.result).toEqual({ shared: [] });
+    const set = await call('set_conversation_quick_reaction', { pageId, conversationId: opened.body.id, emoji: '👍' });
+    expect(set.status).toBe(201);
+    expect((await api.call<{ quickReaction: string }>(beka, 'GET', `/messages/conversations/${opened.body.id}`)).body.quickReaction).toBe('👍');
+  });
 });

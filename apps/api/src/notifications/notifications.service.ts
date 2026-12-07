@@ -68,6 +68,8 @@ export interface NotificationTypeDef {
    * switches and features apply. Not a way around `selfAllowed`: no member action is involved.
    */
   personal?: true;
+  /** LP-266: called once a push of this type reached at least one of the recipient's devices. Never awaited. */
+  onDelivered?: (event: NotificationEvent) => Promise<void> | void;
 }
 
 /** Supplies Activity rows from data its module owns. Rows by blocked users are filtered here. */
@@ -451,6 +453,7 @@ export class NotificationsService {
     // The badge is the device owner's own count; a page's unread items do not add to it.
     const badges = new Map<string, number>();
     for (const device of devices) if (!badges.has(device.userId)) badges.set(device.userId, await this.badgeCount(device.userId));
+    let delivered = false;
     await Promise.all(
       devices.map(async (device) => {
         const payload = { ...shown, tag, badge: badges.get(device.userId) ?? 0 };
@@ -462,13 +465,16 @@ export class NotificationsService {
         this.logger.log(`Push ${event.type}: ${device.platform ?? 'web'} ${result}`);
         if (result === 'gone')
           await this.devices.deleteOne({ _id: device._id, endpoint: device.endpoint });
-        else if (result === 'ok')
+        else if (result === 'ok') {
+          delivered = true;
           await this.devices.updateOne(
             { _id: device._id },
             { $set: { lastSuccessAt: this.now() } },
           );
+        }
       }),
     );
+    if (delivered && def.onDelivered) void Promise.resolve(def.onDelivered(event)).catch(() => undefined);
     // LP-196: what is now on the phones, so an undo by this person can take it back.
     await this.deliveries.updateOne(
       { recipientId: event.recipientId, type: event.type, collapseKey: key },

@@ -13,6 +13,8 @@ export class ConversationMember {
   /** Last sync while the conversation was on screen; drives notification suppression. */
   viewingAt?: Date;
   muted?: boolean;
+  /** LP-266: when this member's phone last had the conversation (their app read it, or a push reached it). */
+  deliveredAt?: Date;
 }
 
 @Schema({ collection: 'conversations', timestamps: true, versionKey: false })
@@ -25,6 +27,8 @@ export class Conversation {
   @Prop() adminId?: string;
   /** Spec 057: an open group lets every member add and remove people; closed (absent), the admin only. */
   @Prop() open?: boolean;
+  /** LP-266: what a double tap on a message sends; either member changes it for both. Absent: ❤️. */
+  @Prop({ maxlength: 16 }) quickReaction?: string;
   /** Sorted member IDs, so a pair has exactly one direct conversation. */
   @Prop() pair?: string;
   @Prop({ type: [String], required: true, index: true }) memberIds!: string[];
@@ -36,6 +40,7 @@ export class Conversation {
         lastReadAt: Date,
         viewingAt: Date,
         muted: Boolean,
+        deliveredAt: Date,
       },
     ],
     required: true,

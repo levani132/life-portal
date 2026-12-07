@@ -226,7 +226,7 @@ describe('reading', () => {
     const result = await f.service.sync('ben', CONV);
     expect(f.conversations.updateOne).toHaveBeenCalledWith(
       { _id: CONV, 'members.userId': 'ben' },
-      { $set: { 'members.$.lastReadAt': NOW, 'members.$.viewingAt': NOW } },
+      { $set: { 'members.$.lastReadAt': NOW, 'members.$.deliveredAt': NOW, 'members.$.viewingAt': NOW } },
     );
     expect(result).toMatchObject({
       otherLastReadAt: '2026-11-03T11:00:00.000Z',

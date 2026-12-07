@@ -1528,6 +1528,38 @@ export class PageAssistantService {
             return { result: { messageId, reactions: (message.reactions ?? []) as unknown[], reaction: (message.myReaction ?? null) as string | null }, targetId: conversationId };
           }),
       },
+      {
+        name: 'get_shared_in_conversation',
+        description:
+          'The photos, videos and posts shared in one of the page’s conversations, newest first (LP-266): 30 at a time, `before` (the last id) for older ones. Links are signed and expire; never repost them.',
+        shape: { pageId, conversationId: id, before: id.optional() },
+        run: async (personId, args) => {
+          const page = await this.acting(personId, args);
+          const result = await this.messages.shared(page, String(args['conversationId']), args['before'] as string | undefined);
+          return {
+            shared: result.messages.map((message) => ({
+              id: message.id,
+              fromPage: message.mine,
+              kind: message.kind,
+              createdAt: message.createdAt,
+              ...(message.text ? { text: message.text } : {}),
+              ...(message.media ? { media: message.media.map((each) => ({ kind: each.kind, url: each.url })) } : {}),
+              ...(message.post && !('unavailable' in message.post) ? { post: { id: message.post.id, title: message.post.title } } : {}),
+            })),
+            ...(result.nextBefore ? { nextBefore: result.nextBefore } : {}),
+          };
+        },
+      },
+      {
+        name: 'set_conversation_quick_reaction',
+        description:
+          'Change what a double tap sends in one of the page’s conversations (LP-266; ❤️ until changed, the same for both sides). Only when the page’s owner asks: it changes the chat for the other person too.',
+        shape: { pageId, conversationId: id, emoji: z.string().min(1).max(16) },
+        run: async (personId, args) => {
+          const page = await this.acting(personId, args);
+          return this.messages.setQuickReaction(page, String(args['conversationId']), String(args['emoji']));
+        },
+      },
     ];
     return tools;
   }

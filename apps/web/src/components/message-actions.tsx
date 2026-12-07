@@ -11,14 +11,22 @@ import { Modal } from './ui';
 /** How long a finger rests on a message before its menu opens, and how far it may wander. */
 const LONG_PRESS_MS = 420;
 const PRESS_SLOP = 10;
+/** LP-266: two taps closer than this are a double tap. */
+const DOUBLE_TAP_MS = 280;
 
 /**
  * LP-264: a long press (a right click with a mouse) on a message opens its menu, like
  * Instagram's. The click that ends a long press is swallowed, so a photo or a shared post under
  * the finger does not open as well. Returns the props for the message's wrapper.
+ *
+ * LP-266: with `onDouble`, two quick taps react instead. A tap on a photo or a shared post then
+ * waits a moment before opening it (the first tap is held back and played again if no second
+ * comes); a video's own controls are left alone.
  */
-export function useLongPress(onLong: (rect: DOMRect) => void) {
+export function useLongPress(onLong: (rect: DOMRect) => void, onDouble?: () => void) {
   const timer = useRef<number | undefined>(undefined);
+  const lastTap = useRef(0);
+  const heldClick = useRef<number | undefined>(undefined);
   const start = useRef<{ x: number; y: number } | null>(null);
   const fired = useRef(false);
   const target = useRef<HTMLElement | null>(null);
@@ -26,7 +34,13 @@ export function useLongPress(onLong: (rect: DOMRect) => void) {
     window.clearTimeout(timer.current);
     start.current = null;
   };
-  useEffect(() => cancel, []);
+  useEffect(
+    () => () => {
+      cancel();
+      window.clearTimeout(heldClick.current);
+    },
+    [],
+  );
   return {
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -48,10 +62,33 @@ export function useLongPress(onLong: (rect: DOMRect) => void) {
     onPointerUp: cancel,
     onPointerCancel: cancel,
     onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
-      if (!fired.current) return;
-      fired.current = false;
+      if (fired.current) {
+        fired.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      // A replayed first tap (below) goes through as it is.
+      if (!onDouble || !event.isTrusted) return;
+      const element = event.target as HTMLElement;
+      if (element.closest('video, [data-no-double-tap]')) return;
+      const now = Date.now();
+      if (now - lastTap.current < DOUBLE_TAP_MS) {
+        lastTap.current = 0;
+        window.clearTimeout(heldClick.current);
+        event.preventDefault();
+        event.stopPropagation();
+        haptic('select');
+        onDouble();
+        return;
+      }
+      lastTap.current = now;
+      // Something that opens on a tap waits to see whether a second tap is coming.
+      const opens = element.closest('a, button');
+      if (!opens) return;
       event.preventDefault();
       event.stopPropagation();
+      heldClick.current = window.setTimeout(() => (opens as HTMLElement).click(), DOUBLE_TAP_MS);
     },
     onContextMenu: (event: React.MouseEvent<HTMLElement>) => {
       event.preventDefault();

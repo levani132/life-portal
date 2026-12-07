@@ -69,14 +69,21 @@ export function isViewing(viewingAt: Date | undefined, now: Date): boolean {
 }
 
 /** The label under your most recent message. */
+/**
+ * Under your newest message in a direct chat (LP-266, like other messengers): Seen once the other
+ * person has read past it, Delivered once their phone has it (their app fetched the chat, or a
+ * notification reached it), Sent otherwise.
+ */
 export function seenLabel(
   lastMineAt: string | undefined,
   otherLastReadAt: string | undefined,
-): 'Seen' | 'Sent' | null {
+  otherDeliveredAt?: string,
+): 'Seen' | 'Delivered' | 'Sent' | null {
   if (!lastMineAt) return null;
-  return otherLastReadAt && Date.parse(otherLastReadAt) >= Date.parse(lastMineAt)
-    ? 'Seen'
-    : 'Sent';
+  const mine = Date.parse(lastMineAt);
+  if (otherLastReadAt && Date.parse(otherLastReadAt) >= mine) return 'Seen';
+  if (otherDeliveredAt && Date.parse(otherDeliveredAt) >= mine) return 'Delivered';
+  return 'Sent';
 }
 
 /** Messages further apart than this get a time label between them. */

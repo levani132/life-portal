@@ -147,7 +147,9 @@ Messages ([messages](messages.md)) was added exactly this way and is the worked 
 1. Add the type to `NOTIFICATION_TYPES` in `libs/shared/types/src/lib/notifications.ts`, and
    add a `notificationText` case with a test.
 2. In the owning module's `onModuleInit`, call `notifications.register({type, requires,
-   windowMs, collapseKey, url, canStillSee?, suppress?})`.
+   windowMs, collapseKey, url, canStillSee?, suppress?, onDelivered?})`. `onDelivered(event)` (LP-266)
+   runs, never awaited and never throwing, once a push of the event was accepted for at least one of
+   the recipient's devices: messages use it for "Delivered".
    - For chat, `collapseKey` is the conversation.
    - `suppress` returns true when the recipient is viewing that conversation. **This must be
      decided on the server.** iOS revokes subscriptions that receive pushes which show nothing,

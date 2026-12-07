@@ -111,7 +111,14 @@ export interface ConversationView {
   group?: GroupInfo;
   /** Spec 057: when each other member of a group last read it, for "Seen by 3". */
   otherReads?: string[];
+  /** LP-266: when the other member's phone last had the conversation. Drives "Delivered". */
+  otherDeliveredAt?: string;
+  /** LP-266: what a double tap on a message sends, the same for both (default ❤️). */
+  quickReaction: string;
 }
+
+/** LP-266: the double tap's reaction when nobody chose one. */
+export const DEFAULT_QUICK_REACTION = '❤️';
 
 export interface MessagesPage {
   /** Oldest first within the page. */
@@ -126,6 +133,9 @@ export interface SyncResult {
   unsentIds: string[];
   /** LP-264: older messages whose reactions changed since `since`, as they stand now. */
   reacted?: ChatMessage[];
+  /** LP-266: when the other member's phone last had the conversation, and the double tap's reaction. */
+  otherDeliveredAt?: string;
+  quickReaction?: string;
   otherLastReadAt?: string;
   /** Spec 057: a group's other members' read times. */
   otherReads?: string[];

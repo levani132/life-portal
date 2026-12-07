@@ -1461,3 +1461,13 @@ html[data-nav='none']::view-transition-new(*) {
     display: none;
   }
 }
+
+/* LP-266: a long press on a message opens its menu, never the text-selection callout. Every
+   element in the list, since a single `select-none` on the bubble's wrapper does not reach iOS's
+   callout on a link or an image inside it. Copying is in the message's menu. */
+.chat-list,
+.chat-list * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

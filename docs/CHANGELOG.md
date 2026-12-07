@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Delivered, double tap to react, chat options
+
+- Under your last message: Sent, then Delivered once their phone has it (their app opened or the
+  notification arrived), then Seen.
+- Double tap a message to react with ❤️. Tap the person's (or group's) name at the top for the
+  chat's options: their profile or the group's people, every photo, video and post shared in the
+  chat, which emoji a double tap sends (either of you can change it) and notifications.
+- Photos, videos and posts in a chat have a forward button beside them.
+- A long press on a message no longer selects its text; copy is in the message's menu.
+
 ## 2026-12-07: A desktop layout (first part)
 
 - On a computer the app now has a navigation rail down the left instead of the phone's bar,

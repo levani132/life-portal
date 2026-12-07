@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Bell, BellOff, ImagePlus, MessageCircle, Send, Trophy, Users, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, ChevronDown, Forward, ImagePlus, MessageCircle, Send, Trophy, Users, X } from 'lucide-react';
 import {
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGE_MEDIA,
@@ -30,6 +30,7 @@ import {
   type SharedPostCard,
   type SocialPerson,
   type SyncResult,
+  DEFAULT_QUICK_REACTION,
 } from '@life-portal/shared-types';
 import { seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
@@ -52,6 +53,7 @@ import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
 import { AiChatRow } from './ai-chat';
 import { GroupAvatar, GroupSheet, NewGroupSheet } from './groups';
 import { ChallengeCard, GroupChallenges } from './challenges';
+import { ChatOptions } from './chat-options';
 import { clearNativeNotification } from '../lib/native-push';
 import { NativeGlassButton } from './native-glass-button';
 import { CHAT_GLASS_BUTTON } from '../lib/chat-chrome';
@@ -422,6 +424,11 @@ export function Conversation({ id }: { id: string }) {
   const [nextBefore, setNextBefore] = useState<string | undefined>(early?.nextBefore);
   const [pending, setPending] = useState<Pending[]>([]);
   const [otherLastReadAt, setOtherLastReadAt] = useState<string | undefined>();
+  // LP-266: when the other phone had the chat (Delivered), and what a double tap sends.
+  const [otherDeliveredAt, setOtherDeliveredAt] = useState<string | undefined>();
+  const [quickReaction, setQuickReaction] = useState<string>(DEFAULT_QUICK_REACTION);
+  const [options, setOptions] = useState<DOMRect | null>(null);
+  const header = useRef<HTMLDivElement>(null);
   // Spec 057: in a group, each other member's read time ("Seen by 3").
   const [otherReads, setOtherReads] = useState<string[]>([]);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -463,6 +470,8 @@ export function Conversation({ id }: { id: string }) {
   useEffect(() => {
     if (view.data) {
       setOtherLastReadAt(view.data.otherLastReadAt);
+      setOtherDeliveredAt(view.data.otherDeliveredAt);
+      setQuickReaction(view.data.quickReaction ?? DEFAULT_QUICK_REACTION);
       setOtherReads(view.data.otherReads ?? []);
       setCanSend(view.data.canSend);
     }
@@ -522,6 +531,8 @@ export function Conversation({ id }: { id: string }) {
       clearNativeNotification(`message:${id}`);
       stickToBottom.current = atBottom();
       setOtherLastReadAt(result.otherLastReadAt);
+      if (result.otherDeliveredAt) setOtherDeliveredAt(result.otherDeliveredAt);
+      if (result.quickReaction) setQuickReaction(result.quickReaction);
       if (result.otherReads) setOtherReads(result.otherReads);
       setCanSend(result.canSend);
       if (result.messages.length || result.unsentIds.length || result.reacted?.length)
@@ -647,6 +658,10 @@ export function Conversation({ id }: { id: string }) {
     }
   }
 
+  function openOptions() {
+    setOptions((open) => (open ? null : (header.current?.getBoundingClientRect() ?? null)));
+  }
+
   async function toggleMute() {
     if (!view.data) return;
     try {
@@ -688,7 +703,7 @@ export function Conversation({ id }: { id: string }) {
           ? 'Seen by everyone'
           : `Seen by ${seenBy}`
         : null
-      : seenLabel(lastMine?.createdAt, otherLastReadAt)
+      : seenLabel(lastMine?.createdAt, otherLastReadAt, otherDeliveredAt)
     : null;
 
   return (
@@ -697,7 +712,7 @@ export function Conversation({ id }: { id: string }) {
           name float over the messages, which scroll under a soft veil, as in Instagram. */}
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
         <div aria-hidden className="chat-header-veil absolute inset-0" />
-        <div className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
+        <div ref={header} className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
           <NativeGlassButton id="chat-back" symbol="chevron.left" label="Back to messages" size={44} onTap={() => (setScreenNav('back'), router.push('/messages'))}>
             <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages" data-nav="back">
               <ArrowLeft size={20} />
@@ -705,17 +720,23 @@ export function Conversation({ id }: { id: string }) {
           </NativeGlassButton>
           <div className="min-w-0 flex-1">
             {group ? (
-              <button type="button" className="chat-glass flex max-w-full items-center gap-2.5 rounded-full py-1 pl-1 pr-4 text-left" onClick={() => setGroupOpen(true)} aria-label={`${group.title}: people and settings`}>
+              <button type="button" className="chat-glass flex max-w-full items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-left" onClick={openOptions} aria-haspopup="dialog" aria-expanded={!!options} aria-label={`${group.title}: chat options`}>
                 <GroupAvatar emoji={group.emoji} size={36} />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold leading-tight">{group.title}</span>
                   <span className="block truncate text-xs leading-tight text-ink-muted">{group.members.length} people</span>
                 </span>
+                <ChevronDown size={16} className={clsx('shrink-0 text-ink-faint transition-transform duration-200', options && 'rotate-180')} aria-hidden />
               </button>
             ) : (
-              <Link
-                href={other.userId ? `/people/${other.userId}` : '/messages'}
-                className="chat-glass inline-flex max-w-full items-center gap-2.5 rounded-full py-1 pl-1 pr-4"
+              // LP-266: the name opens the chat's options (the profile is one of them).
+              <button
+                type="button"
+                className="chat-glass inline-flex max-w-full items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-left"
+                onClick={openOptions}
+                aria-haspopup="dialog"
+                aria-expanded={!!options}
+                aria-label={`${other.displayName}: chat options`}
               >
                 <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
                 <span className="min-w-0 leading-tight">
@@ -725,7 +746,8 @@ export function Conversation({ id }: { id: string }) {
                   </span>
                   <ChatPresence conversationId={id} userId={other.userId} />
                 </span>
-              </Link>
+                <ChevronDown size={16} className={clsx('shrink-0 text-ink-faint transition-transform duration-200', options && 'rotate-180')} aria-hidden />
+              </button>
             )}
           </div>
           {!group && chatPortal.data?.access.groups && !actingPageId() && !other.isPage && (
@@ -755,7 +777,7 @@ export function Conversation({ id }: { id: string }) {
         </div>
       </div>
 
-      <div ref={frameList} data-no-tab-swipe className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-3 pt-[calc(var(--chat-top)+3.75rem)]">
+      <div ref={frameList} data-no-tab-swipe className="chat-list min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-3 pt-[calc(var(--chat-top)+3.75rem)]">
         <OlderMessages hasMore={!!nextBefore} load={loadOlder} root={frameList.current} />
         {!messages.length && !shownPending.length && (
           <p className="py-10 text-center text-sm text-ink-faint">
@@ -787,6 +809,8 @@ export function Conversation({ id }: { id: string }) {
               onActions={message.kind !== 'unsent' ? (rect) => setActions({ message, rect }) : undefined}
               people={people}
               onRemoveReaction={() => react(message.id, null)}
+              onDouble={canSend && message.kind !== 'unsent' ? () => react(message.id, message.myReaction === quickReaction ? null : quickReaction) : undefined}
+              onForward={() => setForwarding(message.id)}
             />
               </>
             )}
@@ -844,6 +868,26 @@ export function Conversation({ id }: { id: string }) {
         )}
       </div>
 
+      {options && (
+        <ChatOptions
+          conversationId={id}
+          below={options}
+          profileHref={!group && other.userId ? `/people/${other.userId}` : undefined}
+          onPeople={group ? () => setGroupOpen(true) : undefined}
+          quickReaction={quickReaction}
+          onQuickReaction={
+            canSend
+              ? async (emoji) => {
+                  const stored = await api.put<{ quickReaction: string }>(`/messages/conversations/${id}/quick-reaction`, { emoji });
+                  setQuickReaction(stored.quickReaction);
+                }
+              : undefined
+          }
+          muted={view.data.muted}
+          onMute={() => void toggleMute()}
+          onClose={() => setOptions(null)}
+        />
+      )}
       {duelsOpen && (
         <Modal open onClose={() => setDuelsOpen(false)} title={`Challenges with ${other.displayName}`}>
           <GroupChallenges groupId={id} />
@@ -975,21 +1019,39 @@ function Bubble({
   onActions,
   people,
   onRemoveReaction,
+  onDouble,
+  onForward,
 }: {
   message: ChatMessage;
   onActions?: (rect: DOMRect) => void;
   people: (userId: string) => string;
   onRemoveReaction: () => void;
+  onDouble?: () => void;
+  onForward?: () => void;
 }) {
-  const press = useLongPress((rect) => onActions?.(rect));
+  const press = useLongPress((rect) => onActions?.(rect), onDouble);
   const mine = message.mine;
+  // LP-266: something shared (a photo, a video, a post) can be sent on at once, as in Instagram.
+  const shared = (message.kind === 'media' && !!message.media?.length) || (message.kind === 'post' && !!message.post && !('unavailable' in message.post));
   return (
     <div className={clsx('reveal-row relative flex flex-col', mine ? 'items-end' : 'items-start')}>
       <div
-        className={clsx('flex w-full select-none [-webkit-touch-callout:none]', mine ? 'justify-end' : 'justify-start')}
+        className={clsx('flex w-full touch-manipulation items-center gap-2', mine ? 'justify-end' : 'justify-start')}
         {...(onActions ? press : {})}
       >
         <BubbleBody message={message} />
+        {shared && onForward && (
+          <button
+            type="button"
+            data-no-double-tap
+            className={clsx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted active:scale-95', mine && 'order-first')}
+            aria-label="Forward"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={onForward}
+          >
+            <Forward size={17} />
+          </button>
+        )}
       </div>
       <ReactionBadge message={message} people={people} onRemove={onRemoveReaction} />
       <span

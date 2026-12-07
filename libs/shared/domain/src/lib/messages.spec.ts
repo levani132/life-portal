@@ -104,6 +104,12 @@ describe('isViewing', () => {
 });
 
 describe('seenLabel', () => {
+  it('says Delivered once the other phone has it, before it is read (LP-266)', () => {
+    expect(seenLabel('2026-11-03T12:00:00Z', undefined, '2026-11-03T12:00:05Z')).toBe('Delivered');
+    expect(seenLabel('2026-11-03T12:00:00Z', '2026-11-03T12:01:00Z', '2026-11-03T12:00:05Z')).toBe('Seen');
+    expect(seenLabel('2026-11-03T12:00:00Z', undefined, '2026-11-03T11:00:00Z')).toBe('Sent');
+  });
+
   it('reads Seen once the other member read at or after your last message', () => {
     expect(seenLabel('2026-11-03T12:00:00Z', '2026-11-03T12:00:00Z')).toBe('Seen');
     expect(seenLabel('2026-11-03T12:00:00Z', '2026-11-03T11:00:00Z')).toBe('Sent');

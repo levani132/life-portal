@@ -144,6 +144,22 @@ export class MessagesController {
   ) {
     return this.messages.unsend(userId, id, messageId);
   }
+  /** LP-266: what a double tap sends in this chat, for both members. */
+  @Put('conversations/:id/quick-reaction') quickReaction(
+    @CurrentUser('userId') userId: string,
+    @Param('id') id: string,
+    @Body() dto: ReactionDto,
+  ) {
+    return this.messages.setQuickReaction(userId, id, dto.emoji);
+  }
+  /** LP-266: the photos, videos and posts shared in a chat, newest first. */
+  @Get('conversations/:id/shared') shared(
+    @CurrentUser('userId') userId: string,
+    @Param('id') id: string,
+    @Query('before') before?: string,
+  ) {
+    return this.messages.shared(userId, id, before);
+  }
   /** LP-264: your reaction to a message (one per person; a new one replaces it). */
   @Put('conversations/:id/messages/:messageId/reaction') react(
     @CurrentUser('userId') userId: string,
