@@ -322,8 +322,17 @@ for the catalogue, for Open Food Facts' live answers and (matching only) for the
   `curate_catalogue_food` (owner only). `PATCH /nutrition/world/:id` takes `name`, `checked`,
   `photoUrl` (https, fetched once by `storeWorldFoodPhoto`, a cleaned JPEG) and `photoCredit`
   (appended to the attribution as "Photo: …"). Only photos whose licence allows use in an app:
-  public domain, CC0, Pexels or Unsplash licence, or CC BY with its credit. A photo then marks the
-  usual entry in search.
+  public domain, CC0, Pexels or Unsplash licence, or CC BY / CC BY-SA with its credit and licence.
+  A photo then marks the usual entry in search.
+- **Everyday foods** (`everyday-foods.ts`, owner, 2026-12-07): about a hundred foods people log
+  most, each with the name people say, its USDA SR Legacy description and a Wikimedia Commons
+  photo chosen by looking at it (public domain, CC0, CC BY or CC BY-SA; the credit, licence and
+  file page are kept). Menu → Team integrations → "Name and photograph the everyday foods"
+  (`POST /nutrition/world/everyday`) matches each among the imported basic foods (exactly, else
+  every word, shortest), sets `curatedName`, `checked` and the photo, and starts the USDA import
+  when it has not finished; the import's end runs it again, and the hourly job retries what was
+  missing or whose photo did not come. Progress is `world_food_imports` key `everyday`, shown in
+  the stats. A person's food added from one keeps the credit in its attribution label.
 - Tests: `food-search.spec.ts`, `integration/world-foods.integration.ts` (LP-261 cases),
   `integration/page-assistant.integration.ts` (the two tools).
 

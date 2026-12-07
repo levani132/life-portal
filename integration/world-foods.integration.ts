@@ -6,6 +6,7 @@
 import type { BarcodeLookupResponse, FoodLookupResponse, FoodLookupResult, FoodWithUsage, WorldFoodStats } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { MediaService } from '../apps/api/src/media/media.service';
+import { EVERYDAY_FOODS } from '../apps/api/src/nutrition/everyday-foods';
 import { OpenFoodFactsProvider } from '../apps/api/src/nutrition/openfoodfacts.provider';
 import { startApi, type TestApi } from './harness';
 
@@ -184,5 +185,44 @@ describe('the world food catalogue', () => {
     // Added to someone's foods under the name people say.
     const food = (await api.call<FoodWithUsage>(dan, 'POST', `/nutrition/foods/world/${id}`)).body;
     expect(food.name).toBe('Mashed potatoes');
+  });
+
+  it('names, checks and photographs the everyday foods among the imported basic foods (LP-261)', async () => {
+    const owner = await api.account('eve');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    // The import is finished, so the button does not ask USDA for anything.
+    await api.db.collection('world_food_imports').updateOne({ key: 'usda' }, { $set: { status: 'done', page: 40, imported: 7800 } }, { upsert: true });
+    const usda = (ref: string, name: string) => ({
+      source: 'usda', ref, name, unit: 'g', energyKcalPer100: 89, proteinMgPer100: 1100, carbMgPer100: 22800, fatMgPer100: 300,
+      attribution: 'Source: USDA FoodData Central (public domain).', words: name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), uses: 0,
+    });
+    await api.db.collection('world_foods').insertMany([usda('173944', 'Bananas, raw'), usda('173945', 'Bananas, dehydrated, or banana powder'), usda('173424', 'Egg, whole, cooked, hard-boiled')]);
+    const fetched: string[] = [];
+    api.app.get(MediaService).storeWorldFoodPhoto = async (worldId: string, url: string) => {
+      fetched.push(url);
+      return { key: `world-foods/${worldId}.jpg`, width: 960, height: 640 };
+    };
+    const ana = await api.account('fay');
+    expect((await api.call(ana, 'POST', '/nutrition/world/everyday')).status).toBe(403);
+    expect((await api.call(owner, 'POST', '/nutrition/world/everyday')).status).toBe(201);
+    let stats = (await api.call<WorldFoodStats>(owner, 'GET', '/nutrition/world/stats')).body;
+    for (let tries = 0; stats.everyday.status === 'running' && tries < 100; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      stats = (await api.call<WorldFoodStats>(owner, 'GET', '/nutrition/world/stats')).body;
+    }
+    const banana = EVERYDAY_FOODS.find((food) => food.key === 'banana')!;
+    expect(stats.everyday).toMatchObject({ total: EVERYDAY_FOODS.length, named: 2, status: 'paused' });
+    expect(stats.everyday.missing).toContain('apple');
+    expect(stats.everyday.missing).not.toContain('banana');
+
+    const row = await api.db.collection('world_foods').findOne({ ref: '173944' });
+    expect(row).toMatchObject({ curatedName: 'Banana', checked: true });
+    if (banana.photo) {
+      expect(fetched).toContain(banana.photo.url);
+      expect(row?.['photoCredit']).toBe(banana.photo.credit);
+    }
+    // The plain name wins the search, ahead of the dried powder.
+    const found = (await api.call<FoodLookupResponse>(ana, 'GET', '/nutrition/foods/lookup?q=banana')).body.results;
+    expect(found[0]).toMatchObject({ name: 'Banana', verified: true });
   });
 });

@@ -540,7 +540,8 @@ export class NutritionService {
       barcode: from === 'off' && /^\d+$/.test(result.code) ? result.code : undefined,
       source: from === 'usda' ? 'usda' : 'openfoodfacts',
       sourceRef: result.code,
-      ...(url ? { attribution: { label: from === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts · ODbL', url } } : {}),
+      // LP-261: a photo chosen for the catalogue food comes with its credit.
+      ...(url ? { attribution: { label: `${from === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts · ODbL'}${(result as { photoCredit?: string }).photoCredit ? ` · Photo: ${(result as { photoCredit?: string }).photoCredit}` : ''}`, url } } : {}),
       archived: false,
       visibility: profile.defaultFoodVisibility,
       energyKcalPer100: result.energyKcalPer100,

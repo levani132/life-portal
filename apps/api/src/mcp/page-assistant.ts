@@ -771,7 +771,7 @@ export class PageAssistantService {
       {
         name: 'curate_catalogue_food',
         description:
-          'Only for the app’s owner (LP-261): improve a world database food (a worldId). name: what people call it ("Mashed potatoes"); checked: true when its figures are right, so it shows with the basic foods; photoUrl: an https address of a JPEG whose licence allows use in an app (public domain, CC0, Pexels or Unsplash licence, or CC BY with photoCredit), which the server fetches once and keeps; photoCredit: the author and licence when the licence asks for credit. Never a photo of a branded product for a basic food, and never one without a licence that allows it.',
+          'Only for the app’s owner (LP-261): improve a world database food (a worldId). name: what people call it ("Mashed potatoes"); checked: true when its figures are right, so it shows with the basic foods; photoUrl: an https address of a JPEG whose licence allows use in an app (public domain, CC0, Pexels or Unsplash licence, or CC BY / CC BY-SA with photoCredit), which the server fetches once and keeps; photoCredit: the author and licence when the licence asks for credit. Never a photo of a branded product for a basic food, and never one without a licence that allows it.',
         shape: { worldId: id, name: z.string().max(120).optional(), checked: z.boolean().optional(), photoUrl: z.string().url().max(2000).optional(), photoCredit: z.string().max(200).optional() },
         run: async (personId, args) => {
           const { worldId, ...change } = args as { worldId: string; name?: string; checked?: boolean; photoUrl?: string; photoCredit?: string };

@@ -9,6 +9,8 @@ User-visible changes. Newest first.
   marked ✓, with a "Checked only" switch; brands read properly; entries whose numbers cannot be
   right are left out, and the same food shows once. Calories show per the product's serving.
 - In "Add a food", tap a result to check its numbers first, or + to add it.
+- About a hundred everyday foods (banana, eggs, rice, chicken breast, oats…) under the names
+  people say, marked ✓, with a photo, so the usual one is easy to spot.
 
 ## 2026-12-07: Shaking to report works
 

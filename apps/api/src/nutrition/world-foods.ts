@@ -16,6 +16,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { MediaService } from '../media/media.service';
 import { cleanBrand, friendlyFoodName, queryTerms, rankFoods } from '@life-portal/shared-domain';
+import { EVERYDAY_FOODS } from './everyday-foods';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
 
 /**
@@ -78,6 +79,9 @@ export class WorldFoodImportRow {
   @Prop({ required: true, unique: true }) key!: string;
   @Prop({ type: String, required: true, default: 'idle' }) status!: WorldImportStatus;
   @Prop({ default: 0 }) page!: number;
+  /** LP-261, the everyday foods: how many have a photo, and which could not be found yet. */
+  @Prop() photos?: number;
+  @Prop({ type: [String], default: undefined }) missing?: string[];
   @Prop({ default: 0 }) imported!: number;
   @Prop() error?: string;
 }
@@ -441,11 +445,12 @@ export class WorldFoodsService {
 
   async stats(userId: string): Promise<WorldFoodStats> {
     this.access.requireDeveloper(userId);
-    const [off, usda, used, state] = await Promise.all([
+    const [off, usda, used, state, everyday] = await Promise.all([
       this.rows.countDocuments({ source: 'off' }),
       this.rows.countDocuments({ source: 'usda' }),
       this.rows.countDocuments({ uses: { $gt: 0 } }),
       this.imports.findOne({ key: 'usda' }).lean(),
+      this.imports.findOne({ key: 'everyday' }).lean(),
     ]);
     const updatedAt = (state as unknown as { updatedAt?: Date } | null)?.updatedAt;
     return {
@@ -459,6 +464,13 @@ export class WorldFoodsService {
         keySet: this.config.usdaApiKey !== 'DEMO_KEY',
         ...(state?.error ? { error: state.error } : {}),
         ...(updatedAt ? { updatedAt: updatedAt.toISOString() } : {}),
+      },
+      everyday: {
+        total: EVERYDAY_FOODS.length,
+        status: everyday?.status ?? 'idle',
+        named: everyday?.imported ?? 0,
+        photos: everyday?.photos ?? 0,
+        missing: everyday?.missing ?? [],
       },
     };
   }
@@ -480,6 +492,68 @@ export class WorldFoodsService {
     if (this.config.disableSchedules) return;
     const state = await this.imports.findOne({ key: 'usda' }).lean();
     if (state && (state.status === 'paused' || state.status === 'running')) this.runUsda();
+    // LP-261: everyday foods a past run could not find, or whose photo did not come, are tried again.
+    const everyday = await this.imports.findOne({ key: 'everyday' }).lean();
+    if (everyday && everyday.status !== 'running' && (everyday.missing?.length || (everyday.photos ?? 0) < everyday.imported)) void this.applyEveryday();
+  }
+
+  /**
+   * LP-261: the developer's button. Names, checks and photographs the everyday foods
+   * (`EVERYDAY_FOODS`) among the basic foods already imported, and starts the USDA import when it
+   * has not finished, which runs this again at its end. Answers at once.
+   */
+  async startEveryday(userId: string): Promise<WorldFoodStats> {
+    this.access.requireDeveloper(userId);
+    const usda = await this.imports.findOne({ key: 'usda' }).lean();
+    if (usda?.status !== 'done' && usda?.status !== 'running') this.runUsda();
+    void this.applyEveryday();
+    return this.stats(userId);
+  }
+
+  private everydayRun?: Promise<void>;
+
+  /** Each everyday food matched to its USDA row by description (exactly, else every word, shortest). */
+  async applyEveryday(): Promise<void> {
+    if (this.everydayRun) return this.everydayRun;
+    this.everydayRun = (async () => {
+      const state = (fields: Partial<WorldFoodImportRow>) => this.imports.updateOne({ key: 'everyday' }, { $set: fields }, { upsert: true });
+      await state({ status: 'running' });
+      let applied = 0;
+      let photos = 0;
+      const missing: string[] = [];
+      for (const food of EVERYDAY_FOODS) {
+        const row =
+          ((await this.rows.findOne({ source: 'usda', name: new RegExp(`^${escape(food.usda)}$`, 'i') }).lean()) as Row | null) ??
+          (((await this.rows.find({ source: 'usda', words: { $all: searchWords(food.usda) } }).lean()) as Row[]).sort((a, b) => a.name.length - b.name.length)[0] ?? null);
+        if (!row) {
+          missing.push(food.key);
+          continue;
+        }
+        const set: Record<string, unknown> = { curatedName: food.name, checked: true, words: searchWords(row.name, row.brand, food.name) };
+        if (food.photo && (!row.image || row.photoCredit !== food.photo.credit)) {
+          const image = await this.media.storeWorldFoodPhoto(String(row._id), food.photo.url);
+          if (image) {
+            set['image'] = image;
+            set['photoCredit'] = food.photo.credit;
+            set['photoTriedAt'] = new Date();
+          }
+          // Gently: one photo at a time from Wikimedia.
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        await this.rows.updateOne({ _id: row._id }, { $set: set });
+        applied += 1;
+        if (set['image'] || (row.image && row.photoCredit === food.photo?.credit)) photos += 1;
+      }
+      await state({ status: missing.length ? 'paused' : 'done', imported: applied, photos, missing });
+      this.logger.log(`Everyday foods: ${applied} named, ${photos} with a photo, ${missing.length} not found yet.`);
+    })()
+      .catch((error: unknown) => {
+        this.logger.warn(`Everyday foods stopped: ${error instanceof Error ? error.message : String(error)}`);
+      })
+      .finally(() => {
+        this.everydayRun = undefined;
+      });
+    return this.everydayRun;
   }
 
   private runUsda(): void {
@@ -533,7 +607,11 @@ export class WorldFoodsService {
         { key: 'usda' },
         { $set: { page: page + 1, status: done ? 'done' : 'running' }, $inc: { imported: results.length }, $unset: { error: '' } },
       );
-      if (done) return;
+      if (done) {
+        // LP-261: the basic foods are all here now, so every everyday food can be named and photographed.
+        await this.applyEveryday();
+        return;
+      }
       const remaining = Number(response.headers.get('x-ratelimit-remaining'));
       if (Number.isFinite(remaining) && remaining <= 1) {
         await set({ status: 'paused', error: 'Paused at USDA’s hourly limit. It carries on by itself within the hour.' }, false);
@@ -569,6 +647,12 @@ export class WorldFoodsController {
   @Post('usda/restart')
   restart(@CurrentUser('userId') userId: string) {
     return this.world.startUsda(userId, true);
+  }
+
+  /** LP-261: name, check and photograph the everyday foods (and import USDA's when needed). */
+  @Post('everyday')
+  everyday(@CurrentUser('userId') userId: string) {
+    return this.world.startEveryday(userId);
   }
 
   /** LP-261: popular basic foods without a photo yet. */

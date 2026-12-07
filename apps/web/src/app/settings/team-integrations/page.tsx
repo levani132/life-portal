@@ -198,7 +198,7 @@ function RenderCard({ state }: { state: TeamIntegrations['render'] }) {
  */
 function WorldFoodsCard() {
   const action = useAction();
-  const stats = useApi<WorldFoodStats>('/nutrition/world/stats', { refreshInterval: (latest) => (latest?.usda.status === 'running' ? 5000 : 0) });
+  const stats = useApi<WorldFoodStats>('/nutrition/world/stats', { refreshInterval: (latest) => (latest?.usda.status === 'running' || latest?.everyday.status === 'running' ? 5000 : 0) });
   const data = stats.data;
   if (!data) return null;
   const usda = data.usda;
@@ -242,6 +242,31 @@ function WorldFoodsCard() {
           {usda.status === 'idle' ? 'Import USDA foods' : usda.status === 'done' ? 'Import again' : 'Carry on'}
         </button>
       </div>
+      <div className="space-y-2 border-t border-border pt-3">
+        {/* LP-261: about a hundred everyday foods under the names people say, checked, with a photo. */}
+        <Status ok={data.everyday.status === 'done'}>
+          Everyday foods: {data.everyday.named} of {data.everyday.total} named, {data.everyday.photos} with a photo
+          {data.everyday.status === 'running' && ' · working…'}
+        </Status>
+        {data.everyday.missing.length > 0 && (
+          <p className="text-xs text-ink-muted">
+            Not among the basic foods yet: {data.everyday.missing.join(', ')}. They are tried again every hour, and when the USDA import finishes.
+          </p>
+        )}
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={action.pending || data.everyday.status === 'running'}
+          onClick={() =>
+            void action.run(async () => {
+              await api.post('/nutrition/world/everyday');
+              await revalidate('/nutrition/world/stats');
+            })
+          }
+        >
+          {data.everyday.named ? 'Apply the everyday foods again' : 'Name and photograph the everyday foods'}
+        </button>
+      </div>
       <FoodPhotos />
     </section>
   );
@@ -257,7 +282,7 @@ interface NeedingPhoto {
 /**
  * LP-261: the most added basic foods without a photo. A photo marks the usual entry in search, so
  * the common ones come first. Paste the https address of a JPEG whose licence allows it (public
- * domain, CC0, Pexels, Unsplash, or CC BY with its credit); the server fetches it once and keeps a
+ * domain, CC0, Pexels, Unsplash, or CC BY / BY-SA with its credit); the server fetches it once and keeps a
  * cleaned copy. The connector's curate_catalogue_food does the same for an assistant.
  */
 function FoodPhotos() {

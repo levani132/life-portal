@@ -570,6 +570,15 @@ export interface WorldFoodStats {
     error?: string;
     updatedAt?: string;
   };
+  /** LP-261: the everyday foods given a plain name, the checked mark and a photo. */
+  everyday: {
+    total: number;
+    status: WorldImportStatus;
+    named: number;
+    photos: number;
+    /** Everyday foods not among the imported basic foods yet (their keys). */
+    missing: string[];
+  };
 }
 
 export interface BarcodeLookupResponse extends FoodLookupStatus {

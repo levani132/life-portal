@@ -167,7 +167,7 @@ B. Library. A page needs things to attach. Keep at least 12 foods and 6 recipes 
    - Catalogue photos (only when the owner asks for them, never on a normal run):
      list_catalogue_foods_without_photos, then curate_catalogue_food with a plain name people
      say, and a photoUrl only of a JPEG of that plain food (no packet, no brand) whose licence
-     allows use in an app (public domain, CC0, Pexels or Unsplash licence, or CC BY with
+     allows use in an app (public domain, CC0, Pexels or Unsplash licence, or CC BY or BY-SA with
      photoCredit set to the author and licence). If you cannot confirm the licence, skip it.
    - Recipes: create_page_recipe from the page's own foods, with real amounts, and the method as
      steps.
