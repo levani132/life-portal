@@ -1319,8 +1319,12 @@ html[data-large-text] .glass-tabs [role='group']::-webkit-scrollbar {
 /*
  * LP-263: screen slides, as in an iPhone app. React runs the browser's view transition when a
  * navigation mounts or unmounts the screen that is not a tab (`<ViewTransition>` in the shell);
- * `html[data-nav]` (lib/screen-nav.ts) says the direction. Only pictures of the two screens move:
+ * `html[data-nav]` (lib/screen-nav.ts) says the direction. Only pictures of the screens move:
  * nothing on the live page is transformed.
+ *
+ * Each screen is its own picture: the screen that is not a tab is named by React, the open tab
+ * only while a navigation starts (`html[data-sliding]`, so it is not a stacking context at rest).
+ * The page's own picture (root) never moves: React drives it with animations of its own.
  *
  * Forward: the new screen comes in from the right; what was there recedes a quarter to the left,
  * a little darker. Back: the screen leaves to the right; the one before returns from the left.
@@ -1328,6 +1332,13 @@ html[data-large-text] .glass-tabs [role='group']::-webkit-scrollbar {
  */
 .portal-header {
   view-transition-name: portal-header;
+}
+html[data-sliding] [data-tab-panel]:not([inert]) {
+  view-transition-name: tab-screen;
+}
+/* A chat is a fixed frame (lib/keyboard-frame.ts), so its screen's own box is empty: the frame is the picture. */
+html[data-sliding] [data-kb-frame] {
+  view-transition-name: chat-screen;
 }
 ::view-transition-group(*) {
   animation-duration: 380ms;
@@ -1338,32 +1349,46 @@ html[data-large-text] .glass-tabs [role='group']::-webkit-scrollbar {
   animation: none;
   mix-blend-mode: normal;
 }
+::view-transition-group(portal-header) {
+  z-index: 3;
+}
 /* A screen's picture is see-through where the screen draws nothing: it slides on the page's own surface. */
 ::view-transition-new(.screen-in),
-::view-transition-old(.screen-out) {
+::view-transition-old(.screen-out),
+::view-transition-old(tab-screen),
+::view-transition-new(tab-screen),
+::view-transition-old(chat-screen),
+::view-transition-new(chat-screen) {
   background-color: rgb(var(--surface));
 }
-html[data-nav='forward']::view-transition-old(root),
+html[data-nav='forward']::view-transition-group(.screen-in),
+html[data-nav='forward']::view-transition-group(chat-screen),
+html[data-nav='back']::view-transition-group(.screen-out),
+html[data-nav='back']::view-transition-group(chat-screen) {
+  z-index: 2;
+}
+html[data-nav='forward']::view-transition-old(tab-screen),
 html[data-nav='forward']::view-transition-old(.screen-out) {
   animation: lp-screen-recede 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
-html[data-nav='forward']::view-transition-new(root) {
-  animation: lp-screen-wait 380ms step-end both;
-}
-html[data-nav='forward']::view-transition-new(.screen-in) {
+html[data-nav='forward']::view-transition-new(.screen-in),
+html[data-nav='forward']::view-transition-new(chat-screen):only-child {
   animation: lp-screen-enter 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
-/* Back: the whole picture of the screen leaves, above the one returning (the arrow's own slide has no named screen). */
-html[data-nav='back']::view-transition-old(root) {
-  z-index: 1;
-  animation: lp-screen-leave 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+html[data-nav='forward']::view-transition-new(tab-screen) {
+  animation: lp-screen-wait 380ms step-end both;
 }
-html[data-nav='back']::view-transition-new(root),
+html[data-nav='back']::view-transition-new(tab-screen),
 html[data-nav='back']::view-transition-new(.screen-in) {
   animation: lp-screen-return 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
-html[data-nav='back']::view-transition-old(.screen-out) {
+html[data-nav='back']::view-transition-old(.screen-out),
+html[data-nav='back']::view-transition-old(chat-screen):only-child {
   animation: lp-screen-leave 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+html[data-nav='back']::view-transition-old(tab-screen) {
+  animation: none;
+  opacity: 0;
 }
 @keyframes lp-screen-enter {
   from { transform: translateX(100%); }

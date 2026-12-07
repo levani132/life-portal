@@ -30,15 +30,53 @@ export function screenNavFor(popstate: { hasUAVisualTransition?: boolean }, edge
   return popstate.hasUAVisualTransition || edgeTouchAgoMs < SWIPE_WINDOW_MS ? 'none' : 'back';
 }
 
+/** How long a press keeps the open tab named for a slide: past any navigation it starts. */
+const SLIDING_MS = 1500;
+let slidingTimer: number | undefined;
+
+/** Names the open tab for the slide that is about to start (`html[data-sliding]`), for a moment. */
+function markSliding(): void {
+  const root = document.documentElement;
+  root.dataset.sliding = '';
+  window.clearTimeout(slidingTimer);
+  slidingTimer = window.setTimeout(() => {
+    delete root.dataset.sliding;
+    root.dataset.nav = 'forward';
+  }, SLIDING_MS);
+}
+
+/**
+ * React leaves finished animations on the last transition's layers; a new transition would
+ * inherit them (the root picture drew hidden). Cleared before every one, React's own too.
+ */
+function clearLeftovers(): void {
+  for (const animation of document.getAnimations()) {
+    if ((animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition')) animation.cancel();
+  }
+}
+
 export function startScreenNav(): () => void {
   const root = document.documentElement;
   let edgeTouchAt = -Infinity;
   let edgeStart: number | null = null;
   root.dataset.nav = 'forward';
+  // Every transition, React's included, starts clear of the last one's leftovers.
+  const doc = document as unknown as { startViewTransition?: (...args: unknown[]) => unknown };
+  const original = doc.startViewTransition;
+  if (original) {
+    doc.startViewTransition = function (this: unknown, ...args: unknown[]) {
+      clearLeftovers();
+      return original.apply(this, args);
+    };
+  }
   const byTarget = (target: EventTarget | null) => {
-    const marked = target instanceof Element ? target.closest<HTMLElement>('[data-nav]') : null;
+    const element = target instanceof Element ? target : null;
+    // `<html>` carries the direction itself, so it never counts as the pressed element's mark.
+    const marked = element?.closest<HTMLElement>('[data-nav]:not(html)');
     const value = marked?.dataset.nav;
     root.dataset.nav = value === 'back' || value === 'none' ? value : 'forward';
+    // Only a press that may navigate names the tab: a link, or anything marked.
+    if (element?.closest('a[href], [data-nav]:not(html)')) markSliding();
   };
   const onPointer = (event: PointerEvent) => byTarget(event.target);
   const onTouch = (event: TouchEvent) => {
@@ -58,6 +96,7 @@ export function startScreenNav(): () => void {
   window.addEventListener('touchmove', onMove, { capture: true, passive: true });
   window.addEventListener('popstate', onPop, { capture: true });
   return () => {
+    if (original) doc.startViewTransition = original;
     window.removeEventListener('pointerdown', onPointer, { capture: true });
     window.removeEventListener('touchstart', onTouch, { capture: true });
     window.removeEventListener('touchmove', onMove, { capture: true });
@@ -68,6 +107,7 @@ export function startScreenNav(): () => void {
 /** Sets the direction for a navigation that no tap on the page starts (a native button). */
 export function setScreenNav(nav: ScreenNav): void {
   document.documentElement.dataset.nav = nav;
+  markSliding();
 }
 
 let committed: (() => void) | null = null;
@@ -79,8 +119,8 @@ export function screenCommitted(): void {
 }
 
 /**
- * Back one screen, sliding: the screen on view is captured first, then the history goes back,
- * and the browser animates from that picture to the screen before (`html[data-nav=back]`).
+ * Back one screen, sliding: the screen on view is named as the one leaving and captured, then the
+ * history goes back, and the browser animates to the screen before (`html[data-nav=back]`).
  * Without view transitions, or with Reduce Motion, it simply goes back.
  */
 export function goBack(): void {
@@ -91,10 +131,11 @@ export function goBack(): void {
     window.history.back();
     return;
   }
-  // React leaves finished animations on the last transition's root layer; a new transition would
-  // inherit them and draw the root picture hidden.
-  for (const animation of document.getAnimations()) {
-    if ((animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition')) animation.cancel();
+  // React names the screen only in its own transitions; this one is ours.
+  const leaving = document.querySelector<HTMLElement>('[data-screen]');
+  if (leaving) {
+    leaving.style.setProperty('view-transition-name', 'screen-leaving');
+    leaving.style.setProperty('view-transition-class', 'screen-out');
   }
   doc.startViewTransition(
     () =>

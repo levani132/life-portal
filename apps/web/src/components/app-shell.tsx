@@ -270,7 +270,7 @@ function Portal({ children }: { children: ReactNode }) {
           {current < 0 && (
             // LP-263: a screen that is not a tab slides in and out (see lib/screen-nav.ts).
             <ViewTransition key={pathname} enter="screen-in" exit="screen-out" update="none" default="none">
-            <div className={mainClassFor(pathname)}>
+            <div className={mainClassFor(pathname)} data-screen="">
               {allowed ? (
                 children
               ) : (

@@ -4067,3 +4067,9 @@ transition itself before going back; it first cancels the finished animations Re
 root layer, which otherwise hide the next transition's root picture. Back swipes the system already
 draws (Safari's `hasUAVisualTransition`, the iPhone app's edge swipe) are not animated twice. Tab
 switches stay instant, as on iOS. Browsers without view transitions simply change screens.
+After the first try on a phone (same day): each screen is its own picture and the page's root
+picture never moves, because React drives the root with animations of its own; the open tab is
+named only while a navigation starts (`html[data-sliding]`, so it is not a stacking context at
+rest), and a chat's fixed frame is named itself, since its screen's box is empty. `<html>` carries
+`data-nav`, so a pressed element's mark is looked up with `[data-nav]:not(html)`: without that,
+one back made every later tap a back.
