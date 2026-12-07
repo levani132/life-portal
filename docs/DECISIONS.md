@@ -3986,3 +3986,11 @@ their browser name; the endpoint is open, so a determined person could inflate a
 matters little for a counter used to see trends. Plausible or Umami would add sessions and
 devices; that would be a privacy-page decision, not a detail.
 
+## 2026-12-07: Plus follows any subscription that still pays (LP-246)
+
+An entitlement row holds one `plus` with one source. Rather than turning it into a list of
+sources (every reader of Plus would change), the billing code reconciles: when a source ends, or
+when billing is read, it looks at the subscriptions we store (web and store) and turns Plus back
+on from one that still pays. The owner found it: paid on the web, bought again in TestFlight, the
+sandbox subscription expired, and the account showed Free beside "Plus ends on 1 January 2027".
+

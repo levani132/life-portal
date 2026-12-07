@@ -175,6 +175,15 @@ cycle; absent before LP-91). No card data ever reaches the API.
 5. Terms (`/terms`) need a section on paid plans (price, renewal, cancelling, refunds and the EU
    right of withdrawal) before the first sale.
 
+## More than one subscription (LP-246)
+
+Plus is one entitlement with one `source`, so buying in a second place takes it over (`apple`
+over `paddle`). When that source ends, `StoreBillingService.reconcile()` turns Plus back on from
+whichever subscription still pays: a web row (`billing_customers`, paid status, `until` not
+passed) first, then a store row (`store_subscriptions`, not expired). It runs after any source
+ends (store sync, Paddle and Stripe syncs) and on `GET /billing`, which repairs accounts caught
+before it existed. A gift (`comp`) is never ended by a payment source.
+
 ## Coach credits (spec 058, phase 4)
 
 Top-ups for the AI coach, on paid Plus only (`CREDITS_PLUS_ONLY`), never in the Android app (it

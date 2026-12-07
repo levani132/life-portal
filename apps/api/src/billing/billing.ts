@@ -129,6 +129,7 @@ export class StoreBillingService {
   private readonly logger = new Logger(StoreBillingService.name);
   constructor(
     @InjectModel(StoreSubscriptionRow.name) private readonly rows: Model<StoreSubscriptionRow>,
+    @InjectModel(BillingCustomerRow.name) private readonly customers: Model<BillingCustomerRow>,
     @InjectModel(User.name) private readonly users: Model<User>,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly gateway: RevenueCatGateway,
@@ -181,6 +182,7 @@ export class StoreBillingService {
       if (before) {
         await this.ai.setPaidPlus(userId, before.store, false, before.until);
         await this.rows.deleteOne({ userId });
+        await this.reconcile(userId, now);
       }
       return undefined;
     }
@@ -196,6 +198,7 @@ export class StoreBillingService {
     await this.ai.setPaidPlus(userId, state.store, state.paid, state.until);
     if (state.trialStartedOn) await this.ai.markTrialUsed(userId, state.trialStartedOn);
     if (state.sandbox && state.paid) this.logger.log(`Plus from a ${state.store} sandbox purchase (${state.status}).`);
+    if (!state.paid) await this.reconcile(userId, now);
     return this.subscription(userId);
   }
 
@@ -213,6 +216,29 @@ export class StoreBillingService {
     }
     const listed = new Set(purchases.map((purchase) => purchase.purchaseId));
     for (const id of await this.ai.lotIds(userId, 'apple')) if (!listed.has(id)) await this.ai.refundLot('apple', id, today);
+  }
+
+  /**
+   * LP-246: Plus is one record with one source, so a purchase in one place takes it over, and when
+   * that ends Plus went off even though another subscription still paid (a web subscription to
+   * the end of its year, after a store subscription expired). Called after any source ends, and
+   * when billing is read, it turns Plus back on from whichever subscription still pays: the web's
+   * (Paddle or Stripe) first, then the store's. A gift (`comp`) is never touched by an ending.
+   */
+  async reconcile(userId: string, now = new Date()): Promise<void> {
+    const today = now.toISOString().slice(0, 10);
+    if ((await this.ai.tierOf(userId, today)) === 'plus') return;
+    const [web, store] = await Promise.all([this.customers.findOne({ userId }).lean(), this.rows.findOne({ userId }).lean()]);
+    const running = (until?: string) => !until || until >= today;
+    if (web?.subscriptionId && web.status && PAID_STATUSES.has(web.status) && running(web.until)) {
+      await this.ai.setPaidPlus(userId, web.provider ?? 'stripe', true, web.until);
+      this.logger.log('Plus restored from a web subscription that still pays.');
+      return;
+    }
+    if (store && store.status !== 'expired' && running(store.until)) {
+      await this.ai.setPaidPlus(userId, store.store, true, store.until);
+      this.logger.log('Plus restored from a store subscription that still pays.');
+    }
   }
 
   /** Deleting an account: RevenueCat forgets the person. Best effort; the store subscription is the person's to cancel. */
@@ -255,6 +281,8 @@ export class BillingService {
   }
 
   async status(userId: string): Promise<BillingStatus> {
+    // LP-246: an account whose Plus was ended by one source while another still pays is put right.
+    await this.store.reconcile(userId);
     const env = await this.environmentFor(userId);
     const paddle = env ? this.paddle.settings(env) : undefined;
     const prices = (paddle ? paddle.prices : this.config.stripe?.prices) ?? {};
@@ -558,6 +586,7 @@ export class BillingService {
       { upsert: true },
     );
     await this.ai.setPaidPlus(userId, 'paddle', paid, until);
+    if (!paid) await this.store.reconcile(userId);
     if (subscription.status === 'trialing') await this.ai.markTrialUsed(userId, subscription.started_at?.slice(0, 10) ?? new Date().toISOString().slice(0, 10));
   }
 
@@ -588,6 +617,7 @@ export class BillingService {
       { upsert: true },
     );
     await this.ai.setPaidPlus(userId, 'stripe', paid, until);
+    if (!paid) await this.store.reconcile(userId);
     if (subscription.status === 'trialing') await this.ai.markTrialUsed(userId, dayOf(subscription.start_date) ?? new Date().toISOString().slice(0, 10));
   }
 }

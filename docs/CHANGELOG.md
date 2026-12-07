@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Plus stays on while any of your subscriptions pays
+
+- With Plus paid on the web and then bought again in the iPhone app, the app's subscription ending
+  switched Plus off even though the web one still paid. Plus now follows whichever still pays, and
+  accounts this happened to are put right the next time AI this month is opened.
+
 ## 2026-12-06: Progress photos always open the guided camera on Plus
 
 - With no angles chosen, the progress photo slot opened the phone's plain picker instead of the

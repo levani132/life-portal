@@ -156,5 +156,41 @@ describe('Plus on the web', () => {
     expect((await api.call(dee, 'POST', '/account/delete', { confirmEmail: dee.email })).status).toBe(200);
     expect(forgotten).toContain(dee.id);
   });
+
+  it('keeps Plus from a web subscription that still pays when a store subscription ends, and puts an affected account right (LP-246)', async () => {
+    const eve = await api.account('eve');
+    Object.assign(api.app.get(CONFIG), { revenueCat: { secretKey: 'sk_rc', webhookAuth: 'Bearer rc-secret', entitlement: 'plus', appleKey: 'appl_public' } });
+    const subscribers = new Map<string, RevenueCatSubscriber>();
+    api.app.get(RevenueCatGateway).subscriber = async (id) => subscribers.get(id) ?? {};
+    const today = new Date().toISOString().slice(0, 10);
+    const plan = async () => (await api.call<MyPlan>(eve, 'GET', `/ai/plan?today=${today}`)).body;
+    // Paid on the web to the end of the year, cancelled (it will not renew).
+    await api.db.collection('billing_customers').insertOne({ userId: eve.id, customerId: `ctm_${eve.id}`, provider: 'paddle', subscriptionId: 'sub_eve', status: 'active', endsAtPeriodEnd: true, until: '2099-01-01' });
+    await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { userId: eve.id, plus: { source: 'paddle', active: true, until: '2099-01-01' } } }, { upsert: true });
+
+    // A store purchase takes Plus over; when it expires, the web subscription's Plus stays.
+    const store = (expires: string): RevenueCatSubscriber => ({
+      entitlements: { plus: { expires_date: expires, product_identifier: 'plus_monthly', purchase_date: '2026-12-01T10:00:00Z' } },
+      subscriptions: { plus_monthly: { expires_date: expires, purchase_date: '2026-12-01T10:00:00Z', period_type: 'normal', store: 'app_store', is_sandbox: true } },
+    });
+    subscribers.set(eve.id, store('2099-02-01T10:00:00Z'));
+    await api.call(eve, 'POST', '/billing/store/sync');
+    expect(await plan()).toMatchObject({ tier: 'plus', source: 'apple' });
+    subscribers.set(eve.id, store('2020-01-01T10:00:00Z'));
+    await api.call(eve, 'POST', '/billing/store/sync');
+    expect(await plan()).toMatchObject({ tier: 'plus', source: 'paddle', until: '2099-01-01' });
+
+    // An account already caught by it (Plus off, the web still paying) is put right when billing is read.
+    await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { plus: { source: 'apple', active: false, until: '2020-01-01' } } });
+    expect((await plan()).tier).toBe('free');
+    expect((await api.call(eve, 'GET', '/billing')).status).toBe(200);
+    expect(await plan()).toMatchObject({ tier: 'plus', source: 'paddle' });
+
+    // Nothing paying anywhere: Free stays Free.
+    await api.db.collection('billing_customers').updateOne({ userId: eve.id }, { $set: { status: 'canceled', until: '2020-01-01' } });
+    await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { plus: { source: 'paddle', active: false, until: '2020-01-01' } } });
+    await api.call(eve, 'GET', '/billing');
+    expect((await plan()).tier).toBe('free');
+  });
 });
 
