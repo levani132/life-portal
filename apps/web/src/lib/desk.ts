@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * LP-265: shared desktop layout classes (`desk:` is a wide browser window, never the apps; see
@@ -48,11 +48,14 @@ export function useIsDesktop(): boolean {
 /**
  * LP-265: a sideways strip (the friends row) on a desktop has no scrollbar, so a mouse wheel's
  * up and down moves it sideways, until it reaches either end (then the page scrolls). A trackpad's
- * own sideways swipe is left alone.
+ * own sideways swipe is left alone. Returns a callback ref: the strip may appear after the first
+ * render, and the listener follows it.
  */
-export function useWheelSideways(ref: RefObject<HTMLElement | null>): void {
-  useEffect(() => {
-    const el = ref.current;
+export function useWheelSideways(): (el: HTMLElement | null) => void {
+  const detach = useRef<(() => void) | null>(null);
+  return useCallback((el: HTMLElement | null) => {
+    detach.current?.();
+    detach.current = null;
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
       if (!isDesktop() || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
@@ -64,6 +67,6 @@ export function useWheelSideways(ref: RefObject<HTMLElement | null>): void {
       el.scrollLeft = next;
     };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [ref]);
+    detach.current = () => el.removeEventListener('wheel', onWheel);
+  }, []);
 }

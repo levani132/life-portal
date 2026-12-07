@@ -1684,3 +1684,15 @@ html[data-nav='none']::view-transition-new(*) {
     background-color: transparent;
   }
 }
+
+/*
+ * LP-265: over the rail's picture, muted and faint text had no contrast left wherever the picture
+ * is the same grey (owner, 2026-12-07: grey labels on a pale mountain in dark mode). There it is
+ * near full strength, with a soft shadow of the theme's own surface, so it reads on any wallpaper.
+ */
+.desk-rail[data-picture] :is(.text-ink-muted, .text-ink-faint) {
+  color: rgb(var(--ink) / 0.86);
+}
+.desk-rail[data-picture] :is(a, button, h2, p, span) {
+  text-shadow: 0 0 6px rgb(var(--surface) / 0.85), 0 1px 2px rgb(var(--surface) / 0.7);
+}

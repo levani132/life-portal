@@ -271,6 +271,9 @@ function FriendBalloons({
   const router = useRouter();
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // LP-265: no scrollbar on a desktop either; the mouse wheel moves the row sideways. Hooks
+  // before the early return below: after it, an account with no friends crashed the app.
+  const strip = useWheelSideways();
   if (!loading && !people?.length) return null;
   const open = async (person: SocialPerson) => {
     if (opening) return;
@@ -283,9 +286,6 @@ function FriendBalloons({
       setOpening(null);
     }
   };
-  // LP-265: no scrollbar on a desktop either; the mouse wheel moves the row sideways.
-  const strip = useRef<HTMLUListElement>(null);
-  useWheelSideways(strip);
   return (
     <div className="mb-2">
       <ul

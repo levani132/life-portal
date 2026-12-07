@@ -84,8 +84,9 @@ export function DesktopRail({
   return (
     <nav
       aria-label="Main navigation"
-      className="desk-rail fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col border-r border-border bg-surface px-4 pb-5 pt-7 desk:flex wide:w-[300px]"
+      className="desk-rail fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col border-r border-border bg-surface px-4 pb-5 pt-4 desk:flex wide:w-[300px]"
       data-nav="none"
+      {...(picture ? { 'data-picture': '' } : {})}
     >
       {/* LP-265 (owner, 2026-12-07, variant B): the wallpaper lives here on a desktop, the same on
           every page; the pages stay plain. A veil of the theme's own surface keeps the rail legible. */}
@@ -93,10 +94,11 @@ export function DesktopRail({
         <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element -- a preset or a signed link. */}
           <img src={picture} alt="" className="h-full w-full object-cover object-[50%_30%]" />
-          <span className="absolute inset-0 bg-gradient-to-b from-surface/45 via-surface/55 to-surface/80" />
+          <span className="absolute inset-0 bg-gradient-to-b from-surface/55 via-surface/65 to-surface/85" />
         </span>
       )}
-      <Link href="/" aria-label="LifePortal, Home" className="mb-6 flex h-10 shrink-0 items-center px-3">
+      {/* Owner, 2026-12-07: close to the top and to your profile, not floating between them. */}
+      <Link href="/" aria-label="LifePortal, Home" className="mb-2 flex h-10 shrink-0 items-center px-3">
         <span className="block">
           <Wordmark className="text-xl" plus={plus} />
         </span>
