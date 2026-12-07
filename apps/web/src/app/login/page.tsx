@@ -88,7 +88,7 @@ export default function LoginPage() {
           </p>
         )}
 
-        <form onSubmit={submit} className="card space-y-3 p-4 sm:space-y-4 sm:p-5">
+        <form onSubmit={submit} className="card space-y-2.5 p-4 sm:space-y-4 sm:p-5">
           {(canGoogle || canApple) && (
             <>
               {canApple && <AppleButton />}

@@ -114,12 +114,12 @@ const POINTS = [
 export function LandingIntro() {
   return (
     <section aria-label="About LifePortal" className="min-w-0">
-      <h1 className="text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.4rem]">
+      <h1 className="text-[2rem] font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.4rem]">
         Eat, train and share,
         <br />
         all in one place.
       </h1>
-      <p className="mt-2 max-w-md text-base text-ink-muted sm:mt-4">
+      <p className="mt-2 max-w-md text-sm text-ink-muted sm:mt-4 sm:text-base">
         LifePortal keeps your food, your training and your progress together, and lets you show friends the parts you choose.
       </p>
       {/* The collage shows on wide screens only; on a phone its margin alone made the sign-in page
@@ -142,7 +142,7 @@ export function LandingIntro() {
 /** The bar across the top of the public pages: the name, and the way in. */
 export function PublicHeader({ signIn = true }: { signIn?: boolean }) {
   return (
-    <header className="flex items-center justify-between gap-4 py-4">
+    <header className="flex items-center justify-between gap-4 py-3 sm:py-4">
       <Link href="/login" className="text-xl" aria-label="LifePortal">
         <Wordmark />
       </Link>
@@ -176,7 +176,7 @@ const LINKS = [
 /** The public pages and the way to reach us, one tap from the first screen. */
 export function LandingFooter() {
   return (
-    <footer className="border-t border-border py-4 text-xs text-ink-faint">
+    <footer className="border-t border-border py-3 text-xs text-ink-faint sm:py-4">
       <nav aria-label="About" className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {LINKS.map((link) => (
           <Link key={link.href} href={link.href} className="hover:text-ink hover:underline">

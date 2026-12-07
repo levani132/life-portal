@@ -39,6 +39,14 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
+      # LP-244: the runner's default sans font is DejaVu, much wider than an iPhone's, so lines wrapped
+      # that never wrap on a phone and the "fits without scrolling" checks failed only here. Inter is
+      # close to the phone's font, and is what these tests are written against.
+      - run: |
+          sudo apt-get install -y --no-install-recommends fonts-inter
+          mkdir -p ~/.config/fontconfig
+          printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias><alias><family>system-ui</family><prefer><family>Inter</family></prefer></alias></fontconfig>' > ~/.config/fontconfig/fonts.conf
+          fc-cache -f >/dev/null && fc-match sans-serif && fc-match system-ui
       - run: npm run build
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
