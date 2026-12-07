@@ -1,7 +1,8 @@
 /**
  * LP-74: the App Store product page's header (3840 × 1646): the name and line on the left, three
  * phone screens side by side on the right (never overlapping: a covered screen looks broken), all kept inside the middle so the search-results crop and
- * every orientation keep them. Made from the same raw screens as the screenshots.
+ * every orientation keep them. Made from the iPhone app's own screens (`raw-ios/`, see compose.mjs),
+ * all three free to use, so nothing here needs a Plus note.
  *
  *   npm i --no-save sharp && node e2e/store/header.mjs
  *
@@ -19,7 +20,7 @@ const W = 3840;
 const H = 1646;
 
 async function phone(file, PHONE_W = 520, maxHeight = 1100, RADIUS = 52) {
-  const screen = await sharp(join(here, 'raw', `${file}.png`)).resize(PHONE_W).toBuffer();
+  const screen = await sharp(join(here, 'raw-ios', `${file}.png`)).resize(PHONE_W).toBuffer();
   const { height } = await sharp(screen).metadata();
   const shown = Math.min(height, maxHeight);
   const cropped = await sharp(screen).extract({ left: 0, top: 0, width: PHONE_W, height: shown }).toBuffer();
@@ -38,7 +39,7 @@ const background = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="$
   <text x="400" y="990" font-family="Inter" font-weight="500" font-size="68" fill="#9AA3B2">Private until you share.</text>
 </svg>`);
 
-const [left, middle, right] = await Promise.all(['2-food', '1-home', '6-workout'].map((file) => phone(file)));
+const [left, middle, right] = await Promise.all(['food', 'home', 'workout'].map((file) => phone(file)));
 await sharp(background)
   // The text and the phones as one block with the same margin left and right (about 400 px), so
   // nothing leans and both crops keep it: 544 px per framed phone, 52 px between, the middle one higher.
@@ -64,7 +65,7 @@ const searchBackground = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" wi
   <text x="380" y="1420" font-family="Inter" font-weight="800" font-size="210" letter-spacing="-4" fill="#F4F5F8">one place</text>
   <text x="380" y="1580" font-family="Inter" font-weight="500" font-size="96" fill="#9AA3B2">Food, training, friends.</text>
 </svg>`);
-const [food, feed] = await Promise.all(['2-food', '1-home'].map((file) => phone(file, 700, 1640, 70)));
+const [food, feed] = await Promise.all(['food', 'home'].map((file) => phone(file, 700, 1640, 70)));
 await sharp(searchBackground)
   .composite([
     { input: food, left: 1988, top: 470 },

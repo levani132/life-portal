@@ -42,7 +42,7 @@ Plus (a sandbox purchase works with any sandbox Apple ID).
 > body weight. Everything is private until you choose to share it.
 >
 > FOOD
-> • Log meals fast: search, scan a barcode, or take a photo and let the AI suggest what is on the plate.
+> • Log meals fast: search, scan a barcode, or take a photo and let the AI suggest what is on the plate (a few photos a month are free, more with Plus).
 > • Calories and macros against your own targets, day by day.
 > • Your own foods and recipes, and meal plans you can follow.
 >
@@ -62,9 +62,27 @@ Plus (a sandbox purchase works with any sandbox Apple ID).
 >
 > AI COACH
 > • Ask about your day or say what you ate; the coach suggests what to log, and only your tap logs it.
+> • A few messages a month with the assistant coach are free. The head coach, shown in the screenshots, is part of LifePortal Plus.
 >
-> Free to use, with more AI in Plus. Your data is never sold and never used to train AI models.
-> Delete your account and everything in it at any time, in the app.
+> LIFEPORTAL PLUS
+> Tracking food, training and weight, posts, friends and messages are free. Plus is optional and adds more of the AI:
+> • A meal photo read for every meal, and nutrition labels read from a photo.
+> • The head coach as well as the assistant coach, with coach credits every month, and a coach that remembers what matters to you.
+> • More progress photo angles a day, lined up with your last photo and compared side by side.
+>
+> Your data is never sold and never used to train AI models. Delete your account and everything
+> in it at any time, in the app.
+
+From the version that sells Plus in the app, add these lines at the end (Apple asks a description
+of an auto-renewing subscription to say so and to link the terms; the price itself is shown by the
+store, so never write one here):
+
+> LifePortal Plus is a monthly or yearly subscription. It renews automatically until you cancel it
+> in your App Store subscriptions, at least a day before it renews.
+> Terms: https://lifeportal.one/terms · Privacy: https://lifeportal.one/privacy
+
+What the description says is free and what is Plus must match `/pricing` (its `ROWS`) and the AI
+settings; change them together.
 
 **Keywords** (100 characters, commas, no spaces needed; the name and subtitle already count):
 
@@ -77,8 +95,8 @@ address; `apps/web/src/app/support`).
 
 **Header** (Product Page Information → Header and Search Results; one image, cropped for search):
 `apps/mobile/assets/store/appstore-header-3840x1646.png` ("Life in one place", three screens side by side, none covering another), made
-by `node e2e/store/header.mjs` from the same raw screens; everything that matters is kept to the
-middle so both crops show it.
+by `node e2e/store/header.mjs` from the screenshots' own raw screens (food, home, workout: all
+free, so no Plus note is needed); everything that matters is kept to the middle so both crops show it.
 
 **Search results asset** (the same box, Search Results tab; 3840 × 2560, 3:2, shown small):
 `apps/mobile/assets/store/appstore-search-3840x2560.png`: the title large and two bigger phones,
@@ -89,8 +107,47 @@ Connect asks for: `apps/mobile/assets/store/appstore-screens/` (seven, 1206 × 2
 1320 × 2868 there), uploaded in their numbered order; Apple scales them for other iPhones. No iPad
 screenshots: the app is **iPhone only** (`TARGETED_DEVICE_FAMILY = 1` on every target, 2026-12-06),
 because its screens are made for phones and Apple lets iPad be added later but never removed once
-released. Made from the real app with a demo account, as the Play
-ones (`google-play.md`, "Graphics"): `node e2e/store/compose.mjs` writes both sizes.
+released.
+
+| # | File | Headline | Line under it |
+|---|---|---|---|
+| 1 | `1-food.png` | Log a meal in seconds | Search, scan a barcode or snap a photo |
+| 2 | `2-home.png` | Your day, in one place | Food, training and friends together |
+| 3 | `3-coach.png` | Ask your AI coach | The head coach, part of LifePortal Plus |
+| 4 | `4-workout.png` | Train with a plan | Sets, rest timer and records as you go |
+| 5 | `5-training.png` | Watch yourself get stronger | Records, levels and every workout |
+| 6 | `6-portal.png` | Your portal, your rules | Choose exactly what friends can see |
+| 7 | `7-post.png` | Share your wins | Post meals and workouts with friends |
+
+Two rules for these (guidelines 2.3.2 and 2.3.3): every screen is the iPhone app itself, and a
+screen that needs Plus says so on the image. Six are taken on a Free account (the header reads
+plain "LifePortal"); only the coach screen is taken with Plus, and its line names Plus.
+
+**Making them again.** The screens are the iPhone app on an iPhone 16 Pro Max simulator (light
+mode, status bar 9:41, full battery and signal: `xcrun simctl status_bar <device> override --time
+09:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3`), signed in to a
+made-up account on a **local** stack, never production:
+
+1. Start a local MongoDB and the built API on their own ports (the environment of
+   `e2e/playwright.config.ts`, plus any placeholder `ANTHROPIC_API_KEY` so the coach shows as
+   available).
+2. `LP_API=http://localhost:<port>/api LP_MONGO=mongodb://127.0.0.1:<port> LP_CREDS=<file>
+   node e2e/store/seed-local.mjs` fills it: three people, a food day, two weeks of workouts, one
+   workout in progress, posts, a chat. It refuses any address that is not this computer, and writes
+   the account's sign-in to `<file>`.
+3. `LP_NATIVE_API_URL=http://localhost:<port>/api npm run mobile:sync`, build the app for the
+   simulator and sign in. An unsigned simulator build forgets its session when it is closed, so
+   sign in once and leave it open.
+4. Take the workout screen first, run the seeder again with `finish` (ends the workout), then
+   food, home, training history, the portal and the post; run it with `plus` (Plus, the coach's
+   chat) and take the coach; `free` takes Plus away again. Save them to `e2e/store/raw-ios/` as
+   `food`, `home`, `coach`, `workout`, `training`, `portal`, `post` (`.png`, 1320 × 2868).
+5. `npm i --no-save sharp && node e2e/store/compose.mjs && node e2e/store/header.mjs` frames them
+   and makes the header and search image. Run `npm run mobile:sync` again without the variable so
+   the app points at production.
+
+The Play screenshots are a separate set made from the web app (`google-play.md`, "Graphics");
+`compose.mjs` writes each set whose raw screens are there.
 
 ## App Compliance
 
@@ -133,7 +190,11 @@ these be declared is LP-207.
   > that data to the named AI provider; accept it to continue. Apple Health is optional (You →
   > Settings → Apple Health). Delete account: Menu → Your data and account → Delete account.
   > Plus is not sold in this version (in-app purchase comes in a later version).
+  > The AI coach screenshot shows the head coach, which is part of Plus; its caption says so.
   > Deleting this account is fine to test; if you do, sign up with any address to continue.
+  In a version that sells Plus in the app, replace the "Plus is not sold" line with: "Plus is an
+  auto-renewing subscription (Menu → AI this month); the review account already has it, and a
+  sandbox purchase works with any sandbox Apple ID."
 - **Contact:** the owner's name, phone and email (only Apple sees them).
 
 ## App Privacy (the "nutrition label")

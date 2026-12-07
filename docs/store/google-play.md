@@ -93,6 +93,7 @@ Not collected for advertising or marketing; nothing is sold.
 
 **Full description** (up to 4,000 characters): the same text as the App Store's (`app-store.md`,
 "Description"), with the Apple Health line reading "Works with Health Connect". Keep the two the same.
+The subscription lines at its end say "Google Play subscriptions" instead of "App Store subscriptions".
 
 **Graphics:**
 - App icon: `apps/mobile/assets/store/play-icon-512.png` (512 × 512, full square: Play rounds it).
@@ -102,7 +103,7 @@ Not collected for advertising or marketing; nothing is sold.
   build the web app and API as for the screen tests, then
   `E2E_MONGODB_URI=… npx playwright test -c e2e/store/playwright.config.ts --trace off` (the raw
   phone screens, `e2e/store/store-shots.spec.ts`) and `npm i --no-save sharp && node e2e/store/compose.mjs`
-  (the framed images; headlines in `SHOTS`). Run both again when the screens change.
+  (the framed images; headlines in `PLAY_SHOTS`). Run both again when the screens change.
 
 ## Releasing
 
