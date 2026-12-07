@@ -428,9 +428,9 @@ function Portal({ children }: { children: ReactNode }) {
       </nav>
       {/* Always in the tree (the shell's tree never changes shape); open only after a long press. */}
       <IdentityFolder from={choosingIdentity} onClose={() => setChoosingIdentity(null)} />
-      {/* Spec 049: the team reports bugs from anywhere (Menu, the board, a shake). Always in the
-          tree; it renders nothing for anyone else. */}
-      <BugReporter enabled={isTeam(portal.data.cohort) && !isPage} />
+      {/* LP-256: everyone reports a problem from anywhere (Menu, a shake; the team also from the
+          board). Always in the tree. The team's reports go to the board, everyone else's to the inbox. */}
+      <BugReporter enabled team={isTeam(portal.data.cohort) && !isPage} />
     </div>
   );
 }

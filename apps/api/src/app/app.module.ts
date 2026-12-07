@@ -11,6 +11,7 @@ import { ActingGuard, PagesModule } from '../pages/pages.module';
 import { FollowsModule } from '../follows/follows.module';
 import { ImageCheckModule } from '../moderation/image-checker';
 import { ErrorsModule } from '../errors/errors.module';
+import { FeedbackModule } from '../feedback/feedback.module';
 import { RoadmapModule } from '../roadmap/roadmap.module';
 import { TeamModule } from '../team/team.module';
 import { ThemesModule } from '../themes/themes.module';
@@ -100,6 +101,7 @@ import { LiveModule } from '../live/live';
     RoadmapModule,
     TeamModule,
     ErrorsModule,
+    FeedbackModule,
     AccountModule,
     UsageModule,
     PagesModule,

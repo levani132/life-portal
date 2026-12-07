@@ -15,6 +15,8 @@ export interface NativeChromePlugin {
   /** The web-app copy built into the app, if the build wrote one. */
   builtInBundle(): Promise<{ id?: string }>;
   addListener(event: 'tabBarTap' | 'tabBarDoubleTap' | 'buttonTap', listener: (data: { id: string }) => void): Promise<PluginListenerHandle>;
+  /** LP-256: the phone was shaken (UIKit's shake gesture; no motion permission). */
+  addListener(event: 'shake', listener: () => void): Promise<PluginListenerHandle>;
   addListener(event: 'tabBarLongPress', listener: (data: { id: string; x: number; y: number; width: number; height: number }) => void): Promise<PluginListenerHandle>;
 }
 

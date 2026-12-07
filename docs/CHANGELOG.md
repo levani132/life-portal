@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Everyone can report a problem
+
+- Shake your phone (or Menu → Report a problem) to tell us what is wrong or annoying, or to send an
+  idea. Home says so once. Shaking can be turned off in the report sheet. In the iPhone app the
+  shake needs the next app version.
+
 ## 2026-12-07: A page for trainers and coaches
 
 - lifeportal.one/for-trainers explains what a trainer gets: a page for the business, a library of

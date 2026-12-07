@@ -4023,3 +4023,13 @@ reused for everyone after, so nothing is posted that was not sent. The chat draw
 with the feed's own card, read again for the viewer each time, so Copy and Save work there and a
 deleted or narrowed post still disappears.
 
+## 2026-12-07: Reports from everyone go to an inbox, not the board (LP-256)
+
+The owner wants everyone to report problems, the bad ones most of all. Strangers' reports go to a
+feedback inbox only the developer reads, never straight onto the team board: the board is the
+team's plan, and a public form writing tasks into it would fill it with duplicates and noise (and
+anyone could script it). The developer turns a report into a task with one tap. The shake is on by
+default; on iPhone it is UIKit's shake gesture, because the web's motion events need a permission
+prompt there, and a feature that asks for motion access on first launch would be asked about
+before anyone knew what it was for.
+

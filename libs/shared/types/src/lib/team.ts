@@ -177,3 +177,23 @@ export interface EpicProgress {
   testing: number;
   inProgress: number;
 }
+
+/** LP-256: what someone sends from "Report a problem" (the shake or Menu). */
+export const FEEDBACK_KINDS = ['problem', 'idea'] as const;
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+export const FEEDBACK_MAX_LENGTH = 2000;
+/** How many reports one person can send in a day: plenty for honest use, a stop for a script. */
+export const FEEDBACK_PER_DAY = 20;
+
+/** One report, as the developer reads it in the feedback inbox. */
+export interface FeedbackItem {
+  id: string;
+  kind: FeedbackKind;
+  text: string;
+  context?: BugContext;
+  from: { userId: string; name?: string };
+  createdAt: string;
+  seenAt?: string;
+  /** The board task made from it. */
+  taskRef?: string;
+}

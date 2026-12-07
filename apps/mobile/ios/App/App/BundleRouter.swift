@@ -61,6 +61,13 @@ class MainViewController: CAPBridgeViewController {
         webView?.allowsBackForwardNavigationGestures = true
     }
 
+    /// LP-256: shaking the phone opens "Report a problem". UIKit's own shake gesture needs no
+    /// motion permission (the web's devicemotion does on iOS); NativeChromePlugin passes it on.
+    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        if motion == .motionShake { NotificationCenter.default.post(name: .lpShake, object: nil) }
+        super.motionEnded(motion, with: event)
+    }
+
     /// LP-139: the app's own plugins (sign-in sheets), beside the ones `cap sync` lists.
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LpAuthPlugin())

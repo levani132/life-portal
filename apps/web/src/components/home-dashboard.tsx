@@ -1,5 +1,6 @@
 'use client';
 
+import { ReportTip } from './bug-report';
 import { PostDrafts } from './post-drafts';
 import clsx from 'clsx';
 import Link from 'next/link';
@@ -260,6 +261,8 @@ export function Dashboard() {
             : undefined
         }
       >
+      {/* LP-256: once, that anyone can report a problem (shake or Menu). */}
+      {!isPage && <ReportTip />}
       {/* Spec 032: posts written offline, before they are published. */}
       {canReadPosts && <PostDrafts />}
       {canReadPosts && portal.data?.access.forYou && <HomeFeed />}

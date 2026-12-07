@@ -1,3 +1,5 @@
+import { nativePluginAvailable } from './native';
+
 /**
  * Spec 049: the developer and the accounts in the team group see the team's screens: the board,
  * the roadmap, the error log and sync health. Moderation and people administration stay the
@@ -19,5 +21,26 @@ export function openBugReport(from?: BugReportFrom | unknown) {
   window.dispatchEvent(new CustomEvent<BugReportFrom>(REPORT_BUG_EVENT, { detail }));
 }
 
-/** Whether shaking the phone opens the bug report, on this device. */
-export const SHAKE_KEY = 'lp.team.shake';
+/**
+ * LP-256: whether shaking the phone opens "Report a problem", on this device: on unless the
+ * person turned it off, except where the browser must ask for motion access first (Safari on an
+ * iPhone, outside the app), where it waits for the switch.
+ */
+export const SHAKE_KEY = 'lp.shake';
+export function shakeAllowed(): boolean {
+  try {
+    const stored = window.localStorage.getItem(SHAKE_KEY);
+    if (stored) return stored === 'on';
+  } catch {
+    /* no storage: the default */
+  }
+  const motion = typeof DeviceMotionEvent !== 'undefined' ? (DeviceMotionEvent as unknown as { requestPermission?: unknown }) : undefined;
+  return nativePluginAvailable('NativeChrome') || typeof motion?.requestPermission !== 'function';
+}
+export function setShakeAllowed(on: boolean) {
+  try {
+    window.localStorage.setItem(SHAKE_KEY, on ? 'on' : 'off');
+  } catch {
+    /* on or off for this visit only */
+  }
+}

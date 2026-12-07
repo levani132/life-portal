@@ -18,8 +18,7 @@ import {
   KanbanSquare,
   BarChart3,
   Database,
-  BadgeCheck,
-} from 'lucide-react';
+  BadgeCheck, MessageSquareWarning } from 'lucide-react';
 import { MODULES, type MyPlan, type PortalState } from '@life-portal/shared-types';
 import { todayLocal } from '../lib/local-day';
 import { PlusInvite } from './plus-invite';
@@ -67,6 +66,8 @@ export function MenuContent() {
         { href: '/settings', label: 'Settings', icon: Settings },
         { href: '/settings/modules', label: 'Manage modules', icon: Layers },
         { href: '/setup', label: data?.setupCompleted ? 'Revisit setup' : 'Continue setup', icon: Sparkles },
+        // LP-256: for everyone, and by shaking the phone. The team's reports go to the board.
+        { href: '#report-bug', label: 'Report a problem', icon: Bug, onClick: () => openBugReport() },
       ],
     },
     {
@@ -96,8 +97,6 @@ export function MenuContent() {
               { href: '/settings/roadmap', label: 'Roadmap', icon: Map },
               { href: '/settings/errors', label: 'Errors', icon: Bug },
               { href: '/settings/sync-health', label: 'Sync health', icon: Flag },
-              // The team reports a bug from here too (and by shaking the phone).
-              { href: '#report-bug', label: 'Report a bug', icon: Bug, onClick: () => openBugReport() },
             ],
           },
         ]
@@ -111,6 +110,8 @@ export function MenuContent() {
               { href: '/settings/people', label: 'People', icon: Users },
               { href: '/settings/access', label: 'Feature access', icon: Flag },
               { href: '/settings/numbers', label: 'Numbers', icon: BarChart3 },
+              // LP-256: what members reported (the shake or Menu).
+              { href: '/settings/feedback', label: 'Feedback inbox', icon: MessageSquareWarning },
               ...(data?.access.foodPosts && data.access.social && data.access.nutrition
                 ? [
                     { href: '/settings/reports', label: 'Review queue', icon: Flag },

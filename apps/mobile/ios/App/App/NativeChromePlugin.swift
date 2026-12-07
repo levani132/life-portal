@@ -21,6 +21,13 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "showActions", returnType: CAPPluginReturnPromise),
     ]
 
+    /// LP-256: the phone was shaken (MainViewController hears it): the web opens "Report a problem".
+    override public func load() {
+        NotificationCenter.default.addObserver(forName: .lpShake, object: nil, queue: .main) { [weak self] _ in
+            self?.notifyListeners("shake", data: [:])
+        }
+    }
+
     /// An iOS action sheet (the "…" menus): `items` [{id, label, destructive, checked, disabled}],
     /// an optional `title`. Resolves `{id}` for the choice, `{}` when cancelled.
     @objc func showActions(_ call: CAPPluginCall) {
@@ -826,3 +833,9 @@ final class LpButtonLayer: UIView {
         return view
     }
 }
+
+extension Notification.Name {
+    /// LP-256: posted by MainViewController when the phone is shaken.
+    static let lpShake = Notification.Name("one.lifeportal.shake")
+}
+
