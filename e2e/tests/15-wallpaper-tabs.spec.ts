@@ -29,6 +29,9 @@ test('one wallpaper sits behind every tab and is already showing when a tab open
     await tab(name).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.locator('html')).toHaveAttribute('data-wallpaper', 'band');
+    // The header's buttons get glass discs over a wallpaper; the wordmark never does.
+    const wordmark = page.locator('.portal-header [data-wordmark]').filter({ visible: true }).first();
+    expect(await wordmark.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
     await snap(page, shot);
     await page.emulateMedia({ colorScheme: 'dark' });
     await snap(page, `${shot}-dark`);

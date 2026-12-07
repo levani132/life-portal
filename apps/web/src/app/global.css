@@ -1118,7 +1118,9 @@ html[data-wallpaper] .wallpaper-glass {
  * Over a wallpaper the header's controls sit on whatever colour the picture has at the top, so
  * each gets its own glass disc, like the portal's own buttons; the name gets a soft shadow.
  */
-html[data-wallpaper] .portal-header .header-row :is(a, button):not([aria-label="Home"]) {
+/* The wordmark is marked by `data-wordmark`, never by its spoken name, so renaming it for screen
+   readers cannot give it a disc (it did: LP-207 renamed it, and the logo sat in a dark pill). */
+html[data-wallpaper] .portal-header .header-row :is(a, button):not([data-wordmark]) {
   border-radius: 9999px;
   background-color: rgb(var(--surface) / 0.55);
   color: rgb(var(--ink));
