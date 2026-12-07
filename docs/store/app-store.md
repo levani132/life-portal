@@ -9,8 +9,8 @@ owner); app record "LifePortal: Life in One Place", bundle id `one.lifeportal.ap
 
 | Field | Answer |
 |---|---|
-| Name (30) | `LifePortal: Life in One Place` ("LifePortal" alone is taken in the store; the home screen still says LifePortal) |
-| Subtitle (30) | `Food, training and friends` |
+| Name (30) | `LifePortal: Calorie & Gym Log` (LP-254, owner's US positioning 2026-12-07; was `LifePortal: Life in One Place`. "LifePortal" alone is taken in the store; the home screen still says LifePortal. The name and subtitle carry the words people search for; the tagline is too long for either) |
+| Subtitle (30) | `Social media for a healthy you` (was `Food, training and friends`) |
 | Primary category | Health & Fitness |
 | Secondary category | Social Networking |
 | Content rights | Does not contain third-party content it lacks rights to. (Foods from Open Food Facts are ODbL and attributed; posts are the members' own.) |
@@ -30,16 +30,23 @@ Pricing link of the legal pages (`data-web-only`). Do not mention web prices or 
 the listing either. The review notes say the review account already has Plus (a sandbox purchase
 works with any sandbox Apple ID).
 
-## Version information (1.0)
+## Version information
+
+The listing is written for the US (LP-254) around the tagline **"Social media that makes you
+healthier."** (owner, 2026-12-07; the brand doc). A new name and subtitle take effect with the next
+version submitted; the promotional text can change at any time. Never mention a country.
 
 **Promotional text** (170, can change any time without a review):
 
-> New: challenges with friends. Race, survive or reach a team goal on protein, logging, workouts or a calorie deficit, scored on each person's own targets.
+> Social media that makes you healthier. Log meals by photo or barcode, follow your training plan, and share your progress with friends who keep you going.
 
 **Description** (4,000):
 
-> LifePortal is one private place for the things you track: what you eat, how you train and your
-> body weight. Everything is private until you choose to share it.
+> Social media that makes you healthier.
+>
+> Most social apps are built to keep you scrolling. LifePortal is a social network for healthy
+> living: you log what you eat and how you train, share the parts you choose with friends, and
+> see their meals, workouts and progress instead of junk. Everything is private until you share it.
 >
 > FOOD
 > • Log meals fast: search, scan a barcode, or take a photo and let the AI suggest what is on the plate (a few photos a month are free, more with Plus).
@@ -51,11 +58,6 @@ works with any sandbox Apple ID).
 > • Rest timer on the lock screen, history as a list, tiles or calendar, and progress photos only you can see.
 > • Works with Apple Health: steps and active energy adjust your food targets; workouts and weigh-ins can be saved there.
 >
-> YOUR PORTAL
-> • A home screen made of widgets for the parts of your life you track, with your own wallpaper.
-> • Home screen and lock screen widgets for today's food and your next workout.
-> • Choose exactly what friends may see.
->
 > FRIENDS
 > • Post a meal or a workout, comment, message friends, follow pages for ideas.
 > • Group chats and challenges: a race, survival or a team goal, each person scored on their own targets. Friends see a tick per day, never what you ate.
@@ -63,6 +65,11 @@ works with any sandbox Apple ID).
 > AI COACH
 > • Ask about your day or say what you ate; the coach suggests what to log, and only your tap logs it.
 > • A few messages a month with the assistant coach are free. The head coach, shown in the screenshots, is part of LifePortal Plus.
+>
+> YOUR PORTAL
+> • A home screen made of widgets for the parts of your life you track, with your own wallpaper.
+> • Home screen and lock screen widgets for today's food and your next workout.
+> • Choose exactly what friends may see.
 >
 > LIFEPORTAL PLUS
 > Tracking food, training and weight, posts, friends and messages are free. Plus is optional and adds more of the AI:
@@ -84,7 +91,10 @@ settings; change them together.
 
 **Keywords** (100 characters, commas, no spaces needed; the name and subtitle already count):
 
-> calorie,counter,macro,protein,diet,meal,nutrition,workout,gym,log,tracker,weight,fitness,habit
+> counter,macro,protein,tracker,workout,planner,diet,meal,nutrition,fitness,weight,coach,ai,food,habit
+
+No word from the name or subtitle (calorie, gym, log, social, media, healthy) is repeated: Apple
+already indexes those, so a repeat wastes characters. Singular forms only; Apple matches plurals.
 
 **Support URL:** `https://lifeportal.one/support` (public: the common questions and the support
 address; `apps/web/src/app/support`).

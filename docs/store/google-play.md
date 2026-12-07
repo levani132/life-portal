@@ -8,7 +8,7 @@ organisation account (IE Ani Beroshvili's D-U-N-S, developer name "LifePortal"),
 
 | Field | Answer |
 |---|---|
-| App name | `LifePortal: Life in One Place` (as on the App Store, owner 2026-12-05; up to 30 characters) |
+| App name | `LifePortal: Calorie & Gym Log` (as on the App Store, LP-254, 2026-12-07; was `LifePortal: Life in One Place`; up to 30 characters) |
 | Default language | English (United States) |
 | App or game | App |
 | Free or paid | **Free** (Plus is an in-app subscription; a free app can never become paid, a paid one never free) |
@@ -89,7 +89,9 @@ Not collected for advertising or marketing; nothing is sold.
 
 **Short description** (up to 80 characters):
 
-> Log food and workouts, see your progress, and share it with friends.
+> Social media that makes you healthier: log food and workouts, share with friends
+
+(80 characters exactly; the tagline, owner 2026-12-07, LP-254.)
 
 **Full description** (up to 4,000 characters). Not the App Store's text: **Plus cannot be sold
 on Android** (Google Play does not pay out to a developer in Georgia, owner, 2026-12-07), and
@@ -97,8 +99,11 @@ Play's payments policy forbids pointing to another way to buy, so the Play listi
 Plus at all and describes only what a Free account gets. If Plus is ever sold on Android, go back
 to the App Store's text with "Google Play subscriptions" in its last lines.
 
-> LifePortal is one private place for the things you track: what you eat, how you train and your
-> body weight. Everything is private until you choose to share it.
+> Social media that makes you healthier.
+>
+> Most social apps are built to keep you scrolling. LifePortal is a social network for healthy
+> living: you log what you eat and how you train, share the parts you choose with friends, and
+> see their meals, workouts and progress instead of junk. Everything is private until you share it.
 >
 > FOOD
 > • Log meals fast: search, scan a barcode, or take a photo and let the AI suggest what is on the plate (a few photos a month).
