@@ -1,5 +1,5 @@
 import { HealthService } from './health.service';
-import { activityTargets, applyPlanTargets, combinePlanRules, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
+import { activityTargets, applyPlanTargets, cleanBrand, combinePlanRules, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
 import type { PlanRule, WidgetQuickFood } from '@life-portal/shared-types';
 
 /** The fields of a followed meal plan these targets read. */
@@ -77,7 +77,7 @@ import {
 } from '@life-portal/shared-domain';
 import { BrandsService } from './brands';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
-import { WorldFoodsService } from './world-foods';
+import { WorldFoodsService, displayName } from './world-foods';
 import {
   CheatMeal,
   Food,
@@ -503,7 +503,7 @@ export class NutritionService {
     const row = await this.world.get(worldId);
     const source = row.source === 'usda' ? 'usda' : 'openfoodfacts';
     const existing = await this.foods.findOne({ userId, source, sourceRef: row.ref, archived: false });
-    const doc = existing ?? (await this.createFromLookup(userId, { ...row, code: row.ref } as unknown as FoodLookupResult, row.source));
+    const doc = existing ?? (await this.createFromLookup(userId, { ...row, name: displayName(row), brand: cleanBrand(row.brand), code: row.ref } as unknown as FoodLookupResult, row.source));
     if (!existing) {
       await this.world.used(worldId);
       // The product's photo becomes the food's own copy, deleted with it like any food photo.

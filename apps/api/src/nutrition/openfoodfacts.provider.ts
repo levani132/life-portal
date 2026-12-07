@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { cleanBrand } from '@life-portal/shared-domain';
 import type { FoodLookupResult, FoodUnit } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
 
@@ -254,7 +255,9 @@ export class OpenFoodFactsProvider {
       : typeof product.brands === 'string'
         ? product.brands.split(',')[0]?.trim()
         : undefined;
-    if (brand) result.brand = brand;
+    // LP-261: Open Food Facts sometimes answers with its own tags ("xx:galicia").
+    const clean = cleanBrand(brand);
+    if (clean) result.brand = clean;
     if (servingSize != null) result.servingSize = servingSize;
     if (energy != null) result.energyKcalPer100 = Math.round(energy);
     const protein = mg('proteins_100g');

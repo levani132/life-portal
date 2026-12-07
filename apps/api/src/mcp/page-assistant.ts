@@ -41,6 +41,7 @@ import { FollowsService } from '../follows/follows.module';
 import { MediaService } from '../media/media.service';
 import { MessagesService } from '../messages/messages.service';
 import { MealPlansService } from '../nutrition/meal-plans';
+import { WorldFoodsService } from '../nutrition/world-foods';
 import { NutritionService } from '../nutrition/nutrition.service';
 import { PagesService } from '../pages/pages.module';
 import { ForYouService } from '../posts/for-you.service';
@@ -182,6 +183,7 @@ export class PageAssistantService {
     @InjectModel(PageScheduledAction.name) private readonly scheduledActions: Model<PageScheduledAction>,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly insights: PageInsightsService,
+    private readonly world: WorldFoodsService,
   ) {}
 
   // ------------------------------------------------------------------ caps and the log
@@ -757,6 +759,24 @@ export class PageAssistantService {
           await this.access.require(personId, 'nutrition');
           const food = await this.nutrition.addWorldFood(personId, String(args['worldId']));
           return { id: food.id, name: food.name, unit: food.unit, servingSize: food.servingSize, perServing: food.perServing };
+        },
+      },
+      {
+        name: 'list_catalogue_foods_without_photos',
+        description:
+          'Only for the app’s owner (LP-261): the most added basic foods in the world database that still have no photo, most added first. Give the common ones a photo with curate_catalogue_food, so people see which entry is the usual one.',
+        shape: { limit: z.number().int().min(1).max(100).optional() },
+        run: (personId, args) => this.world.needingPhotos(personId, Number(args['limit'] ?? 30)),
+      },
+      {
+        name: 'curate_catalogue_food',
+        description:
+          'Only for the app’s owner (LP-261): improve a world database food (a worldId). name: what people call it ("Mashed potatoes"); checked: true when its figures are right, so it shows with the basic foods; photoUrl: an https address of a JPEG whose licence allows use in an app (public domain, CC0, Pexels or Unsplash licence, or CC BY with photoCredit), which the server fetches once and keeps; photoCredit: the author and licence when the licence asks for credit. Never a photo of a branded product for a basic food, and never one without a licence that allows it.',
+        shape: { worldId: id, name: z.string().max(120).optional(), checked: z.boolean().optional(), photoUrl: z.string().url().max(2000).optional(), photoCredit: z.string().max(200).optional() },
+        run: async (personId, args) => {
+          const { worldId, ...change } = args as { worldId: string; name?: string; checked?: boolean; photoUrl?: string; photoCredit?: string };
+          const result = await this.world.curate(personId, worldId, change);
+          return { worldId: result.worldId, name: result.name, checked: !!result.verified, hasPhoto: !!result.imageUrl, attribution: result.attribution };
         },
       },
       {

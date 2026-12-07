@@ -259,8 +259,9 @@ gracefully).
 `world_foods` (`world-foods.ts`) is one shared catalogue with **no `userId`**, like Training's
 catalogue, so it cannot use `OwnedCrudService`. A row is `source` (`off` or `usda`) + `ref` (unique
 together), an optional `barcode`, name, brand, unit, serving, the per-100 facts, `attribution`,
-`words` (lower-cased, accent-free words of name and brand: a search matches the start of each,
-`$all` over an index) and `uses` (how many times anyone added it: a count, never who). Only rows
+`words` (lower-cased, accent-free words of name, brand and `curatedName`: a search matches the
+start of each, over an index), `curatedName`, `checked` and `photoCredit` (LP-261, the
+developer's) and `uses` (how many times anyone added it: a count, never who). Only rows
 with a calorie figure are kept.
 
 - **It grows with use.** Every Open Food Facts product a search or a scan returns is upserted
@@ -285,13 +286,46 @@ with a calorie figure are kept.
   `image`. Results carry only our signed link, never Open Food Facts' address, so a phone never
   loads anything from there. A search waits up to 1.5 s for photos it is fetching for the first
   time; a failed one is tried again after a week. Adding the product copies the photo into the
-  food's own (`foods/<userId>/…`, deleted with the food or the account). USDA foods have no photos:
-  they show the food tile (an icon from the name, tinted by the macros) like any food without one.
+  food's own (`foods/<userId>/…`, deleted with the food or the account). USDA foods have no photos until the developer gives one (LP-261, below):
+  without one they show the food tile (an icon from the name, tinted by the macros) like any food without one.
 - On the web the log sheet's food search shows "World database" results under the person's own
   foods from three letters (400 ms debounce, online only, nothing kept on the device); products
   they already added show as their own food. Assistants: `search_food_catalogue`,
   `add_catalogue_food`, `add_page_catalogue_food`.
 - Past a threshold of people the plan is to buy a commercial database (owner, 2026-11-29).
+
+### Search that finds what was meant (LP-261)
+
+Owner, 2026-12-07, after "puree" answered "Pure Fruit Puree" and three plain "Puree"s: the order
+and the rules are `rankFoods()` (`libs/shared/domain/src/lib/food-search.ts`, pure, tested), used
+for the catalogue, for Open Food Facts' live answers and (matching only) for the person's own foods.
+
+- **Every word, any order, with synonyms.** `queryTerms()` gives each typed word its alternatives
+  from `FOOD_SYNONYMS` (puree/mashed/mash, yoghurt/yogurt, courgette/zucchini…); each must start a
+  word of the name or brand. Mongo gets one `$in` of prefix regexes per word (inside the index's
+  bounds). Open Food Facts' own search is loose, so its answers pass the same filter.
+- **Order:** basic foods (USDA, or `checked` by the developer) first, read in their own query so
+  popular products never crowd them out; then every word in the name itself, exact words, short
+  names, what people add most (`uses`), a photo, a brand.
+- **Left out:** numbers that cannot be right (`kcalLooksWrong()`: calories over 950 a 100, or far
+  from 4/4/9 kcal a gram of protein, carbs and fat; looser than the form's
+  `macroEnergyMismatch()` warning), and the same name, brand and calories twice.
+- **Clean names.** `cleanBrand()` drops Open Food Facts' tags (`xx:galicia` → Galicia) and keeps
+  the first of several brands, on the way in and on read for rows kept before. A USDA description
+  is shown as people say it (`friendlyFoodName()`: "Potatoes, mashed, …" → "Mashed potatoes (…)");
+  `displayName()` prefers the developer's `curatedName`. Adding a food uses the shown name.
+- **`verified`** on a result: basic or checked figures, shown with a ✓ and a "Checked only" switch
+  in the log sheet. Rows show calories per the product's own serving when it has one.
+- **Photos for common foods.** Basic foods have no photos, so the developer gives the most added
+  ones a photo: Menu → Team integrations → World food database → Photos for common foods
+  (`GET /nutrition/world/curate`), or the connector's `list_catalogue_foods_without_photos` and
+  `curate_catalogue_food` (owner only). `PATCH /nutrition/world/:id` takes `name`, `checked`,
+  `photoUrl` (https, fetched once by `storeWorldFoodPhoto`, a cleaned JPEG) and `photoCredit`
+  (appended to the attribution as "Photo: …"). Only photos whose licence allows use in an app:
+  public domain, CC0, Pexels or Unsplash licence, or CC BY with its credit. A photo then marks the
+  usual entry in search.
+- Tests: `food-search.spec.ts`, `integration/world-foods.integration.ts` (LP-261 cases),
+  `integration/page-assistant.integration.ts` (the two tools).
 
 ## The Food camera (spec 051)
 

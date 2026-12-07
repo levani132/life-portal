@@ -93,21 +93,24 @@ test('finds a food in the world database, adds it and logs it (spec 050)', async
     })),
   );
 
+  // LP-261: a USDA description is shown as people say it.
+  const shown = `${word.charAt(0).toUpperCase()}${word.slice(1)} oats (raw)`;
   await signIn(page, ana);
   await page.goto('/nutrition');
   await page.getByRole('button', { name: 'Log food' }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: 'Search foods' }).fill(`${word} oat`);
   const world = dialog.getByTestId('world-foods');
-  await expect(world.getByRole('button', { name: new RegExp(`Add ${word} oats, raw`) })).toBeVisible();
+  const pattern = new RegExp(`Add ${shown.replace(/[()]/g, '\\$&')}`);
+  await expect(world.getByRole('button', { name: pattern })).toBeVisible();
   await snap(page, '02-world-search');
-  await world.getByRole('button', { name: new RegExp(`Add ${word} oats, raw`) }).click();
-  await expect(dialog.getByRole('button', { name: new RegExp(`Food: ${word} oats, raw`) })).toBeVisible();
+  await world.getByRole('button', { name: pattern }).click();
+  await expect(dialog.getByRole('button', { name: `Food: ${shown}. Change` })).toBeVisible();
   await dialog.getByRole('button', { name: 'Record meal' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(`${word} oats, raw`).first()).toBeVisible();
+  await expect(page.getByText(shown).first()).toBeVisible();
   const foods = await call<{ name: string; source: string }[]>(ana, 'GET', '/nutrition/foods');
-  expect(foods.find((row) => row.name === `${word} oats, raw`)?.source).toBe('usda');
+  expect(foods.find((row) => row.name === shown)?.source).toBe('usda');
 });
 
 /** LP-225: a food made from the log sheet is the one chosen, amount ready, with no extra taps. */

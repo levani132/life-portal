@@ -4044,3 +4044,13 @@ anyone. The arrival is sent once after sign-in and kept only for an account minu
 covers email, Google and Apple sign-ups the same way; the Google and Apple redirects hold it in the
 tab's session storage for the few seconds they take.
 
+
+## 2026-12-07: food search ranks basic foods first and hides impossible numbers (LP-261)
+
+The owner searched "puree" and got "Pure Fruit Puree", three plain "Puree"s and a 540 kcal potato
+purée. Lose It's data is no better, but its list reads better. We now require every typed word
+(with synonyms) in both our catalogue and Open Food Facts' loose answers, show basic foods first,
+and leave out results whose calories cannot come from their protein, carbs and fat. Hiding rather
+than flagging: a person picking from a list cannot judge it, and the packet is still there to type
+from. Photos for basic foods come from the developer's curation, one by one, only with a licence
+that allows it, because neither free database has them; a photo then marks the usual entry.

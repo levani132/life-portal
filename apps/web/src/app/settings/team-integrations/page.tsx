@@ -242,6 +242,74 @@ function WorldFoodsCard() {
           {usda.status === 'idle' ? 'Import USDA foods' : usda.status === 'done' ? 'Import again' : 'Carry on'}
         </button>
       </div>
+      <FoodPhotos />
     </section>
+  );
+}
+
+interface NeedingPhoto {
+  worldId: string;
+  name: string;
+  sourceName: string;
+  uses: number;
+}
+
+/**
+ * LP-261: the most added basic foods without a photo. A photo marks the usual entry in search, so
+ * the common ones come first. Paste the https address of a JPEG whose licence allows it (public
+ * domain, CC0, Pexels, Unsplash, or CC BY with its credit); the server fetches it once and keeps a
+ * cleaned copy. The connector's curate_catalogue_food does the same for an assistant.
+ */
+function FoodPhotos() {
+  const list = useApi<NeedingPhoto[]>('/nutrition/world/curate');
+  const [open, setOpen] = useState(false);
+  if (!list.data?.length) return null;
+  return (
+    <div className="border-t border-border pt-3">
+      <button type="button" className="text-sm font-medium text-accent" onClick={() => setOpen((on) => !on)} aria-expanded={open}>
+        Photos for common foods · {list.data.length} waiting
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-3">
+          {list.data.map((row) => (
+            <FoodPhotoRow key={row.worldId} row={row} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function FoodPhotoRow({ row }: { row: NeedingPhoto }) {
+  const action = useAction();
+  const [name, setName] = useState(row.name);
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoCredit, setPhotoCredit] = useState('');
+  return (
+    <li className="space-y-1.5 rounded-xl border border-border p-3 text-sm">
+      <p className="text-xs text-ink-faint">
+        {row.sourceName} · added {row.uses}×
+      </p>
+      <Input aria-label="Name people say" value={name} onChange={(event) => setName(event.target.value)} />
+      <Input aria-label="Photo address" placeholder="https://… .jpg" value={photoUrl} onChange={(event) => setPhotoUrl(event.target.value)} />
+      <Input aria-label="Photo credit" placeholder="Credit, when the licence asks (author, licence)" value={photoCredit} onChange={(event) => setPhotoCredit(event.target.value)} />
+      {action.error && <ErrorNote message={action.error} />}
+      <button
+        type="button"
+        className="btn-primary"
+        disabled={action.pending || (!photoUrl.trim() && name.trim() === row.name)}
+        onClick={() =>
+          void action.run(async () => {
+            await api.patch(`/nutrition/world/${row.worldId}`, {
+              ...(name.trim() !== row.name ? { name: name.trim() } : {}),
+              ...(photoUrl.trim() ? { photoUrl: photoUrl.trim(), photoCredit: photoCredit.trim() } : {}),
+            });
+            await revalidate('/nutrition/world/curate');
+          })
+        }
+      >
+        Save
+      </button>
+    </li>
   );
 }

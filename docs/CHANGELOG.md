@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Food search finds what you meant
+
+- Searching foods now needs every word you type, in any order, and knows that puree is mashed,
+  yoghurt is yogurt and so on: "puree potato" finds mashed potatoes first. Basic foods come first,
+  marked ✓, with a "Checked only" switch; brands read properly; entries whose numbers cannot be
+  right are left out, and the same food shows once. Calories show per the product's serving.
+- In "Add a food", tap a result to check its numbers first, or + to add it.
+
 ## 2026-12-07: Shaking to report works
 
 - In the iPhone app shaking opens Report a problem on every screen, even before the next app

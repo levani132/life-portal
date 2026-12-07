@@ -533,6 +533,8 @@ export interface FoodLookupResult {
   worldId?: string;
   /** Where the catalogue got it: Open Food Facts (packaged) or USDA (basic foods). */
   worldSource?: WorldFoodSource;
+  /** LP-261: checked figures (a basic USDA food), not crowd-sourced ones. */
+  verified?: boolean;
 }
 
 export interface FoodLookupStatus {

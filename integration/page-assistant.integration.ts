@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import type { AssistantActivity, AssistantUpcoming, MyPages, PageSummary } from '@life-portal/shared-types';
+import { CONFIG } from '../apps/api/src/config/configuration';
 import { OpenFoodFactsProvider } from '../apps/api/src/nutrition/openfoodfacts.provider';
 import { startApi, type Account, type TestApi } from './harness';
 
@@ -419,5 +420,28 @@ describe('the assistant for pages', () => {
     await asOwner('create_page', { name: 'Photo check', username: name('photo') });
     const pages = (await asOwner('list_my_pages')).body.result?.['pages'] as { name: string; hasPhoto: boolean }[];
     expect(pages.find((page) => page.name === 'Photo check')?.hasPhoto).toBe(false);
+  });
+
+  it('lets the owner, and only the owner, give common catalogue foods a name and a photo (LP-261)', async () => {
+    const owner = await api.account('owner');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const ana = await api.account('ana');
+    const inserted = await api.db.collection('world_foods').insertOne({
+      source: 'usda', ref: 'lp261', name: 'Rice, white, long-grain, cooked', unit: 'g', energyKcalPer100: 130,
+      attribution: 'Source: USDA FoodData Central (public domain).', words: ['rice', 'white', 'long', 'grain', 'cooked'], uses: 3,
+    });
+    const id = String(inserted.insertedId);
+    await allow(owner);
+    await allow(ana);
+    const asOwner = await connector(owner);
+    const asAna = await connector(ana);
+    expect((await asAna('list_catalogue_foods_without_photos')).status).toBe(403);
+    const waiting = await asOwner('list_catalogue_foods_without_photos', { limit: 50 });
+    expect(waiting.status).toBe(201);
+    expect((waiting.body.result as unknown as { worldId: string; name: string }[]).find((each) => each.worldId === id)?.name).toBe('Rice (white, long-grain, cooked)');
+    expect((await asAna('curate_catalogue_food', { worldId: id, name: 'Rice' })).status).toBe(403);
+    const named = await asOwner('curate_catalogue_food', { worldId: id, name: 'White rice, cooked', checked: true });
+    expect(named.status).toBe(201);
+    expect(named.body.result).toMatchObject({ name: 'White rice, cooked', checked: true, hasPhoto: false });
   });
 });

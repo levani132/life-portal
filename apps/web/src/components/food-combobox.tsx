@@ -1,14 +1,14 @@
 'use client';
 
 import clsx from 'clsx';
-import { ChevronDown, Globe2, Plus, Search, X } from 'lucide-react';
+import { BadgeCheck, ChevronDown, Globe2, Plus, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { FoodLookupResponse, FoodLookupResult, FoodWithUsage } from '@life-portal/shared-types';
 import { api, NetworkError } from '../lib/api';
 import { revalidate } from '../lib/hooks';
 import { mgToG } from '@life-portal/shared-domain';
 import { MACRO_TEXT } from '../lib/macro-colors';
-import { brandKey } from '@life-portal/shared-domain';
+import { brandKey, foodWords, matchesAll, queryTerms } from '@life-portal/shared-domain';
 import { useBrands } from '../lib/brands';
 import { BrandFilter } from './brand-filter';
 import { BrandMark } from './brand-mark';
@@ -45,11 +45,10 @@ export function FoodCombobox({
   const list = useRef<HTMLUListElement>(null);
 
   const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    // LP-261: every word, in any order, synonyms too, the same as the catalogue's search.
+    const terms = queryTerms(query);
     return foods.filter(
-      (food) =>
-        (!brand || brandKey(food.brand) === brand) &&
-        (!needle || `${food.name} ${food.brand ?? ''}`.toLowerCase().includes(needle)),
+      (food) => (!brand || brandKey(food.brand) === brand) && (terms.length === 0 || matchesAll(terms, foodWords(food.name, food.brand))),
     );
   }, [foods, query, brand]);
 
@@ -60,6 +59,9 @@ export function FoodCombobox({
   const world = useWorldSearch(open && !brand ? query : '');
   const ownRefs = useMemo(() => new Set(foods.map((food) => food.sourceRef).filter(Boolean)), [foods]);
   const worldResults = (world.results ?? []).filter((result) => result.worldId && !ownRefs.has(result.code));
+  // LP-261: only checked figures (basic foods), like a "verified" switch.
+  const [checkedOnly, setCheckedOnly] = useState(false);
+  const shownWorld = checkedOnly ? worldResults.filter((result) => result.verified) : worldResults;
   const [adding, setAdding] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const addWorld = async (result: FoodLookupResult) => {
@@ -267,20 +269,29 @@ export function FoodCombobox({
           {(worldResults.length > 0 || world.searching || world.note || addError) && (
             <li className={clsx(matches.length > 0 && 'border-t border-border pt-1')} data-testid="world-foods">
               <p className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
-                <Globe2 size={12} aria-hidden /> World database
-                {world.searching && <span className="font-normal normal-case tracking-normal">· searching…</span>}
+                <Globe2 size={12} aria-hidden /> <span className="flex-1">More foods{world.searching && <span className="font-normal normal-case tracking-normal"> · searching…</span>}</span>
+                {worldResults.some((result) => result.verified) && worldResults.some((result) => !result.verified) && (
+                  <button
+                    type="button"
+                    aria-pressed={checkedOnly}
+                    onClick={() => setCheckedOnly((on) => !on)}
+                    className={clsx('flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium normal-case tracking-normal', checkedOnly ? 'border-transparent bg-info-solid/15 text-info' : 'border-border')}
+                  >
+                    <BadgeCheck size={12} aria-hidden /> Checked only
+                  </button>
+                )}
               </p>
               {(addError || (worldResults.length === 0 && world.note)) && (
                 <p className="px-2 pb-1.5 text-xs text-warning">{addError ?? world.note}</p>
               )}
               <ul>
-                {worldResults.map((result) => (
-                  <li key={result.worldId}>
+                {shownWorld.map((result, index) => (
+                  <li key={result.worldId} className={clsx(index > 0 && result.verified !== shownWorld[index - 1].verified && 'mt-1 border-t border-border/60 pt-1')}>
                     <button
                       type="button"
                       disabled={!!adding}
                       onClick={() => void addWorld(result)}
-                      aria-label={`Add ${result.name}${result.brand ? `, ${result.brand}` : ''}, ${result.energyKcalPer100} kcal per 100 ${result.unit}`}
+                      aria-label={`Add ${result.name}${result.brand ? `, ${result.brand}` : ''}, ${lookupKcalText(result)}`}
                       className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-surface-raised disabled:opacity-60"
                     >
                       <FoodThumb
@@ -291,29 +302,21 @@ export function FoodCombobox({
                         size={36}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-ink">{result.name}</span>
-                        <span className="block truncate text-xs text-ink-faint">
-                          {[result.brand, `per 100 ${result.unit}`, result.worldSource === 'usda' ? 'USDA' : 'Open Food Facts'].filter(Boolean).join(' · ')}
+                        <span className="flex items-center gap-1 text-sm text-ink">
+                          <span className="truncate">{result.name}</span>
+                          {result.verified && <BadgeCheck size={13} className="shrink-0 text-info" aria-hidden />}
                         </span>
+                        <span className="block truncate text-xs text-ink-faint">{[result.brand, lookupKcalText(result)].filter(Boolean).join(' · ')}</span>
                       </span>
-                      <span className="shrink-0 text-right">
-                        <span className="tabular block text-sm font-medium text-ink">
-                          {adding === result.worldId ? '…' : result.energyKcalPer100}
-                          <span className="ml-0.5 text-[10px] font-normal text-ink-faint">kcal</span>
-                        </span>
-                        <span className="tabular block text-[10px] text-ink-faint">
-                          <span className={MACRO_TEXT.protein}>P</span> {mgToG(result.proteinMgPer100 ?? 0)}{' '}
-                          <span className={MACRO_TEXT.carbs}>C</span> {mgToG(result.carbMgPer100 ?? 0)}{' '}
-                          <span className={MACRO_TEXT.fat}>F</span> {mgToG(result.fatMgPer100 ?? 0)}
-                        </span>
-                        <MacroSplit macros={{ proteinMg: result.proteinMgPer100 ?? 0, carbMg: result.carbMgPer100 ?? 0, fatMg: result.fatMgPer100 ?? 0 }} thin className="mt-1" />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-solid/15 text-accent" aria-hidden>
+                        {adding === result.worldId ? '…' : <Plus size={16} />}
                       </span>
                     </button>
                   </li>
                 ))}
               </ul>
               {worldResults.length > 0 && (
-                <p className="px-2 pb-1 text-[10px] leading-snug text-ink-faint">Open Food Facts (ODbL, check the packet) · USDA FoodData Central</p>
+                <p className="px-2 pb-1 text-[10px] leading-snug text-ink-faint">✓ checked figures (USDA FoodData Central) · the rest from Open Food Facts (ODbL, check the packet)</p>
               )}
             </li>
           )}
@@ -374,6 +377,17 @@ function useWorldSearch(query: string): { results?: FoodLookupResult[]; searchin
     };
   }, [query]);
   return state;
+}
+
+/**
+ * LP-261: a catalogue result's calories as people read them: per its serving when it has one
+ * ("120 kcal per 30 g"), otherwise per 100.
+ */
+export function lookupKcalText(result: FoodLookupResult): string {
+  if (result.energyKcalPer100 == null) return 'no calorie figure';
+  const serving = result.servingSize;
+  if (serving && serving !== 100) return `${Math.round((result.energyKcalPer100 * serving) / 100)} kcal per ${serving} ${result.unit}`;
+  return `${result.energyKcalPer100} kcal per 100 ${result.unit}`;
 }
 
 function servingText(food: FoodWithUsage) {

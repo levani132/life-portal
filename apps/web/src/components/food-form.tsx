@@ -17,7 +17,10 @@ import { useAction, useApi } from '../lib/hooks';
 import { LABEL_PHOTO_EDGE, mealPhotoBase64 } from '../lib/media';
 import { PROVIDER_NAME, giveMealGuessConsent, hasMealGuessConsent } from '../lib/meal-guess';
 import { todayLocal } from '../lib/local-day';
+import { BadgeCheck, Plus } from 'lucide-react';
 import { Field, Input, Modal, Select, Spinner } from './ui';
+import { FoodThumb } from './food-thumb';
+import { lookupKcalText } from './food-combobox';
 import { BrandCombobox } from './brand-combobox';
 import { FoodPhotoField, foodPhotoPayload, type FoodPhotoChange } from './food-photo-field';
 
@@ -206,7 +209,7 @@ export function FoodForm({
                   : 'flex-1 rounded-md px-3 py-1.5 text-ink-muted hover:text-ink'
               }
             >
-              {option === 'manual' ? 'From the packet' : 'Search Open Food Facts'}
+              {option === 'manual' ? 'From the packet' : 'Search foods'}
             </button>
           ))}
         </div>
@@ -499,7 +502,7 @@ function LookupTab({
               inputMode="numeric"
               value={barcode}
               onChange={(event) => setBarcode(event.target.value)}
-              placeholder="5901234123457"
+              placeholder="Digits under the bars"
             />
             <button
               type="button"
@@ -525,38 +528,43 @@ function LookupTab({
         <>
           <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border">
             {status.results.map((result) => (
-              <li key={result.worldId ?? result.code} className="flex items-center justify-between gap-3 px-3 py-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm">{result.name}</p>
-                  <p className="truncate text-xs text-ink-faint">
-                    {[result.brand, result.energyKcalPer100 != null ? `${result.energyKcalPer100} kcal / 100 ${result.unit}` : 'no calorie figure']
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-1">
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => onUseManually(result)}
-                    title="Copy these numbers into the form so you can check them"
-                  >
-                    Check first
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    disabled={pending || result.energyKcalPer100 == null}
-                    onClick={() => importByCode(result.code, result.worldId)}
-                  >
-                    Import
-                  </button>
-                </div>
+              <li key={result.worldId ?? result.code} className="flex items-center gap-2 px-2 py-1.5">
+                {/* LP-261: the row opens its numbers to check; + adds it as it is. */}
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left hover:bg-surface-raised"
+                  onClick={() => onUseManually(result)}
+                  title="Copy these numbers into the form so you can check them"
+                >
+                  <FoodThumb
+                    name={result.name}
+                    imageUrl={result.imageUrl}
+                    brand={result.brand}
+                    macros={{ proteinMg: result.proteinMgPer100 ?? 0, carbMg: result.carbMgPer100 ?? 0, fatMg: result.fatMgPer100 ?? 0 }}
+                    size={36}
+                  />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1 text-sm">
+                      <span className="truncate">{result.name}</span>
+                      {result.verified && <BadgeCheck size={14} className="shrink-0 text-info" aria-label="Checked figures" />}
+                    </span>
+                    <span className="block truncate text-xs text-ink-faint">{[result.brand, lookupKcalText(result)].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-solid/15 text-accent disabled:opacity-50"
+                  disabled={pending || result.energyKcalPer100 == null}
+                  onClick={() => importByCode(result.code, result.worldId)}
+                  aria-label={`Add ${result.name}`}
+                >
+                  <Plus size={18} />
+                </button>
               </li>
             ))}
           </ul>
           <p className="text-[11px] leading-snug text-ink-faint">
-            Packaged foods from Open Food Facts (ODbL, crowd-sourced: check against the packet); basic foods from USDA FoodData Central.
+            Tap a food to check its numbers first, or + to add it. Basic foods (✓) from USDA FoodData Central; packaged ones from Open Food Facts (ODbL, crowd-sourced: check against the packet).
           </p>
         </>
       )}

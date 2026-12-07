@@ -122,4 +122,67 @@ describe('the world food catalogue', () => {
     expect(stats.used).toBeGreaterThanOrEqual(1);
     expect(stats.usda).toMatchObject({ status: 'idle', keySet: false });
   });
+
+  it('finds every word with its synonyms, puts basic foods first and leaves out what cannot be right (LP-261)', async () => {
+    const off = api.app.get(OpenFoodFactsProvider);
+    off.search = async () => ({
+      available: true,
+      results: [
+        product('1000000000001', 'Pure Fruit Puree', { brand: 'Pei' }),
+        product('1000000000002', 'Potato purée', { brand: 'xx:galicia', energyKcalPer100: 83, proteinMgPer100: 2000, carbMgPer100: 15000, fatMgPer100: 1500 }),
+        product('1000000000003', 'Pure potato', { brand: undefined, energyKcalPer100: 540, proteinMgPer100: 2000, carbMgPer100: 15000, fatMgPer100: 0 }),
+      ],
+    });
+    await api.db.collection('world_foods').insertOne({
+      source: 'usda',
+      ref: '170030',
+      name: 'Potatoes, mashed, home-prepared, whole milk added',
+      unit: 'g',
+      energyKcalPer100: 83,
+      proteinMgPer100: 1900,
+      carbMgPer100: 17600,
+      fatMgPer100: 600,
+      attribution: 'Source: USDA FoodData Central (public domain).',
+      words: ['potatoes', 'mashed', 'home', 'prepared', 'whole', 'milk', 'added'],
+      uses: 0,
+    });
+    const ana = await api.account('cy');
+    const found = (await api.call<FoodLookupResponse>(ana, 'GET', '/nutrition/foods/lookup?q=puree%20potato')).body.results;
+    expect(found.map((row) => [row.name, row.brand ?? null, row.verified ?? false])).toEqual([
+      ['Mashed potatoes (home-prepared, whole milk added)', null, true],
+      ['Potato purée', 'Galicia', false],
+    ]);
+  });
+
+  it('lets the developer name, check and photograph a common food, and lists those still without a photo (LP-261)', async () => {
+    const owner = await api.account('owner');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const dan = await api.account('dan');
+    const row = await api.db.collection('world_foods').findOne({ source: 'usda', ref: '170030' });
+    const id = String(row?._id);
+    expect((await api.call(dan, 'GET', '/nutrition/world/curate')).status).toBe(403);
+    expect((await api.call(dan, 'PATCH', `/nutrition/world/${id}`, { name: 'Mash' })).status).toBe(403);
+    const waiting = (await api.call<{ worldId: string; name: string }[]>(owner, 'GET', '/nutrition/world/curate')).body;
+    expect(waiting.map((each) => each.worldId)).toContain(id);
+
+    const media = api.app.get(MediaService);
+    const fetched: string[] = [];
+    media.storeWorldFoodPhoto = async (worldId: string, url: string) => {
+      fetched.push(url);
+      return { key: `world-foods/${worldId}.jpg`, width: 800, height: 600 };
+    };
+    expect((await api.call(owner, 'PATCH', `/nutrition/world/${id}`, { photoUrl: 'http://example.com/a.jpg' })).status).toBe(400);
+    const curated = await api.call<FoodLookupResult>(owner, 'PATCH', `/nutrition/world/${id}`, { name: 'Mashed potatoes', photoUrl: 'https://images.example.com/mash.jpg', photoCredit: 'A. Cook, CC0' });
+    expect(curated.status).toBe(200);
+    expect(curated.body).toMatchObject({ name: 'Mashed potatoes', verified: true });
+    expect(curated.body.attribution).toContain('Photo: A. Cook, CC0.');
+    expect(fetched).toEqual(['https://images.example.com/mash.jpg']);
+    // Found by its new name, and no longer waiting for a photo.
+    const found = (await api.call<FoodLookupResponse>(dan, 'GET', '/nutrition/foods/lookup?q=mash')).body.results;
+    expect(found[0]?.name).toBe('Mashed potatoes');
+    expect((await api.call<{ worldId: string }[]>(owner, 'GET', '/nutrition/world/curate')).body.map((each) => each.worldId)).not.toContain(id);
+    // Added to someone's foods under the name people say.
+    const food = (await api.call<FoodWithUsage>(dan, 'POST', `/nutrition/foods/world/${id}`)).body;
+    expect(food.name).toBe('Mashed potatoes');
+  });
 });

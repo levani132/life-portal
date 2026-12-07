@@ -1,4 +1,5 @@
-import { Controller, Get, Inject, Injectable, Logger, NotFoundException, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, Injectable, Logger, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isValidObjectId, type Model } from 'mongoose';
@@ -14,6 +15,7 @@ import { AccessService } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { MediaService } from '../media/media.service';
+import { cleanBrand, friendlyFoodName, queryTerms, rankFoods } from '@life-portal/shared-domain';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
 
 /**
@@ -55,6 +57,12 @@ export class WorldFoodRow {
   @Prop({ required: true }) attribution!: string;
   /** Lower-cased words of the name and brand: the search matches the start of each. */
   @Prop({ type: [String], default: [] }) words!: string[];
+  /** LP-261: a name the developer gave it, shown instead of the source's. */
+  @Prop({ maxlength: 120 }) curatedName?: string;
+  /** LP-261: the developer checked its figures: shown with the basic foods, marked as checked. */
+  @Prop() checked?: boolean;
+  /** LP-261: who made a photo the developer chose (a licence that allows it), shown with the source. */
+  @Prop({ maxlength: 200 }) photoCredit?: string;
   /** How many times someone has added it to their foods. A count, never who. */
   @Prop({ default: 0 }) uses!: number;
   @Prop() lastUsedAt?: Date;
@@ -183,17 +191,29 @@ export function usdaToResult(food: UsdaFood): FoodLookupResult | undefined {
   return result;
 }
 
+/** LP-261: a basic (USDA) food named as people say it; a product as its maker names it. */
+export function displayName(row: Pick<Row, 'name' | 'source' | 'curatedName'>): string {
+  return row.curatedName ?? (row.source === 'usda' ? friendlyFoodName(row.name) : row.name);
+}
+
+/** Basic foods and those the developer checked: shown first, marked as checked figures. */
+export const isChecked = (row: Pick<Row, 'source' | 'checked'>) => row.source === 'usda' || row.checked === true;
+
 function toResult(row: Row, imageUrl?: string): FoodLookupResult {
   const result: FoodLookupResult = {
     code: row.ref,
-    name: row.name,
+    name: displayName(row),
     unit: row.unit,
-    attribution: row.attribution,
+    attribution: row.photoCredit ? `${row.attribution} Photo: ${row.photoCredit}.` : row.attribution,
     worldId: String(row._id),
     worldSource: row.source,
     energyKcalPer100: row.energyKcalPer100,
   };
-  for (const key of ['brand', 'servingSize', 'proteinMgPer100', 'fatMgPer100', 'carbMgPer100', 'fibreMgPer100', 'sugarMgPer100', 'satFatMgPer100', 'sodiumMgPer100'] as const) {
+  const brand = cleanBrand(row.brand);
+  if (brand) result.brand = brand;
+  // Basic foods are checked figures; products are crowd-sourced.
+  if (isChecked(row)) result.verified = true;
+  for (const key of ['servingSize', 'proteinMgPer100', 'fatMgPer100', 'carbMgPer100', 'fibreMgPer100', 'sugarMgPer100', 'satFatMgPer100', 'sodiumMgPer100'] as const) {
     const value = row[key];
     if (value != null) (result as unknown as Record<string, unknown>)[key] = value;
   }
@@ -249,16 +269,22 @@ export class WorldFoodsService {
 
   /** The catalogue first; Open Food Facts too when it has too little and the budget allows. */
   async search(query: string, options: { live?: boolean } = {}): Promise<FoodLookupResponse> {
-    const words = searchWords(query);
-    if (query.trim().length < 3 || words.length === 0) return { available: true, results: [] };
-    const found = (await this.rows
-      .find({ words: { $all: words.map((word) => new RegExp(`^${escape(word)}`)) } })
-      .sort({ uses: -1, name: 1 })
-      .limit(MAX_HITS * 3)
-      .lean()) as Row[];
-    // Shorter names first among equals: "Banana, raw" before "Banana bread with walnuts".
-    found.sort((a, b) => b.uses - a.uses || a.name.length - b.name.length);
-    const top = found.slice(0, MAX_HITS);
+    const terms = queryTerms(query);
+    if (query.trim().length < 3 || terms.length === 0) return { available: true, results: [] };
+    // LP-261: every word must start a word of the name or brand, any of its synonyms will do.
+    // Prefix regexes in `$in` keep to the index's bounds, which an alternation would not.
+    const filter = { $and: terms.map((alternatives) => ({ words: { $in: alternatives.map((alt) => new RegExp(`^${escape(alt)}`)) } })) };
+    // Basic foods are read on their own, so popular products never crowd them out.
+    const [generic, products] = await Promise.all([
+      this.rows.find({ ...filter, $or: [{ source: 'usda' }, { checked: true }] }).sort({ uses: -1 }).limit(MAX_HITS * 2).lean() as Promise<Row[]>,
+      this.rows.find({ ...filter, source: { $ne: 'usda' }, checked: { $ne: true } }).sort({ uses: -1 }).limit(MAX_HITS * 3).lean() as Promise<Row[]>,
+    ]);
+    const rank = (rows: Row[]) =>
+      rankFoods(
+        query,
+        rows.map((row) => ({ row, name: displayName(row), brand: row.brand, generic: isChecked(row), uses: row.uses, hasPhoto: !!(row.image || row.imageUrl), energyKcalPer100: row.energyKcalPer100, proteinMgPer100: row.proteinMgPer100, carbMgPer100: row.carbMgPer100, fatMgPer100: row.fatMgPer100 })),
+      ).map((ranked) => ranked.row);
+    const top = rank([...generic, ...products]).slice(0, MAX_HITS);
     if (top.length >= ENOUGH_HITS) return { available: true, results: await this.show(top) };
     // The meal guess reads the catalogue alone: it must not spend the people's Open Food Facts budget.
     if (options.live === false) return { available: true, results: await this.show(top, 0) };
@@ -273,7 +299,8 @@ export class WorldFoodsService {
     const live = await this.off.search(query);
     const kept = await this.keep('off', live.results);
     const seen = new Set(top.map((row) => String(row._id)));
-    const merged = [...top, ...kept.filter((row) => !seen.has(String(row._id)))].slice(0, MAX_HITS);
+    // Open Food Facts' own search is loose ("puree" finds "Pure"): its answers are ranked by the same rules.
+    const merged = rank([...top, ...kept.filter((row) => !seen.has(String(row._id)))]).slice(0, MAX_HITS);
     if (!live.available && merged.length === 0) return { available: false, reason: live.reason, results: [] };
     return { available: true, results: await this.show(merged) };
   }
@@ -349,6 +376,10 @@ export class WorldFoodsService {
       { ordered: false },
     );
     const rows = (await this.rows.find({ source, ref: { $in: usable.map((result) => result.code) } }).lean()) as Row[];
+    // A name the developer gave it stays findable after the source's refresh.
+    await Promise.all(
+      rows.filter((row) => row.curatedName).map((row) => this.rows.updateOne({ _id: row._id }, { $set: { words: searchWords(row.name, row.brand, row.curatedName) } })),
+    );
     const byRef = new Map(rows.map((row) => [row.ref, row]));
     return usable.flatMap((result) => {
       const row = byRef.get(result.code);
@@ -357,6 +388,56 @@ export class WorldFoodsService {
   }
 
   // ---------------------------------------------------------------- the developer's side
+
+  /**
+   * LP-261: the most added basic and checked foods that still have no photo, so the developer (or
+   * an assistant) can give the common ones a photo first. A photo then says "this is the usual one".
+   */
+  async needingPhotos(userId: string, limit = 30): Promise<{ worldId: string; name: string; sourceName: string; uses: number }[]> {
+    this.access.requireDeveloper(userId);
+    const rows = (await this.rows
+      .find({ $or: [{ source: 'usda' }, { checked: true }], image: { $exists: false } })
+      .sort({ uses: -1, name: 1 })
+      .limit(Math.min(100, Math.max(1, limit)))
+      .lean()) as Row[];
+    return rows.map((row) => ({ worldId: String(row._id), name: displayName(row), sourceName: row.name, uses: row.uses }));
+  }
+
+  /**
+   * LP-261: the developer's touch on a catalogue food: a name people say, the "checked" mark, and a
+   * photo fetched once from an https address whose licence allows it, with its credit. The photo is
+   * cleaned (`cleanJpeg`) and kept as our own copy, like every catalogue photo.
+   */
+  async curate(userId: string, id: string, change: { name?: string; checked?: boolean; photoUrl?: string; photoCredit?: string }): Promise<FoodLookupResult> {
+    this.access.requireDeveloper(userId);
+    const row = await this.get(id);
+    const set: Record<string, unknown> = {};
+    const unset: Record<string, ''> = {};
+    if (change.name !== undefined) {
+      const name = change.name.trim().slice(0, 120);
+      if (name) set['curatedName'] = name;
+      else unset['curatedName'] = '';
+    }
+    if (change.checked !== undefined) set['checked'] = change.checked;
+    if (change.photoUrl) {
+      if (!/^https:\/\//.test(change.photoUrl)) throw new BadRequestException('The photo must be an https address.');
+      const image = await this.media.storeWorldFoodPhoto(String(row._id), change.photoUrl);
+      if (!image) throw new BadRequestException('That photo could not be kept: it must be a JPEG under the size limit, and storage must be set up.');
+      set['image'] = image;
+      set['photoTriedAt'] = new Date();
+      unset['imageUrl'] = '';
+    }
+    if (change.photoCredit !== undefined) {
+      const credit = change.photoCredit.trim().slice(0, 200);
+      if (credit) set['photoCredit'] = credit;
+      else unset['photoCredit'] = '';
+    }
+    // Words come from every name it may be found by.
+    const curatedName = (set['curatedName'] as string | undefined) ?? (unset['curatedName'] === '' ? undefined : row.curatedName);
+    set['words'] = searchWords(row.name, row.brand, curatedName);
+    await this.rows.updateOne({ _id: row._id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+    return (await this.show([await this.get(id)], 0))[0];
+  }
 
   async stats(userId: string): Promise<WorldFoodStats> {
     this.access.requireDeveloper(userId);
@@ -463,6 +544,13 @@ export class WorldFoodsService {
   }
 }
 
+export class CurateWorldFoodDto {
+  @IsOptional() @IsString() @MaxLength(120) name?: string;
+  @IsOptional() @IsBoolean() checked?: boolean;
+  @IsOptional() @IsString() @MaxLength(2000) photoUrl?: string;
+  @IsOptional() @IsString() @MaxLength(200) photoCredit?: string;
+}
+
 /** Developer only: the catalogue's size and the USDA import. */
 @Controller('nutrition/world')
 export class WorldFoodsController {
@@ -482,4 +570,17 @@ export class WorldFoodsController {
   restart(@CurrentUser('userId') userId: string) {
     return this.world.startUsda(userId, true);
   }
+
+  /** LP-261: popular basic foods without a photo yet. */
+  @Get('curate')
+  needingPhotos(@CurrentUser('userId') userId: string) {
+    return this.world.needingPhotos(userId);
+  }
+
+  /** LP-261: a name, the checked mark, a photo and its credit. */
+  @Patch(':id')
+  curate(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: CurateWorldFoodDto) {
+    return this.world.curate(userId, id, dto);
+  }
 }
+

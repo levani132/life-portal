@@ -28,6 +28,7 @@ export * from './lib/training';
 export * from './lib/training-format';
 export * from './lib/badges';
 export * from './lib/workout-import';
+export * from './lib/food-search';
 export * from './lib/subscription-events';
 export * from './lib/analytics';
 export * from './lib/training-plans';

@@ -164,6 +164,11 @@ B. Library. A page needs things to attach. Keep at least 12 foods and 6 recipes 
      Only when nothing fits, create_page_food. Numbers are per 100 g or 100 ml, macros in
      milligrams (20 g protein = 20000). Use values you are confident are correct for the food as
      normally sold or cooked. If you are not sure, do not create it.
+   - Catalogue photos (only when the owner asks for them, never on a normal run):
+     list_catalogue_foods_without_photos, then curate_catalogue_food with a plain name people
+     say, and a photoUrl only of a JPEG of that plain food (no packet, no brand) whose licence
+     allows use in an app (public domain, CC0, Pexels or Unsplash licence, or CC BY with
+     photoCredit set to the author and licence). If you cannot confirm the licence, skip it.
    - Recipes: create_page_recipe from the page's own foods, with real amounts, and the method as
      steps.
    - Meal plans: create_page_meal_plan. Use what fits the page (see WHAT THE APP CAN DO): named
