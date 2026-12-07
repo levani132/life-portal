@@ -152,4 +152,8 @@ Cronometer, and "I had a streak". Every option can be skipped and is also in Men
   Columns are recognised by name and the preview shows what was understood.
 - MyFitnessPal's export is a Premium feature there; daily totals are what most exports carry.
 - Apple Health import uses the access the app already asks for, extended to past data.
+- Liftoff (owner, 2026-12-07: the owner uses it): no official export was found; an unofficial
+  command-line tool exports workouts as JSON ([liftoff-export-cli](https://github.lionck.workers.dev/quantcli/liftoff-export-cli)).
+  If the app has its own export, its format is read like the others; otherwise its JSON, and Apple
+  Health for workouts without sets.
 - Order of work: carried streak and Hevy/Strong first, then Apple Health, then food history.
