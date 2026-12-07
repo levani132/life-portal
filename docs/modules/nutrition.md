@@ -76,7 +76,7 @@ All under `/api/nutrition`, all JWT-guarded and user-scoped.
 | `GET` | `/` | Everything the page renders, `suggestions` included. `?today=` from the browser's clock; `?day=` the day being viewed. |
 | `GET` | `/summary` | The dashboard card's figures. Consumed by `DashboardService`. |
 | `GET`/`POST` | `/foods` | List (picker order) / create. Create accepts `imageMediaId`: a finished upload of the caller's from `POST /api/media`. |
-| `PATCH`/`DELETE` | `/foods/:id` | Update / delete-or-archive. Update accepts `imageMediaId` (replace) or `removeImage: true`. |
+| `PATCH`/`DELETE` | `/foods/:id` | Update / delete-or-archive. Update accepts `imageMediaId` (replace) or `removeImage: true`. Numbers sent are read in the food's basis; any of the four left out keep their stored values (`mergeFactsInput`, LP-226). |
 | `GET` | `/foods/lookup?q=` | World catalogue search, then Open Food Facts within the budget (spec 050). Declared before `/foods/:id` so the literal path wins. Results carry `worldId` and `worldSource`. |
 | `GET` | `/foods/lookup/barcode/:code` | Barcode lookup: the catalogue, then Open Food Facts (kept). |
 | `POST` | `/foods/world/:id` | A catalogue row → the caller's own food, or the one already made from it. Answers a `FoodWithUsage`. |

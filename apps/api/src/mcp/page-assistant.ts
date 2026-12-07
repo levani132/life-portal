@@ -771,7 +771,7 @@ export class PageAssistantService {
       },
       {
         name: 'update_page_food',
-        description: 'Change a food in a page’s library. Send the whole food again.',
+        description: 'Change a food in a page’s library. Numbers are per 100 g or ml; any of the four left out keep their current values.',
         shape: { pageId, foodId: id, ...food },
         run: (personId, args) =>
           this.counted(personId, args, 'library', 'update_page_food', async (page) => {

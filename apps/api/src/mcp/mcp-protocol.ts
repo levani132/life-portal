@@ -256,7 +256,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
     'update_food',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
-      description: 'Update an existing food.',
+      description: 'Update an existing food. Numbers are per serving when the food is entered per serving, otherwise per 100 g or ml; any of the four left out keep their current values.',
       inputSchema: {
         foodId: z.string().describe('MongoDB ID of the food'),
         name: z.string().optional(),

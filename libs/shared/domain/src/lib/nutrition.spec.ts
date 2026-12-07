@@ -21,6 +21,7 @@ import {
   entryTotals,
   estimateBodyFatPct,
   factsFromInput,
+  mergeFactsInput,
   factsToInput,
   isRecorded,
   leanMassGrams,
@@ -1107,3 +1108,24 @@ describe('portalFoodWeek (spec 046)', () => {
     expect(week.avgKcal).toBeUndefined();
   });
 });
+
+describe('mergeFactsInput (LP-226)', () => {
+  const stored = { energyKcalPer100: 370, proteinMgPer100: 13_500, carbMgPer100: 60_000, fatMgPer100: 7_000, fibreMgPer100: 9_000 };
+
+  it('changes only the numbers sent, per 100', () => {
+    expect(mergeFactsInput(stored, { energyKcal: 400 }, 'per_100', 100)).toEqual({ ...stored, energyKcalPer100: 400 });
+  });
+
+  it('reads a per-serving number in the food basis and keeps the rest exactly as stored', () => {
+    // 40 g serving: 160 kcal a serving is 400 per 100 g; the macros are not rounded through the serving.
+    const merged = mergeFactsInput({ ...stored, proteinMgPer100: 13_333 }, { energyKcal: 160 }, 'per_serving', 40);
+    expect(merged.energyKcalPer100).toBe(400);
+    expect(merged.proteinMgPer100).toBe(13_333);
+    expect(merged.carbMgPer100).toBe(60_000);
+  });
+
+  it('sets an optional number only when sent', () => {
+    expect(mergeFactsInput(stored, { proteinMg: 20_000, sugarMg: 5_000 }, 'per_100', 100)).toMatchObject({ proteinMgPer100: 20_000, sugarMgPer100: 5_000, energyKcalPer100: 370 });
+  });
+});
+

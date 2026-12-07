@@ -55,6 +55,7 @@ import {
   decorateEntry,
   entryTotals,
   factsFromInput,
+  mergeFactsInput,
   macroEnergyMismatch,
   mealSuggestions,
   nextCheatDay,
@@ -359,20 +360,26 @@ export class NutritionService {
       entryMode,
     };
 
-    // The four numbers travel together: re-normalising from a partial set would mix a new
-    // per-serving protein figure with an old per-100 carbohydrate one.
+    // LP-226: the numbers sent are read in the food's basis; those not sent keep their stored
+    // per-100 values (they used to become 0, so an assistant fixing the calories wiped the macros).
     if (
       dto.energyKcal != null ||
       dto.proteinMg != null ||
       dto.fatMg != null ||
       dto.carbMg != null
     ) {
-      const facts = factsFromInput(
+      const facts = mergeFactsInput(
         {
-          energyKcal: dto.energyKcal ?? 0,
-          proteinMg: dto.proteinMg ?? 0,
-          fatMg: dto.fatMg ?? 0,
-          carbMg: dto.carbMg ?? 0,
+          energyKcalPer100: existing.energyKcalPer100,
+          proteinMgPer100: existing.proteinMgPer100,
+          fatMgPer100: existing.fatMgPer100,
+          carbMgPer100: existing.carbMgPer100,
+        },
+        {
+          ...(dto.energyKcal != null ? { energyKcal: dto.energyKcal } : {}),
+          ...(dto.proteinMg != null ? { proteinMg: dto.proteinMg } : {}),
+          ...(dto.fatMg != null ? { fatMg: dto.fatMg } : {}),
+          ...(dto.carbMg != null ? { carbMg: dto.carbMg } : {}),
           ...(dto.fibreMg != null ? { fibreMg: dto.fibreMg } : {}),
           ...(dto.sugarMg != null ? { sugarMg: dto.sugarMg } : {}),
           ...(dto.satFatMg != null ? { satFatMg: dto.satFatMg } : {}),

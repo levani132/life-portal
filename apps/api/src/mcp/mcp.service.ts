@@ -168,7 +168,7 @@ export class McpService {
         },
         {
           name: 'update_food',
-          description: 'Update an existing food in the database.',
+          description: 'Update an existing food in the database. Numbers are per serving when the food is entered per serving, otherwise per 100 g or ml; any of the four left out keep their current values.',
           inputSchema: {
             type: 'object',
             properties: {

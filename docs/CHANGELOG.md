@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Fixing one number of a food keeps the others
+
+- Changing a food's calories (or any one of its four numbers), for example through an assistant,
+  no longer sets the other three to zero.
+
 ## 2026-12-07: LifePortal on iPad
 
 - The iPhone app also runs on iPad, in either orientation and beside other apps. The cameras turn

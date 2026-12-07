@@ -268,6 +268,42 @@ export function factsFromInput(
   return facts;
 }
 
+/**
+ * LP-226: an edit that sends only some of the four numbers. Those sent are read in the food's
+ * basis (per serving or per 100) like `factsFromInput`; those left out keep exactly what is stored
+ * per 100 (no round trip through the serving, which would round them), so fixing the calories
+ * never wipes the macros. Optional numbers not sent keep theirs too.
+ */
+export function mergeFactsInput(
+  stored: NutritionFacts,
+  input: Partial<FactsInput>,
+  mode: 'per_serving' | 'per_100',
+  servingSize: number,
+): NutritionFacts {
+  const sent = factsFromInput(
+    {
+      energyKcal: input.energyKcal ?? 0,
+      proteinMg: input.proteinMg ?? 0,
+      fatMg: input.fatMg ?? 0,
+      carbMg: input.carbMg ?? 0,
+      ...(input.fibreMg != null ? { fibreMg: input.fibreMg } : {}),
+      ...(input.sugarMg != null ? { sugarMg: input.sugarMg } : {}),
+      ...(input.satFatMg != null ? { satFatMg: input.satFatMg } : {}),
+      ...(input.sodiumMg != null ? { sodiumMg: input.sodiumMg } : {}),
+    },
+    mode,
+    servingSize,
+  );
+  return {
+    ...stored,
+    ...sent,
+    energyKcalPer100: input.energyKcal != null ? sent.energyKcalPer100 : stored.energyKcalPer100,
+    proteinMgPer100: input.proteinMg != null ? sent.proteinMgPer100 : stored.proteinMgPer100,
+    fatMgPer100: input.fatMg != null ? sent.fatMgPer100 : stored.fatMgPer100,
+    carbMgPer100: input.carbMg != null ? sent.carbMgPer100 : stored.carbMgPer100,
+  };
+}
+
 /** The inverse, so an edit form can show the numbers the way they were typed. */
 export function factsToInput(
   facts: NutritionFacts,
