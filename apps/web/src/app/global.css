@@ -1642,7 +1642,38 @@ html[data-nav='none']::view-transition-new(*) {
 
 /* LP-265: an open chat on a desktop lets the wallpaper through, a little, like the chats column. */
 @media (min-width: 1024px) {
-  html[data-wallpaper]:not([data-app]):not([data-native]) .desk-chat-frame {
+  html[data-wallpaper]:not([data-app]):not([data-native]) .desk-chat-backdrop {
     background-color: rgb(var(--surface) / 0.82);
+  }
+}
+
+/*
+ * LP-265: a chat's background is its own picture on a desktop (owner, 2026-12-07). It used to
+ * slide in with the chat and, like every screen's picture, was filled with the page's colour while
+ * it moved: the chat came in black and turned see-through after. Now the background fades in on
+ * its own, the chat slides in see-through over it, and switching chats keeps the background still
+ * while only the chat changes.
+ */
+@media (min-width: 1024px) {
+  html[data-sliding]:not([data-app]):not([data-native]) .desk-chat-backdrop {
+    view-transition-name: chat-backdrop;
+  }
+  html:not([data-app]):not([data-native])::view-transition-group(chat-backdrop) {
+    z-index: 1;
+    animation: lp-desk-still 280ms both;
+  }
+  html:not([data-app]):not([data-native])::view-transition-old(chat-backdrop),
+  html:not([data-app]):not([data-native])::view-transition-new(chat-backdrop) {
+    animation: none;
+  }
+  html:not([data-app]):not([data-native])::view-transition-new(chat-backdrop):only-child {
+    animation: lp-desk-fade-in 240ms ease-out both;
+  }
+  html:not([data-app]):not([data-native])::view-transition-old(chat-backdrop):only-child {
+    animation: lp-desk-fade-out 200ms ease-out both;
+  }
+  html:not([data-app]):not([data-native])::view-transition-old(chat-screen),
+  html:not([data-app]):not([data-native])::view-transition-new(chat-screen) {
+    background-color: transparent;
   }
 }

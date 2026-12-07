@@ -4166,4 +4166,9 @@ Owner, 2026-12-07, after trying it:
   lets the picture through a little) and behind Activity, which is a rail screen there. Tool
   screens (Settings, Food, Training, a post) stay plain: they are for reading and editing.
 - Activity, Create and Log food light only their own rail item and have no back arrow on a desktop.
+- **A chat's background is its own layer on a desktop** (`DeskChatBackdrop`, owner, 2026-12-07):
+  a moving screen's picture is filled with the page's colour, so the chat came in black and turned
+  see-through after, and switching chats flashed the same. Now the background fades in on its own,
+  the chat (see-through) slides in over it, and switching chats leaves the background still and
+  crossfades the chat alone.
 

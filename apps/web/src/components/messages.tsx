@@ -241,7 +241,18 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
  */
 const DESK_INBOX = 'desk-glass desk:fixed desk:inset-y-0 desk:left-[76px] desk:z-30 desk:mx-0 desk:w-[360px] desk:max-w-none desk:overflow-y-auto desk:border-r desk:border-border desk:bg-surface desk:px-3 desk:pt-7 wide:left-[244px]';
 const DESK_CHAT_AREA = 'desk:fixed desk:z-10 desk:inset-y-0 desk:right-0 desk:left-[436px] wide:left-[604px]';
-export const DESK_CHAT_FRAME = 'desk:!left-[436px] desk:max-w-none desk:px-8 wide:!left-[604px]';
+/** On a desktop the chat itself is see-through; its background is `DeskChatBackdrop`, beside it. */
+export const DESK_CHAT_FRAME = 'desk:!left-[436px] desk:max-w-none desk:bg-transparent desk:px-8 wide:!left-[604px]';
+
+/**
+ * LP-265: an open chat's background on a desktop, its own layer under the chat (owner,
+ * 2026-12-07): opening a chat fades it in while the chat slides in see-through over it, and
+ * switching chats keeps it exactly as it is while only the chat changes ("Screen slides" in
+ * global.css). With a wallpaper it lets the picture through a little.
+ */
+export function DeskChatBackdrop() {
+  return <div aria-hidden className="desk-chat-backdrop pointer-events-none fixed inset-y-0 left-[436px] right-0 hidden bg-surface desk:block wide:left-[604px]" />;
+}
 
 /**
  * Friends as a row of round avatars, the way Instagram's inbox starts. Tapping one opens (or
@@ -712,7 +723,7 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div data-kb-frame className={clsx('desk-chat-frame relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style}>
+    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style}>
       {/* Owner, 2026-12-07: no bar. Round glass buttons (drawn by iOS in the app) and the person's
           name float over the messages, which scroll under a soft veil, as in Instagram. */}
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">

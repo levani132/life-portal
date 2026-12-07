@@ -3,7 +3,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { AppShell } from '../../../components/app-shell';
 import { AiConversation } from '../../../components/ai-chat';
-import { Inbox } from '../../../components/messages';
+import { DeskChatBackdrop, Inbox } from '../../../components/messages';
 
 function WithDraft() {
   // LP-61: "Ask in chat" from the meal guess opens here with what the AI saw as a draft.
@@ -21,6 +21,7 @@ export default function AiChatPage() {
       <div className="hidden desk:block">
         <Inbox pane />
       </div>
+      <DeskChatBackdrop />
       <Suspense>
         <WithDraft />
       </Suspense>
