@@ -159,10 +159,12 @@ computer and on a phone, in light and dark.
 - **FR-004**: Campaign tags (`utm_source`, `utm_campaign`) on the first public page of a visit MUST
   be counted per day with visits and sign-ups, in a short safe form, with a daily cap on distinct
   campaigns; untagged traffic is "no campaign".
-- **FR-005**: Activation, trials and payments MUST be attributable to a campaign. [NEEDS
-  CLARIFICATION: this needs the campaign a person arrived through to be kept with their account
-  (deleted with it, never shown per person, on the privacy page). Keep it, or count only visits and
-  sign-ups per campaign and judge later steps by ad platforms' own reports?]
+- **FR-005**: Activation, trials and payments MUST be attributable to the channel and campaign a
+  person arrived through (owner, 2026-12-07: "we need to track generally where did the users
+  arrive from and what works what not: the channel, the campaign, everything"). The first-visit
+  source group, `utm_source`, `utm_medium` and `utm_campaign` (short, safe forms) are kept with the
+  account when it is made, never shown per person, deleted with the account, and described on the
+  privacy page.
 - **FR-006**: Retention MUST show, per sign-up week, the share active on day 1, 7, 14 and 30, where
   "active" is the existing definition of doing something (food, training, weight, a post, social).
 - **FR-007**: Subscriptions MUST show trials started, trial-to-paid conversion, active Plus by
