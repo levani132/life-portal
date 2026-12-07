@@ -292,7 +292,7 @@ export function Dashboard() {
       {portal.data && !portal.data.setupCompleted && (
         <Link
           href="/setup"
-          className="mt-5 block rounded-xl border border-border p-4 text-sm text-ink-muted hover:text-ink"
+          className="desk-picture-glass mt-5 block rounded-xl border border-border p-4 text-sm text-ink-muted hover:text-ink"
         >
           Make this portal yours ·{' '}
           {portal.data.setupStep > 0
@@ -302,7 +302,7 @@ export function Dashboard() {
         </Link>
       )}
       {(data.attention.length > 0 || data.netPositionCents !== undefined) && (
-        <details className="mt-5 rounded-xl border border-border p-4 text-sm text-ink-muted">
+        <details className="desk-picture-glass mt-5 rounded-xl border border-border p-4 text-sm text-ink-muted">
           <summary className="cursor-pointer">Around your portal</summary>
           {data.netPositionCents !== undefined && (
             <p className="mt-3">
@@ -428,7 +428,7 @@ export function Dashboard() {
 /** LP-265: the small print at the bottom of the desktop's side column, as other social sites have. */
 function DeskFooter() {
   return (
-    <p className="hidden flex-wrap gap-x-3 gap-y-1 px-1 pt-2 text-xs text-ink-faint desk:flex">
+    <p className="desk-picture-glass hidden flex-wrap gap-x-3 gap-y-1 px-1 pt-2 text-xs text-ink-muted desk:flex">
       <Link href="/pricing" className="hover:underline">Pricing</Link>
       <Link href="/privacy" className="hover:underline">Privacy</Link>
       <Link href="/terms" className="hover:underline">Terms</Link>

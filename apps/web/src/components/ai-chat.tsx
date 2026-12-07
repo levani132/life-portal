@@ -794,7 +794,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         <div aria-hidden className="chat-header-veil absolute inset-0" />
         <div ref={headerRef} className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
           <NativeGlassButton id="coach-back" symbol="chevron.left" label="Back to messages" size={44} onTap={() => (setScreenNav('back'), router.push('/messages'))}>
-            <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages" data-nav="back">
+            <Link href="/messages" className={clsx(CHAT_GLASS_BUTTON, 'desk:hidden')} aria-label="Back to messages" data-nav="back">
               <ArrowLeft size={20} />
             </Link>
           </NativeGlassButton>

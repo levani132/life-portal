@@ -92,7 +92,8 @@ function Training() {
   // the hero is hidden it is the strip's last cell instead, so exactly one is on screen
   // everywhere, one tap away with or without a workout.
   return (
-    <>
+    // LP-265: on a desktop a column of a readable width, centred.
+    <div className="desk:mx-auto desk:max-w-5xl">
       <h1 className="sr-only">Training</h1>
       <TrainingHero
         hidden={heroHidden}
@@ -132,7 +133,7 @@ function Training() {
       {tab === 'history' && <History />}
       {tab === 'exercises' && <ExerciseLibrary />}
       <TrainingSettingsModal open={settings} onClose={() => setSettings(false)} />
-    </>
+    </div>
   );
 }
 

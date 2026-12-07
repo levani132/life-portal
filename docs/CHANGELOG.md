@@ -7,7 +7,10 @@ User-visible changes. Newest first.
 - On a computer your profile is first in the left rail, with a dropdown to use the app as one of
   your pages. Menu turns the rail into the menu itself, with a back arrow.
 - Your wallpaper now shows its picture on a wide screen (it was only the sky), behind a see-through
-  rail and chats list.
+  rail and chats list; the feed's tabs and the small print sit on glass so they read over any picture.
+- On a computer, opening a chat slides in only the chat, and other screens fade in gently. A post
+  with photos shows them beside its comments. Portal widgets are sized for the wider screen.
+- In a browser, the camera turns off as soon as you leave it.
 
 ## 2026-12-07: Delivered, double tap to react, chat options
 

@@ -4124,3 +4124,24 @@ a blur: a backdrop filter makes an element the box its fixed children are placed
 solid sheet on a desktop: held to its column it was a pale box over the picture; the feed is cards
 over the picture's own fade instead.
 
+## LP-265: desktop slides, portal widgets, contrast over a wallpaper; the web camera stops (2026-12-07)
+
+- **Slides on a desktop.** The phone's slide moved the whole content area, which on a wide window
+  read as the page lurching (owner). On a desktop the chats column is one picture across Messages
+  and an open chat (`view-transition-name: desk-inbox`, held still), only the chat flies in, and
+  every other screen comes in 40 px and fades while the one it replaces only fades. The rail is in
+  the page's own picture, which never moves. A chat has no back button on a desktop: the chats are
+  beside it.
+- **A post on a desktop** with photos opens like Instagram's: photos on the left, kept in view,
+  words and comments (open from the start) on the right (`.post-detail-split`).
+- **Portal widgets** are eight columns on a desktop instead of four (`--portal-cols`): a row is
+  0.8 of a column, so on an 830 px portal a full-width Food widget was 330 px tall and empty.
+  Each widget keeps its shape at half the size, like a tablet's home screen.
+- **Contrast over a wallpaper.** What Home draws straight on the picture (the feed's tabs, the side
+  boxes and the small print) sits on the widgets' glass on a desktop (`.desk-picture-glass`): pale
+  text over a light picture, or dark text over a dark one, was unreadable.
+- **The camera in a browser stops when it is put away** (owner): with the native apps for daily
+  use, a browser no longer keeps the camera live for ten minutes to save a permission prompt;
+  every open starts it again (`lib/camera-stream.ts`).
+- "Your profile" under your name in the rail reads "Your portal" (owner).
+

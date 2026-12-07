@@ -1,4 +1,5 @@
 'use client';
+import { isDesktop } from '../lib/desk';
 import { APP_NAME } from '../lib/brand';
 import { useOfflineCopy } from '../lib/offline/use-offline-copy';
 import { offlineCache } from '../lib/offline/runtime';
@@ -552,6 +553,9 @@ export function PostCard({
   const planDays = post.kind === 'mealPlan' ? Math.max(1, post.days?.length ?? 1) : 1;
   const perDay = (value: number) => Math.round(value / planDays);
   const hasFood = !!post.kind;
+  // LP-265: on a desktop a post with photos opens like Instagram's: the photos on the left, the
+  // words and the comments on the right (global.css, "post-detail-split").
+  const split = detail && !hasFood && post.media.length > 0;
   const PreviewIcon = presentation.icon;
   return (
     <PostMetricsContext.Provider value={recordMetric}>
@@ -560,7 +564,7 @@ export function PostCard({
       className={
         embedded
           ? 'portal-post overflow-hidden rounded-2xl border border-border bg-surface-raised p-3.5'
-          : `portal-post card overflow-hidden p-4 sm:p-5 ${detail ? 'rounded-none border-0 bg-transparent sm:rounded-2xl sm:border sm:bg-surface-raised' : 'rounded-none border-0 sm:rounded-2xl sm:border'}`
+          : `portal-post card overflow-hidden p-4 sm:p-5 ${detail ? `rounded-none border-0 bg-transparent sm:rounded-2xl sm:border sm:bg-surface-raised ${split ? 'post-detail-split' : 'desk:mx-auto desk:max-w-2xl'}` : 'rounded-none border-0 sm:rounded-2xl sm:border'}`
       }
     >
       {post.pinned && onProfile && (
@@ -663,7 +667,7 @@ export function PostCard({
       )}
       {post.media.length > 0 && !hasFood && (
         // Bleeds by the card's own padding (p-4), so a photo runs edge to edge of the card.
-        <div className={embedded ? 'mt-3 overflow-hidden rounded-xl' : '-mx-4 mt-4 sm:mx-0'}>
+        <div className={embedded ? 'mt-3 overflow-hidden rounded-xl' : 'post-media -mx-4 mt-4 sm:mx-0'}>
           <PostMediaCarousel media={post.media} />
         </div>
       )}
@@ -835,6 +839,7 @@ export function PostCard({
         </div>
       ) : (
         <PostEngagement
+          commentsOpen={detail && isDesktop()}
           openShare={openShare}
           focusCommentId={focusCommentId}
           post={post}

@@ -1504,3 +1504,120 @@ html[data-nav='none']::view-transition-new(*) {
     border-color: rgb(var(--border) / 0.5);
   }
 }
+
+/*
+ * LP-265: a post with photos on its own page, on a desktop: the photos on the left (kept in view
+ * while the comments scroll), everything else on the right, like Instagram's.
+ */
+@media (min-width: 1024px) {
+  html:not([data-app]):not([data-native]) .post-detail-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    column-gap: 1.75rem;
+    align-items: start;
+  }
+  html:not([data-app]):not([data-native]) .post-detail-split > * {
+    grid-column: 2;
+  }
+  html:not([data-app]):not([data-native]) .post-detail-split > .post-media {
+    grid-column: 1;
+    grid-row: 1 / span 40;
+    margin: 0;
+    position: sticky;
+    top: 1.5rem;
+    overflow: hidden;
+    border-radius: 0.75rem;
+  }
+}
+
+/*
+ * LP-265: screen slides on a desktop (owner, 2026-12-07). The phone's slide moved the whole content
+ * area, which on a wide window read as the page lurching sideways. On a desktop:
+ * - the chats column is one picture across Messages and an open chat (it is drawn twice, by the
+ *   Messages tab and beside the chat), so it stays exactly where it is;
+ * - only the chat itself flies in from the right, over the "Your messages" placeholder;
+ * - every other screen comes in a short way and fades, and the one it replaces only fades.
+ * The rail is part of the page's own picture, which never moves.
+ */
+@media (min-width: 1024px) {
+  html[data-sliding]:not([data-app]):not([data-native]) [data-tab-panel]:not([inert]) .desk-glass,
+  html:not([data-app]):not([data-native]) [data-screen] .desk-glass {
+    view-transition-name: desk-inbox;
+  }
+  /* Held still for the length of the slide (an animation that changes nothing, so the group is seen). */
+  html:not([data-app]):not([data-native])::view-transition-group(desk-inbox) {
+    z-index: 3;
+    animation: lp-desk-still 280ms both;
+  }
+  html:not([data-app]):not([data-native])::view-transition-old(desk-inbox) {
+    animation: none;
+    opacity: 0;
+  }
+  html:not([data-app]):not([data-native])::view-transition-new(desk-inbox) {
+    animation: none;
+  }
+  html[data-nav='forward']:not([data-app]):not([data-native])::view-transition-old(tab-screen),
+  html[data-nav='forward']:not([data-app]):not([data-native])::view-transition-old(.screen-out),
+  html[data-nav='back']:not([data-app]):not([data-native])::view-transition-old(.screen-out) {
+    animation: lp-desk-fade-out 200ms ease-out both;
+  }
+  html[data-nav='forward']:not([data-app]):not([data-native])::view-transition-new(.screen-in) {
+    animation: lp-desk-enter 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  html[data-nav='back']:not([data-app]):not([data-native])::view-transition-new(tab-screen),
+  html[data-nav='back']:not([data-app]):not([data-native])::view-transition-new(.screen-in) {
+    animation: lp-desk-return 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  html[data-nav='forward']:not([data-app]):not([data-native])::view-transition-new(tab-screen) {
+    animation: lp-desk-fade-in 200ms ease-out both;
+  }
+}
+@keyframes lp-desk-enter {
+  from { transform: translateX(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes lp-desk-return {
+  from { transform: translateX(-40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes lp-desk-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes lp-desk-still {
+  from { opacity: 1; }
+  to { opacity: 1; }
+}
+@keyframes lp-desk-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/*
+ * LP-265: on a desktop over a wallpaper, what Home draws straight on the picture (the feed's tabs,
+ * the side column's boxes and small print) sits on the widgets' glass: a light picture under dark
+ * mode's pale text, or a dark one under light mode's, left it unreadable (owner, 2026-12-07).
+ */
+@media (min-width: 1024px) {
+  html[data-wallpaper]:not([data-app]):not([data-native]) .desk-picture-glass {
+    background-color: rgb(var(--surface-raised) / 0.72);
+    -webkit-backdrop-filter: blur(24px) saturate(1.3);
+    backdrop-filter: blur(24px) saturate(1.3);
+    border: 1px solid rgb(var(--border) / 0.6);
+    border-radius: 1rem;
+  }
+  html[data-wallpaper]:not([data-app]):not([data-native]) [role='tablist'].desk-picture-glass {
+    margin-inline: 0;
+    padding-inline: 1.25rem;
+  }
+  html[data-wallpaper]:not([data-app]):not([data-native]) p.desk-picture-glass {
+    padding: 0.75rem 1rem;
+  }
+}
+
+/* LP-265: a portal's widgets on a desktop: eight columns, so each is half the size it was. */
+@media (min-width: 1024px) {
+  html:not([data-app]):not([data-native]) .portal-grid {
+    --portal-cols: 8;
+  }
+}

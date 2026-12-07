@@ -134,7 +134,7 @@ function ProfileRow({ href, name, picture, active, badge }: { href: string; name
         </span>
         <span className="hidden min-w-0 wide:block">
           <span className="block truncate font-semibold leading-tight">{name}</span>
-          <span className="block truncate text-xs leading-tight text-ink-muted">Your profile</span>
+          <span className="block truncate text-xs leading-tight text-ink-muted">Your portal</span>
         </span>
       </Link>
       {canSwitch && (

@@ -34,8 +34,11 @@ export function PostEngagement({
   onSaveFoods,
   openShare = false,
   focusCommentId,
+  commentsOpen: startOpen = false,
 }: {
   post: FoodPost;
+  /** LP-265: the comments start open (a post's own page on a desktop, where there is room). */
+  commentsOpen?: boolean;
   /** Open the comments and bring this comment or reply into view. */
   focusCommentId?: string;
   /** Opens the card's import dialog; absent for your own posts and posts without food. */
@@ -55,7 +58,7 @@ export function PostEngagement({
     ...(post.engagement ? { fallbackData: post.engagement, revalidateOnMount: false } : {}),
   });
   const [busy, setBusy] = useState(false);
-  const [commentsOpen, setCommentsOpen] = useState(!!focusCommentId);
+  const [commentsOpen, setCommentsOpen] = useState(!!focusCommentId || startOpen);
   // A second notification for a post already open points at another comment.
   useEffect(() => {
     if (focusCommentId) setCommentsOpen(true);

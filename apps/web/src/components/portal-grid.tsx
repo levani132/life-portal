@@ -113,8 +113,10 @@ export function PortalGrid({
 
   const gridStyle: CSSProperties = {
     display: 'grid',
-    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-    gridAutoRows: `calc((100cqw - 3 * ${GAP}) / 4 * ${ROW_RATIO})`,
+    // LP-265: four columns on a phone; eight on a desktop (`--portal-cols`, global.css), like a
+    // tablet's home screen, so a widget keeps its shape at half the size instead of growing tall.
+    gridTemplateColumns: 'repeat(var(--portal-cols, 4), minmax(0, 1fr))',
+    gridAutoRows: `calc((100cqw - (var(--portal-cols, 4) - 1) * ${GAP}) / var(--portal-cols, 4) * ${ROW_RATIO})`,
     gridAutoFlow: 'row dense',
     gap: GAP,
   };
@@ -124,7 +126,7 @@ export function PortalGrid({
   };
 
   return (
-    <div className="[container-type:inline-size]">
+    <div className="portal-grid [container-type:inline-size]">
       {editing && (
         <div className="mb-3 flex items-center justify-between gap-3 text-xs text-ink-muted">
           <span>Drag to move. Tap a size to change it.</span>

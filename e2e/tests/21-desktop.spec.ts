@@ -23,6 +23,7 @@ const SCREENS = [
   ['settings', '/settings'],
   ['activity', '/activity'],
   ['friends', '/friends'],
+  ['friend-portal', 'FRIEND'],
   ['search', '/search'],
   ['messages', '/messages'],
 ] as const;
@@ -38,6 +39,8 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
   const post = await call<{ id: string }>(ana, 'POST', '/posts', { requestId: randomUUID(), title: '', caption: 'Morning run along the river, then oats.', audience: 'public' });
   await call(beka, 'POST', `/posts/${post.id}/comments`, { text: 'Looks great', requestId: randomUUID() });
   await call(beka, 'POST', '/posts', { requestId: randomUUID(), title: '', caption: 'Leg day done. Squats felt light today.', audience: 'friends' });
+  // A friend's portal with widgets, to see their sizes on a wide screen.
+  await call(beka, 'PUT', '/portal', { moduleVisibility: { nutrition: 'friends', training: 'friends', stocks: 'friends', money: 'friends', projects: 'friends' } });
   await signIn(page, ana);
 
   // Owner, 2026-12-07: the profile first, with who you use the app as; Menu turns the rail into
@@ -63,14 +66,14 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
   for (const wallpaper of [false, true]) {
     if (wallpaper) await call(ana, 'PUT', '/social/me/wallpaper', { preset: 'dusk' });
     for (const [name, path] of SCREENS) {
-      await page.goto(path === 'POST' ? `/posts/${post.id}` : path);
+      await page.goto(path === 'POST' ? `/posts/${post.id}` : path === 'FRIEND' ? `/people/${beka.id}` : path);
       await page.waitForLoadState('networkidle').catch(() => undefined);
       await page.waitForTimeout(600);
       // The phone's tab bar is never shown on a desktop; the rail is.
       await expect(page.getByRole('navigation', { name: 'Main navigation' }).filter({ visible: true })).toHaveCount(1);
       const shot = `21-desk-${name}${wallpaper ? '-wallpaper' : ''}`;
       await snap(page, shot);
-      if (name === 'home' || name === 'profile') {
+      if (name === 'home' || name === 'profile' || name === 'friend-portal') {
         await page.emulateMedia({ colorScheme: 'dark' });
         await snap(page, `${shot}-dark`);
         await page.emulateMedia({ colorScheme: 'light' });

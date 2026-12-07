@@ -14,16 +14,18 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('in a browser, putting the camera away only pauses it (iOS would ask again)', async () => {
-  jest.useFakeTimers();
+it('in a browser, putting the camera away stops it at once (owner, 2026-12-07)', async () => {
   const { track, stream } = fakeStream();
-  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: jest.fn().mockResolvedValue(stream) } });
+  const getUserMedia = jest.fn().mockResolvedValue(stream);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
   await acquireCamera('environment');
   releaseCamera();
-  expect(track.enabled).toBe(false);
-  expect(track.stop).not.toHaveBeenCalled();
-  jest.advanceTimersByTime(10 * 60 * 1000);
   expect(track.stop).toHaveBeenCalled();
+  // The next open asks for the camera again.
+  const again = fakeStream();
+  getUserMedia.mockResolvedValue(again.stream);
+  await acquireCamera('environment');
+  expect(getUserMedia).toHaveBeenCalledTimes(2);
 });
 
 it('in the app, putting the camera away stops it at once (LP-131)', async () => {
