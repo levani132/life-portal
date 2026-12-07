@@ -5,7 +5,7 @@ import type { Model } from 'mongoose';
 import type { TrainingLevel } from '@life-portal/shared-types';
 import { sessionDurationSeconds, trainingLevel, type LevelSession } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
-import { WorkoutSession, WorkoutSet } from './training.schemas';
+import { WorkoutSession, WorkoutSet , NOT_IMPORTED } from './training.schemas';
 
 type SessionRow = Pick<WorkoutSession, 'day' | 'status' | 'startedAt' | 'endedAt' | 'pauses'> & { _id: unknown };
 
@@ -44,7 +44,7 @@ export class TrainingLevelService {
 
   private async levelSessions(userId: string, today: string): Promise<LevelSession[]> {
     const rows = await this.sessions
-      .find({ userId, status: 'finished', day: { $lte: today } })
+      .find({ userId, status: 'finished', day: { $lte: today }, ...NOT_IMPORTED })
       .select('day status startedAt endedAt pauses')
       .lean<SessionRow[]>();
     if (!rows.length) return [];

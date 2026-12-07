@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Import your workouts from Liftoff, Strong or Hevy
+
+- Menu → Your data and account → Import workouts: choose your app's export file, check how each
+  exercise is matched, and your history and records come over. The file stays on your phone.
+  Imported workouts never count toward levels, ranks, badges or challenges.
+
 ## 2026-12-07: My library
 
 - Menu → My library: your foods, recipes, meal plans, training plans, programmes and exercises in

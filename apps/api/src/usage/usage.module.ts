@@ -30,7 +30,8 @@ export interface UsageSource {
  */
 export const USAGE_SOURCES: UsageSource[] = [
   { collection: 'meal_entries', kind: 'food', user: 'userId', day: 'day' },
-  { collection: 'workout_sessions', kind: 'training', user: 'userId', day: 'day' },
+  // Spec 060: imported workouts were done elsewhere, before; they are not use of the app.
+  { collection: 'workout_sessions', kind: 'training', user: 'userId', day: 'day', match: { imported: { $exists: false } } },
   { collection: 'weigh_ins', kind: 'weight', user: 'userId', day: 'day' },
   { collection: 'food_posts', kind: 'post', user: 'userId', at: 'createdAt', match: { deleted: { $ne: true }, repostOf: { $exists: false } } },
   { collection: 'post_comments', kind: 'social', user: 'userId', at: 'createdAt' },

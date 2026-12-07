@@ -1212,3 +1212,25 @@ history, levels, the portal, the live clocks).
 - The lock screen (LP-135/136) counts from the start moved later by every pause already over, and
   while paused shows the time standing still with "Paused" and no Set done.
 
+## Importing workouts from another app (spec 060, slice 1)
+
+Menu → Your data and account → Import workouts (`/settings/import`). Liftoff, Strong (one format)
+and Hevy exports; the file is read on the device by `parseWorkoutFile()` and never uploaded.
+
+- **Parsing** (`libs/shared/domain/src/lib/workout-import.ts`, tested): columns by name; a weight
+  without a unit is read in the unit in which most weights are round (Liftoff writes kilograms
+  converted to pounds); sets with nothing done are dropped; timed sets keep their seconds.
+- **Matching** (`exerciseNameScore`, `rankImportMatches`): words in common with plurals and
+  spellings evened out, extra words cost, other equipment costs most, a bare lift is the barbell
+  one; below 0.72 nothing is offered and the name is kept as the person's own exercise
+  (`guessImportedExercise` for its equipment, muscle and measure; the person picks a muscle if
+  none is guessed). `POST /training/import/match {names}`.
+- **Writing**: `POST /training/import {source, tzOffsetMinutes, workouts}` (50 a batch), finished
+  sessions with `imported: {source}`, `requestId` `import:<source>:<start>` (a repeat adds
+  nothing), snapshots built by the server, sets fitted to the exercise's measure
+  (`fitImportedSet`).
+- **Never compared** (`NOT_IMPORTED`): levels, ranks, badges (`finishedDays`), challenges and the
+  portal (`TrainingPortalService`), usage counts; an imported workout cannot be posted. History,
+  records and charts include it, marked `importedFrom`.
+- Tests: `integration/workout-import.integration.ts`, `e2e/tests/20-import-workouts.spec.ts`.
+

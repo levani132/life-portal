@@ -63,6 +63,9 @@ export default function PrivacyPage() {
           phone; the widget shows them wherever you put it, the lock screen included, and signing out clears them.
         </p>
         <p>
+          If you import workouts from another app (Liftoff, Strong or Hevy), the file you choose is read on your
+          device and is not uploaded or kept; only the workouts in it are saved to your history, like any other
+          workout, and deleted with your account.
           Our error log and usage counters hold no person: a scrubbed error message, the kind of page, and a count.
           When you report a problem or send an idea (by shaking your phone or from Menu), we keep what you wrote with
           your account, and where you were: the screen (without the ids in its address), its size, the light or dark

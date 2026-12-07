@@ -10,7 +10,7 @@ import { TrainingProfileService } from './profile.service';
 import { TrainingRankService } from './rank.service';
 import { TrainingSummaryService } from './summary.service';
 import { SessionsService } from './sessions.service';
-import { WorkoutExercise, WorkoutSession } from './training.schemas';
+import { WorkoutExercise, WorkoutSession , NOT_IMPORTED } from './training.schemas';
 import { ExternalWorkoutRow } from './external-workouts';
 
 type SessionRow = WorkoutSession & { _id: unknown };
@@ -54,7 +54,7 @@ export class TrainingPortalService {
   /** Spec 057: finished workouts per day from `from` to `to` (a challenge counts them). */
   async workoutsPerDay(userId: string, from: string, to: string): Promise<Map<string, number>> {
     const rows = await this.sessions
-      .find({ userId, status: 'finished', day: { $gte: from, $lte: to } })
+      .find({ userId, status: 'finished', day: { $gte: from, $lte: to }, ...NOT_IMPORTED })
       .select('day')
       .lean<{ day: string }[]>();
     const out = new Map<string, number>();
@@ -65,7 +65,7 @@ export class TrainingPortalService {
   /** LP-143: weeks in a row with a workout (ours or another app's), for the phone's widget. */
   async weekStreak(userId: string, today: string): Promise<number> {
     const rows = await this.sessions
-      .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today } })
+      .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today }, ...NOT_IMPORTED })
       .select('day')
       .lean<{ day: string }[]>();
     return trainingWeekStreak([...rows.map((row) => row.day), ...(await this.externalDays(userId, today))], today);
@@ -77,7 +77,7 @@ export class TrainingPortalService {
     const out: PortalTraining = { weightUnit: profile.weightUnit };
     if (profile.shareWorkouts) {
       const rows = await this.sessions
-        .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today } })
+        .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today }, ...NOT_IMPORTED })
         .sort({ day: -1, startedAt: -1 })
         .select('day startedAt endedAt plan pauses')
         .lean<SessionRow[]>();

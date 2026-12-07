@@ -146,6 +146,16 @@ export class CatalogueService {
     }));
   }
 
+  /** Spec 060: every exercise the caller can use, with its aliases, to match another app's names against. */
+  async forMatching(userId: string): Promise<{ id: string; name: string; aliases: string[]; measure: Measure; isOwn: boolean }[]> {
+    const rows = await this.exercises
+      .find(this.visible(userId, { archived: false }))
+      .select('name aliases measure userId')
+      .limit(RANK_CAP)
+      .lean<ExerciseRow[]>();
+    return rows.map((row) => ({ id: String(row._id), name: row.name, aliases: row.aliases ?? [], measure: row.measure as Measure, isOwn: !!row.userId }));
+  }
+
   /**
    * Spec 028: what a device keeps for offline use. The caller's own exercises, those they logged
    * in the last 90 days, and those in a plan they can start (their own and the ready-made ones).

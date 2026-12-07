@@ -27,6 +27,7 @@ export * from './lib/share-out';
 export * from './lib/training';
 export * from './lib/training-format';
 export * from './lib/badges';
+export * from './lib/workout-import';
 export * from './lib/training-plans';
 export * from './lib/workout-recap';
 export * from './lib/training-plan-update';

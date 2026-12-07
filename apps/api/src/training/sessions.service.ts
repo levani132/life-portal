@@ -38,7 +38,7 @@ import { ProgressService } from './progress.service';
 import { toSet, type SetRow } from './set-row';
 import { assertBase, atVersion, BUMP, rowDeleted, staleEdit } from '../common/row-version';
 import { plannedRowId } from './planned-row-id';
-import { WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
+import { WorkoutExercise, WorkoutSession, WorkoutSet , NOT_IMPORTED } from './training.schemas';
 
 type SessionRow = WorkoutSession & { _id: unknown };
 type SetResult = { set: WorkoutSetDto; records: RecordKind[] };
@@ -118,7 +118,7 @@ export class SessionsService {
    */
   async finishedDays(userId: string): Promise<string[]> {
     const rows = await this.sessions
-      .find({ userId, status: 'finished' })
+      .find({ userId, status: 'finished', ...NOT_IMPORTED })
       .select('day')
       .lean<{ day: string }[]>();
     return rows.map((row) => row.day);
@@ -261,6 +261,7 @@ export class SessionsService {
         id,
         day: row.day,
         status: row.status as SessionListItem['status'],
+        ...(row.imported ? { importedFrom: row.imported.source } : {}),
         startedAt: row.startedAt.toISOString(),
         endedAt: row.endedAt?.toISOString(),
         durationSeconds: sessionDurationSeconds({
@@ -903,6 +904,7 @@ export class SessionsService {
       startedAt,
       endedAt: session.endedAt?.toISOString(),
       notes: session.notes,
+      ...(session.imported ? { importedFrom: session.imported.source } : {}),
       ...(session.version ? { version: session.version } : {}),
       durationSeconds: sessionDurationSeconds({ startedAt, endedAt: session.endedAt?.toISOString(), lastSetAt, pauses: pausesOf(session) }),
       ...(session.pauses?.length ? { pauses: pausesOf(session) } : {}),

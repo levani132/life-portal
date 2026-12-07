@@ -9,6 +9,14 @@ export default function DataPage() {
     <AppShell>
       <PageHeader title="Your data and account" subtitle="Take a copy of everything, or leave for good." />
       <div className="grid gap-4 lg:grid-cols-2">
+        {/* Spec 060: bring history in from another app. */}
+        <Link href="/settings/import" className="card flex items-center justify-between gap-3 p-5 hover:border-accent lg:col-span-2">
+          <span>
+            <span className="block font-semibold">Import workouts from another app</span>
+            <span className="mt-0.5 block text-sm text-ink-muted">Liftoff, Strong or Hevy: every workout and set, with your records.</span>
+          </span>
+          <span aria-hidden className="text-accent">→</span>
+        </Link>
         <ExportPanel />
         <DeleteAccountPanel />
       </div>

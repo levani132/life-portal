@@ -36,7 +36,7 @@ describe('TrainingLevelService (issue #5a)', () => {
     );
     const level = await f.service.level('me', '2026-11-13');
     expect(f.access.require).toHaveBeenCalledWith('me', 'trainingLevels');
-    expect(f.sessions.find).toHaveBeenCalledWith({ userId: 'me', status: 'finished', day: { $lte: '2026-11-13' } });
+    expect(f.sessions.find).toHaveBeenCalledWith({ userId: 'me', status: 'finished', day: { $lte: '2026-11-13' }, imported: { $exists: false } });
     expect(f.sets.aggregate.mock.calls[0][0][0]).toEqual({ $match: { userId: 'me', type: { $ne: 'warmup' } } });
     expect(level).toMatchObject({ xp: 110, countedWorkouts: 1 });
   });

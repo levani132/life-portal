@@ -303,7 +303,16 @@ export class WorkoutSession {
    */
   @Prop({ type: Object }) photo?: { key: string; width: number; height: number };
   @Prop({ type: Object }) thumb?: { key: string; width: number; height: number };
+  /**
+   * Spec 060: brought in from another app's export (`source`: strong, liftoff, hevy). The
+   * person's own history, records and charts count it; nothing compared or shown to others does
+   * (`NOT_IMPORTED`: levels, ranks, badges, challenges, the portal, posts, usage).
+   */
+  @Prop({ type: Object }) imported?: { source: string };
 }
+
+/** Spec 060: the filter every comparison and every reading for others adds. */
+export const NOT_IMPORTED = { imported: { $exists: false } } as const;
 
 export const WorkoutSessionSchema = SchemaFactory.createForClass(WorkoutSession);
 WorkoutSessionSchema.index({ userId: 1, requestId: 1 }, { unique: true });

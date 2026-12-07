@@ -340,6 +340,8 @@ export interface SessionListItem {
   id: string;
   day: string;
   status: SessionStatus;
+  /** Spec 060: brought in from another app (`strong`, `liftoff`, `hevy`). */
+  importedFrom?: string;
   startedAt: string;
   endedAt?: string;
   durationSeconds: number;
@@ -363,6 +365,8 @@ export interface SessionDetail {
   id: string;
   day: string;
   status: SessionStatus;
+  /** Spec 060: brought in from another app (`strong`, `liftoff`, `hevy`). */
+  importedFrom?: string;
   startedAt: string;
   endedAt?: string;
   notes?: string;
@@ -1015,3 +1019,15 @@ export interface ExternalWorkoutSync {
   deletes: string[];
 }
 
+
+/** Spec 060: an exercise name from another app's export, with our exercises that may be it. */
+export interface WorkoutImportMatch {
+  name: string;
+  suggestions: { id: string; name: string; isOwn: boolean; measure: Measure }[];
+}
+/** Spec 060: what one batch of an import wrote. `skipped`: workouts already imported before. */
+export interface WorkoutImportResult {
+  created: number;
+  skipped: number;
+  sets: number;
+}

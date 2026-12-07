@@ -17,7 +17,7 @@ import { NutritionService } from '../nutrition/nutrition.service';
 import { CatalogueService } from './catalogue.service';
 import { TrainingProfileService } from './profile.service';
 import type { SetRow } from './set-row';
-import { WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
+import { WorkoutExercise, WorkoutSession, WorkoutSet , NOT_IMPORTED } from './training.schemas';
 
 type SessionRow = Pick<WorkoutSession, 'day' | 'startedAt'> & { _id: unknown };
 type ExerciseRow = Pick<WorkoutExercise, 'machineId'> & { _id: unknown; snapshot?: { measure?: string } };
@@ -77,7 +77,7 @@ export class TrainingRankService {
     );
     if (!exercises.length) return [];
     const sessionRows = await this.sessions
-      .find({ userId, status: 'finished', day: { $lte: today } })
+      .find({ userId, status: 'finished', day: { $lte: today }, ...NOT_IMPORTED })
       .select('day startedAt')
       .lean<SessionRow[]>();
     if (!sessionRows.length) return [];
@@ -190,7 +190,7 @@ export class TrainingRankService {
     if (!rows.length) return [];
     const byId = new Map(exercises.map((row) => [String(row._id), row]));
     const sessionRows = await this.sessions
-      .find({ userId, status: 'finished', day: { $lte: today }, _id: { $in: [...new Set(rows.map((row) => row.sessionId))] } })
+      .find({ userId, status: 'finished', day: { $lte: today }, ...NOT_IMPORTED, _id: { $in: [...new Set(rows.map((row) => row.sessionId))] } })
       .select('day startedAt')
       .lean<SessionRow[]>();
     const sessions = new Map(

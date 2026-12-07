@@ -243,6 +243,8 @@ export class TrainingPublicationService {
   private async workout(userId: string, selection: Extract<TrainingPostSelection, { kind: 'workout' }>): Promise<TrainingPublication> {
     const session = await this.sessions.detail(userId, selection.sessionId);
     if (session.status !== 'finished') throw new BadRequestException('Finish the workout before sharing it.');
+    // Spec 060: a workout brought in from another app is the person's history, not a post.
+    if (session.importedFrom) throw new BadRequestException('A workout imported from another app cannot be shared.');
     const done = session.exercises.filter((exercise) => exercise.sets.length);
     if (!done.length) throw new BadRequestException('This workout has no sets to share.');
     // Names and muscles as they were in the workout (its own snapshot), not as the catalogue says now.
