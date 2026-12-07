@@ -58,9 +58,19 @@ A conversation the caller isn't in answers 404, exactly like a missing one.
 
 A post message stores only `postId`. Each time it is shown, `PostsService.detail(viewer, id)`
 runs, which is the same audience, friendship, block and deletion check as opening the post. The
-result is a card (title, author, calories) or `{unavailable: true}`. Sending requires that the
-sender can see the post. Nothing is copied, so deleting a post or narrowing its audience
-updates every card (principle IV).
+result is a card (title, author, calories) or `{unavailable: true}`; a Training post with no
+title is named by its plan, workout or exercise. Sending requires that the sender can see the
+post. Nothing is copied, so deleting a post or narrowing its audience updates every card
+(principle IV).
+
+**Shown whole** (owner, 2026-12-07): the web reads the post itself (`GET /posts/:id`, the same
+check) and draws it with the feed's `PostCard` in its `embedded` form: the plan or workout with
+Copy, the foods with Save, photos and caption, without likes, comments, sharing or the post's
+menu, and "Open post →". The short card shows while it loads, or when it cannot be read.
+
+**The header** has no bar: the back, challenges and mute buttons are round glass (drawn by iOS in
+the app through `NativeGlassButton`, web glass elsewhere), the name floats in a glass pill, and
+the messages scroll under a fading, blurred veil (`.chat-header-veil`).
 
 ## Live updates and presence
 

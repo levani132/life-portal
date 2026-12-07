@@ -4013,3 +4013,13 @@ retiring that key and iPadOS windows resize, so the app has to cope with any sha
 one native part that assumed an upright phone was the cameras; on iPad they follow the window's
 orientation (`LpCameraRotation`), and a phone keeps its fixed 90° so nothing changes there.
 
+## 2026-12-07: Sending something is not posting it
+
+Owner: sharing a plan went through the new post page ("Just send it"), then the new post, then
+its share sheet, and the friend got a card saying "Post". Now Share opens the sheet first, and a
+friend tapped there gets it at once. Underneath it is still a link-only post (a message carries a
+`postId`, never content: the messages rule stands), made the first time it is sent or linked and
+reused for everyone after, so nothing is posted that was not sent. The chat draws the post whole
+with the feed's own card, read again for the viewer each time, so Copy and Save work there and a
+deleted or narrowed post still disappears.
+

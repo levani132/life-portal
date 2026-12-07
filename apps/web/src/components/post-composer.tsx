@@ -408,9 +408,9 @@ export function PostComposer({
     setError(null);
     try {
       const post = await createPost(food && preview ? food.source : undefined, preview?.previewHash);
-      // Shared from Food or Training: the new post opens with its share sheet, to send it to a
-      // friend or outside the app straight away.
-      done(`/posts/${post.id}${initialSource || initialTraining || linkOnly ? '?share=1' : ''}`);
+      // A post for only the people it is sent to opens with its share sheet, to send it. Anything
+      // else was chosen for the wall (sending without posting is the Share sheet's, owner 2026-12-07).
+      done(`/posts/${post.id}${linkOnly ? '?share=1' : ''}`);
     } catch (e) {
       if (e instanceof NetworkError) {
         setNoConnection(true);
@@ -611,34 +611,6 @@ export function PostComposer({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {(initialSource || initialTraining) && (
-            <div className="border-b border-border bg-surface px-4 py-2.5">
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="How to share">
-                {([[false, 'Post on my wall'], [true, 'Just send it']] as const).map(([value, label]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={linkOnly === value}
-                    onClick={() => {
-                      audienceTouched.current = true;
-                      setLinkOnly(value);
-                    }}
-                    className={clsx(
-                      'rounded-xl border px-3 py-2 text-sm font-medium transition-colors',
-                      linkOnly === value ? 'border-accent bg-accent-solid/10 text-accent' : 'border-border text-ink-muted',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-ink-muted">
-                {linkOnly
-                  ? 'Not on your wall or in any feed. After you press Share, pick who to send it to; only they, and people with its link, can open it.'
-                  : 'It goes on your wall for the audience below. After you press Share you can also send it to a friend or another app.'}
-              </p>
-            </div>
-          )}
           {error && (
             <div className="px-4 pt-3">
               <ErrorNote message={error} />

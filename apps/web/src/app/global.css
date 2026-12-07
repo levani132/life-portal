@@ -911,10 +911,6 @@ html {
       --top-chrome: calc(env(safe-area-inset-top) + 0.375rem);
       --chat-top: calc(env(safe-area-inset-top) + 2rem);
     }
-    /* The app's header is glass everywhere now (2026-11-28); a chat's stays solid. */
-    .chat-header {
-      background-color: rgb(var(--surface));
-    }
   }
 }
 
@@ -1297,3 +1293,25 @@ html[data-large-text] .glass-tabs [role='tablist']::-webkit-scrollbar,
 html[data-large-text] .glass-tabs [role='group']::-webkit-scrollbar {
   display: none;
 }
+
+/*
+ * Owner, 2026-12-07: a chat has no header bar. Its buttons and the person's name float over the
+ * messages, which scroll under a veil that is the theme's surface at the top and fades out below,
+ * blurred, as in Instagram. The mask only shapes the veil (any opaque colour would do).
+ */
+.chat-header-veil {
+  background-image: linear-gradient(to bottom, rgb(var(--surface) / 0.96), rgb(var(--surface) / 0.75) 70%, rgb(var(--surface) / 0));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, rgb(var(--ink)) 60%, transparent);
+  mask-image: linear-gradient(to bottom, rgb(var(--ink)) 60%, transparent);
+}
+/* The floating name and the web's round buttons: the same glass as the app's cards. */
+.chat-glass {
+  border: 1px solid rgb(var(--ink) / 0.12);
+  background-color: rgb(var(--surface-raised) / 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 4px 14px -6px rgb(var(--ink) / 0.25);
+}
+

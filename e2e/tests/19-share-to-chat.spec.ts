@@ -1,0 +1,45 @@
+import { randomUUID } from 'node:crypto';
+import { account, call, expect, signIn, snap, test } from '../support';
+
+/**
+ * Owner, 2026-12-07: Share on a plan opens the sheet, a friend there gets it straight in the chat
+ * (no post page on the way), and the chat shows the plan itself, with Copy, not a card saying
+ * "Post".
+ */
+test('a plan sent from the Share sheet arrives whole in the chat', async ({ page }) => {
+  const ana = await account('Ana');
+  const beka = await account('Beka');
+  for (const who of [ana, beka]) await call(who, 'GET', '/social/me');
+  await call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
+  await call(beka, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
+  const bench = (await call<{ id: string }>(ana, 'POST', '/training/exercises', { name: 'Bench press', primaryMuscles: ['chest'], equipmentType: 'barbell', measure: 'weight_reps' })).id;
+  const plan = await call<{ id: string }>(ana, 'POST', '/training/plans', {
+    requestId: randomUUID(),
+    name: 'Upper focus',
+    workouts: [{ name: 'Push', exercises: [{ exerciseId: bench, targets: [{ type: 'working', reps: 6 }] }] }],
+  });
+
+  await signIn(page, ana);
+  await page.goto(`/training?plan=${plan.id}`);
+  await page.getByRole('button', { name: 'Share', exact: true }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Share Upper focus' });
+  await expect(sheet.getByRole('button', { name: 'Post' })).toBeVisible();
+  await snap(page, '19-share-sheet');
+  await sheet.getByRole('button', { name: 'Send to Beka' }).click();
+  await expect(sheet.getByRole('button', { name: 'Sent to Beka' })).toBeVisible();
+  // Still on the plan: nothing opened a post page.
+  await expect(page).toHaveURL(/\/training/);
+
+  await signIn(page, beka);
+  await page.goto('/messages');
+  await page.getByText('Ana', { exact: true }).first().click();
+  // The plan itself, whole, with Copy: not a card that says "Post".
+  await expect(page.getByText('Bench press').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /copy/i }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open post →' })).toBeVisible();
+  await snap(page, '19-plan-in-chat');
+  // Scrolled up under the floating header, in dark mode too.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '19-plan-in-chat-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+});

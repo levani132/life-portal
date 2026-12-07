@@ -4,6 +4,7 @@ import { Avatar } from './avatar';
 import clsx from 'clsx';
 import { mutate } from 'swr';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -21,6 +22,7 @@ import {
   type ChatMessage,
   type PostMedia,
   type ConversationView,
+  type FoodPost,
   type InboxEntry,
   type MessagesPage,
   type PortalState,
@@ -49,6 +51,16 @@ import { GroupAvatar, GroupSheet, NewGroupSheet } from './groups';
 import { ChallengeCard, GroupChallenges } from './challenges';
 import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 import { clearNativeNotification } from '../lib/native-push';
+import { NativeGlassButton } from './native-glass-button';
+
+/** A chat header's round glass button, where iOS does not draw it (the website, Android). */
+const CHAT_GLASS_BUTTON = 'chat-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink';
+
+// A post in a chat is drawn by the feed's own card. Loaded when first needed, which also keeps the
+// feed's modules (which import this file) out of a cycle at load time.
+const EmbeddedPost = dynamic(() => import('./posts').then((m) => ({ default: (props: { post: FoodPost }) => <m.PostCard post={props.post} embedded /> })), {
+  loading: () => <div className="h-40 w-[min(22rem,80vw)] animate-pulse rounded-2xl bg-ink/5" />,
+});
 
 /** While a conversation is on screen and the app is visible (research R1). */
 const SYNC_MS = 3000;
@@ -337,13 +349,18 @@ function mergeMessages(
  */
 function ConversationSkeleton({ frame }: { frame: ReturnType<typeof useKeyboardFrame> }) {
   return (
-    <div data-kb-frame className="mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style} aria-busy="true">
-      <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
-        <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
-          <ArrowLeft size={20} />
-        </Link>
-        <span className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-ink/10" />
-        <span className="h-4 w-32 animate-pulse rounded bg-ink/10" />
+    <div data-kb-frame className="relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style} aria-busy="true">
+      <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
+        <div aria-hidden className="chat-header-veil absolute inset-0" />
+        <div className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
+          <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages">
+            <ArrowLeft size={20} />
+          </Link>
+          <span className="chat-glass flex h-11 items-center gap-2.5 rounded-full py-1 pl-1 pr-4">
+            <span className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-ink/10" />
+            <span className="h-4 w-24 animate-pulse rounded bg-ink/10" />
+          </span>
+        </div>
       </div>
       <div className="min-h-0 flex-1" />
       <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
@@ -373,6 +390,7 @@ export function Conversation({ id }: { id: string }) {
   const [groupOpen, setGroupOpen] = useState(false);
   // Spec 057: duels, in a direct chat with a friend (where groups are on).
   const [duelsOpen, setDuelsOpen] = useState(false);
+  const router = useRouter();
   const chatPortal = useApi<PortalState>('/portal');
   const groupFriends = useSocialApi<{ people: SocialPerson[] }>(groupOpen ? FRIENDS_KEY : null);
   const [canSend, setCanSend] = useState(true);
@@ -616,57 +634,70 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div data-kb-frame className="mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style}>
-      <div className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
-        <Link
-          href="/messages"
-          className="btn-ghost -ml-2 px-2"
-          aria-label="Back to messages"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        {group ? (
-          <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setGroupOpen(true)} aria-label={`${group.title}: people and settings`}>
-            <GroupAvatar emoji={group.emoji} size={36} />
-            <span className="min-w-0">
-              <span className="block truncate font-semibold">{group.title}</span>
-              <span className="block truncate text-xs text-ink-muted">{group.members.length} people</span>
-            </span>
-          </button>
-        ) : (
-          <>
-            <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
-            <Link
-              href={other.userId ? `/people/${other.userId}` : '/messages'}
-              className="min-w-0 flex-1"
-            >
-              <span className="block truncate font-semibold">
-                {other.displayName}
-                {other.isPage && <PageMark className="ml-1.5" ai={other.aiManaged} />}
-              </span>
-              <ChatPresence conversationId={id} userId={other.userId} />
+    <div data-kb-frame className="relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style}>
+      {/* Owner, 2026-12-07: no bar. Round glass buttons (drawn by iOS in the app) and the person's
+          name float over the messages, which scroll under a soft veil, as in Instagram. */}
+      <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
+        <div aria-hidden className="chat-header-veil absolute inset-0" />
+        <div className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
+          <NativeGlassButton id="chat-back" symbol="chevron.left" label="Back to messages" size={44} onTap={() => router.push('/messages')}>
+            <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages">
+              <ArrowLeft size={20} />
             </Link>
-          </>
-        )}
-        {!group && chatPortal.data?.access.groups && !actingPageId() && !other.isPage && (
-          <button type="button" className="btn-ghost px-2" onClick={() => setDuelsOpen(true)} aria-label={`Challenges with ${other.displayName}`}>
-            <Trophy size={18} />
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn-ghost px-2"
-          onClick={() => void toggleMute()}
-          aria-label={
-            view.data.muted ? 'Unmute notifications' : 'Mute notifications'
-          }
-          aria-pressed={view.data.muted}
-        >
-          {view.data.muted ? <BellOff size={18} /> : <Bell size={18} />}
-        </button>
+          </NativeGlassButton>
+          <div className="min-w-0 flex-1">
+            {group ? (
+              <button type="button" className="chat-glass flex max-w-full items-center gap-2.5 rounded-full py-1 pl-1 pr-4 text-left" onClick={() => setGroupOpen(true)} aria-label={`${group.title}: people and settings`}>
+                <GroupAvatar emoji={group.emoji} size={36} />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold leading-tight">{group.title}</span>
+                  <span className="block truncate text-xs leading-tight text-ink-muted">{group.members.length} people</span>
+                </span>
+              </button>
+            ) : (
+              <Link
+                href={other.userId ? `/people/${other.userId}` : '/messages'}
+                className="chat-glass inline-flex max-w-full items-center gap-2.5 rounded-full py-1 pl-1 pr-4"
+              >
+                <Avatar name={other.displayName} url={other.avatarUrl} size={36} />
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate text-sm font-semibold">
+                    {other.displayName}
+                    {other.isPage && <PageMark className="ml-1.5" ai={other.aiManaged} />}
+                  </span>
+                  <ChatPresence conversationId={id} userId={other.userId} />
+                </span>
+              </Link>
+            )}
+          </div>
+          {!group && chatPortal.data?.access.groups && !actingPageId() && !other.isPage && (
+            <NativeGlassButton id="chat-duels" symbol="trophy" label={`Challenges with ${other.displayName}`} size={44} onTap={() => setDuelsOpen(true)}>
+              <button type="button" className={CHAT_GLASS_BUTTON} onClick={() => setDuelsOpen(true)} aria-label={`Challenges with ${other.displayName}`}>
+                <Trophy size={19} />
+              </button>
+            </NativeGlassButton>
+          )}
+          <NativeGlassButton
+            id="chat-mute"
+            symbol={view.data.muted ? 'bell.slash' : 'bell'}
+            label={view.data.muted ? 'Unmute notifications' : 'Mute notifications'}
+            size={44}
+            onTap={() => void toggleMute()}
+          >
+            <button
+              type="button"
+              className={CHAT_GLASS_BUTTON}
+              onClick={() => void toggleMute()}
+              aria-label={view.data.muted ? 'Unmute notifications' : 'Mute notifications'}
+              aria-pressed={view.data.muted}
+            >
+              {view.data.muted ? <BellOff size={19} /> : <Bell size={19} />}
+            </button>
+          </NativeGlassButton>
+        </div>
       </div>
 
-      <div ref={frameList} className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pb-3">
+      <div ref={frameList} className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pb-3 pt-[calc(var(--chat-top)+3.75rem)]">
         <OlderMessages hasMore={!!nextBefore} load={loadOlder} root={frameList.current} />
         {!messages.length && !shownPending.length && (
           <p className="py-10 text-center text-sm text-ink-faint">
@@ -812,6 +843,22 @@ export function Conversation({ id }: { id: string }) {
   );
 }
 
+/**
+ * A post sent in a chat, shown whole: the same post the feed shows, read again for this person
+ * every time (its audience, blocks and deletion apply), without likes or comments. Until it has
+ * loaded, or if it cannot be read, the short card from the message.
+ */
+function SharedPost({ post, mine }: { post: SharedPostCard; mine: boolean }) {
+  const full = useApi<FoodPost>('unavailable' in post ? null : `/posts/${post.id}`);
+  if (full.data)
+    return (
+      <div className="w-[min(22rem,80vw)] text-left">
+        <EmbeddedPost post={full.data} />
+      </div>
+    );
+  return <PostCard post={post} mine={mine} />;
+}
+
 function PostCard({ post, mine }: { post: SharedPostCard; mine: boolean }) {
   if ('unavailable' in post)
     return (
@@ -929,7 +976,7 @@ function Bubble({
           Message unsent
         </span>
       ) : message.kind === 'post' && message.post ? (
-        <PostCard post={message.post} mine={mine} />
+        <SharedPost post={message.post} mine={mine} />
       ) : message.kind === 'media' && message.media ? (
         <MediaBubble media={message.media} text={message.text} mine={mine} />
       ) : (

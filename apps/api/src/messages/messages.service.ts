@@ -335,7 +335,8 @@ export class MessagesService implements OnModuleInit {
       const post = await this.posts.detail(viewerId, postId);
       return {
         id: post.id,
-        title: post.title || post.contentLabel || clipCaption(post.caption) || 'Post',
+        // A Training post has no food label: its plan, workout or exercise names it.
+        title: post.title || post.contentLabel || post.training?.label || clipCaption(post.caption) || 'Post',
         authorName: post.author.displayName,
         ...(post.kind && post.totalKcal !== undefined && post.totalKcal !== null
           ? { totalKcal: post.totalKcal }

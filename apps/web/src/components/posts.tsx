@@ -388,12 +388,18 @@ function DietTopicChips({ topics }: { topics?: FoodPost['topics'] }) {
 export function PostCard({
   post,
   detail = false,
+  embedded = false,
   openShare = false,
   forYou,
   focusCommentId,
 }: {
   post: FoodPost;
   detail?: boolean;
+  /**
+   * Inside a chat message: the whole content (a plan with Copy, the foods with Save), without
+   * likes, comments, sharing or the post's menu, and a link to open the post.
+   */
+  embedded?: boolean;
   /** Open the comments on this comment or reply (a notification's link). */
   focusCommentId?: string;
   /** Open with the share sheet showing (a post just made by sharing from Food or Training). */
@@ -551,7 +557,11 @@ export function PostCard({
     <PostMetricsContext.Provider value={recordMetric}>
     <article
       ref={card}
-      className={`portal-post card overflow-hidden p-4 sm:p-5 ${detail ? 'rounded-none border-0 bg-transparent sm:rounded-2xl sm:border sm:bg-surface-raised' : 'rounded-none border-0 sm:rounded-2xl sm:border'}`}
+      className={
+        embedded
+          ? 'portal-post overflow-hidden rounded-2xl border border-border bg-surface-raised p-3.5'
+          : `portal-post card overflow-hidden p-4 sm:p-5 ${detail ? 'rounded-none border-0 bg-transparent sm:rounded-2xl sm:border sm:bg-surface-raised' : 'rounded-none border-0 sm:rounded-2xl sm:border'}`
+      }
     >
       {post.pinned && onProfile && (
         <p className="-mt-1 mb-3 flex items-center gap-1.5 text-xs font-medium text-ink-muted">
@@ -576,7 +586,7 @@ export function PostCard({
           aria-label={`View ${post.author.displayName}'s profile`}
           className="shrink-0"
         >
-          <Avatar name={post.author.displayName} url={post.author.avatarUrl} size={48} />
+          <Avatar name={post.author.displayName} url={post.author.avatarUrl} size={embedded ? 36 : 48} />
         </Link>
         <div className="min-w-0 flex-1 leading-tight">
           <Link
@@ -610,7 +620,7 @@ export function PostCard({
             />
           </div>
         </div>
-        <PostOptions
+        {!embedded && <PostOptions
           owner={post.isOwner}
           busy={action.pending}
           onEdit={() => setEditing(true)}
@@ -629,7 +639,7 @@ export function PostCard({
                 }
               : undefined
           }
-        />
+        />}
       </div>
       {forYou && <ForYouReasons reasons={post.reasons} />}
       {post.held && (
@@ -653,7 +663,7 @@ export function PostCard({
       )}
       {post.media.length > 0 && !hasFood && (
         // Bleeds by the card's own padding (p-4), so a photo runs edge to edge of the card.
-        <div className="-mx-4 mt-4 sm:mx-0">
+        <div className={embedded ? 'mt-3 overflow-hidden rounded-xl' : '-mx-4 mt-4 sm:mx-0'}>
           <PostMediaCarousel media={post.media} />
         </div>
       )}
@@ -740,7 +750,7 @@ export function PostCard({
           // header (--header-offset), the tab bar with the home indicator, and the bar under the list.
           className={`mt-3 divide-y divide-border/70 ${detail ? 'max-h-[max(14rem,calc(100dvh_-_var(--header-offset,4rem)_-_env(safe-area-inset-bottom)_-_15rem))] overflow-y-auto overscroll-contain' : ''}`}
         >
-          {post.items.map((food, index) => (
+          {(embedded ? post.items.slice(0, 6) : post.items).map((food, index) => (
             <li key={food.key} className="py-3 text-sm">
               {post.days && food.dayIndex !== undefined && food.dayIndex !== post.items[index - 1]?.dayIndex && (
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-faint">{post.days[food.dayIndex] ?? `Day ${food.dayIndex + 1}`}</p>
@@ -782,7 +792,7 @@ export function PostCard({
           ))}
         </ul>
         {post.kind === 'mealPlan' && !post.isOwner && (post.itemCount > 0 || !!post.planRules) && <UsePlanFromPost postId={post.id} title={post.title || post.contentLabel || 'Meal plan'} programme={post.training?.kind === 'plan' && !!post.allowCopy} />}
-        {!detail && post.itemCount > post.items.length && (
+        {!detail && post.itemCount > (embedded ? Math.min(6, post.items.length) : post.items.length) && (
           <Link
             href={`/posts/${post.id}`}
             className="mt-3 inline-block text-sm text-accent"
@@ -797,7 +807,7 @@ export function PostCard({
       {post.training && (
         // Spec 036: the Training attachment, exactly as published. A feed card shows the start of it.
         <div className="mt-4 rounded-xl border border-border/60 bg-surface p-3 sm:p-4">
-          {detail ? (
+          {detail || embedded ? (
             <TrainingAttachmentView training={post.training} />
           ) : (
             // On a feed card: a summary, and the whole of it opens the post.
@@ -812,12 +822,25 @@ export function PostCard({
           )}
         </div>
       )}
-      <PostEngagement
-        openShare={openShare}
-        focusCommentId={focusCommentId}
-        post={post}
-        onSaveFoods={hasFood && post.itemCount > 0 && !post.isOwner ? () => setImporting(true) : undefined}
-      />
+      {embedded ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {hasFood && post.itemCount > 0 && !post.isOwner && (
+            <button type="button" className="btn-ghost" onClick={() => setImporting(true)}>
+              Save foods
+            </button>
+          )}
+          <Link href={`/posts/${post.id}`} className="ml-auto text-sm text-accent">
+            Open post →
+          </Link>
+        </div>
+      ) : (
+        <PostEngagement
+          openShare={openShare}
+          focusCommentId={focusCommentId}
+          post={post}
+          onSaveFoods={hasFood && post.itemCount > 0 && !post.isOwner ? () => setImporting(true) : undefined}
+        />
+      )}
       {action.error && <ErrorNote message={action.error} />}
       {editing && <EditPost post={post} onClose={() => setEditing(false)} />}
       {reporting && (

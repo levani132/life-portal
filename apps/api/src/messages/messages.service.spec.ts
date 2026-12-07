@@ -210,6 +210,16 @@ describe('reading', () => {
     expect(own.messages[0].post).toEqual({ id: 'p'.repeat(24), title: 'Lunch', authorName: 'Ana', totalKcal: 640 });
   });
 
+  it('names a shared Training post by its plan, workout or exercise', async () => {
+    const f = fixture();
+    const row = { _id: 'm'.repeat(24), senderId: 'ana', requestId: request, kind: 'post', postId: 'p'.repeat(24), createdAt: NOW };
+    (f.messages as Record<string, unknown>)['find'] = jest.fn(() => ({
+      sort: () => ({ limit: () => ({ lean: async () => [row] }) }),
+    }));
+    f.posts.detail.mockResolvedValueOnce({ id: 'p'.repeat(24), title: '', caption: '', author: { displayName: 'Ana' }, media: [], training: { kind: 'plan', label: 'Upper Focus' } });
+    expect((await f.service.page('ana', CONV)).messages[0].post).toMatchObject({ title: 'Upper Focus' });
+  });
+
   it('sync marks the caller read and viewing, and reports the other member’s read time', async () => {
     const f = fixture();
     f.conversation.members[0] = { userId: 'ana', lastReadAt: new Date('2026-11-03T11:00:00Z') };

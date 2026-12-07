@@ -13,6 +13,7 @@ import {
   Phone,
   Repeat2,
   Share,
+  SquarePlus,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
@@ -58,18 +59,33 @@ export function shareHeads(inbox: InboxEntry[] = [], friends: SocialPerson[] = [
 }
 
 /**
+ * Something to share that is not a post yet (a plan, a workout, a meal): sent to a chat, or by
+ * link, it becomes a link-only post made the first time it is needed (once, however many people it
+ * goes to); "Post" opens the new post page for the wall instead.
+ */
+export interface ShareItem {
+  title: string;
+  /** Makes the link-only post and returns it as read back (with its link key). */
+  make: () => Promise<FoodPost>;
+  onPostToWall: () => void;
+}
+
+/**
  * The one Share button's sheet: send the post to a chat, copy its link, or hand it to the
  * phone's own share menu. Every route keeps the post's audience: a link or a chat card opens only
- * for people the post is shared with.
+ * for people the post is shared with. With `item` instead of `post` it shares something that is not
+ * a post yet (see `ShareItem`).
  */
 export function PostShareSheet({
-  post,
+  post: given,
+  item,
   canMessage,
   repost,
   onSaveFoods,
   onClose,
 }: {
-  post: FoodPost;
+  post?: FoodPost;
+  item?: ShareItem;
   canMessage: boolean;
   /** Absent when this post cannot be reposted (your own, or private). */
   repost?: { reposted: boolean; count: number; disabled: boolean; onToggle: () => void };
@@ -77,9 +93,27 @@ export function PostShareSheet({
   onSaveFoods?: () => void;
   onClose: () => void;
 }) {
-  const postId = post.id;
-  const title = post.title || post.contentLabel || `${APP_NAME} post`;
-  const imageAllowed = canShareImage({ own: post.isOwner, audience: post.audience });
+  // An item's post exists once something needed it; the same one is used for everyone after.
+  const [made, setMade] = useState<FoodPost | null>(null);
+  const making = useRef<Promise<FoodPost> | null>(null);
+  const post = given ?? made;
+  const getPost = async (): Promise<FoodPost> => {
+    if (post) return post;
+    if (!item) throw new Error('Nothing to share.');
+    making.current ??= item.make().then((created) => {
+      setMade(created);
+      return created;
+    });
+    try {
+      return await making.current;
+    } catch (caught) {
+      making.current = null;
+      throw caught;
+    }
+  };
+  const title = given ? given.title || given.contentLabel || `${APP_NAME} post` : (item?.title ?? `${APP_NAME} post`);
+  // A link-only post is private, so an item never has a shareable image.
+  const imageAllowed = !!given && canShareImage({ own: given.isOwner, audience: given.audience });
   // Drawn as soon as the sheet opens, so the share call runs inside the tap: iOS refuses a share
   // sheet that opens after slow work.
   const [image, setImage] = useState<File | null>(null);
@@ -87,7 +121,8 @@ export function PostShareSheet({
   useEffect(() => {
     if (!imageAllowed) return;
     let cancelled = false;
-    void renderShareImage(post)
+    if (!given) return;
+    void renderShareImage(given)
       .then((file) => !cancelled && setImage(file))
       .catch(() => !cancelled && setImageFailed(true));
     return () => {
@@ -106,11 +141,12 @@ export function PostShareSheet({
   const [showLink, setShowLink] = useState(false);
   const linkInput = useRef<HTMLInputElement>(null);
   // A link-only post's link carries its key: without it the link opens for nobody new.
-  const url = () => {
-    const link = new URL(`/posts/${postId}`, publicOrigin());
-    if (post.shareKey) link.searchParams.set('k', post.shareKey);
+  const urlOf = (shared: FoodPost) => {
+    const link = new URL(`/posts/${shared.id}`, publicOrigin());
+    if (shared.shareKey) link.searchParams.set('k', shared.shareKey);
     return link.href;
   };
+  const url = () => (post ? urlOf(post) : '');
   const canNativeShare = canShareLink();
   const heads = canMessage ? shareHeads(inbox.data, friends.data?.people) : [];
   const loadingHeads = canMessage && (inbox.isLoading || friends.isLoading) && !heads.length;
@@ -126,10 +162,11 @@ export function PostShareSheet({
     setSending(head.userId);
     setError('');
     try {
+      const shared = await getPost();
       const conversationId = head.conversationId ?? (await openConversation(head.userId));
       await api.post(`/messages/conversations/${conversationId}/messages`, {
         requestId: crypto.randomUUID(),
-        postId,
+        postId: shared.id,
       });
       setSent((all) => ({ ...all, [head.userId]: conversationId }));
     } catch (caught) {
@@ -141,9 +178,16 @@ export function PostShareSheet({
 
   async function copyLink() {
     setError('');
+    let link: string;
+    try {
+      link = urlOf(await getPost());
+    } catch (caught) {
+      setError(errorText(caught, 'Could not make the link.'));
+      return;
+    }
     try {
       if (!navigator.clipboard) throw new Error('no clipboard');
-      await navigator.clipboard.writeText(url());
+      await navigator.clipboard.writeText(link);
       setNotice('Link copied. The post’s audience still applies.');
     } catch {
       setShowLink(true);
@@ -153,7 +197,14 @@ export function PostShareSheet({
   }
 
   async function nativeShare() {
-    const result = await shareLink({ title, url: url() });
+    let link: string;
+    try {
+      link = urlOf(await getPost());
+    } catch (caught) {
+      setError(errorText(caught, 'Could not make the link.'));
+      return;
+    }
+    const result = await shareLink({ title, url: link });
     if (result === 'shared') onClose();
     else if (result === 'unavailable') void copyLink();
   }
@@ -183,7 +234,7 @@ export function PostShareSheet({
         ref={drag.sheet}
         role="dialog"
         aria-modal="true"
-        aria-label="Share post"
+        aria-label={given ? 'Share post' : `Share ${title}`}
         className="relative w-full max-w-md rounded-t-3xl border border-b-0 border-border bg-surface-raised pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl"
       >
         {/* The grip: pull the sheet down by it, or by anywhere on the sheet, to close. */}
@@ -246,6 +297,17 @@ export function PostShareSheet({
         )}
 
         <div className="flex gap-6 px-4 pt-3">
+          {item && (
+            <SheetAction
+              label="Post"
+              onClick={() => {
+                onClose();
+                item.onPostToWall();
+              }}
+            >
+              <SquarePlus size={21} />
+            </SheetAction>
+          )}
           {repost && (
             <SheetAction
               label={repost.reposted ? 'Reposted' : 'Repost'}
@@ -277,6 +339,7 @@ export function PostShareSheet({
           )}
         </div>
 
+        {post && (<>
         <p className="px-4 pt-4 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
           Share to
         </p>
@@ -330,6 +393,7 @@ export function PostShareSheet({
             </AppAction>
           )}
         </div>
+        </>)}
 
         <div className="space-y-2 px-4 pt-3">
           {showLink && (
@@ -360,12 +424,16 @@ export function PostShareSheet({
             </Link>
           )}
           <p className="text-[11px] text-ink-faint">
-            {post.linkOnly
-              ? 'Not on any wall or feed. It opens for the people you send it to, and for anyone signed in who has its link.'
-              : 'Links open only for people this post is shared with.'}
-            {imageAllowed
-              ? ' An image can be shared anywhere.'
-              : ' Images are for your own and public posts, so this one stays with its audience.'}
+            {!given
+              ? 'Sent or linked, it is not on your wall or in any feed: it opens for the people you send it to, and for anyone signed in who has its link. “Post” puts it on your wall instead.'
+              : post?.linkOnly
+                ? 'Not on any wall or feed. It opens for the people you send it to, and for anyone signed in who has its link.'
+                : 'Links open only for people this post is shared with.'}
+            {!given
+              ? ''
+              : imageAllowed
+                ? ' An image can be shared anywhere.'
+                : ' Images are for your own and public posts, so this one stays with its audience.'}
           </p>
         </div>
       </div>

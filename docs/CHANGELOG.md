@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Sharing to a friend, and what they see
+
+- Share on a plan, a workout, an exercise or food opens the share sheet: tap a friend and it
+  arrives in your chat straight away, or copy a link; "Post" puts it on your wall. The new post
+  page no longer asks "Post on my wall / Just send it".
+- A shared post shows whole in the chat: a plan with its exercises and "Copy to my plans", foods
+  with "Save foods", photos and text, and "Open post" for the rest.
+- A chat's header is no longer a bar: round glass buttons and the name float over the messages.
+
 ## 2026-12-07: Fixing one number of a food keeps the others
 
 - Changing a food's calories (or any one of its four numbers), for example through an assistant,

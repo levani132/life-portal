@@ -290,9 +290,14 @@ means being able to pass it on). Created with `POST /posts { audience: 'private'
 true }`. Choosing any audience (`PATCH /posts/:id/audience`), or editing it to a non-private
 one, removes the key and the list: the link stops working for everyone.
 
-In the app: the composer's audience list has "Only people I send it to", and a post started
-from a Food or Training share button offers "Post on my wall" or "Just send it". After
-publishing from either, the post opens with its share sheet (`?share=1`).
+In the app: the composer's audience list has "Only people I send it to"; a post published that
+way opens with its share sheet (`?share=1`). A Food or Training **Share** button (owner,
+2026-12-07; `components/share-item.tsx`) opens the same share sheet before any post exists:
+sending it to a friend, copying its link or "More…" makes one link-only post (preview hash
+first, exactly as the composer would; a plan allows copying) the first time it is needed and
+reuses it for everyone after; **Post** opens the new post page for the wall instead, and that
+post does not open a share sheet afterwards. The composer no longer has the "Post on my wall /
+Just send it" choice.
 
 ## Sharing outside the app (017)
 

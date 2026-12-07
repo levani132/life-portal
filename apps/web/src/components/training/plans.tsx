@@ -353,6 +353,7 @@ function PlanView({
                     {data.workouts.length > 0 && (
                       <ShareTrainingLink
                         selection={{ kind: 'plan', planId: id }}
+                        title={data.name}
                         className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-white/20 px-3 text-sm font-medium hover:bg-white/30"
                       />
                     )}
@@ -430,6 +431,7 @@ function PlanView({
                     <ShareTrainingLink
                       selection={{ kind: 'plan', planId: id, workoutIds: [workout.id] }}
                       label={`Share ${workout.name}`}
+                      title={workout.name}
                       iconOnly
                       className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface hover:text-ink"
                     />

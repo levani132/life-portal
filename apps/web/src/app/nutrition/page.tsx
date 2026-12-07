@@ -5,7 +5,6 @@ import clsx from 'clsx';
 import { MACRO_COLORS, withAlpha } from '../../lib/macro-colors';
 import { healthAvailable } from '../../lib/native-health';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Apple, BookmarkPlus, Bot, CalendarCheck, CookingPot, ChevronDown, Info, Pencil, Plus, Search, Share2, Sparkles, Tags, Trash2, UserRound, Utensils, X, Zap, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { RecipeEditor } from '../../components/page-library';
@@ -94,7 +93,7 @@ import {
 import { unsavedCount } from '../../lib/offline/nutrition-overlay';
 import { revalidate, useAction, useApi } from '../../lib/hooks';
 import { mealContextNow } from '../../lib/local-day';
-import { newPostHref } from '../../lib/new-post';
+import { ShareItemSheet } from '../../components/share-item';
 import { WIDGET_LOG_EVENT, takeWidgetLog } from '../../lib/native-widgets';
 
 const SLOT_LABELS: Record<MealSlot, string> = {
@@ -139,9 +138,9 @@ function Nutrition() {
     portal.data?.access.foodPosts &&
     portal.data.access.social &&
     portal.data.access.nutrition;
-  const router = useRouter();
-  // Sharing opens the new post page with the selection attached.
-  const setSharing = (source: PostSelection) => router.push(newPostHref(source));
+  // Owner, 2026-12-07: Share opens the sheet (send to a friend, copy a link, or Post), not the new post page.
+  const [sharing, setSharingSource] = useState<PostSelection | null>(null);
+  const setSharing = (source: PostSelection) => setSharingSource(source);
   const [recentEntry, setRecentEntry] = useState<MealEntry | null>(null);
   const [logging, setLogging] = useState<{
     slot: MealSlot;
@@ -214,6 +213,7 @@ function Nutrition() {
 
   return (
     <>
+      {sharing && <ShareItemSheet selection={{ source: sharing }} title="Share" onClose={() => setSharingSource(null)} />}
       {/* The same strip as Training: the views as tabs, then the page's own actions as trailing
           cells. Logging is the accent cell, on screen in every view. */}
       <header
