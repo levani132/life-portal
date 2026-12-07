@@ -217,3 +217,5 @@ recipient's unread messages there: `unreadForNotification()` reads those newer t
 for media (never a caption), "Shared a post"; in a group `Name: text`, without people the recipient
 blocked. `notificationText()` shows the lines only with message previews on; without them it says
 "sent you N messages" ("N new messages" in a group). One unread message reads as before.
+On Android the folded notification shows one line, the newest (`LpMessagingService.newestLine`),
+and the opened one all of them in order; the stack's summary lists each chat's newest line.

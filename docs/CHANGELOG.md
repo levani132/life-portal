@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Android shows the newest message first
+
+- A chat's notification on Android, folded, now shows its newest message instead of the oldest of
+  the unread ones; opened, it still lists them in order. (Next Android build.)
+
 ## 2026-12-07: Plus is right however and wherever you bought it
 
 - Plus now looks at every place it can come from at once (the web, the App Store, a gift) and is

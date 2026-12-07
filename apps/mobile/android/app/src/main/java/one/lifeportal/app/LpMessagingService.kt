@@ -79,7 +79,9 @@ class LpMessagingService : FirebaseMessagingService() {
                 .setSmallIcon(R.drawable.ic_stat_lifeportal)
                 .setColor(0xFF37D69B.toInt())
                 .setContentTitle(shown.title)
-                .setContentText(shown.body)
+                // LP-215: a chat's unread messages come oldest first, one per line. Folded, the
+                // notification shows one line: the newest. Opened, all of them in order.
+                .setContentText(newestLine(shown.body))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(shown.body))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(shown.quiet)
@@ -95,6 +97,9 @@ class LpMessagingService : FirebaseMessagingService() {
                 // The permission was taken back between the check and now.
             }
         }
+
+        /** The last non-empty line of a notification's text (the newest of a chat's messages). */
+        fun newestLine(body: String): String = body.lines().lastOrNull { it.isNotBlank() } ?: body
 
         /** Two or more in a channel: one summary above them, which itself never rings. */
         fun summarise(context: Context, channel: String) {
