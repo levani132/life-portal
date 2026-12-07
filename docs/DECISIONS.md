@@ -4200,4 +4200,7 @@ exported, since an export would warn the person); a suspended account cannot sig
 which keeps it for the 90 days. The SDK is licensed and this repository is public, so it is never
 committed: `PHOTODNA_SDK` says where the server finds it, and the key alone turns nothing on, so it
 can be saved first.
+- **The rail is wider** (owner, 2026-12-07): with the wallpaper in it, a 76 px icon strip and a
+  244 px rail looked cramped. It now always shows names: 248 px from 1024 px, 300 px from 1280 px;
+  the chats column is 320 px, then 360 px, and the open chat starts after both.
 

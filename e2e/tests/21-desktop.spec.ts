@@ -108,4 +108,13 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
       }
     }
   }
+
+  // A smaller desktop window (1024 to 1279 px): the rail keeps its names, the chats a narrower column.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  for (const [name, path] of [['home', '/'], ['messages', '/messages']] as const) {
+    await page.goto(path);
+    await page.waitForTimeout(800);
+    await expect(rail.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
+    await snap(page, `21-desk-small-${name}`);
+  }
 });

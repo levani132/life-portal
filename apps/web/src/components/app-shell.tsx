@@ -215,7 +215,7 @@ function Portal({ children }: { children: ReactNode }) {
   const bar = withNewPost(tabs, canPost || canLog);
   const barIndex = bar.findIndex((tab) => tab !== NEW_POST && tab.active);
   return (
-    <div className="min-h-screen desk:pl-[76px] wide:pl-[244px]">
+    <div className="min-h-screen desk:pl-[248px] wide:pl-[300px]">
       {/* A conversation has its own header (back, the person, mute), and only that. */}
       {!inChat && (
         <ScrollHeader revealed={revealedCount} onReveal={revealChrome} deskHidden={current >= 0 || RAIL_OWN.some((path) => pathname.startsWith(path))}>

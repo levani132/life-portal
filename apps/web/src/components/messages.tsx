@@ -236,10 +236,10 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
  * 1280 px), 360 px wide; a chat, or the empty state, takes the rest. Fixed, like the chat's own
  * frame (`lib/keyboard-frame.ts`), so neither scrolls the window.
  */
-const DESK_INBOX = 'desk-glass desk:fixed desk:inset-y-0 desk:left-[76px] desk:z-30 desk:mx-0 desk:w-[360px] desk:max-w-none desk:overflow-y-auto desk:overflow-x-hidden desk:border-r desk:border-border desk:bg-surface desk:px-3 desk:pt-7 wide:left-[244px]';
-const DESK_CHAT_AREA = 'desk:fixed desk:z-10 desk:inset-y-0 desk:right-0 desk:left-[436px] wide:left-[604px]';
+const DESK_INBOX = 'desk-glass desk:fixed desk:inset-y-0 desk:left-[248px] desk:z-30 desk:mx-0 desk:w-[320px] wide:w-[360px] desk:max-w-none desk:overflow-y-auto desk:overflow-x-hidden desk:border-r desk:border-border desk:bg-surface desk:px-3 desk:pt-7 wide:left-[300px]';
+const DESK_CHAT_AREA = 'desk:fixed desk:z-10 desk:inset-y-0 desk:right-0 desk:left-[568px] wide:left-[660px]';
 /** On a desktop the chat itself is see-through; its background is `DeskChatBackdrop`, beside it. */
-export const DESK_CHAT_FRAME = 'desk:!left-[436px] desk:max-w-none desk:bg-transparent desk:px-8 wide:!left-[604px]';
+export const DESK_CHAT_FRAME = 'desk:!left-[568px] desk:max-w-none desk:bg-transparent desk:px-8 wide:!left-[660px]';
 
 /**
  * LP-265: an open chat's background on a desktop, its own layer under the chat (owner,
@@ -248,7 +248,7 @@ export const DESK_CHAT_FRAME = 'desk:!left-[436px] desk:max-w-none desk:bg-trans
  * global.css). With a wallpaper it lets the picture through a little.
  */
 export function DeskChatBackdrop() {
-  return <div aria-hidden className="desk-chat-backdrop pointer-events-none fixed inset-y-0 left-[436px] right-0 hidden bg-surface desk:block wide:left-[604px]" />;
+  return <div aria-hidden className="desk-chat-backdrop pointer-events-none fixed inset-y-0 left-[568px] right-0 hidden bg-surface desk:block wide:left-[660px]" />;
 }
 
 /**

@@ -34,7 +34,8 @@ const onMenuPath = (pathname: string) => MENU_PATHS.some((path) => pathname === 
 
 /**
  * LP-265: the desktop's navigation, a rail down the left edge (`desk:` only: a wide browser
- * window, never the native apps). Icons alone from 1024 px, with their names from 1280 px. The
+ * window, never the native apps). With names always: 248 px, 300 px from 1280 px (owner,
+ * 2026-12-07: with the wallpaper in it, an icon strip looked strange). The
  * phone's floating tab bar and the header's name and bell step aside for it. Always in the tree,
  * hidden below the desktop width, so the shell keeps one shape on every route.
  *
@@ -83,7 +84,7 @@ export function DesktopRail({
   return (
     <nav
       aria-label="Main navigation"
-      className="desk-rail fixed inset-y-0 left-0 z-40 hidden w-[76px] flex-col border-r border-border bg-surface px-3 pb-5 pt-7 desk:flex wide:w-[244px]"
+      className="desk-rail fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col border-r border-border bg-surface px-4 pb-5 pt-7 desk:flex wide:w-[300px]"
       data-nav="none"
     >
       {/* LP-265 (owner, 2026-12-07, variant B): the wallpaper lives here on a desktop, the same on
@@ -96,11 +97,8 @@ export function DesktopRail({
         </span>
       )}
       <Link href="/" aria-label="LifePortal, Home" className="mb-6 flex h-10 shrink-0 items-center px-3">
-        <span className="hidden wide:block">
+        <span className="block">
           <Wordmark className="text-xl" plus={plus} />
-        </span>
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent-solid text-sm font-bold text-on-accent wide:hidden" aria-hidden>
-          L
         </span>
       </Link>
       <ProfileRow {...profile} />
@@ -147,7 +145,7 @@ export function DesktopRail({
             <span className="flex h-7 w-7 shrink-0 items-center justify-center transition-transform group-active:scale-90">
               <Menu size={24} strokeWidth={1.9} aria-hidden />
             </span>
-            <span className="hidden wide:inline">Menu</span>
+            <span className="inline">Menu</span>
           </button>
         </>
       )}
@@ -197,7 +195,7 @@ function ProfileRow({ href, name, picture, active, badge }: { href: string; name
           {picture}
           {!!badge && <Badge value={badge} />}
         </span>
-        <span className="hidden min-w-0 wide:block">
+        <span className="min-w-0 block">
           <span className="block truncate font-semibold leading-tight">{name}</span>
           <span className="block truncate text-xs leading-tight text-ink-muted">Your portal</span>
         </span>
@@ -205,7 +203,7 @@ function ProfileRow({ href, name, picture, active, badge }: { href: string; name
       {canSwitch && (
         <button
           type="button"
-          className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink wide:flex"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink"
           aria-label="Use the app as"
           aria-haspopup="dialog"
           aria-expanded={!!open}
@@ -270,7 +268,7 @@ function MenuList({ pathname, access, onBack }: { pathname: string; access: Port
         <span className="flex h-7 w-7 shrink-0 items-center justify-center">
           <ArrowLeft size={22} aria-hidden />
         </span>
-        <span className="hidden wide:inline">Menu</span>
+        <span className="inline">Menu</span>
       </button>
       {/* Reaches the rail's edge, so its (thin, hover-only) scrollbar sits on the border. */}
       <div className="-mr-3 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-3 pr-3">
@@ -287,7 +285,7 @@ function MenuList({ pathname, access, onBack }: { pathname: string; access: Port
         <span className="flex h-7 w-7 shrink-0 items-center justify-center">
           <LogOut size={20} strokeWidth={1.9} aria-hidden />
         </span>
-        <span className="hidden wide:inline">Sign out</span>
+        <span className="inline">Sign out</span>
       </button>
     </div>
   );
@@ -331,13 +329,13 @@ function RailSection({ section, pathname }: { section: MenuSection; pathname: st
   return (
     <section>
       {section.folded ? (
-        <button type="button" aria-expanded={open} onClick={toggle} className="mb-1 hidden w-full items-center gap-1 px-3 text-[11px] font-semibold uppercase tracking-wide text-ink-faint hover:text-ink-muted wide:flex">
+        <button type="button" aria-expanded={open} onClick={toggle} className="mb-1 flex w-full items-center gap-1 px-3 text-[11px] font-semibold uppercase tracking-wide text-ink-faint hover:text-ink-muted">
           <ChevronRight size={12} className={clsx('transition-transform', open && 'rotate-90')} aria-hidden />
           <span className="flex-1 text-left">{section.title}</span>
           {!open && <span className="font-normal normal-case tracking-normal">{section.items.length}</span>}
         </button>
       ) : (
-        <h2 className="mb-1 hidden px-3 text-[11px] font-semibold uppercase tracking-wide text-ink-faint wide:block">{section.title}</h2>
+        <h2 className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{section.title}</h2>
       )}
       {open && (
         <ul className="flex flex-col gap-0.5">
@@ -348,7 +346,7 @@ function RailSection({ section, pathname }: { section: MenuSection; pathname: st
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center">
                     <item.icon size={20} strokeWidth={1.9} aria-hidden />
                   </span>
-                  <span className="hidden truncate wide:inline">{item.label}</span>
+                  <span className="truncate inline">{item.label}</span>
                 </button>
               ) : (
                 <RailLink href={item.href} label={item.label} icon={item.icon} active={pathname === item.href.split('?')[0]} badge={item.badge} small />
@@ -385,7 +383,7 @@ function RailLink({ href, label, icon: Icon, active, badge, small = false }: { h
         <Icon size={small ? 20 : 24} strokeWidth={active ? 2.5 : 1.9} aria-hidden />
         {!!badge && <Badge value={badge} />}
       </span>
-      <span className="hidden truncate wide:inline">{label}</span>
+      <span className="truncate inline">{label}</span>
     </Link>
   );
 }
