@@ -6,7 +6,7 @@ import { mutate } from 'swr';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { setScreenNav } from '../lib/screen-nav';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Bell, BellOff, ImagePlus, Send, Trophy, Users, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, ImagePlus, MessageCircle, Send, Trophy, Users, X } from 'lucide-react';
 import {
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGE_MEDIA,
@@ -112,7 +112,12 @@ export { Avatar };
 // LP-156: names and photos only; a friend's widgets cost most of the answer.
 export const FRIENDS_KEY = '/social/connections?kind=friends&skip=0&widgets=none';
 
-export function Inbox() {
+/**
+ * The Messages tab. LP-265: at desktop width it is a column of chats down the left (beside the
+ * rail), with the open chat to its right; `pane` is that column drawn beside an open chat.
+ */
+export function Inbox({ pane = false }: { pane?: boolean }) {
+  const pathname = usePathname();
   const live = useLiveConnected();
   const inbox = useApi<InboxEntry[]>('/messages/conversations', {
     revalidateOnFocus: true,
@@ -126,11 +131,12 @@ export function Inbox() {
   const groupsOn = !!portal.data?.access.groups && !actingPageId();
   const [newGroup, setNewGroup] = useState(false);
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="sr-only">Messages</h1>
+    <div className={clsx('mx-auto max-w-2xl', DESK_INBOX)}>
+      {pane ? <h2 className="sr-only">Messages</h2> : <h1 className="sr-only">Messages</h1>}
+      <p className="hidden px-2 pb-4 text-xl font-bold text-ink desk:block">Messages</p>
       {/* Your wallpaper, behind every tab (owner, 2026-12-02): one picture shared with Home, so
           moving between tabs never has to draw it again. */}
-      <OwnWallpaper enabled />
+      <OwnWallpaper enabled={!pane} />
       {/* The friends row sits on the picture itself; the list starts the glass (owner, 2026-12-02). */}
       <FriendBalloons
         people={friends.data?.people}
@@ -165,7 +171,8 @@ export function Inbox() {
               <li key={entry.id}>
                 <Link
                   href={`/messages/${entry.id}`}
-                  className="flex items-center gap-3 rounded-xl px-2 py-2 active:bg-surface-raised hover:bg-surface-raised"
+                  aria-current={pathname === `/messages/${entry.id}` ? 'page' : undefined}
+                  className={clsx('flex items-center gap-3 rounded-xl px-2 py-2 active:bg-surface-raised hover:bg-surface-raised', pathname === `/messages/${entry.id}` && 'bg-surface-raised')}
                 >
                   {entry.group ? (
                     <GroupAvatar emoji={entry.group.emoji} />
@@ -208,9 +215,27 @@ export function Inbox() {
           </ul>
         )}
       </div>
+      {!pane && (
+        <div className={clsx('hidden flex-col items-center justify-center gap-3 text-center desk:flex', DESK_CHAT_AREA)}>
+          <span className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-ink/80 text-ink">
+            <MessageCircle size={36} strokeWidth={1.6} aria-hidden />
+          </span>
+          <p className="text-xl font-semibold text-ink">Your messages</p>
+          <p className="max-w-xs text-sm text-ink-muted">Choose a chat on the left, or tap a friend at the top to start one.</p>
+        </div>
+      )}
     </div>
   );
 }
+
+/**
+ * LP-265: the desktop's two message columns. The chats sit beside the rail (76 px, 244 px from
+ * 1280 px), 360 px wide; a chat, or the empty state, takes the rest. Fixed, like the chat's own
+ * frame (`lib/keyboard-frame.ts`), so neither scrolls the window.
+ */
+const DESK_INBOX = 'desk:fixed desk:inset-y-0 desk:left-[76px] desk:z-30 desk:mx-0 desk:w-[360px] desk:max-w-none desk:overflow-y-auto desk:border-r desk:border-border desk:bg-surface desk:px-3 desk:pt-7 wide:left-[244px]';
+const DESK_CHAT_AREA = 'desk:fixed desk:inset-y-0 desk:right-0 desk:left-[436px] wide:left-[604px]';
+export const DESK_CHAT_FRAME = 'desk:!left-[436px] desk:max-w-none desk:px-8 wide:!left-[604px]';
 
 /**
  * Friends as a row of round avatars, the way Instagram's inbox starts. Tapping one opens (or
@@ -361,7 +386,7 @@ function mergeMessages(
  */
 function ConversationSkeleton({ frame }: { frame: ReturnType<typeof useKeyboardFrame> }) {
   return (
-    <div data-kb-frame className="relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style} aria-busy="true">
+    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style} aria-busy="true">
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
         <div aria-hidden className="chat-header-veil absolute inset-0" />
         <div className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
@@ -667,7 +692,7 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div data-kb-frame className="relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style}>
+    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style}>
       {/* Owner, 2026-12-07: no bar. Round glass buttons (drawn by iOS in the app) and the person's
           name float over the messages, which scroll under a soft veil, as in Instagram. */}
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">

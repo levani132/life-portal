@@ -171,6 +171,11 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   was going (half shown or more comes in). `--header-offset` is how much of it shows, updated every
   frame; anything sticky sits at `max(var(--header-offset), var(--top-chrome))` and must never
   change its own size with it (see the rest timer). Never assume the header is there or opaque.
+- **The desktop layout is `desk:` / `wide:`, never `lg:`** (LP-265, `tailwind.config.js`). They
+  apply only in a browser 1024 px (1280 px) and wider: never in the native apps (`<html data-app>`
+  from the build, `data-native` at run time), so an iPad keeps the phone layout. The phone layout
+  must not change when you style the desktop; put desktop-only pieces (the rail, the chats
+  column) in the tree always, hidden below `desk:`, after the phone's own.
 - **Screens slide with view transitions, never by transforming a screen** (LP-263,
   `lib/screen-nav.ts`, `global.css` "Screen slides"). A screen that is not a tab is wrapped in
   `<ViewTransition>`; direction is `html[data-nav]`, set from the pressed element's `data-nav`

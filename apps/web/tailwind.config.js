@@ -32,5 +32,15 @@ module.exports = {
       ),
     },
   },
-  plugins: [],
+  plugins: [
+    /**
+     * LP-265: `desk:` is the desktop layout: a wide window (1024 px and up) in a browser. Never in
+     * the native apps (`<html data-app>` from the build, `data-native` at run time), where an iPad
+     * keeps the phone's layout and its native tab bar.
+     */
+    function ({ addVariant }) {
+      addVariant('desk', '@media (min-width: 1024px) { html:not([data-app]):not([data-native]) & }');
+      addVariant('wide', '@media (min-width: 1280px) { html:not([data-app]):not([data-native]) & }');
+    },
+  ],
 };

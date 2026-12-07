@@ -1435,3 +1435,27 @@ html[data-nav='none']::view-transition-new(*) {
 [data-revealing='settle'] .reveal-row {
   transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
 }
+
+/*
+ * LP-265: at desktop width (a browser, never the apps) Home's widgets are a grid, three to a row,
+ * instead of a strip to swipe: there is room to see them all.
+ */
+@media (min-width: 1024px) {
+  html:not([data-app]):not([data-native]) .widget-carousel-viewport {
+    overflow: visible;
+  }
+  html:not([data-app]):not([data-native]) .widget-carousel-viewport > [role='list'],
+  html:not([data-app]):not([data-native]) .widget-carousel-viewport > div {
+    width: 100%;
+    height: auto;
+    flex-wrap: wrap;
+  }
+  html:not([data-app]):not([data-native]) .widget-carousel-viewport [role='listitem'] {
+    width: calc(33.333cqw - var(--widget-gap) * 2 / 3) !important;
+    height: 11.5rem;
+  }
+  html:not([data-app]):not([data-native]) .widget-wall,
+  html:not([data-app]):not([data-native]) [aria-roledescription='carousel'] > .flex.h-7 {
+    display: none;
+  }
+}

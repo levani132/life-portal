@@ -238,8 +238,8 @@ function BlockedHelp({ app = false }: { app?: boolean }) {
 }
 
 /** Header bell with the unseen Activity count. */
-export function ActivityBell({ access }: { access: PortalState['access'] }) {
-  const router = useRouter();
+/** Whether Activity is on for the account, and how many new things it holds (the bell's number). */
+export function useActivityCount(access: PortalState['access']): { available: boolean; count: number } {
   const liveUp = useLiveConnected();
   const config = useApi<NotificationsConfig>(
     pushAccess(access) ? '/notifications/config' : null,
@@ -251,8 +251,13 @@ export function ActivityBell({ access }: { access: PortalState['access'] }) {
       refreshInterval: liveUp ? 300_000 : 60_000,
     },
   );
-  if (!config.data?.available) return null;
-  const count = unseen.data?.count ?? 0;
+  return { available: !!config.data?.available, count: unseen.data?.count ?? 0 };
+}
+
+export function ActivityBell({ access }: { access: PortalState['access'] }) {
+  const router = useRouter();
+  const { available, count } = useActivityCount(access);
+  if (!available) return null;
   return (
     // LP-73: an iOS glass button in the iPhone app, the link everywhere else.
     <NativeGlassButton

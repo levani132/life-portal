@@ -195,7 +195,7 @@ export function Dashboard() {
     portal.data.access.foodPosts;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl desk:max-w-[1080px] desk:pt-6">
       <h1 className="sr-only">Home</h1>
       {/* Your portal's wallpaper, fixed behind Home's top; the feed below is solid and slides over
           it as you scroll (owner, 2026-11-28). */}
@@ -261,6 +261,9 @@ export function Dashboard() {
             : undefined
         }
       >
+      {/* LP-265: at desktop width the feed is a column, with what is around it in a second one. */}
+      <div className="desk:mt-4 desk:grid desk:grid-cols-[minmax(0,1fr)_300px] desk:items-start desk:gap-10">
+      <div className="min-w-0 desk:mx-auto desk:w-full desk:max-w-[640px]">
       {/* LP-256: once, that anyone can report a problem (shake or Menu). */}
       {!isPage && <ReportTip />}
       {/* Spec 032: posts written offline, before they are published. */}
@@ -282,6 +285,8 @@ export function Dashboard() {
         </section>
       )}
 
+      </div>
+      <aside className="desk:sticky desk:top-6 desk:space-y-4" aria-label="Around your portal">
       {portal.data && !portal.data.setupCompleted && (
         <Link
           href="/setup"
@@ -317,6 +322,9 @@ export function Dashboard() {
           ))}
         </details>
       )}
+      <DeskFooter />
+      </aside>
+      </div>
 
       {editing && (
         <div className="pointer-events-none fixed inset-x-0 bottom-16 z-40 flex justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -412,5 +420,19 @@ export function Dashboard() {
       )}
       </div>
     </div>
+  );
+}
+
+/** LP-265: the small print at the bottom of the desktop's side column, as other social sites have. */
+function DeskFooter() {
+  return (
+    <p className="hidden flex-wrap gap-x-3 gap-y-1 px-1 pt-2 text-xs text-ink-faint desk:flex">
+      <Link href="/pricing" className="hover:underline">Pricing</Link>
+      <Link href="/privacy" className="hover:underline">Privacy</Link>
+      <Link href="/terms" className="hover:underline">Terms</Link>
+      <Link href="/rules" className="hover:underline">Community rules</Link>
+      <Link href="/support" className="hover:underline">Support</Link>
+      <span>© LifePortal</span>
+    </p>
   );
 }

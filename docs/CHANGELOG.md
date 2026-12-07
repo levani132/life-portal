@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: A desktop layout (first part)
+
+- On a computer the app now has a navigation rail down the left instead of the phone's bar,
+  messages show your chats and the open chat side by side, and Home shows all your widgets at
+  once above the feed. More pages follow.
+
 ## 2026-12-07: React to messages, long-press menu, swipe for times
 
 - Long-press a message (right-click on a computer) to react with an emoji, copy, forward or

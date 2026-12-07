@@ -55,6 +55,7 @@ import { requestRefresh } from './pull-to-refresh';
 import { ProfileView } from './social';
 import { useBadgeCheckOnStart } from '../lib/badges';
 import { TabHost, type HostTab } from './tab-host';
+import { DesktopRail } from './desktop-rail';
 import { WorkoutBar } from './training/workout-bar';
 import { StartPickHost } from './training/start-pick-host';
 import { LoadProblem } from './load-problem';
@@ -208,10 +209,10 @@ function Portal({ children }: { children: ReactNode }) {
   const bar = withNewPost(tabs, canPost || canLog);
   const barIndex = bar.findIndex((tab) => tab !== NEW_POST && tab.active);
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen desk:pl-[76px] wide:pl-[244px]">
       {/* A conversation has its own header (back, the person, mute), and only that. */}
       {!inChat && (
-        <ScrollHeader revealed={revealedCount} onReveal={revealChrome}>
+        <ScrollHeader revealed={revealedCount} onReveal={revealChrome} deskHidden={current >= 0}>
           {/* Name in the middle, Activity on the right. New posts start from the tab bar. */}
           <div className="header-row mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-2 py-2">
             {/* Spec 027: the sync state, when there is one. Empty and the same size otherwise. */}
@@ -232,10 +233,10 @@ function Portal({ children }: { children: ReactNode }) {
               )}
               <SyncStatus />
             </div>
-            <Link href="/" aria-label="LifePortal, Home" data-wordmark>
+            <Link href="/" aria-label="LifePortal, Home" data-wordmark className="desk:invisible">
               <Wordmark className="wordmark-title" plus={plan.data?.tier === 'plus'} />
             </Link>
-            <div className="flex items-center justify-end gap-1 pr-2">
+            <div className="flex items-center justify-end gap-1 pr-2 desk:invisible">
               {isPage && portal.data.access.social && (
                 <Link href="/search" aria-label="Search" className="flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink">
                   <Search size={20} />
@@ -356,7 +357,7 @@ function Portal({ children }: { children: ReactNode }) {
         aria-label="Main navigation"
         onFocusCapture={revealChrome}
         className={clsx(
-          'portal-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]',
+          'portal-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] desk:hidden',
         )}
         // Scrolling down makes the bar smaller (icons only, narrower); it never leaves the screen.
         data-compact={scrolledDown || undefined}
@@ -435,6 +436,23 @@ function Portal({ children }: { children: ReactNode }) {
           )}
         </div>
       </nav>
+      {/* LP-265: the desktop's navigation down the left edge; hidden below the desktop width.
+          After the phone's bar, so the first navigation in the page is the one on screen. */}
+      <DesktopRail
+        pathname={pathname}
+        access={portal.data.access}
+        plus={plan.data?.tier === 'plus'}
+        createHref={canPost || isPage ? '/new' : null}
+        canLog={canLog}
+        items={tabs.map((tab) => ({
+          href: tab.href,
+          label: tab.href === LAST_TAB_HREF.profile ? 'Profile' : tab.label,
+          icon: tab.icon,
+          active: tab.active,
+          ...(tab.href === LAST_TAB_HREF.profile ? { picture: <Avatar name={me.data?.displayName ?? user.name} url={me.data?.avatarUrl} size={26} />, badge: requests.data?.count } : {}),
+          ...(tab.label === 'Messages' ? { badge: unreadMessages } : {}),
+        }))}
+      />
       {/* Always in the tree (the shell's tree never changes shape); open only after a long press. */}
       <IdentityFolder from={choosingIdentity} onClose={() => setChoosingIdentity(null)} />
       {/* LP-256: everyone reports a problem from anywhere (Menu, a shake; the team also from the
@@ -494,8 +512,11 @@ function ScrollHeader({
   children,
   revealed,
   onReveal,
+  deskHidden,
 }: {
   children: ReactNode;
+  /** LP-265: on a tab at desktop width the rail holds its name and bell, so nothing is left to show. */
+  deskHidden?: boolean;
   /** Bumped when something asks for the header (focus, a tab swipe): it slides fully in. */
   revealed: number;
   onReveal: () => void;
@@ -623,6 +644,7 @@ function ScrollHeader({
       className={clsx(
         // Glass: what scrolls under it shows through, blurred (owner, 2026-11-28).
         'portal-header sticky top-0 z-40 pt-[var(--top-chrome)] [transition:background-color_200ms]',
+        deskHidden && 'desk:hidden',
         atTop ? 'bg-transparent' : 'bg-surface/60 backdrop-blur-xl backdrop-saturate-150',
       )}
     >

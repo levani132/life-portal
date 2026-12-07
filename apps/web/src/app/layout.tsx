@@ -70,7 +70,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // LP-130: the native apps' copy has no server and no per-request nonce (its policy is fixed).
   const nonce = NATIVE_BUILD ? undefined : ((await headers()).get('x-nonce') ?? undefined);
   return (
-    <html lang="en" suppressHydrationWarning>
+    // LP-265: the native apps' copy is marked from the start, so the desktop layout (`desk:`) never
+    // applies inside them, not even for a frame on an iPad.
+    <html lang="en" suppressHydrationWarning {...(process.env.NEXT_PUBLIC_NATIVE_BUILD ? { 'data-app': '' } : {})}>
       <head>
         {/* Resolve the saved preference before the first paint. No user data is interpolated. */}
         <script

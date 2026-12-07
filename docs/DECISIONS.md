@@ -4073,3 +4073,18 @@ named only while a navigation starts (`html[data-sliding]`, so it is not a stack
 rest), and a chat's fixed frame is named itself, since its screen's box is empty. `<html>` carries
 `data-nav`, so a pressed element's mark is looked up with `[data-nav]:not(html)`: without that,
 one back made every later tap a back.
+
+## 2026-12-07: the desktop layout is its own variant, never the apps' (LP-265)
+
+The owner asked for a full desktop redesign: on a computer the app was the phone layout in the
+middle of the window, with the phone's floating tab bar at the bottom. The desktop gets its own
+Tailwind variant, `desk:` (1024 px and up) and `wide:` (1280 px and up), defined as a wide window
+in a browser only: `html:not([data-app]):not([data-native])`. The native build marks `<html
+data-app>` from the start, so an iPad in landscape keeps the phone layout and its native tab bar,
+not even a frame of the desktop's. On the desktop a rail down the left edge (`DesktopRail`: icons,
+with names from 1280 px) replaces the tab bar and the header's name and bell; the header shows
+only where there is a way back. The rail is always in the tree and sits after the phone's bar, so
+the shell keeps one shape and the first navigation in the page is the one on screen. Messages is
+two columns: the chats beside the rail and the open chat (or "Your messages") to their right,
+both fixed, like the chat's own frame. Home's widgets become a grid, three to a row, with the feed
+in a 640 px column and what is around the portal in a sticky side column.

@@ -32,7 +32,7 @@ import { actingPageId } from '../lib/identity';
 import { todayLocal } from '../lib/local-day';
 import { PROVIDER_NAME } from '../lib/meal-guess';
 import { mealPhotoBase64 } from '../lib/media';
-import { ChooseChat, Composer } from './messages';
+import { ChooseChat, Composer, DESK_CHAT_FRAME } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { NativeGlassButton } from './native-glass-button';
 import { CHAT_GLASS_BUTTON } from '../lib/chat-chrome';
@@ -787,7 +787,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   };
 
   return (
-    <div data-kb-frame className="relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style}>
+    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style}>
       {/* Owner, 2026-12-07: no bar, as in people's chats: round glass buttons (drawn by iOS in the
           app), the coach in a glass pill, the messages scrolling under a fading veil. */}
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
