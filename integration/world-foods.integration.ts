@@ -7,6 +7,7 @@ import type { BarcodeLookupResponse, FoodLookupResponse, FoodLookupResult, FoodW
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { MediaService } from '../apps/api/src/media/media.service';
 import { EVERYDAY_FOODS } from '../apps/api/src/nutrition/everyday-foods';
+import { WorldFoodsService } from '../apps/api/src/nutrition/world-foods';
 import { OpenFoodFactsProvider } from '../apps/api/src/nutrition/openfoodfacts.provider';
 import { startApi, type TestApi } from './harness';
 
@@ -202,6 +203,7 @@ describe('the world food catalogue', () => {
       fetched.push(url);
       return { key: `world-foods/${worldId}.jpg`, width: 960, height: 640 };
     };
+    api.app.get(WorldFoodsService).everydayPause = 0;
     const ana = await api.account('fay');
     expect((await api.call(ana, 'POST', '/nutrition/world/everyday')).status).toBe(403);
     expect((await api.call(owner, 'POST', '/nutrition/world/everyday')).status).toBe(201);

@@ -511,6 +511,8 @@ export class WorldFoodsService {
   }
 
   private everydayRun?: Promise<void>;
+  /** Between two photo fetches; tests set it to 0. */
+  everydayPause = 1500;
 
   /** Each everyday food matched to its USDA row by description (exactly, else every word, shortest). */
   async applyEveryday(): Promise<void> {
@@ -537,8 +539,8 @@ export class WorldFoodsService {
             set['photoCredit'] = food.photo.credit;
             set['photoTriedAt'] = new Date();
           }
-          // Gently: one photo at a time from Wikimedia.
-          await new Promise((resolve) => setTimeout(resolve, 500));
+          // Gently: one photo at a time, as Wikimedia asks; one it refuses is fetched in a later hour.
+          await new Promise((resolve) => setTimeout(resolve, this.everydayPause));
         }
         await this.rows.updateOne({ _id: row._id }, { $set: set });
         applied += 1;
