@@ -1638,6 +1638,13 @@ html[data-nav='none']::view-transition-new(*) {
   html:not([data-app]):not([data-native]) [data-scrolling] {
     scrollbar-color: rgb(var(--ink) / 0.28) transparent;
   }
+  /* What the app marks as having no scrollbar (the friends row, sideways strips) keeps none: this
+     rule outranks `.no-scrollbar` and brought their bars back on a desktop (owner, 2026-12-07). */
+  html:not([data-app]):not([data-native]) .no-scrollbar,
+  html:not([data-app]):not([data-native]) .no-scrollbar:hover,
+  html:not([data-app]):not([data-native]) .no-scrollbar[data-scrolling] {
+    scrollbar-width: none;
+  }
 }
 
 /* LP-265: an open chat on a desktop lets the wallpaper through, a little, like the chats column. */

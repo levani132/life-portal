@@ -38,6 +38,7 @@ import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../
 import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
 import { shownThisSession } from '../lib/chat-memory';
 import { getWithOfflineCopy } from '../lib/offline/reads';
+import { useWheelSideways } from '../lib/desk';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { typingIn, useIsOnline, useIsTyping } from '../lib/presence';
 import { OwnWallpaper } from './portal-wallpaper';
@@ -235,7 +236,7 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
  * 1280 px), 360 px wide; a chat, or the empty state, takes the rest. Fixed, like the chat's own
  * frame (`lib/keyboard-frame.ts`), so neither scrolls the window.
  */
-const DESK_INBOX = 'desk-glass desk:fixed desk:inset-y-0 desk:left-[76px] desk:z-30 desk:mx-0 desk:w-[360px] desk:max-w-none desk:overflow-y-auto desk:border-r desk:border-border desk:bg-surface desk:px-3 desk:pt-7 wide:left-[244px]';
+const DESK_INBOX = 'desk-glass desk:fixed desk:inset-y-0 desk:left-[76px] desk:z-30 desk:mx-0 desk:w-[360px] desk:max-w-none desk:overflow-y-auto desk:overflow-x-hidden desk:border-r desk:border-border desk:bg-surface desk:px-3 desk:pt-7 wide:left-[244px]';
 const DESK_CHAT_AREA = 'desk:fixed desk:z-10 desk:inset-y-0 desk:right-0 desk:left-[436px] wide:left-[604px]';
 /** On a desktop the chat itself is see-through; its background is `DeskChatBackdrop`, beside it. */
 export const DESK_CHAT_FRAME = 'desk:!left-[436px] desk:max-w-none desk:bg-transparent desk:px-8 wide:!left-[604px]';
@@ -282,9 +283,13 @@ function FriendBalloons({
       setOpening(null);
     }
   };
+  // LP-265: no scrollbar on a desktop either; the mouse wheel moves the row sideways.
+  const strip = useRef<HTMLUListElement>(null);
+  useWheelSideways(strip);
   return (
     <div className="mb-2">
       <ul
+        ref={strip}
         className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-3 pt-1"
         aria-label="Friends"
       >

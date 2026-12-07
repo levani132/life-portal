@@ -90,6 +90,15 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
         await expect(rail.locator('img')).toHaveCount(1);
         await expect(page.locator('html')).not.toHaveAttribute('data-wallpaper', /.*/);
       }
+      // The chats column scrolls up and down only (the friends row scrolls sideways inside it).
+      if (name === 'messages') {
+        const column = page.locator('.desk-glass').filter({ visible: true }).first();
+        expect(await column.evaluate((el) => getComputedStyle(el).overflowX)).toBe('hidden');
+        // Nor does the friends row show a scrollbar, hovered or not (the wheel moves it sideways).
+        const friends = page.getByRole('list', { name: 'Friends' }).filter({ visible: true }).first();
+        await friends.hover();
+        expect(await friends.evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none');
+      }
       const shot = `21-desk-${name}${wallpaper ? '-wallpaper' : ''}`;
       await snap(page, shot);
       if (name === 'home' || name === 'profile' || name === 'friend-portal') {
