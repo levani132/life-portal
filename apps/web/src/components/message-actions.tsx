@@ -52,6 +52,9 @@ export function useLongPress(onLong: (rect: DOMRect) => void, onDouble?: () => v
         if (!start.current || !target.current) return;
         fired.current = true;
         haptic('tap');
+        // LP-266: iOS keeps the same press going and would select the text that now lies under
+        // the finger (the menu's copy of the message): drop any selection it started.
+        window.getSelection()?.removeAllRanges();
         // The message itself, not the full-width row it sits in.
         onLong((target.current.firstElementChild ?? target.current).getBoundingClientRect());
       }, LONG_PRESS_MS);
@@ -125,10 +128,16 @@ export function MessageActions({
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    // LP-266: nothing is selected while the menu is open (iOS's Copy / Translate callout came up
+    // over the menu's copy of the message); copying is the menu's own Copy.
+    const noSelect = (event: Event) => event.preventDefault();
+    window.getSelection()?.removeAllRanges();
     document.addEventListener('keydown', onKey);
+    document.addEventListener('selectstart', noSelect);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('selectstart', noSelect);
     };
   }, [onClose]);
   const copyable = message.kind === 'text' || (message.kind === 'media' && !!message.text);
@@ -143,7 +152,7 @@ export function MessageActions({
   const side = message.mine ? { right: Math.max(12, window.innerWidth - rect.right) } : { left: Math.max(12, rect.left) };
   const time = new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Message options" className="fixed inset-0 z-[80]" data-no-tab-swipe>
+    <div role="dialog" aria-modal="true" aria-label="Message options" className="no-text-select fixed inset-0 z-[80]" data-no-tab-swipe>
       <button
         type="button"
         aria-label="Close"

@@ -28,6 +28,11 @@ test('long press reacts to a message, and dragging left shows the times', async 
   await page.mouse.up();
   const menu = page.getByRole('dialog', { name: 'Message options' });
   await expect(menu.getByRole('button', { name: 'Copy' })).toBeVisible();
+  // LP-266: iOS's own Copy / Translate callout never comes up over the menu's copy of the message.
+  expect(await menu.getByText('Leg day done', { exact: true }).evaluate((el) => {
+    const style = getComputedStyle(el);
+    return [style.userSelect || style.webkitUserSelect, document.getSelection()?.toString() ?? ''];
+  })).toEqual(['none', '']);
   await expect(menu.getByRole('button', { name: 'Unsend' })).toHaveCount(0);
   await snap(page, '12a-message-menu');
   await page.emulateMedia({ colorScheme: 'dark' });
