@@ -233,7 +233,10 @@ export function ReportTip() {
         <Vibrate size={18} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">Something wrong or annoying? Shake your phone.</p>
+        <p className="text-sm font-semibold">
+          Something wrong or annoying? <span className="desk:hidden">Shake your phone.</span>
+          <span className="hidden desk:inline">Tell us.</span>
+        </p>
         <p className="mt-0.5 text-sm text-ink-muted">Or Menu → Report a problem. Every report is read, and the bad ones help the most.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -247,7 +250,7 @@ export function ReportTip() {
             Report something
           </button>
           {needsTap && (
-            <button type="button" className="btn-ghost" onClick={() => void allowShake().then((on) => on && dismiss())}>
+            <button type="button" className="btn-ghost desk:hidden" onClick={() => void allowShake().then((on) => on && dismiss())}>
               Turn on shaking
             </button>
           )}
