@@ -269,3 +269,11 @@ through `AuthService.setPasswordAsAdmin()`: the password policy applies, every s
 (`password_reset`), the security log records `password_set_by_admin` and the person is emailed.
 Tested in `integration/admin-password.integration.ts`.
 
+## The page for trainers (LP-253)
+
+`/for-trainers` (public, `apps/web/src/app/for-trainers`) tells trainers and online coaches what
+pages do for them: a page for the business, its library, plans sent in a chat (LP-249), messages
+to the page, managers and insights. Every line describes what the app does now; change the page
+when one of those changes. No prices (they live on `/pricing`, hidden in the iPhone app), so it can
+show in the apps too. Linked from the public footer; its views count as `trainers` in Numbers.
+

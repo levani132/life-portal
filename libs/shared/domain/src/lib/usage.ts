@@ -43,6 +43,7 @@ export function visitPage(pathname: string): VisitPage | undefined {
   if (path === '/login') return 'login';
   if (path === '/register') return 'register';
   if (path === '/support') return 'support';
+  if (path === '/for-trainers') return 'trainers';
   if (['/terms', '/privacy', '/rules', '/refunds', '/delete-account'].includes(path)) return 'legal';
   if (/^\/(@|u\/)[^/]+$/.test(path)) return 'portal';
   if (/^\/posts\/[^/]+$/.test(path)) return 'post';

@@ -31,7 +31,7 @@ async function check(page: Page, where: string) {
 
 test('the public pages pass the automated accessibility checks', async ({ page }) => {
   const problems: string[] = [];
-  for (const path of ['/login', '/register', '/pricing', '/privacy']) {
+  for (const path of ['/login', '/register', '/pricing', '/for-trainers', '/privacy']) {
     await page.goto(path);
     problems.push(...(await check(page, path)));
   }

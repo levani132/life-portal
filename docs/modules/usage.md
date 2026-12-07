@@ -55,7 +55,7 @@ Our own counter, not an outside analytics service (the privacy page says there i
   `USAGE_TIMEZONE`), metric (`visit`, `source`, `codeSent`), a bounded key, a count, `expiresAt`
   (400 days, a Mongo TTL). Nothing else: no address, cookie, browser, path or referring address.
 - **`POST /api/public/visit { page, from?, landing? }`** (`@Public`, `@AsPerson`, 204): `page` is
-  one of `VISIT_PAGES` (home, pricing, login, register, support, legal, portal, post);
+  one of `VISIT_PAGES` (home, pricing, login, register, support, legal, portal, post, trainers);
   `from` is the referring host only, turned by `visitSource()` into a group (`VISIT_SOURCES`:
   direct, search, social, messaging, store, other) and forgotten; only the first page of a visit
   (`landing`) counts a source. Crawlers and link previews (by their browser name) are ignored.

@@ -69,6 +69,7 @@ describe('visits and sign-up (LP-45)', () => {
     expect(visitPage('/')).toBe('home');
     expect(visitPage('/pricing/')).toBe('pricing');
     expect(visitPage('/register')).toBe('register');
+    expect(visitPage('/for-trainers')).toBe('trainers');
     expect(visitPage('/privacy')).toBe('legal');
     expect(visitPage('/@ana')).toBe('portal');
     expect(visitPage('/u/ana')).toBe('portal');

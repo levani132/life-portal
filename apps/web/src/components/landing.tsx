@@ -165,6 +165,7 @@ export function PublicHeader({ signIn = true }: { signIn?: boolean }) {
 
 const LINKS = [
   { href: '/pricing', label: 'Pricing' },
+  { href: '/for-trainers', label: 'For trainers' },
   { href: '/terms', label: 'Terms' },
   { href: '/privacy', label: 'Privacy' },
   { href: '/rules', label: 'Community rules' },

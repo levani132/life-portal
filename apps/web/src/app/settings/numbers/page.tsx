@@ -159,6 +159,7 @@ const PAGE_LABELS: Record<VisitPage, string> = {
   legal: 'Terms and privacy',
   portal: 'Portals',
   post: 'Shared posts',
+  trainers: 'For trainers',
 };
 const SOURCE_LABELS: Record<VisitSource, string> = {
   direct: 'Direct or unknown',

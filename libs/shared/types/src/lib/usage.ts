@@ -56,7 +56,7 @@ export interface UsageReport {
  * LP-45: the public pages a visit is counted for. Anything else (the app's own screens) is never
  * counted: what a signed-in person looks at is not recorded.
  */
-export const VISIT_PAGES = ['home', 'pricing', 'login', 'register', 'support', 'legal', 'portal', 'post'] as const;
+export const VISIT_PAGES = ['home', 'pricing', 'login', 'register', 'support', 'legal', 'portal', 'post', 'trainers'] as const;
 export type VisitPage = (typeof VISIT_PAGES)[number];
 
 /** Where a visit came from, as a group; the referring address itself is never stored. */

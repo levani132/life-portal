@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: A page for trainers and coaches
+
+- lifeportal.one/for-trainers explains what a trainer gets: a page for the business, a library of
+  plans, plans sent in a chat that clients copy in one tap, messages, managers and insights.
+
 ## 2026-12-07: Swiping back from a chat works first time
 
 - Going back by swiping from the left edge works from anywhere in a chat and in the AI coach;
