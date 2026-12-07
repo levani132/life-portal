@@ -171,6 +171,12 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   was going (half shown or more comes in). `--header-offset` is how much of it shows, updated every
   frame; anything sticky sits at `max(var(--header-offset), var(--top-chrome))` and must never
   change its own size with it (see the rest timer). Never assume the header is there or opaque.
+- **Screens slide with view transitions, never by transforming a screen** (LP-263,
+  `lib/screen-nav.ts`, `global.css` "Screen slides"). A screen that is not a tab is wrapped in
+  `<ViewTransition>`; direction is `html[data-nav]`, set from the pressed element's `data-nav`
+  (`none` on the tab bar, `back` on "Back to messages") or `setScreenNav()` for native buttons.
+  A back arrow must call `goBack()`, not `router.back()`: React finishes a `popstate`
+  synchronously and never animates it.
 - **Top chrome starts at `var(--top-chrome)` (or `var(--chat-top)`), not `env(safe-area-inset-top)`.** In the installed
   iOS app it adds room for the blur iOS 26 draws over the top of web apps; content placed in that
   band looks out of focus and nothing turns the blur off. See `docs/DECISIONS.md`.

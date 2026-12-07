@@ -4054,3 +4054,16 @@ and leave out results whose calories cannot come from their protein, carbs and f
 than flagging: a person picking from a list cannot judge it, and the packet is still there to type
 from. Photos for basic foods come from the developer's curation, one by one, only with a licence
 that allows it, because neither free database has them; a photo then marks the usual entry.
+
+## 2026-12-07: screens slide with the browser's view transitions, not by moving the page (LP-263)
+
+A tester asked why screens appear at once where Instagram slides them in and out. The shell keeps
+the five tabs mounted and modals are `position: fixed` inside them, so transforming a live screen
+would trap fixed layers and shift the tabs (the two bugs the tab swipe already had to avoid).
+Instead React's `<ViewTransition>` (Next's bundled React has it) wraps the screen that is not a tab,
+and the browser animates *pictures* of the two states; `html[data-nav]` gives the direction. React
+finishes a `popstate` synchronously and never animates it, so the back arrow (`goBack()`) starts the
+transition itself before going back; it first cancels the finished animations React leaves on the
+root layer, which otherwise hide the next transition's root picture. Back swipes the system already
+draws (Safari's `hasUAVisualTransition`, the iPhone app's edge swipe) are not animated twice. Tab
+switches stay instant, as on iOS. Browsers without view transitions simply change screens.

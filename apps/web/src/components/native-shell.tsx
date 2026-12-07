@@ -1,5 +1,7 @@
 'use client';
 
+import { goBack } from '../lib/screen-nav';
+
 import { useEffect } from 'react';
 import { onNativePushTap } from '../lib/native-push';
 import { usePathname, useRouter } from 'next/navigation';
@@ -133,7 +135,8 @@ export function androidBack(canGoBack: boolean, leave: () => void): void {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     return;
   }
-  if (canGoBack && window.history.length > 1) window.history.back();
+  // LP-263: sliding, like the shell's arrow.
+  if (canGoBack && window.history.length > 1) goBack();
   else leave();
 }
 

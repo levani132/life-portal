@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { mutate } from 'swr';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { setScreenNav } from '../lib/screen-nav';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -351,7 +352,7 @@ function ConversationSkeleton({ frame }: { frame: ReturnType<typeof useKeyboardF
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
         <div aria-hidden className="chat-header-veil absolute inset-0" />
         <div className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
-          <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages">
+          <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages" data-nav="back">
             <ArrowLeft size={20} />
           </Link>
           <span className="chat-glass flex h-11 items-center gap-2.5 rounded-full py-1 pl-1 pr-4">
@@ -638,8 +639,8 @@ export function Conversation({ id }: { id: string }) {
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
         <div aria-hidden className="chat-header-veil absolute inset-0" />
         <div className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
-          <NativeGlassButton id="chat-back" symbol="chevron.left" label="Back to messages" size={44} onTap={() => router.push('/messages')}>
-            <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages">
+          <NativeGlassButton id="chat-back" symbol="chevron.left" label="Back to messages" size={44} onTap={() => (setScreenNav('back'), router.push('/messages'))}>
+            <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages" data-nav="back">
               <ArrowLeft size={20} />
             </Link>
           </NativeGlassButton>

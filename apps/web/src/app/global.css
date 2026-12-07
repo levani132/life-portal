@@ -1315,3 +1315,86 @@ html[data-large-text] .glass-tabs [role='group']::-webkit-scrollbar {
   box-shadow: 0 4px 14px -6px rgb(var(--ink) / 0.25);
 }
 
+
+/*
+ * LP-263: screen slides, as in an iPhone app. React runs the browser's view transition when a
+ * navigation mounts or unmounts the screen that is not a tab (`<ViewTransition>` in the shell);
+ * `html[data-nav]` (lib/screen-nav.ts) says the direction. Only pictures of the two screens move:
+ * nothing on the live page is transformed.
+ *
+ * Forward: the new screen comes in from the right; what was there recedes a quarter to the left,
+ * a little darker. Back: the screen leaves to the right; the one before returns from the left.
+ * `none` (a back swipe the system already drew) and Reduce Motion: no slide.
+ */
+.portal-header {
+  view-transition-name: portal-header;
+}
+::view-transition-group(*) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* A screen's picture is see-through where the screen draws nothing: it slides on the page's own surface. */
+::view-transition-new(.screen-in),
+::view-transition-old(.screen-out) {
+  background-color: rgb(var(--surface));
+}
+html[data-nav='forward']::view-transition-old(root),
+html[data-nav='forward']::view-transition-old(.screen-out) {
+  animation: lp-screen-recede 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+html[data-nav='forward']::view-transition-new(root) {
+  animation: lp-screen-wait 380ms step-end both;
+}
+html[data-nav='forward']::view-transition-new(.screen-in) {
+  animation: lp-screen-enter 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+/* Back: the whole picture of the screen leaves, above the one returning (the arrow's own slide has no named screen). */
+html[data-nav='back']::view-transition-old(root) {
+  z-index: 1;
+  animation: lp-screen-leave 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+html[data-nav='back']::view-transition-new(root),
+html[data-nav='back']::view-transition-new(.screen-in) {
+  animation: lp-screen-return 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+html[data-nav='back']::view-transition-old(.screen-out) {
+  animation: lp-screen-leave 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@keyframes lp-screen-enter {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+@keyframes lp-screen-leave {
+  from { transform: none; }
+  to { transform: translateX(100%); }
+}
+@keyframes lp-screen-recede {
+  from { transform: none; filter: none; }
+  to { transform: translateX(-25%); filter: brightness(0.85); }
+}
+@keyframes lp-screen-return {
+  from { transform: translateX(-25%); filter: brightness(0.85); }
+  to { transform: none; filter: none; }
+}
+/* Hidden until the slide ends. */
+@keyframes lp-screen-wait {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+html[data-nav='none']::view-transition-group(*),
+html[data-nav='none']::view-transition-old(*),
+html[data-nav='none']::view-transition-new(*) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

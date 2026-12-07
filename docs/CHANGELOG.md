@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Screens slide in and out
+
+- Opening a chat, a post, a profile or a settings screen (from a list or a notification) slides it
+  in from the right; the back arrow slides it away. Switching tabs stays instant. Follows Reduce
+  Motion.
+
 ## 2026-12-07: Food search finds what you meant
 
 - Searching foods now needs every word you type, in any order, and knows that puree is mashed,

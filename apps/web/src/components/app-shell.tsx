@@ -15,7 +15,7 @@ import { HealthSyncBridge } from './apple-health';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { ViewTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   ChevronLeft,
   Home,
@@ -46,6 +46,7 @@ import { SyncStatus } from './sync-status';
 import { OfflineCopyBar } from './offline-copy-bar';
 import { startMediaCache } from '../lib/media-cache';
 import { startPressFeedback } from '../lib/press-feedback';
+import { goBack, screenCommitted, setScreenNav, startScreenNav } from '../lib/screen-nav';
 import { startImageFallback } from '../lib/image-fallback';
 import { useNativeOutbox } from '../lib/native-outbox';
 import { startLive, useLiveConnected, useLiveEvents } from '../lib/live';
@@ -130,6 +131,7 @@ function Portal({ children }: { children: ReactNode }) {
   useEffect(() => {
     startPressFeedback();
     startImageFallback();
+    return startScreenNav();
   }, []);
   // LP-138: in the app, what waits to be sent is sent by the phone even with the app closed.
   useNativeOutbox(userId);
@@ -149,6 +151,8 @@ function Portal({ children }: { children: ReactNode }) {
   // Who you chat with is online, and typing (both of you showing it).
   usePresenceBridge(!!portal.data?.access.messages && !portal.data?.page);
   const [scrolledDown, revealChrome, revealedCount] = useScrolledDown(pathname);
+  // LP-263: the back arrow's slide waits for the screen before to be on the page.
+  useLayoutEffect(() => screenCommitted(), [pathname]);
   // Long-pressing the profile tab opens "Using the app as" here.
   // The tab's place on screen: the chooser grows out of it, like a portal widget's folder.
   const [choosingIdentity, setChoosingIdentity] = useState<DOMRect | null>(null);
@@ -215,11 +219,11 @@ function Portal({ children }: { children: ReactNode }) {
             <div className="flex h-10 items-center gap-1 pl-1">
               {current < 0 && pathname !== '/setup' && (
                 // LP-73: an iOS glass button in the iPhone app, this one everywhere else.
-                <NativeGlassButton id="back" symbol="chevron.left" label="Back" onTap={() => (window.history.length > 1 ? router.back() : router.push('/'))}>
+                <NativeGlassButton id="back" symbol="chevron.left" label="Back" onTap={() => (window.history.length > 1 ? goBack() : router.push('/'))}>
                   <button
                     type="button"
                     aria-label="Back"
-                    onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))}
+                    onClick={() => (window.history.length > 1 ? goBack() : router.push('/'))}
                     className="flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink"
                   >
                     <ChevronLeft size={22} />
@@ -264,6 +268,8 @@ function Portal({ children }: { children: ReactNode }) {
             onSwipeStart={revealChrome}
           />
           {current < 0 && (
+            // LP-263: a screen that is not a tab slides in and out (see lib/screen-nav.ts).
+            <ViewTransition key={pathname} enter="screen-in" exit="screen-out" update="none" default="none">
             <div className={mainClassFor(pathname)}>
               {allowed ? (
                 children
@@ -281,6 +287,7 @@ function Portal({ children }: { children: ReactNode }) {
                 </div>
               )}
             </div>
+            </ViewTransition>
           )}
         </main>
       </PullToRefresh>
@@ -318,6 +325,8 @@ function Portal({ children }: { children: ReactNode }) {
         })}
         onTap={(id) => {
           revealChrome();
+          // LP-263: switching tabs is instant, as on iOS; the camera slides in like any screen.
+          setScreenNav(id === 'new' ? 'forward' : 'none');
           if (id === 'new') {
             router.push(canLog && (!canPost || captureMode === 'food') ? '/log' : '/new', { scroll: false });
             return;
@@ -732,6 +741,8 @@ function TabLink({
     <Link
       href={href}
       data-haptic-only
+      // LP-263: switching tabs is instant, as on iOS.
+      data-nav="none"
       // Each tab keeps its own scroll position; tapping the open tab goes to its top.
       scroll={false}
       {...(onLongPress

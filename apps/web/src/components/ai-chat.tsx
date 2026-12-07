@@ -42,6 +42,7 @@ import { PlusInvite } from './plus-invite';
 import { BuyCreditsButton, CreditsSheet, CreditsSummary } from './coach-credits';
 import { ChatMarkdown } from './chat-markdown';
 import { CoachMoreCard, PlanRuleList, targetsText } from './coach-cards';
+import { setScreenNav } from '../lib/screen-nav';
 import { useRouter } from 'next/navigation';
 import { StartCancelled, trainingWrites, useCurrentSession } from '../lib/training-offline';
 import { planKey, useWorkoutDay } from '../lib/training';
@@ -792,8 +793,8 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
         <div aria-hidden className="chat-header-veil absolute inset-0" />
         <div ref={headerRef} className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
-          <NativeGlassButton id="coach-back" symbol="chevron.left" label="Back to messages" size={44} onTap={() => router.push('/messages')}>
-            <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages">
+          <NativeGlassButton id="coach-back" symbol="chevron.left" label="Back to messages" size={44} onTap={() => (setScreenNav('back'), router.push('/messages'))}>
+            <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages" data-nav="back">
               <ArrowLeft size={20} />
             </Link>
           </NativeGlassButton>
