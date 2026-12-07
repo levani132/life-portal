@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: Swiping back from a chat works first time
+
+- Going back by swiping from the left edge works from anywhere in a chat and in the AI coach;
+  before, it often did nothing.
+- The AI coach's header matches people's chats: round glass buttons and the coach floating
+  over the messages.
+
 ## 2026-12-07: Sharing to a friend, and what they see
 
 - Share on a plan, a workout, an exercise or food opens the share sheet: tap a friend and it

@@ -15,6 +15,11 @@ function scrollsInside(target: EventTarget | null): boolean {
 /** How far a finger moves down on the composer before the keyboard goes away, in CSS px. */
 const SWIPE_TO_CLOSE = 40;
 
+/** A touch that starts this close to a side is the system's back swipe, in CSS px. */
+const EDGE = 28;
+/** How far a finger moves before its direction is decided, in CSS px. */
+const DECIDE = 6;
+
 /** The tallest the window has been: iOS shrinks innerHeight while the keyboard is up. */
 let tallest = 0;
 
@@ -31,7 +36,9 @@ let tallest = 0;
  * innerHeight with the keyboard).
  *
  * A drag that starts where nothing scrolls (the composer, the header) is cancelled so it cannot
- * pan the page under the box; with the keyboard up, one that goes down far enough closes it
+ * pan the page under the box, once it is clearly vertical: never a sideways one or one from the
+ * screen's edge, which are the system's back swipe (LP-250: cancelling their first moves made
+ * going back by swiping fail in chats); with the keyboard up, one that goes down far enough closes it
  * (LP-104). The message list and a long message in the composer still scroll. The listener is
  * non-passive and registered at mount, because a browser that finds no cancellable listener when
  * the touch starts hands the gesture to the compositor.
@@ -42,11 +49,31 @@ export function useKeyboardFrame(): { style: CSSProperties; keyboard: boolean; t
   keyboardUp.current = frame.keyboard;
   useEffect(() => {
     let startY: number | null = null;
+    /** Where the finger went down, and whether this touch is the system's (an edge or sideways). */
+    let origin: { x: number; y: number } | null = null;
+    let leaveAlone = false;
     const start = (event: TouchEvent) => {
-      startY = keyboardUp.current && !scrollsInside(event.target) ? (event.touches[0]?.clientY ?? null) : null;
+      const touch = event.touches[0];
+      origin = touch ? { x: touch.clientX, y: touch.clientY } : null;
+      // LP-250: a touch from the screen's edge is iOS's back swipe (and Android's back gesture);
+      // cancelling any of its moves makes the web view drop it.
+      leaveAlone = !!touch && (touch.clientX < EDGE || touch.clientX > window.innerWidth - EDGE);
+      startY = keyboardUp.current && !scrollsInside(event.target) ? (touch?.clientY ?? null) : null;
     };
     const hold = (event: TouchEvent) => {
-      if (scrollsInside(event.target)) return;
+      if (leaveAlone || scrollsInside(event.target)) return;
+      const point = event.touches[0];
+      if (origin && point) {
+        const dx = Math.abs(point.clientX - origin.x);
+        const dy = Math.abs(point.clientY - origin.y);
+        // Not yet clear which way: leave it, a back swipe's first moves must not be cancelled.
+        if (dx < DECIDE && dy < DECIDE) return;
+        // Sideways is never a page pan: the system's back swipe may want it.
+        if (dx >= dy) {
+          leaveAlone = true;
+          return;
+        }
+      }
       if (event.cancelable) event.preventDefault();
       const y = event.touches[0]?.clientY;
       if (startY !== null && y !== undefined && y - startY > SWIPE_TO_CLOSE) {

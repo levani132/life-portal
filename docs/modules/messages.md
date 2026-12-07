@@ -187,6 +187,14 @@ visible jump on an iPhone. Read `docs/DECISIONS.md` (2026-12-02) before changing
   movement) does this; a swipe down on the composer closes the keyboard (`SWIPE_TO_CLOSE`).
 - **Send keeps the focus** (`touchend` sends and is cancelled), so the keyboard stays up.
 - The composer's bottom padding follows the box's height (keyboard up or not), never focus.
+- **The back swipe is the system's** (LP-250). The box cancels a drag where nothing scrolls, so
+  the page cannot pan under it, but only once the drag is clearly vertical (6 px): never a touch
+  from the screen's edge (28 px) and never a sideways one. iOS's web view drops its back swipe
+  when one of its moves is cancelled, which is why going back by swiping failed so often.
+- **No header bar**, in people's chats and the AI coach alike: round glass buttons
+  (`NativeGlassButton`, `CHAT_GLASS_BUTTON` from `lib/chat-chrome.ts`), the name or the coach in a
+  glass pill, and the list starting below them (`pt-[calc(var(--chat-top)+3.75rem)]`), scrolling
+  under `.chat-header-veil`.
 
 ## Group chats (spec 057, slice 1)
 

@@ -34,6 +34,8 @@ import { PROVIDER_NAME } from '../lib/meal-guess';
 import { mealPhotoBase64 } from '../lib/media';
 import { ChooseChat, Composer } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
+import { NativeGlassButton } from './native-glass-button';
+import { CHAT_GLASS_BUTTON } from '../lib/chat-chrome';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
 import { ErrorNote, Modal, Spinner } from './ui';
 import { PlusInvite } from './plus-invite';
@@ -705,6 +707,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const [composerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
   const [clearOpen, setClearOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
   const [hasMore, setHasMore] = useState(false);
 
   useEffect(() => {
@@ -783,21 +786,36 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   };
 
   return (
-    <div data-kb-frame className="mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style}>
-      <div ref={headerRef} className="chat-header sticky top-0 z-30 -mx-4 mb-2 flex items-center gap-3 border-b border-border bg-surface/95 px-4 pb-2 pt-[var(--chat-top)] backdrop-blur">
-        <Link href="/messages" className="btn-ghost -ml-2 px-2" aria-label="Back to messages">
-          <ArrowLeft size={20} />
-        </Link>
-        <CoachHeader coach={data.enabled ? data.coach : undefined} header={headerRef} onPicked={() => void view.mutate()} />
-        <button type="button" className="btn-ghost px-2" onClick={() => setScansOpen(true)} aria-label="Your scans">
-          <Images size={18} />
-        </button>
-        <button type="button" className="btn-ghost px-2" onClick={() => setMemoriesOpen(true)} aria-label="What the AI remembers">
-          <Brain size={18} />
-        </button>
+    <div data-kb-frame className="relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4" style={frame.style}>
+      {/* Owner, 2026-12-07: no bar, as in people's chats: round glass buttons (drawn by iOS in the
+          app), the coach in a glass pill, the messages scrolling under a fading veil. */}
+      <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
+        <div aria-hidden className="chat-header-veil absolute inset-0" />
+        <div ref={headerRef} className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
+          <NativeGlassButton id="coach-back" symbol="chevron.left" label="Back to messages" size={44} onTap={() => router.push('/messages')}>
+            <Link href="/messages" className={CHAT_GLASS_BUTTON} aria-label="Back to messages">
+              <ArrowLeft size={20} />
+            </Link>
+          </NativeGlassButton>
+          <div className="min-w-0 flex-1">
+            <div className="chat-glass inline-flex max-w-full items-center gap-2.5 rounded-full py-1 pl-1 pr-4">
+              <CoachHeader coach={data.enabled ? data.coach : undefined} header={headerRef} onPicked={() => void view.mutate()} />
+            </div>
+          </div>
+          <NativeGlassButton id="coach-scans" symbol="photo.on.rectangle" label="Your scans" size={44} onTap={() => setScansOpen(true)}>
+            <button type="button" className={CHAT_GLASS_BUTTON} onClick={() => setScansOpen(true)} aria-label="Your scans">
+              <Images size={19} />
+            </button>
+          </NativeGlassButton>
+          <NativeGlassButton id="coach-memories" symbol="brain" label="What the AI remembers" size={44} onTap={() => setMemoriesOpen(true)}>
+            <button type="button" className={CHAT_GLASS_BUTTON} onClick={() => setMemoriesOpen(true)} aria-label="What the AI remembers">
+              <Brain size={19} />
+            </button>
+          </NativeGlassButton>
+        </div>
       </div>
 
-      <div ref={frameList} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pb-3">
+      <div ref={frameList} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pb-3 pt-[calc(var(--chat-top)+3.75rem)]">
         <OlderMessages hasMore={hasMore} load={loadOlder} root={frameList.current} />
         {!messages.length && !pending && (
           <div className="space-y-2 py-8 text-center text-sm text-ink-muted">

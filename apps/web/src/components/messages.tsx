@@ -52,9 +52,7 @@ import { ChallengeCard, GroupChallenges } from './challenges';
 import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 import { clearNativeNotification } from '../lib/native-push';
 import { NativeGlassButton } from './native-glass-button';
-
-/** A chat header's round glass button, where iOS does not draw it (the website, Android). */
-const CHAT_GLASS_BUTTON = 'chat-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink';
+import { CHAT_GLASS_BUTTON } from '../lib/chat-chrome';
 
 // A post in a chat is drawn by the feed's own card. Loaded when first needed, which also keeps the
 // feed's modules (which import this file) out of a cycle at load time.
