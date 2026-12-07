@@ -227,4 +227,19 @@ describe('the world food catalogue', () => {
     const found = (await api.call<FoodLookupResponse>(ana, 'GET', '/nutrition/foods/lookup?q=banana')).body.results;
     expect(found[0]).toMatchObject({ name: 'Banana', verified: true });
   });
+
+  it('finds the plain food among dozens that mention it (LP-261)', async () => {
+    const row = (ref: string, name: string) => ({
+      source: 'usda', ref, name, unit: 'g', energyKcalPer100: 70, proteinMgPer100: 1000, carbMgPer100: 15000, fatMgPer100: 500,
+      attribution: 'Source: USDA FoodData Central (public domain).', words: name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), uses: 0,
+    });
+    await api.db.collection('world_foods').insertMany([
+      ...Array.from({ length: 60 }, (_, index) => row(`kiwi-${index}`, `Babyfood, kiwi dessert ${index}, strained`)),
+      row('kiwi-plain', 'Kiwifruit, green, raw'),
+      row('kiwi-chips', 'Snacks, kiwi chips'),
+    ]);
+    const gil = await api.account('gil');
+    const found = (await api.call<FoodLookupResponse>(gil, 'GET', '/nutrition/foods/lookup?q=kiwi')).body.results;
+    expect(found[0]?.name).toBe('Kiwifruit (green, raw)');
+  });
 });

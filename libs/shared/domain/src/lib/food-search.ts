@@ -112,6 +112,9 @@ function score(terms: string[][], food: RankedFood): number {
   const name = foodWords(food.name);
   let points = 0;
   if (food.generic) points += 1000;
+  // The food itself, not something it goes into: "Bananas (raw)" before "Snacks (banana chips)".
+  // The head is what comes before the first comma or bracket, as basic foods are named.
+  if (matchesAll(terms, foodWords(food.name.split(/[,(]/)[0]))) points += 250;
   // Every word found in the name itself, not only in the brand.
   if (matchesAll(terms, name)) points += 300;
   // A typed word exactly, not only as the start of a longer one.

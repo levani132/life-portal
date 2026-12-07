@@ -22,6 +22,17 @@ describe('food search (LP-261)', () => {
     expect(ranked.map((each) => each.name)).toEqual(['Potatoes, mashed, home-prepared, whole milk added', 'Potato purée', 'Camp 31 ribs & potato purée']);
   });
 
+  it('puts the food itself before what it goes into', () => {
+    const ranked = rankFoods('banana', [
+      food('Snacks (banana chips)', { generic: true }),
+      food('Melon (banana (navajo))', { generic: true }),
+      food('Babyfood (apple-banana juice)', { generic: true }),
+      food('Bananas (raw)', { generic: true }),
+      food('Banana', { generic: true }),
+    ]);
+    expect(ranked.slice(0, 2).map((each) => each.name)).toEqual(['Banana', 'Bananas (raw)']);
+  });
+
   it('leaves out numbers that cannot be right and shows the same food once', () => {
     expect(kcalLooksWrong({ energyKcalPer100: 540, proteinMgPer100: 2000, carbMgPer100: 15000, fatMgPer100: 0 })).toBe(true);
     expect(kcalLooksWrong({ energyKcalPer100: 83, proteinMgPer100: 2000, carbMgPer100: 15000, fatMgPer100: 1000 })).toBe(false);

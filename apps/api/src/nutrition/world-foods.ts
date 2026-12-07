@@ -93,6 +93,8 @@ type Row = WorldFoodRecord;
 /** Fewer catalogue hits than this and a search also asks Open Food Facts. */
 const ENOUGH_HITS = 8;
 const MAX_HITS = 20;
+/** Basic foods read for one search before ranking: every match for any ordinary word. */
+const GENERIC_CANDIDATES = 400;
 const USDA_PAGE_SIZE = 200;
 /** How long a search waits for photos it is fetching for the first time. */
 const PHOTO_WAIT_MS = 1500;
@@ -280,7 +282,9 @@ export class WorldFoodsService {
     const filter = { $and: terms.map((alternatives) => ({ words: { $in: alternatives.map((alt) => new RegExp(`^${escape(alt)}`)) } })) };
     // Basic foods are read on their own, so popular products never crowd them out.
     const [generic, products] = await Promise.all([
-      this.rows.find({ ...filter, $or: [{ source: 'usda' }, { checked: true }] }).sort({ uses: -1 }).limit(MAX_HITS * 2).lean() as Promise<Row[]>,
+      // All of them, up to a few hundred, so the ranking sees "Bananas, raw" among sixty banana
+      // baby foods and puddings; the everyday foods (checked) first, should a word match more.
+      this.rows.find({ ...filter, $or: [{ source: 'usda' }, { checked: true }] }).sort({ checked: -1, uses: -1 }).limit(GENERIC_CANDIDATES).lean() as Promise<Row[]>,
       this.rows.find({ ...filter, source: { $ne: 'usda' }, checked: { $ne: true } }).sort({ uses: -1 }).limit(MAX_HITS * 3).lean() as Promise<Row[]>,
     ]);
     const rank = (rows: Row[]) =>
