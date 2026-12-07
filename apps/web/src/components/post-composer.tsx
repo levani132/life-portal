@@ -2,6 +2,7 @@
 import { APP_NAME } from '../lib/brand';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import clsx from 'clsx';
+import { DESK_PANEL } from '../lib/desk';
 import {
   Camera,
   ChevronDown,
@@ -540,11 +541,14 @@ export function PostComposer({
   const [nativeCamera] = useState(() => nativePreviewAvailable());
 
   return (
+    <>
+    {/* LP-265: at desktop width the composer is a panel over the dimmed page, not the whole window. */}
+    <div aria-hidden className="fixed inset-0 z-[49] hidden bg-ink/30 backdrop-blur-sm desk:block" />
     <div
       ref={root}
       data-kb-frame
       // LP-183: with the phone's camera behind the page, only the camera's window is clear.
-      className={clsx('fixed inset-x-0 top-0 z-50 flex flex-col overflow-hidden', nativeCamera ? 'bg-transparent' : 'bg-surface')}
+      className={clsx('fixed inset-x-0 top-0 z-50 flex flex-col overflow-hidden', nativeCamera ? 'bg-transparent' : 'bg-surface', DESK_PANEL)}
       data-native-camera
       style={{ height: viewport.height, transform: `translateY(${viewport.offsetTop}px)` }}
       role="dialog"
@@ -930,6 +934,7 @@ export function PostComposer({
         />
       )}
     </div>
+    </>
   );
 }
 

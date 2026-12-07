@@ -2,6 +2,7 @@
 
 import { useHardwareShutter } from '../lib/hardware-shutter';
 import clsx from 'clsx';
+import { DESK_PANEL } from '../lib/desk';
 import { Images, Search, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BarcodeLookupResponse, FoodWithUsage, MealGuess, MealGuessStatus, MealSlot } from '@life-portal/shared-types';
@@ -248,6 +249,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
       ref={root}
       className={clsx(
         'fixed inset-0 z-40 overflow-hidden text-white transition-colors duration-300 motion-reduce:transition-none',
+        DESK_PANEL,
         leaving ? 'bg-surface' : native && !covered ? 'bg-transparent' : 'bg-black',
       )}
       data-no-tab-swipe

@@ -76,7 +76,7 @@ export function PeopleSearch() {
   const found = people.data?.people ?? [];
   const shownPeople = allPeople ? found : found.slice(0, PEOPLE_SHOWN);
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl desk:max-w-5xl desk:pt-6">
       {/* Your wallpaper, behind every tab (owner, 2026-12-02); see `OwnWallpaper`. */}
       <OwnWallpaper enabled />
       <Input
