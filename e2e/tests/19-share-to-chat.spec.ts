@@ -52,8 +52,8 @@ test('My library gathers what you made and shares it from one place', async ({ p
   await page.goto('/menu');
   await page.getByRole('link', { name: 'My library' }).first().click();
   await expect(page.getByRole('heading', { name: 'My library' })).toBeVisible();
-  await expect(page.getByText('Overnight oats').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Share Overnight oats' }).first().click();
+  await expect(page.getByText('Overnight oats').filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Share Overnight oats' }).filter({ visible: true }).first().click();
   await expect(page.getByRole('dialog', { name: 'Share Overnight oats' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Post' })).toBeVisible();
   await snap(page, '19-my-library');
