@@ -21,8 +21,10 @@ owner); app record "LifePortal: Life in One Place", bundle id `one.lifeportal.ap
 ## Pricing and Availability
 
 **Free.** All countries except China mainland (see App Compliance). The app sells Plus as in-app
-subscriptions through RevenueCat (LP-71; `docs/modules/billing.md`, "Setting it up"), listed on
-the version under "In-App Purchases and Subscriptions". The app must never sell Plus any other way nor point to buying it elsewhere
+subscriptions (`plus_monthly`, `plus_yearly`) and coach credits as consumables (`credits_150`,
+`credits_350`) through RevenueCat (LP-71; `docs/modules/billing.md`, "Setting it up"). All four
+are submitted with the version under "In-App Purchases and Subscriptions"; one left out is refused
+under 3.1.1. The app must never sell Plus any other way nor point to buying it elsewhere
 (guideline 3.1.1): Paddle's checkout is hidden in the apps (`lib/plus-checkout.ts`) and so is the
 Pricing link of the legal pages (`data-web-only`). Do not mention web prices or "buy on the web" in
 the listing either. The review notes say the review account already has Plus (a sandbox purchase
@@ -180,16 +182,63 @@ these be declared is LP-207.
   `review-google@` on Play): Apple checks that an account can be deleted and a reviewer may
   really do it, which must never lock the other store's review out. If one is deleted, make a new
   one with the same steps and update its store's sign-in details.
-- **Notes:**
+- **Notes** (4,000; Apple asked on 2026-12-06, guideline 2.1, for these answers both as a reply
+  and here, so a later reviewer does not ask again. Keep them in step with what the app does):
+  > SIGN IN
   > Sign in with the email and password above (Sign in with Apple also works with any Apple ID).
-  > The account has Plus, so every feature is open, including the AI coach and reading meal photos.
-  > The first time a photo is read or the coach is used, the app asks once for consent to send
-  > that data to the named AI provider; accept it to continue. Apple Health is optional (You →
-  > Settings → Apple Health). Delete account: Menu → Your data and account → Delete account.
-  > Plus is an auto-renewing subscription (Menu → AI this month); the review account already has
-  > it, and a sandbox purchase works with any sandbox Apple ID.
+  > The account has Plus, so every feature is open. The first time a photo is read or the coach is
+  > used, the app asks once for consent to send that data to the named AI provider; accept it to
+  > continue. Deleting this account is fine to test; if you do, sign up with any address to continue.
+  >
+  > PURPOSE AND AUDIENCE
+  > LifePortal is a personal health and life tracker for adults who want one place for food,
+  > training and body weight, with an optional social side. People log meals (search, barcode, or a
+  > photo the AI reads), workouts and weight, see their daily targets and progress, and can share
+  > posts with friends. Everything is private by default. An optional AI coach answers questions
+  > about the person's own diary and can propose a meal or a plan that the person confirms with a
+  > tap. It gives general fitness and nutrition guidance and is not a medical service.
+  >
+  > WHERE THINGS ARE
+  > Food: Home → Food, or the camera button in the middle of the tab bar (search, barcode, photo).
+  > Training: Home → Training (start a workout, log sets). Feed, profiles and friends: Home and
+  > Search. AI coach: Messages → AI coach. Plan, Plus and coach credits: Menu → AI this month.
+  > Delete account: Menu → Your data and account → Delete my account.
+  > Report: the menu on any post or comment → Report. Block: any profile → Block (undo in
+  > Menu → Settings → Blocked accounts). Apple Health is optional (You → Settings → Apple Health).
+  > No sample files are needed.
+  >
+  > EXTERNAL SERVICES
+  > Our own server (Render) and database (MongoDB Atlas); photos stored privately in Cloudflare R2.
+  > Sign in with Apple and Google sign-in (optional). Anthropic and OpenAI APIs for the meal guess
+  > from a photo and the AI coach, only after the person agrees in the app; OpenAI's moderation
+  > endpoint checks photos other people can see. Open Food Facts and USDA FoodData Central for the
+  > food database and barcodes. Apple HealthKit (optional, with permission). Apple Push
+  > Notification service. StoreKit through RevenueCat for in-app purchases. Resend for account emails.
+  >
+  > REGIONS
+  > The app works the same in every region. In-app purchase prices follow the App Store's price
+  > for each storefront.
+  >
+  > REGULATED INDUSTRIES AND THIRD-PARTY MATERIAL
+  > Not a medical device; no diagnosis or treatment. Health data is stored only after explicit
+  > consent at sign-up. Food data comes from open databases (Open Food Facts under ODbL, with
+  > attribution shown; USDA, public domain). No protected third-party material is used.
+  >
+  > IN-APP PURCHASES
+  > LifePortal Plus, an auto-renewable subscription (plus_monthly, plus_yearly) with a 1-week free
+  > introductory offer: more AI meal photos, nutrition labels read from a photo, the full AI coach
+  > (head coach and assistant coach) with 400 coach credits a month, and more. Coach credits,
+  > consumable (credits_150, credits_350): extra credits for the AI coach for people on Plus, used
+  > after the month's included credits and valid for 12 months. Both are in Menu → AI this month;
+  > credits also in the AI coach's header menu. The review account already has Plus; a sandbox
+  > purchase works with any sandbox Apple ID.
+  >
+  > SCREENSHOTS
   > The AI coach screenshot shows the head coach, which is part of Plus; its caption says so.
-  > Deleting this account is fine to test; if you do, sign up with any address to continue.
+- **Screen recording** (asked for with a new app): on a real iPhone with the latest iOS, starting
+  from opening the app, showing sign-up, sign-in, deleting the account, reporting a post and
+  blocking a profile, and the Plus purchase sheet followed by a Plus feature. Attach it to the
+  reply in App Store Connect.
 - **Contact:** the owner's name, phone and email (only Apple sees them).
 
 ## App Privacy (the "nutrition label")
