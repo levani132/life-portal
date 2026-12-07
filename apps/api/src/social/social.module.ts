@@ -31,6 +31,7 @@ import {
 import { Model, isValidObjectId } from 'mongoose';
 import { imageHoldCategories } from '@life-portal/shared-domain';
 import { IMAGE_CHECKER, type ImageChecker } from '../moderation/image-checker';
+import { KnownMatchesService } from '../moderation/known-matches';
 import {
   IsBoolean,
   IsDateString,
@@ -195,6 +196,7 @@ export class SocialService implements OnModuleInit {
     private readonly notifications: NotificationsService,
     private readonly media: MediaService,
     @Optional() @Inject(IMAGE_CHECKER) private readonly imageChecker: ImageChecker | null = null,
+    @Optional() private readonly knownMatches: KnownMatchesService | null = null,
     @Optional() private readonly follows?: FollowsService,
     @Optional() private readonly ai?: AiCoreService,
   ) {}
@@ -485,10 +487,11 @@ export class SocialService implements OnModuleInit {
     const previous = (await this.own(userId)).avatarKey;
     const { key } = await this.media.copyForAvatar(userId, dto.mediaId);
     // Spec 039: a profile photo is shown to everyone, so it is checked before it is used.
-    const refusal = await this.avatarRefusal(key);
+    const refusal = await this.avatarRefusal(userId, 'profilePhoto', key);
     if (refusal) {
-      await this.media.deleteKey(key);
-      throw refusal;
+      // LP-262: a known-image match keeps its file: it is the evidence.
+      if (!refusal.evidence) await this.media.deleteKey(key);
+      throw refusal.error;
     }
     await this.profiles.updateOne({ userId }, { $set: { avatarKey: key } });
     if (previous) await this.media.deleteKey(previous);
@@ -507,10 +510,10 @@ export class SocialService implements OnModuleInit {
     }
     const { key } = await this.media.copyForWallpaper(userId, dto.mediaId as string);
     // Spec 039: shown to everyone who opens the portal, so it is checked before it is used.
-    const refusal = await this.avatarRefusal(key, 'That photo can’t be used as a wallpaper. Choose another one.');
+    const refusal = await this.avatarRefusal(userId, 'wallpaper', key, 'That photo can’t be used as a wallpaper. Choose another one.');
     if (refusal) {
-      await this.media.deleteKey(key);
-      throw refusal;
+      if (!refusal.evidence) await this.media.deleteKey(key);
+      throw refusal.error;
     }
     await this.profiles.updateOne({ userId }, { $set: { wallpaperKey: key }, $unset: { wallpaper: 1 } });
     if (profile.wallpaperKey) await this.media.deleteKey(profile.wallpaperKey);
@@ -542,18 +545,29 @@ export class SocialService implements OnModuleInit {
     return preset ? { preset: preset.id } : undefined;
   }
   /** Why this stored image may not be a profile photo, or nothing when it may (or no check is set up). */
-  private async avatarRefusal(key: string, message = 'That photo can’t be used as a profile photo. Choose another one.'): Promise<Error | undefined> {
+  private async avatarRefusal(
+    userId: string,
+    where: 'profilePhoto' | 'wallpaper',
+    key: string,
+    message = 'That photo can’t be used as a profile photo. Choose another one.',
+  ): Promise<{ error: Error; evidence?: boolean } | undefined> {
     if (!this.imageChecker) return undefined;
     const url = await this.media.signKey(key);
     if (!url) return undefined;
+    let verdict: Awaited<ReturnType<ImageChecker['check']>>;
     try {
-      const { flagged } = await this.imageChecker.check([url]);
-      return imageHoldCategories(flagged).length
-        ? new UnprocessableEntityException({ code: 'PHOTO_REFUSED', message })
-        : undefined;
+      verdict = await this.imageChecker.check([url]);
     } catch {
-      return new ServiceUnavailableException({ code: 'PHOTO_CHECK_DOWN', message: 'Photos can’t be checked right now. Try again in a minute.' });
+      return { error: new ServiceUnavailableException({ code: 'PHOTO_CHECK_DOWN', message: 'Photos can’t be checked right now. Try again in a minute.' }) };
     }
+    const refused = new UnprocessableEntityException({ code: 'PHOTO_REFUSED', message });
+    if (verdict.known?.length) {
+      // LP-262: known abuse material. Refused like any photo (the person is told nothing more),
+      // the file kept as evidence, the account suspended; docs/runbooks/csam-reporting.md.
+      await this.knownMatches?.found({ userId, where, keys: [key], matches: verdict.known, developerEmail: () => this.access.developerEmail() });
+      return { error: refused, evidence: true };
+    }
+    return imageHoldCategories(verdict.flagged).length ? { error: refused } : undefined;
   }
   async removeAvatar(userId: string) {
     const previous = (await this.own(userId)).avatarKey;

@@ -122,6 +122,24 @@ export function reviewNeededEmail(to: string, link: string): MailMessage {
   };
 }
 
+/**
+ * LP-262: a photo matched known child sexual abuse material. Names no post and no person, like
+ * every review notice; the queue shows the rest. The report is due the same day.
+ */
+export function knownImageMatchEmail(to: string, link: string): MailMessage {
+  const lines = [
+    'A photo on LifePortal matched known child sexual abuse material (Microsoft PhotoDNA).',
+    'It is hidden from everyone and the account is suspended. Nothing was deleted: it is the evidence.',
+    'Follow the procedure in docs/runbooks/csam-reporting.md today: report it to NCMEC and the police, then mark it reported in the queue. Do not open or keep the photo.',
+  ];
+  return {
+    to,
+    subject: 'LifePortal: urgent, a photo matched known abuse material',
+    text: `${lines.join('\n\n')}\n\n${link}\n`,
+    html: layout(lines, { href: link, label: 'Open the review queue' }),
+  };
+}
+
 /** `support@` on the domain mail is sent from, for the "write to us" line. */
 export function supportAddress(from: string | undefined): string | undefined {
   const domain = /@([^@\s>]+)>?\s*$/.exec(from ?? '')?.[1];

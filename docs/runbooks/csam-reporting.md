@@ -62,9 +62,16 @@ Write both reference numbers into the private note from step 2.
 - Tell the owner that a report was made. Name no person and no post in any chat or on the board:
   the reference numbers are enough.
 
-## Not yet automated
+## Known images: matched automatically (LP-262)
 
-There is no CSAM matching in the app yet: the automatic check catches nudity, violence and
-self-harm, not CSAM specifically, so most cases will arrive as reports (`child_safety` holds a
-post on one report). LP-49 tracks adding a classifier; when one flags a photo, it holds the post
-and this procedure starts at step 1.
+When Microsoft PhotoDNA is switched on (`docs/modules/moderation.md`), a photo that matches known
+material is handled by the app before anyone looks: the post is hidden for good (it cannot be
+kept, and the queue never shows its photos), the account is suspended with the neutral reason,
+the evidence is recorded, and you get an urgent email naming no one. Steps 1 and 3 are done for
+you. In the queue, "Matched known child abuse material" lists each with Microsoft's details (the
+database, its category, the match id and tracking id): put them in the report (step 4), which
+for a match needs **no look at the photo**. Then press **Mark reported**. Steps 2 and 5 are as
+above. A match on a profile photo or wallpaper is the same, without a post.
+
+Material that is not already known still arrives through the photo check (nudity) or a
+`child_safety` report, which holds a post on the first report; then this procedure starts at step 1.

@@ -1,5 +1,5 @@
 'use client';
-import { REPORT_REASON_LABELS, type ModerationCheck, type ModerationItem, type SuspendedAccount, type ModerationQueue, type PortalState } from '@life-portal/shared-types';
+import { REPORT_REASON_LABELS, type KnownImageMatchView, type ModerationCheck, type ModerationItem, type SuspendedAccount, type ModerationQueue, type PortalState } from '@life-portal/shared-types';
 import Link from 'next/link';
 import { useState } from 'react';
 import { AppShell, PageHeader } from '../../../components/app-shell';
@@ -20,7 +20,10 @@ const HELD: Record<NonNullable<ModerationItem['held']>, string> = {
   check: 'Hidden: the photo check flagged it',
   reports: 'Hidden: reported',
   checking: 'Hidden: the photo check has not finished',
+  match: 'Hidden for good: matched known abuse material',
 };
+
+const WHERE: Record<KnownImageMatchView['where'], string> = { post: 'A post’s photo', profilePhoto: 'A profile photo', wallpaper: 'A wallpaper' };
 const AUDIENCE: Record<ModerationItem['audience'], string> = { public: 'Public', friends: 'Friends', private: 'Private' };
 
 /** The review queue (spec 039): what the automatic check or people flagged, with the post itself. */
@@ -62,7 +65,58 @@ function Review() {
           Photos are not being checked automatically on this server: the check has no key yet. Reports still work.
         </p>
       )}
+      {queue.data && !queue.data.knownImageCheck && (
+        <p className="card mb-4 p-4 text-sm text-ink-muted">
+          Photos are not yet matched against known child abuse material (PhotoDNA needs its key and SDK on the server).
+        </p>
+      )}
       {action.error && <ErrorNote message={action.error} />}
+      {/* LP-262: matches first. Never a photo: Microsoft's details and where, for the report. */}
+      {queue.data && queue.data.matches.length > 0 && (
+        <section className="mb-6 space-y-3" aria-label="Known abuse material">
+          <h2 className="text-sm font-semibold text-danger">Matched known child abuse material: report today</h2>
+          <p className="text-xs text-ink-muted">
+            Each is hidden from everyone and its account suspended; nothing was deleted, because it is the evidence. Follow
+            docs/runbooks/csam-reporting.md: report to NCMEC and the police with these details, write the references in your
+            private note, then mark it reported here. Do not open, download or keep the photo.
+          </p>
+          {queue.data.matches.map((match) => (
+            <article key={match.id} className="card border-danger-solid/40 p-4 text-sm">
+              <p className="font-semibold">{WHERE[match.where]}</p>
+              <p className="mt-1">
+                <Link href={`/people/${match.account.id}`} className="font-semibold hover:text-accent-hover">
+                  {match.account.displayName}
+                </Link>
+                {match.account.username && <span className="text-ink-faint"> @{match.account.username}</span>}
+                <span className="text-ink-faint"> · account {match.account.id}</span>
+                {match.account.suspended && <span className="ml-2 text-danger">Suspended</span>}
+              </p>
+              <p className="mt-1 text-xs text-ink-muted">
+                Found {new Date(match.foundAt).toLocaleString()}
+                {match.postId ? ` · post ${match.postId}` : ''}
+              </p>
+              <ul className="mt-2 space-y-0.5 text-xs text-ink-muted">
+                {match.matches.map((detail, index) => (
+                  <li key={index}>
+                    {detail.source}
+                    {detail.violations.length ? ` · ${detail.violations.join(', ')}` : ''}
+                    {detail.matchId ? ` · match ${detail.matchId}` : ''}
+                    {detail.distance !== undefined ? ` · distance ${detail.distance}` : ''}
+                    {detail.trackingId ? ` · tracking ${detail.trackingId}` : ''}
+                  </li>
+                ))}
+              </ul>
+              <button
+                className="btn-ghost mt-3"
+                disabled={action.pending}
+                onClick={() => act(() => api.post(`/posts/moderation/matches/${match.id}/reported`), 'Mark this as reported to NCMEC and the police?')}
+              >
+                Mark reported
+              </button>
+            </article>
+          ))}
+        </section>
+      )}
       {queue.error ? (
         <ErrorNote message={(queue.error as Error).message} />
       ) : !queue.data ? (
@@ -109,14 +163,21 @@ function Review() {
                   ))}
                 </ul>
               )}
+              {item.held === 'match' && (
+                <p className="mt-3 text-xs text-danger">
+                  Its photos are never shown. Leave it held for 90 days after the report (they are the evidence), then remove it.
+                </p>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
-                <button
-                  className="btn-ghost"
-                  disabled={action.pending}
-                  onClick={() => act(() => api.post(`/posts/moderation/${item.postId}/keep`))}
-                >
-                  Keep the post
-                </button>
+                {item.held !== 'match' && (
+                  <button
+                    className="btn-ghost"
+                    disabled={action.pending}
+                    onClick={() => act(() => api.post(`/posts/moderation/${item.postId}/keep`))}
+                  >
+                    Keep the post
+                  </button>
+                )}
                 <button
                   className="btn-danger"
                   disabled={action.pending}
@@ -129,7 +190,7 @@ function Review() {
                 >
                   Remove the post
                 </button>
-                {item.author.suspended ? (
+                {item.held === 'match' ? null : item.author.suspended ? (
                   <button
                     className="btn-ghost"
                     disabled={action.pending}

@@ -4185,3 +4185,19 @@ there, so the desktop's wallpaper CSS (glass over the picture, the cropped strip
 B; it stays in `global.css` because the owner may try C (a cover band) later, and an A/B test of
 such choices is on the board for when there are users to measure. Phones are unchanged.
 
+## LP-262: known child-abuse images are matched with PhotoDNA, and a match acts at once (2026-12-07)
+
+Microsoft approved the PhotoDNA Cloud Service on 2026-12-07. It requires Edge Hashes, so the
+server reads each photo once and only a hash leaves it: the one exception to "post media never
+passes through the API", for checking only, held in memory. PhotoDNA runs before OpenAI's check
+and a match ends it, so a known abuse image is sent nowhere else. A hash match is not a judgement
+call, so the app does the runbook's first steps itself: the post is hidden for good (`match`
+cannot be kept, and its photos are never shown, not even to the reviewer, who reports from
+Microsoft's details), the account is suspended with the neutral reason, and the evidence is
+recorded. Reporting stays the reviewer's step until NCMEC's ESP account exists (Microsoft
+recommends NCMEC's own API over theirs). The record belongs to the account (deleted with it, never
+exported, since an export would warn the person); a suspended account cannot sign in to delete,
+which keeps it for the 90 days. The SDK is licensed and this repository is public, so it is never
+committed: `PHOTODNA_SDK` says where the server finds it, and the key alone turns nothing on, so it
+can be saved first.
+

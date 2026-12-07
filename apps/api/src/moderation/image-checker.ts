@@ -1,11 +1,19 @@
 import { Global, Module } from '@nestjs/common';
+import { KNOWN_ABUSE_MATCH, type KnownImageMatch } from '@life-portal/shared-domain';
 import { CONFIG, type AppConfig } from '../config/configuration';
+import { loadEdgeHasher, PhotoDnaMatcher } from './photodna';
 
 /** What a check says about a set of images: the categories it flagged, by the service's names. */
 export interface ImageVerdict {
   flagged: string[];
   /** The service's score per category, 0 to 1: the highest across the images. Kept for tuning. */
   scores?: Record<string, number>;
+  /**
+   * LP-262: photos that matched known child sexual abuse material (PhotoDNA). When present,
+   * `flagged` holds `known-abuse-match` and nothing else was asked: such a post is handled by
+   * docs/runbooks/csam-reporting.md, never shown, never kept.
+   */
+  known?: KnownImageMatch[];
 }
 
 /**
@@ -14,18 +22,17 @@ export interface ImageVerdict {
  * cannot be reached; the caller keeps the post hidden and tries again later.
  */
 export interface ImageChecker {
-  readonly provider: 'openai';
+  /** Which checks run: OpenAI's classification, PhotoDNA's known-image matching, or both. */
+  readonly provider: 'openai' | 'photodna' | 'photodna+openai';
+  /** Whether photos are matched against known abuse material (LP-262). */
+  readonly knownImages: boolean;
   check(urls: string[]): Promise<ImageVerdict>;
 }
 
 export const IMAGE_CHECKER = 'IMAGE_CHECKER';
 
-export class ImageCheckError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ImageCheckError';
-  }
-}
+export { ImageCheckError } from './image-check-error';
+import { ImageCheckError } from './image-check-error';
 
 interface ModerationAnswer {
   results?: { categories?: Record<string, boolean>; category_scores?: Record<string, number> }[];
@@ -39,6 +46,7 @@ interface ModerationAnswer {
  */
 export class OpenAiImageChecker implements ImageChecker {
   readonly provider = 'openai' as const;
+  readonly knownImages = false;
 
   constructor(
     private readonly apiKey: string,
@@ -73,6 +81,37 @@ export class OpenAiImageChecker implements ImageChecker {
   }
 }
 
+/**
+ * LP-262: PhotoDNA first, then (if configured) OpenAI's classification. A match ends the check:
+ * the post goes to the CSAM procedure, and the photos are sent nowhere else. Either failing throws,
+ * so the post stays held.
+ */
+export class CombinedImageChecker implements ImageChecker {
+  readonly provider: ImageChecker['provider'];
+  readonly knownImages = true;
+
+  constructor(
+    private readonly matcher: Pick<PhotoDnaMatcher, 'match'>,
+    private readonly classifier: ImageChecker | null,
+  ) {
+    this.provider = classifier ? 'photodna+openai' : 'photodna';
+  }
+
+  async check(urls: string[]): Promise<ImageVerdict> {
+    const known = await this.matcher.match(urls);
+    if (known.length) return { flagged: [KNOWN_ABUSE_MATCH], known };
+    return this.classifier ? this.classifier.check(urls) : { flagged: [] };
+  }
+}
+
+/** Builds `IMAGE_CHECKER` from the config: PhotoDNA and/or OpenAI, or `null` when neither is set. */
+export async function imageCheckerFor(config: AppConfig): Promise<ImageChecker | null> {
+  const classifier = config.imageCheck?.provider === 'openai' ? new OpenAiImageChecker(config.imageCheck.apiKey) : null;
+  const hasher = config.photoDna ? await loadEdgeHasher(config.photoDna.sdk) : null;
+  if (config.photoDna && hasher) return new CombinedImageChecker(new PhotoDnaMatcher(config.photoDna.key, hasher), classifier);
+  return classifier;
+}
+
 /** Provides `IMAGE_CHECKER`: a checker, or `null` when none is configured. */
 @Global()
 @Module({
@@ -80,8 +119,7 @@ export class OpenAiImageChecker implements ImageChecker {
     {
       provide: IMAGE_CHECKER,
       inject: [CONFIG],
-      useFactory: (config: AppConfig): ImageChecker | null =>
-        config.imageCheck?.provider === 'openai' ? new OpenAiImageChecker(config.imageCheck.apiKey) : null,
+      useFactory: (config: AppConfig): Promise<ImageChecker | null> => imageCheckerFor(config),
     },
   ],
   exports: [IMAGE_CHECKER],

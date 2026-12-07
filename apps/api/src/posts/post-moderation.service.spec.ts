@@ -26,7 +26,13 @@ function world(options: { checker?: ImageChecker | null } = {}) {
       (items ?? []).map((item) => (item.kind === 'video' ? { kind: 'video', url: `u/${item.key}`, posterUrl: `u/${item.key}-poster` } : { kind: 'image', url: `u/${item.key}` })),
     removeForPost: async (id: string) => { removed.push(id); },
   };
-  const checker = options.checker === undefined ? { provider: 'openai' as const, check: jest.fn(async () => ({ flagged: [] as string[] })) } : options.checker;
+  const found: Record<string, unknown>[] = [];
+  const knownMatches = {
+    found: jest.fn(async (input: Record<string, unknown>) => { found.push(input); }),
+    open: jest.fn(async () => []),
+    markReported: jest.fn(async () => ({ success: true as const })),
+  };
+  const checker = options.checker === undefined ? { provider: 'openai' as const, knownImages: false, check: jest.fn(async () => ({ flagged: [] as string[] })) } : options.checker;
   const service = new PostModerationService(
     posts as never,
     reports as never,
@@ -36,13 +42,15 @@ function world(options: { checker?: ImageChecker | null } = {}) {
     { disableSchedules: false, webBaseUrl: 'https://lifeportal.one', mail: { provider: 'resend', apiKey: 'k', from: 'LifePortal <no-reply@lifeportal.one>' } } as AppConfig,
     checker,
     { provider: 'dev', send: async (message) => { sent.push(message); } },
+    undefined,
+    knownMatches as never,
   );
   const add = async (fields: Record<string, unknown>) => {
     const row = await posts.create({ userId: 'author', title: 'T', caption: 'C', audience: 'public', deleted: false, ...fields });
     return String(row._id);
   };
   const post = (id: string) => posts.docs.find((doc) => String(doc['_id']) === id)!;
-  return { service, posts, reports, sent, removed, checker, add, post };
+  return { service, posts, reports, sent, removed, checker, add, post, found, knownMatches };
 }
 
 describe('PostModerationService', () => {
@@ -74,7 +82,7 @@ describe('PostModerationService', () => {
   });
 
   it('keeps the scores of each check and lists them to the developer as numbers only', async () => {
-    const w = world({ checker: { provider: 'openai', check: async () => ({ flagged: [], scores: { sexual: 0.31, violence: 0.02, harassment: 0.001 } }) } });
+    const w = world({ checker: { provider: 'openai', knownImages: false, check: async () => ({ flagged: [], scores: { sexual: 0.31, violence: 0.02, harassment: 0.001 } }) } });
     const id = await w.add({ userId: DEV, title: 'Secret title', heldAt: new Date(), heldReason: 'checking', media: [{ key: 'a.jpg', kind: 'image' }] });
     await w.service.check(id);
     expect(w.post(id)).toMatchObject({ mediaCheck: 'ok', checkScores: { sexual: 0.31 } });
@@ -86,7 +94,7 @@ describe('PostModerationService', () => {
   });
 
   it('keeps a flagged post hidden, records why and tells the reviewer without naming anything', async () => {
-    const w = world({ checker: { provider: 'openai', check: async () => ({ flagged: ['sexual', 'violence'] }) } });
+    const w = world({ checker: { provider: 'openai', knownImages: false, check: async () => ({ flagged: ['sexual', 'violence'] }) } });
     const id = await w.add({ heldAt: new Date(), heldReason: 'checking', media: [{ key: 'a.jpg', kind: 'image' }] });
     await w.service.check(id);
     await flush();
@@ -99,7 +107,7 @@ describe('PostModerationService', () => {
 
   it('leaves a post held when the check fails, and the retry job finishes it later', async () => {
     const check = jest.fn<Promise<{ flagged: string[] }>, [string[]]>().mockRejectedValueOnce(new ImageCheckError('down')).mockResolvedValue({ flagged: [] });
-    const w = world({ checker: { provider: 'openai', check } });
+    const w = world({ checker: { provider: 'openai', knownImages: false, check } });
     const id = await w.add({ heldAt: new Date('2026-11-22T10:00:00Z'), heldReason: 'checking', media: [{ key: 'a.jpg', kind: 'image' }] });
     await w.service.check(id);
     expect(w.post(id)).toMatchObject({ heldReason: 'checking' });
@@ -204,5 +212,27 @@ describe('PostModerationService', () => {
     expect(w.sent).toHaveLength(1);
     expect(w.reports.docs.map((doc) => doc['resolution'])).toEqual(['kept', 'removed']);
     expect((await w.service.queue(DEV)).items).toEqual([]);
+  });
+
+  it('a known-image match hides the post for good, hands on the evidence and is never shown (LP-262)', async () => {
+    const known = [{ index: 0, source: 'Test', violations: ['A1'], matchId: '7469692', distance: 182 }];
+    const w = world({ checker: { provider: 'photodna+openai', knownImages: true, check: async () => ({ flagged: ['known-abuse-match'], known }) } });
+    const id = await w.add({ userId: 'bad', heldAt: new Date(), heldReason: 'checking', media: [{ key: 'a.jpg', kind: 'image' }, { key: 'v.mp4', posterKey: 'v.jpg', kind: 'video' }] });
+    await w.service.check(id);
+    await flush();
+    expect(w.post(id)).toMatchObject({ heldReason: 'match', mediaCheck: 'flagged', checkCategories: ['known-abuse-match'] });
+    expect(w.found).toHaveLength(1);
+    expect(w.found[0]).toMatchObject({ userId: 'bad', where: 'post', postId: id, keys: ['a.jpg', 'v.mp4', 'v.jpg'], matches: known });
+    // The queue shows it first, without its photos, and says matching is on.
+    const queue = await w.service.queue(DEV);
+    expect(queue.knownImageCheck).toBe(true);
+    expect(queue.items[0]).toMatchObject({ postId: id, held: 'match', media: [] });
+    // Never kept.
+    await expect(w.service.keep(DEV, id)).rejects.toThrow(/cannot be kept/);
+    expect(w.post(id)['heldReason']).toBe('match');
+    // Marking it reported is the developer's alone.
+    await expect(w.service.markMatchReported('someone', 'x')).rejects.toBeInstanceOf(ForbiddenException);
+    await w.service.markMatchReported(DEV, 'x');
+    expect(w.knownMatches.markReported).toHaveBeenCalledWith('x');
   });
 });

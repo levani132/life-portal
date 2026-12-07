@@ -186,6 +186,13 @@ class PostsController {
   ) {
     return this.moderation.keep(userId, postId);
   }
+  /** LP-262: the reviewer reported a known-image match (docs/runbooks/csam-reporting.md). */
+  @Post('moderation/matches/:id/reported') @HttpCode(200) moderationMatchReported(
+    @CurrentUser('userId') userId: string,
+    @Param('id') id: string,
+  ) {
+    return this.moderation.markMatchReported(userId, id);
+  }
   @Delete('moderation/:postId') moderationRemove(
     @CurrentUser('userId') userId: string,
     @Param('postId') postId: string,

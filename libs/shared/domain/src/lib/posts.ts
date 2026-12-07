@@ -147,7 +147,16 @@ export function reportsHoldPost(reasons: readonly ReportReason[], reviewed: bool
  * The categories of an automatic image check that hide a post (spec 039). Deliberately not
  * `violence` alone: sport and food photos trip it. The names are the checking service's.
  */
-export const IMAGE_HOLD_CATEGORIES = ['sexual', 'sexual/minors', 'violence/graphic', 'self-harm', 'self-harm/intent', 'self-harm/instructions'] as const;
+export const IMAGE_HOLD_CATEGORIES = [
+  'sexual',
+  'sexual/minors',
+  'violence/graphic',
+  'self-harm',
+  'self-harm/intent',
+  'self-harm/instructions',
+  // LP-262: a photo that matches known child sexual abuse material (PhotoDNA); see photodna.ts.
+  'known-abuse-match',
+] as const;
 
 /** Which of a check's flagged categories hide the post. Empty: it is fine. */
 export function imageHoldCategories(flagged: readonly string[]): string[] {

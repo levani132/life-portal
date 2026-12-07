@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { ArrowLeft, Bell, Camera, ChevronDown, ChevronRight, LogOut, Menu, SquarePlus, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { RAIL_MENU_EVENT, takeRailMenuRequest } from '../lib/desk';
+import { RAIL_MENU_EVENT, takeRailMenuRequest, useIsDesktop } from '../lib/desk';
 import { createPortal } from 'react-dom';
 import { MODULES, type ModuleId, type MyPages, type PortalState, type SocialProfile } from '@life-portal/shared-types';
 import { useAuth } from '../lib/auth-context';
@@ -77,7 +77,9 @@ export function DesktopRail({
     return () => window.removeEventListener(RAIL_MENU_EVENT, open);
   }, []);
   const menu = menuOpen || (onMenuPath(pathname) && !mainAnyway);
-  const picture = useRailPicture(!!access.social);
+  // Only where the rail shows: a phone never loads the picture for it.
+  const desktop = useIsDesktop();
+  const picture = useRailPicture(!!access.social && desktop);
   return (
     <nav
       aria-label="Main navigation"
@@ -165,6 +167,7 @@ function useRailPicture(social: boolean): string | null {
     setVisiting(railWallpaperNow());
     return onRailWallpaper(setVisiting);
   }, []);
+  if (!social) return null;
   const own = me.data?.wallpaper ? wallpaperSrc(me.data.wallpaper) : null;
   return visiting ?? own;
 }

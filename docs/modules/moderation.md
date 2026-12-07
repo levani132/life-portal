@@ -38,15 +38,44 @@ kept it: reports no longer hide it, though they still reach the queue).
 - Profile photos: `SocialService.setAvatar()` checks before saving. Flagged → 422
   `PHOTO_REFUSED`; the service unreachable → 503 `PHOTO_CHECK_DOWN`.
 
+## Known child-abuse images (LP-262, Microsoft PhotoDNA)
+
+OpenAI's endpoint classifies what a picture shows; it does not recognise *known* abuse images.
+Microsoft PhotoDNA Cloud Service does: it compares a photo's hash with the databases of the
+NCMEC, the Canadian Centre (Cybertip.ca) and industry hash sharing (all four sources on, severity
+"All", set in the PhotoDNA console).
+
+- **Only hashes leave the server.** Microsoft requires PhotoDNA *Edge Hashes*: the server reads
+  each photo once from its signed link, turns it into a ~1 KB hash with Microsoft's Edge Hash
+  SDK (it cannot be turned back into the picture) and sends `[{DataRepresentation: 'PreHashV2',
+  Value}]`, at most five a request, to `POST https://api.microsoftmoderator.com/photodna/v1.0/MatchHash`
+  with `Ocp-Apim-Subscription-Key`. A result with `Status.Code` 3000 was checked; `IsMatch` and
+  `MatchDetails.MatchFlags[]` (`Source`, `Violations`, `MatchDistance`, `AdvancedInfo` `MatchId`)
+  describe a match (`readMatchHashAnswer()` in `libs/shared/domain`, tested on Microsoft's test hash).
+  This is the one place the API reads a post's photo itself; it is held in memory only.
+- **Config**: `PHOTODNA_KEY` and `PHOTODNA_SDK` (where the server finds the SDK, which is licensed
+  and never committed to this public repository). Both, and the SDK adapter (`loadEdgeHasher()`,
+  waiting for the SDK's files), turn it on; the key alone changes nothing.
+- **Order**: `CombinedImageChecker` asks PhotoDNA first. A match ends the check: the photos go to
+  no one else, and `flagged` is `known-abuse-match` with the details in `known`.
+- **Fail closed**: a photo that could not be read, hashed or checked (any status but 3000, or an
+  answer for the wrong number of hashes) fails the check, so the post stays held and is retried.
+- **A match on a post**: `heldReason: 'match'`, which no reviewer can keep (409), whose photos
+  the queue never signs (`media: []`), shown first. **On a profile photo or wallpaper**: refused
+  like any flagged photo (the person is told nothing more), but the file is kept, not deleted.
+- **Either way** `KnownMatchesService.found()` records the evidence in `known_image_matches`
+  (where, whose, Microsoft's details, the files' keys, which never leave the API), suspends the
+  account with the runbook's neutral reason (everything it posted is hidden at once; a suspended
+  person cannot delete), and emails the developer an urgent notice that names no post and no
+  person. The queue lists open matches with Microsoft's details and **Mark reported**
+  (`POST /posts/moderation/matches/:id/reported`); the report itself follows
+  `docs/runbooks/csam-reporting.md`. The record is the account's (deleted with it, files
+  included, never exported to the person).
+- **Not yet**: chat photos are checked by neither service; NCMEC's reporting API (needs the ESP
+  account) would replace the manual report.
+
 ### What it does not catch
 
-- **Known child-abuse images.** The endpoint classifies what a picture shows. It does not
-  compare pictures with the databases of known abuse material, and its child-related category
-  is for text only. Matching known images needs a hash-matching service: Cloudflare's CSAM
-  Scanning Tool covers files served through a Cloudflare domain (ours are read from R2 with
-  signed links, so it does not apply as things are), and others (PhotoDNA, Thorn's Safer) need
-  an application. Until one is in place, the report reason "puts a child at risk" hides a post
-  on the first report.
 - Food pictures, brand logos, comments, profile text, messages, and video beyond its still.
 
 ## Reports

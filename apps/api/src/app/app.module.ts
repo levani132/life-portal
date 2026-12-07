@@ -10,6 +10,7 @@ import { UsageModule } from '../usage/usage.module';
 import { ActingGuard, PagesModule } from '../pages/pages.module';
 import { FollowsModule } from '../follows/follows.module';
 import { ImageCheckModule } from '../moderation/image-checker';
+import { KnownMatchesModule } from '../moderation/known-matches';
 import { ErrorsModule } from '../errors/errors.module';
 import { FeedbackModule } from '../feedback/feedback.module';
 import { AnalyticsModule } from '../analytics/analytics.module';
@@ -65,6 +66,7 @@ import { LiveModule } from '../live/live';
     StorageModule,
     MediaModule,
     ImageCheckModule,
+    KnownMatchesModule,
     AuthModule,
     IdempotencyModule,
     LiveModule,

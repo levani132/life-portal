@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron } from '@nestjs/schedule';
 import { Model, Types, isValidObjectId } from 'mongoose';
@@ -10,6 +10,7 @@ import { CONFIG, type AppConfig } from '../config/configuration';
 import { MAILER, type Mailer } from '../mail/mailer';
 import { MediaService } from '../media/media.service';
 import { IMAGE_CHECKER, type ImageChecker } from '../moderation/image-checker';
+import { KnownMatchesService } from '../moderation/known-matches';
 import { SocialService } from '../social/social.module';
 import { TrainingPublicationService } from '../training/training-publication.service';
 import { FoodPostRecord, PostReportRecord } from './posts.schemas';
@@ -46,6 +47,7 @@ export class PostModerationService {
     @Inject(IMAGE_CHECKER) private readonly checker: ImageChecker | null,
     @Inject(MAILER) private readonly mailer: Mailer | null,
     @Optional() private readonly trainingPublications?: TrainingPublicationService,
+    @Optional() private readonly knownMatches?: KnownMatchesService,
   ) {}
 
   /** Whether a new post with these properties starts out held for its check. */
@@ -91,7 +93,23 @@ export class PostModerationService {
       const verdict = urls.length ? await this.checker.check(urls) : { flagged: [] };
       const hold = imageHoldCategories(verdict.flagged);
       const record = { checkedAt: new Date(), ...(verdict.scores && Object.keys(verdict.scores).length ? { checkScores: verdict.scores } : {}) };
-      if (hold.length) {
+      if (verdict.known?.length) {
+        // LP-262: known abuse material. Hidden for good (never kept), the account suspended, the
+        // evidence recorded; docs/runbooks/csam-reporting.md takes it from here.
+        const matched = await this.posts.updateOne(
+          { _id: postId, heldReason: 'checking' },
+          { $set: { heldReason: 'match', mediaCheck: 'flagged', checkCategories: hold, ...record } },
+        );
+        if (matched.matchedCount)
+          await this.knownMatches?.found({
+            userId: row.userId,
+            where: 'post',
+            postId,
+            keys: row.media.flatMap((item) => [item.key, ...(item.posterKey ? [item.posterKey] : [])]),
+            matches: verdict.known,
+            developerEmail: () => this.access.developerEmail(),
+          });
+      } else if (hold.length) {
         const flagged = await this.posts.updateOne(
           { _id: postId, heldReason: 'checking' },
           { $set: { heldReason: 'check', mediaCheck: 'flagged', checkCategories: hold, ...record } },
@@ -152,7 +170,7 @@ export class PostModerationService {
       .find({
         deleted: { $ne: true },
         $or: [
-          { heldReason: { $in: ['check', 'reports'] } },
+          { heldReason: { $in: ['check', 'reports', 'match'] } },
           { heldReason: 'checking', heldAt: { $lt: new Date(now.getTime() - STUCK_MS) } },
           ...(reportedIds.length ? [{ _id: { $in: reportedIds } }] : []),
         ],
@@ -186,7 +204,8 @@ export class PostModerationService {
         audience: row.audience,
         linkOnly: !!row.linkKey,
         createdAt: row.createdAt.toISOString(),
-        media: await this.media.sign(row.media),
+        // LP-262: a known-image match is never shown, not even to the reviewer.
+        media: row.heldReason === 'match' ? [] : await this.media.sign(row.media),
         ...(row.publication ? { attachment: row.publication.label } : row.training ? { attachment: 'Training' } : {}),
         ...(row.heldReason ? { held: row.heldReason } : {}),
         ...(row.heldAt ? { heldAt: row.heldAt.toISOString() } : {}),
@@ -195,8 +214,14 @@ export class PostModerationService {
         reportCount: byPost.get(id)?.length ?? 0,
       });
     }
-    items.sort((a, b) => Number(!!b.held) - Number(!!a.held) || b.reportCount - a.reportCount);
-    return { items, imageCheck: !!this.checker };
+    items.sort((a, b) => Number(b.held === 'match') - Number(a.held === 'match') || Number(!!b.held) - Number(!!a.held) || b.reportCount - a.reportCount);
+    const matches = this.knownMatches
+      ? await this.knownMatches.open(
+          (id) => this.social.postAuthor(id),
+          (ids) => this.access.suspendedAmong(ids),
+        )
+      : [];
+    return { items, imageCheck: !!this.checker, knownImageCheck: !!this.checker?.knownImages, matches };
   }
 
   /**
@@ -222,12 +247,21 @@ export class PostModerationService {
     }));
   }
 
+  /** LP-262: the reviewer reported a known-image match; it leaves the queue, the record stays. */
+  async markMatchReported(userId: string, id: string): Promise<{ success: true }> {
+    this.access.requireDeveloper(userId);
+    if (!this.knownMatches) throw new NotFoundException('Match not found.');
+    return this.knownMatches.markReported(id);
+  }
+
   /** The reviewer decides the post is fine: it is shown again and its reports are closed. */
   async keep(userId: string, postId: string): Promise<{ success: true }> {
     this.access.requireDeveloper(userId);
     if (!isValidObjectId(postId)) throw new NotFoundException('Post not found.');
+    // LP-262: known abuse material is never shown again.
+    if (await this.posts.exists({ _id: postId, heldReason: 'match' })) throw new ConflictException('A photo in this post matched known abuse material: it cannot be kept.');
     const kept = await this.posts.updateOne(
-      { _id: postId, deleted: { $ne: true } },
+      { _id: postId, deleted: { $ne: true }, heldReason: { $ne: 'match' } },
       { $set: { reviewedAt: new Date() }, $unset: { heldAt: '', heldReason: '' } },
     );
     if (!kept.matchedCount) throw new NotFoundException('Post not found.');

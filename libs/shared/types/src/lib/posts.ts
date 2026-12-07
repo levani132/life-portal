@@ -276,9 +276,11 @@ export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
 /**
  * Why a post is hidden from everyone but its author (spec 039):
  * `checking` while its photos wait for the automatic check, `check` when that check flagged
- * them, `reports` when enough people reported it. A reviewer keeps or removes it.
+ * them, `reports` when enough people reported it, `match` (LP-262) when a photo matched known
+ * child sexual abuse material: that one is never kept, its photos are never shown, and it follows
+ * docs/runbooks/csam-reporting.md. A reviewer keeps or removes the others.
  */
-export const POST_HOLD_REASONS = ['checking', 'check', 'reports'] as const;
+export const POST_HOLD_REASONS = ['checking', 'check', 'reports', 'match'] as const;
 export type PostHoldReason = (typeof POST_HOLD_REASONS)[number];
 
 /** One post waiting for the reviewer (developer only). */
@@ -300,6 +302,25 @@ export interface ModerationItem {
   checkCategories?: string[];
   reports: { reason: ReportReason; count: number }[];
   reportCount: number;
+  /** LP-262: the post's photos matched known material; `media` is then empty (never shown). */
+  knownMatch?: KnownImageMatchView;
+}
+
+/**
+ * LP-262: a photo that matched known child sexual abuse material (Microsoft PhotoDNA), as the
+ * reviewer sees it: where and whose, and what Microsoft said, never the photo. What a report to
+ * NCMEC needs; docs/runbooks/csam-reporting.md says what to do with it.
+ */
+export interface KnownImageMatchView {
+  id: string;
+  where: 'post' | 'profilePhoto' | 'wallpaper';
+  postId?: string;
+  account: { id: string; displayName: string; username?: string; suspended: boolean };
+  /** When it was found. */
+  foundAt: string;
+  matches: { source: string; violations: string[]; matchId?: string; distance?: number; trackingId?: string }[];
+  /** When the reviewer marked it reported (and the reports' references are in their private note). */
+  reportedAt?: string;
 }
 /** One automatic photo check, as numbers only (developer only): no post, no person. */
 export interface ModerationCheck {
@@ -314,6 +335,10 @@ export interface ModerationQueue {
   items: ModerationItem[];
   /** Whether photos are checked automatically on this server. */
   imageCheck: boolean;
+  /** LP-262: whether photos are matched against known abuse material (PhotoDNA) on this server. */
+  knownImageCheck: boolean;
+  /** LP-262: matches not yet marked reported, newest first (posts and profile photos). */
+  matches: KnownImageMatchView[];
 }
 export interface PostReport {
   id: string;

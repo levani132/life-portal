@@ -122,6 +122,13 @@ export interface AppConfig {
    * both or neither. Absent means photos are not checked automatically; reports still work.
    */
   imageCheck?: ImageCheckConfig;
+  /**
+   * LP-262: Microsoft PhotoDNA, matching photos with known child sexual abuse material:
+   * `PHOTODNA_KEY` (the Cloud Service's subscription key) and `PHOTODNA_SDK` (where the server
+   * finds Microsoft's Edge Hash SDK, which is licensed and never in this public repository). Only
+   * both turn it on; the key alone does not, so it can be saved before the SDK is in place.
+   */
+  photoDna?: PhotoDnaConfig;
   /** LP-69: Stripe for Plus on the web. Absent: no "Get Plus" button, nothing charged. */
   stripe?: StripeConfig;
   /** Paddle, the merchant of record for Plus on the web (owner, 2026-12-01): the account everyone pays through. Wins over Stripe when set. */
@@ -137,6 +144,15 @@ export interface AppConfig {
 }
 
 export type ImageCheckConfig = { provider: 'openai'; apiKey: string };
+
+export type PhotoDnaConfig = { key: string; sdk: string };
+
+/** See `AppConfig.photoDna`. Exported for its unit test. */
+export function photoDnaConfig(env: NodeJS.ProcessEnv): PhotoDnaConfig | undefined {
+  const key = env['PHOTODNA_KEY']?.trim() || '';
+  const sdk = env['PHOTODNA_SDK']?.trim() || '';
+  return key && sdk ? { key, sdk } : undefined;
+}
 
 /** See `AppConfig.imageCheck`. Exported for its unit test. */
 export function imageCheckConfig(env: NodeJS.ProcessEnv): ImageCheckConfig | undefined {
@@ -535,6 +551,7 @@ export function loadConfig(): AppConfig {
     apple: appleConfig(process.env, web),
     apns: apnsConfig(process.env, appleConfig(process.env, web)),
     imageCheck: imageCheckConfig(process.env),
+    photoDna: photoDnaConfig(process.env),
     stripe: stripeConfig(process.env),
     ...paddleConfigs(process.env),
     revenueCat: revenueCatConfig(process.env),

@@ -112,6 +112,9 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   post_views_daily: { kind: 'owned', field: 'pageId', export: false },
   post_view_keys: noPerson('A keyed hash of account, post and day, unreadable without the server secret; gone within 2 days.'),
   post_reports: owned,
+  // LP-262: evidence of a known-image match (docs/runbooks/csam-reporting.md). Never exported to
+  // the person: it would warn them before the authorities act.
+  known_image_matches: { kind: 'owned', export: false },
   post_media: owned,
   feed_feedback: owned,
   feed_preferences: owned,
@@ -165,4 +168,4 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
 };
 
 /** Collections whose rows may point at stored files that go with the account. */
-export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions', 'progress_photos'] as const;
+export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions', 'progress_photos', 'known_image_matches'] as const;
