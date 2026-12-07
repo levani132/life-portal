@@ -15,6 +15,8 @@ import { THEME_APPLIED_EVENT } from '../lib/theme-runtime';
 import { keepWallpaper, keptWallpaper } from '../lib/wallpaper-cache';
 import { ErrorNote, Modal } from './ui';
 import { fetchStoredFile } from '../lib/stored-file';
+import { useIsDesktop } from '../lib/desk';
+import { showInRail } from '../lib/rail-wallpaper';
 
 /** Where a wallpaper's picture is: a preset ships with the app, an own photo is a signed link. */
 export function wallpaperSrc(wallpaper: PortalWallpaper): string {
@@ -79,9 +81,29 @@ export function PortalWallpaperLayer({
     };
   }, [wallpaper]);
 
+  // LP-265 (variant B): on a desktop there is no full-screen picture; the rail shows the wallpaper
+  // (yours, or this portal's while it is on screen), and the page stays plain.
+  const desktop = useIsDesktop();
+  useEffect(() => {
+    if (!desktop || own) return;
+    const token = Symbol('rail-wallpaper');
+    const sync = () => {
+      const node = host.current;
+      showInRail(token, node && !node.closest('[inert]') ? src : null);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['inert'], subtree: true });
+    return () => {
+      observer.disconnect();
+      showInRail(token, null);
+    };
+  }, [desktop, own, src, pathname]);
+
   // The chrome follows whether this screen is the one shown: a kept tab that is hidden is `inert`,
   // so its wallpaper must not touch the header or the status bar.
   useEffect(() => {
+    if (desktop) return;
     const token = Symbol('wallpaper');
     const root = document.documentElement;
     const layer = acquire(src);
@@ -116,7 +138,7 @@ export function PortalWallpaperLayer({
         window.dispatchEvent(new Event(THEME_APPLIED_EVENT));
       }
     };
-  }, [src, top, pathname, variant]);
+  }, [src, top, pathname, variant, desktop]);
 
   return <span ref={host} hidden />;
 }

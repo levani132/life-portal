@@ -6,10 +6,15 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RAIL_MENU_EVENT, takeRailMenuRequest } from '../lib/desk';
 import { createPortal } from 'react-dom';
-import { MODULES, type ModuleId, type MyPages, type PortalState } from '@life-portal/shared-types';
+import { MODULES, type ModuleId, type MyPages, type PortalState, type SocialProfile } from '@life-portal/shared-types';
 import { useAuth } from '../lib/auth-context';
 import { useApi } from '../lib/hooks';
 import { IdentitySwitcher } from './identity-switcher';
+import { wallpaperSrc } from './portal-wallpaper';
+import { useSocialApi } from '../lib/social-hooks';
+import { useOfflineCopy } from '../lib/offline/use-offline-copy';
+import { keptStartupProfile } from '../lib/offline/startup';
+import { onRailWallpaper, railWallpaperNow } from '../lib/rail-wallpaper';
 import { useMenuSections, type MenuSection } from './menu-content';
 import { WIDGET_ICONS } from './home-widget';
 import { useActivityCount } from './notifications';
@@ -72,12 +77,22 @@ export function DesktopRail({
     return () => window.removeEventListener(RAIL_MENU_EVENT, open);
   }, []);
   const menu = menuOpen || (onMenuPath(pathname) && !mainAnyway);
+  const picture = useRailPicture(!!access.social);
   return (
     <nav
       aria-label="Main navigation"
       className="desk-rail fixed inset-y-0 left-0 z-40 hidden w-[76px] flex-col border-r border-border bg-surface px-3 pb-5 pt-7 desk:flex wide:w-[244px]"
       data-nav="none"
     >
+      {/* LP-265 (owner, 2026-12-07, variant B): the wallpaper lives here on a desktop, the same on
+          every page; the pages stay plain. A veil of the theme's own surface keeps the rail legible. */}
+      {picture && (
+        <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a preset or a signed link. */}
+          <img src={picture} alt="" className="h-full w-full object-cover object-[50%_30%]" />
+          <span className="absolute inset-0 bg-gradient-to-b from-surface/45 via-surface/55 to-surface/80" />
+        </span>
+      )}
       <Link href="/" aria-label="LifePortal, Home" className="mb-6 flex h-10 shrink-0 items-center px-3">
         <span className="hidden wide:block">
           <Wordmark className="text-xl" plus={plus} />
@@ -136,6 +151,22 @@ export function DesktopRail({
       )}
     </nav>
   );
+}
+
+/**
+ * The rail's picture: the portal on screen's (someone else's), else your own wallpaper, read the
+ * way Home reads it (the copy from the last start first).
+ */
+function useRailPicture(social: boolean): string | null {
+  const meLive = useSocialApi<SocialProfile>(social ? '/social/me?preview=normal&widgets=none' : null);
+  const me = useOfflineCopy('social:me:startup', meLive, { startup: true, keep: keptStartupProfile });
+  const [visiting, setVisiting] = useState<string | null>(null);
+  useEffect(() => {
+    setVisiting(railWallpaperNow());
+    return onRailWallpaper(setVisiting);
+  }, []);
+  const own = me.data?.wallpaper ? wallpaperSrc(me.data.wallpaper) : null;
+  return visiting ?? own;
 }
 
 /**

@@ -85,6 +85,11 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
       await page.waitForTimeout(600);
       // The phone's tab bar is never shown on a desktop; the rail is.
       await expect(page.getByRole('navigation', { name: 'Main navigation' }).filter({ visible: true })).toHaveCount(1);
+      // Variant B (owner, 2026-12-07): on a desktop the wallpaper is in the rail only; pages stay plain.
+      if (wallpaper) {
+        await expect(rail.locator('img')).toHaveCount(1);
+        await expect(page.locator('html')).not.toHaveAttribute('data-wallpaper', /.*/);
+      }
       const shot = `21-desk-${name}${wallpaper ? '-wallpaper' : ''}`;
       await snap(page, shot);
       if (name === 'home' || name === 'profile' || name === 'friend-portal') {

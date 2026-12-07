@@ -38,7 +38,6 @@ import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../
 import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
 import { shownThisSession } from '../lib/chat-memory';
 import { getWithOfflineCopy } from '../lib/offline/reads';
-import { useIsDesktop } from '../lib/desk';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { typingIn, useIsOnline, useIsTyping } from '../lib/presence';
 import { OwnWallpaper } from './portal-wallpaper';
@@ -120,7 +119,6 @@ export const FRIENDS_KEY = '/social/connections?kind=friends&skip=0&widgets=none
  * rail), with the open chat to its right; `pane` is that column drawn beside an open chat.
  */
 export function Inbox({ pane = false }: { pane?: boolean }) {
-  const desktop = useIsDesktop();
   const pathname = usePathname();
   const live = useLiveConnected();
   const inbox = useApi<InboxEntry[]>('/messages/conversations', {
@@ -140,9 +138,7 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
       <p className="hidden px-2 pb-4 text-xl font-bold text-ink desk:block">Messages</p>
       {/* Your wallpaper, behind every tab (owner, 2026-12-02): one picture shared with Home, so
           moving between tabs never has to draw it again. */}
-      {/* On a desktop the chats beside an open chat keep the wallpaper behind both (owner,
-          2026-12-07); on a phone that column is never on screen. */}
-      <OwnWallpaper enabled={!pane || desktop} />
+      <OwnWallpaper enabled={!pane} />
       {/* The friends row sits on the picture itself; the list starts the glass (owner, 2026-12-02). */}
       <FriendBalloons
         people={friends.data?.people}

@@ -4172,3 +4172,16 @@ Owner, 2026-12-07, after trying it:
   the chat (see-through) slides in over it, and switching chats leaves the background still and
   crossfades the chat alone.
 
+## LP-265: on a desktop the wallpaper lives in the rail only (variant B, owner, 2026-12-07)
+
+The picture came and went between pages on a desktop (Home, Messages, Search and Activity had it,
+tool screens did not), which read as something wrong. Five variants were tried on the real app
+(everywhere, rail only, a cover band, an ambient blur, a floating page); the owner chose **B**:
+the wallpaper is in the rail, the same on every page, and every page is plain. A tall, narrow rail
+also suits pictures drawn for a phone. While someone's portal is on screen the rail shows their
+picture (`lib/rail-wallpaper.ts`), so a portal still feels like theirs; otherwise yours.
+`PortalWallpaperLayer` draws nothing full-screen on a desktop and never sets `html[data-wallpaper]`
+there, so the desktop's wallpaper CSS (glass over the picture, the cropped strip) is inactive under
+B; it stays in `global.css` because the owner may try C (a cover band) later, and an A/B test of
+such choices is on the board for when there are users to measure. Phones are unchanged.
+
