@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-07: My library
+
+- Menu → My library: your foods, recipes, meal plans, training plans, programmes and exercises in
+  one place, each shared with a friend, by link or on your wall, the way a page shares its library.
+
 ## 2026-12-07: Everyone can report a problem
 
 - Shake your phone (or Menu → Report a problem) to tell us what is wrong or annoying, or to send an

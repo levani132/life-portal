@@ -18,7 +18,7 @@ import {
   KanbanSquare,
   BarChart3,
   Database,
-  BadgeCheck, MessageSquareWarning } from 'lucide-react';
+  BadgeCheck, MessageSquareWarning, LibraryBig } from 'lucide-react';
 import { MODULES, type MyPlan, type PortalState } from '@life-portal/shared-types';
 import { todayLocal } from '../lib/local-day';
 import { PlusInvite } from './plus-invite';
@@ -63,6 +63,8 @@ export function MenuContent() {
     {
       title: 'Your app',
       items: [
+        // Owner, 2026-12-07: everything you made in one place, shared like a page's library.
+        ...(data?.access.nutrition || data?.access.training ? [{ href: '/library', label: 'My library', icon: LibraryBig }] : []),
         { href: '/settings', label: 'Settings', icon: Settings },
         { href: '/settings/modules', label: 'Manage modules', icon: Layers },
         { href: '/setup', label: data?.setupCompleted ? 'Revisit setup' : 'Continue setup', icon: Sparkles },

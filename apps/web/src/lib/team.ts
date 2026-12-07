@@ -34,8 +34,10 @@ export function shakeAllowed(): boolean {
   } catch {
     /* no storage: the default */
   }
-  const motion = typeof DeviceMotionEvent !== 'undefined' ? (DeviceMotionEvent as unknown as { requestPermission?: unknown }) : undefined;
-  return nativePluginAvailable('NativeChrome') || typeof motion?.requestPermission !== 'function';
+  // Only Safari on an iPhone or iPad must ask (from a tap) before it sends motion events; Chrome
+  // has the same function but answers without asking, so it is not the test.
+  const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+  return nativePluginAvailable('NativeChrome') || !appleTouch;
 }
 export function setShakeAllowed(on: boolean) {
   try {

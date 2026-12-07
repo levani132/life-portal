@@ -277,3 +277,9 @@ to the page, managers and insights. Every line describes what the app does now; 
 when one of those changes. No prices (they live on `/pricing`, hidden in the iPhone app), so it can
 show in the apps too. Linked from the public footer; its views count as `trainers` in Numbers.
 
+## A person's library (LP-257)
+
+`/library` for a person (Menu → My library) is the same `PageLibrary` screen, on the person's own
+rows: Share opens the share sheet (`ShareItemSheet`) instead of the composer, and plans and meal
+plans can be started. Followers stay a page's (a person is never followed).
+

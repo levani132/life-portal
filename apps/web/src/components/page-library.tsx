@@ -4,6 +4,9 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { Pencil, Plus, Share2, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { actingPageId } from '../lib/identity';
+import { ShareItemSheet, type ShareSelection } from './share-item';
 import { RECIPE_LIMITS, type Food, type FoodWithUsage, type SavedMeal } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { useBrands } from '../lib/brands';
@@ -38,12 +41,25 @@ type Section = (typeof SECTIONS)[number]['id'];
  * A page's library (spec 041): the foods, recipes, exercises and training plans it publishes
  * from. Nothing here is a diary or a workout; a page keeps content, and "Post" on any item
  * opens the composer with it attached.
+ *
+ * The same screen is a person's "My library" (owner, 2026-12-07; Menu): everything they made, in
+ * one place, the way a page has it. For a person, Share opens the share sheet (send to a friend,
+ * a link, or Post), plans and meal plans can be started, and nothing else changes: the same rows,
+ * the same services.
  */
 export function PageLibrary() {
   const [section, setSection] = useState<Section>('foods');
+  const person = !actingPageId();
+  const router = useRouter();
+  const [sharing, setSharing] = useState<{ selection: ShareSelection; title: string } | null>(null);
+  const share = person ? (selection: ShareSelection, title: string) => setSharing({ selection, title }) : undefined;
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Library" subtitle="What this page publishes from. Post any of it for people to save." />
+      {person ? (
+        <PageHeader title="My library" subtitle="Everything you made, in one place: share any of it with a friend, by link, or on your wall." />
+      ) : (
+        <PageHeader title="Library" subtitle="What this page publishes from. Post any of it for people to save." />
+      )}
       <div className="no-scrollbar -mx-4 mb-4 flex gap-1 overflow-x-auto px-4" role="tablist" aria-label="Library">
         {SECTIONS.map((item) => (
           <button
@@ -61,19 +77,22 @@ export function PageLibrary() {
           </button>
         ))}
       </div>
-      {section === 'foods' && <Foods />}
-      {section === 'recipes' && <Recipes />}
-      {section === 'mealPlans' && <MealPlans canLog={false} />}
-      {section === 'programmes' && <Programmes canUse={false} />}
-      {section === 'plans' && <Plans onStarted={() => undefined} />}
+      {section === 'foods' && <Foods share={share} />}
+      {section === 'recipes' && <Recipes share={share} />}
+      {section === 'mealPlans' && <MealPlans canLog={person} />}
+      {section === 'programmes' && <Programmes canUse={person} />}
+      {section === 'plans' && <Plans onStarted={() => (person ? router.push('/training') : undefined)} />}
       {section === 'exercises' && <ExerciseLibrary />}
+      {sharing && <ShareItemSheet selection={sharing.selection} title={sharing.title} onClose={() => setSharing(null)} />}
     </div>
   );
 }
 
 const changed = () => Promise.all([revalidate(FOODS_KEY), revalidate(MEALS_KEY)]);
 
-function Foods() {
+type Share = ((selection: ShareSelection, title: string) => void) | undefined;
+
+function Foods({ share }: { share: Share }) {
   const foods = useApi<FoodWithUsage[]>(FOODS_KEY);
   const brands = useBrands();
   const action = useAction();
@@ -120,7 +139,7 @@ function Foods() {
         <Spinner />
       ) : shown.length === 0 ? (
         <p className="card p-6 text-sm text-ink-muted">
-          {query ? 'No food matches.' : 'No foods yet. Add the foods this page wants people to find and save.'}
+          {query ? 'No food matches.' : share ? 'No foods yet. Foods you create show here.' : 'No foods yet. Add the foods this page wants people to find and save.'}
         </p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -135,7 +154,7 @@ function Foods() {
               onDelete={() => {
                 if (window.confirm(`Delete ${food.name}?`)) void act(() => api.delete(`/nutrition/foods/${food.id}`));
               }}
-              onShare={() => window.location.assign(newPostHref({ kind: 'food', foodId: food.id }))}
+              onShare={() => (share ? share({ source: { kind: 'food', foodId: food.id } }, food.name) : window.location.assign(newPostHref({ kind: 'food', foodId: food.id })))}
             />
           ))}
         </ul>
@@ -152,7 +171,7 @@ function Foods() {
   );
 }
 
-function Recipes() {
+function Recipes({ share }: { share: Share }) {
   const meals = useApi<SavedMeal[]>(MEALS_KEY);
   const foods = useApi<FoodWithUsage[]>(FOODS_KEY);
   const action = useAction();
@@ -189,13 +208,19 @@ function Recipes() {
                   {meal.steps?.length ? ` · ${meal.steps.length} ${meal.steps.length === 1 ? 'step' : 'steps'}` : ''}
                 </p>
               </div>
-              <Link
-                href={newPostHref({ kind: 'combination', savedMealId: meal.id })}
-                className="btn-ghost"
-                aria-label={`Post ${meal.name}`}
-              >
-                <Share2 size={16} /> Post
-              </Link>
+              {share ? (
+                <button type="button" className="btn-ghost" aria-label={`Share ${meal.name}`} onClick={() => share({ source: { kind: 'combination', savedMealId: meal.id } }, meal.name)}>
+                  <Share2 size={16} /> Share
+                </button>
+              ) : (
+                <Link
+                  href={newPostHref({ kind: 'combination', savedMealId: meal.id })}
+                  className="btn-ghost"
+                  aria-label={`Post ${meal.name}`}
+                >
+                  <Share2 size={16} /> Post
+                </Link>
+              )}
               <button type="button" className="btn-ghost" aria-label={`Edit ${meal.name}`} onClick={() => setEditing(meal)}>
                 <Pencil size={16} />
               </button>

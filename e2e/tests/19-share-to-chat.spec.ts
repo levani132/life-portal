@@ -43,3 +43,18 @@ test('a plan sent from the Share sheet arrives whole in the chat', async ({ page
   await snap(page, '19-plan-in-chat-dark');
   await page.emulateMedia({ colorScheme: 'light' });
 });
+
+/** Owner, 2026-12-07: a person's "My library", from Menu, shares like a page's. */
+test('My library gathers what you made and shares it from one place', async ({ page }) => {
+  const ana = await account('Ana');
+  await call(ana, 'POST', '/nutrition/foods', { name: 'Overnight oats', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 180, proteinMg: 8000, carbMg: 28000, fatMg: 4000 });
+  await signIn(page, ana);
+  await page.goto('/menu');
+  await page.getByRole('link', { name: 'My library' }).first().click();
+  await expect(page.getByRole('heading', { name: 'My library' })).toBeVisible();
+  await expect(page.getByText('Overnight oats').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Share Overnight oats' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Share Overnight oats' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Post' })).toBeVisible();
+  await snap(page, '19-my-library');
+});
