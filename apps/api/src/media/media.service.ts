@@ -346,17 +346,27 @@ export class MediaService {
     if (!this.storage.configured) return undefined;
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(4000), headers: { 'User-Agent': this.config.offUserAgent } });
-      if (!response.ok || Number(response.headers.get('content-length') ?? 0) > WORLD_PHOTO_MAX_BYTES) return undefined;
+      if (!response.ok || Number(response.headers.get('content-length') ?? 0) > WORLD_PHOTO_MAX_BYTES) {
+        // A public address, never anyone's: the host and the answer say why a photo did not come.
+        this.log.warn(`A catalogue photo was not fetched from ${new URL(url).host}: ${response.status}`);
+        return undefined;
+      }
       const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length > WORLD_PHOTO_MAX_BYTES) return undefined;
-      const clean = cleanJpeg(bytes);
-      if (!clean || clean.width < 16 || clean.height < 16 || clean.width > 4096 || clean.height > 4096) return undefined;
-      const key = `world-foods/${worldId}.jpg`;
-      await this.storage.write(key, 'image/jpeg', clean.bytes);
-      return { key, width: clean.width, height: clean.height };
-    } catch {
+      return await this.storeWorldFoodPhotoBytes(worldId, bytes);
+    } catch (error) {
+      this.log.warn(`A catalogue photo was not fetched: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }
+  }
+
+  /** LP-261: a catalogue photo the app ships (the everyday foods), cleaned and kept the same way. */
+  async storeWorldFoodPhotoBytes(worldId: string, bytes: Uint8Array): Promise<{ key: string; width: number; height: number } | undefined> {
+    if (!this.storage.configured || bytes.length > WORLD_PHOTO_MAX_BYTES) return undefined;
+    const clean = cleanJpeg(bytes);
+    if (!clean || clean.width < 16 || clean.height < 16 || clean.width > 4096 || clean.height > 4096) return undefined;
+    const key = `world-foods/${worldId}.jpg`;
+    await this.storage.write(key, 'image/jpeg', clean.bytes);
+    return { key, width: clean.width, height: clean.height };
   }
 
   /** Signs one stored image the caller is already allowed to see. */

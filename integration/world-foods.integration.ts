@@ -199,9 +199,15 @@ describe('the world food catalogue', () => {
     });
     await api.db.collection('world_foods').insertMany([usda('173944', 'Bananas, raw'), usda('173945', 'Bananas, dehydrated, or banana powder'), usda('173424', 'Egg, whole, cooked, hard-boiled')]);
     const fetched: string[] = [];
-    api.app.get(MediaService).storeWorldFoodPhoto = async (worldId: string, url: string) => {
+    const shipped: number[] = [];
+    const media = api.app.get(MediaService);
+    media.storeWorldFoodPhoto = async (worldId: string, url: string) => {
       fetched.push(url);
       return { key: `world-foods/${worldId}.jpg`, width: 960, height: 640 };
+    };
+    media.storeWorldFoodPhotoBytes = async (worldId: string, bytes: Uint8Array) => {
+      shipped.push(bytes.length);
+      return { key: `world-foods/${worldId}.jpg`, width: 640, height: 480 };
     };
     api.app.get(WorldFoodsService).everydayPause = 0;
     const ana = await api.account('fay');
@@ -219,10 +225,12 @@ describe('the world food catalogue', () => {
 
     const row = await api.db.collection('world_foods').findOne({ ref: '173944' });
     expect(row).toMatchObject({ curatedName: 'Banana', checked: true });
-    if (banana.photo) {
-      expect(fetched).toContain(banana.photo.url);
-      expect(row?.['photoCredit']).toBe(banana.photo.credit);
-    }
+    // The shipped copy, not a fetch from Wikimedia.
+    expect(banana.photo).toBeDefined();
+    expect(fetched).not.toContain(banana.photo!.url);
+    expect(shipped.length).toBeGreaterThan(0);
+    expect(row?.['photoCredit']).toBe(banana.photo!.credit);
+    expect(row?.['image']).toBeDefined();
     // The plain name wins the search, ahead of the dried powder.
     const found = (await api.call<FoodLookupResponse>(ana, 'GET', '/nutrition/foods/lookup?q=banana')).body.results;
     expect(found[0]).toMatchObject({ name: 'Banana', verified: true });

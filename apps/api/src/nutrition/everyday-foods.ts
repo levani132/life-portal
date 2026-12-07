@@ -5,9 +5,10 @@
  * `usda` is the food's description in USDA FoodData Central (SR Legacy): the server matches it
  * among the imported basic foods (`WorldFoodsService.applyEveryday`), exactly or else by every
  * word, shortest name first. Photos are Wikimedia Commons files whose licence allows use in an app
- * (public domain, CC0, CC BY or CC BY-SA, with the credit shown beside the food); `url` is a
- * 960 px rendering the server fetches once and keeps as its own cleaned copy, `source` the file's
- * page with its licence. Chosen by looking at each one (owner, 2026-12-07).
+ * (public domain, CC0, CC BY or CC BY-SA, with the credit shown beside the food). The app ships a
+ * 640 px copy of each (`src/assets/everyday/<key>.jpg`, `everyday-photos.ts`); `url` is the 960 px
+ * rendering it was made from (fetched only for a food added here without a shipped copy), `source`
+ * the file's page with its licence. Chosen by looking at each one (owner, 2026-12-07).
  */
 export interface EverydayFood {
   key: string;

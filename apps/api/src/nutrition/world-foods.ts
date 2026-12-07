@@ -17,6 +17,7 @@ import { CONFIG, type AppConfig } from '../config/configuration';
 import { MediaService } from '../media/media.service';
 import { cleanBrand, friendlyFoodName, queryTerms, rankFoods } from '@life-portal/shared-domain';
 import { EVERYDAY_FOODS } from './everyday-foods';
+import { everydayPhoto } from './everyday-photos';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
 
 /**
@@ -515,12 +516,17 @@ export class WorldFoodsService {
   }
 
   private everydayRun?: Promise<void>;
+  /** Asked again while a run was going (the import ended mid-run): one more run follows it. */
+  private everydayAgain = false;
   /** Between two photo fetches; tests set it to 0. */
   everydayPause = 1500;
 
   /** Each everyday food matched to its USDA row by description (exactly, else every word, shortest). */
   async applyEveryday(): Promise<void> {
-    if (this.everydayRun) return this.everydayRun;
+    if (this.everydayRun) {
+      this.everydayAgain = true;
+      return this.everydayRun;
+    }
     this.everydayRun = (async () => {
       const state = (fields: Partial<WorldFoodImportRow>) => this.imports.updateOne({ key: 'everyday' }, { $set: fields }, { upsert: true });
       await state({ status: 'running' });
@@ -537,14 +543,18 @@ export class WorldFoodsService {
         }
         const set: Record<string, unknown> = { curatedName: food.name, checked: true, words: searchWords(row.name, row.brand, food.name) };
         if (food.photo && (!row.image || row.photoCredit !== food.photo.credit)) {
-          const image = await this.media.storeWorldFoodPhoto(String(row._id), food.photo.url);
+          // The copy the app ships, else the file's address (a photo added to the list later).
+          const shipped = await everydayPhoto(food.key);
+          const image = shipped
+            ? await this.media.storeWorldFoodPhotoBytes(String(row._id), shipped)
+            : await this.media.storeWorldFoodPhoto(String(row._id), food.photo.url);
           if (image) {
             set['image'] = image;
             set['photoCredit'] = food.photo.credit;
             set['photoTriedAt'] = new Date();
           }
           // Gently: one photo at a time, as Wikimedia asks; one it refuses is fetched in a later hour.
-          await new Promise((resolve) => setTimeout(resolve, this.everydayPause));
+          if (!shipped) await new Promise((resolve) => setTimeout(resolve, this.everydayPause));
         }
         await this.rows.updateOne({ _id: row._id }, { $set: set });
         applied += 1;
@@ -558,6 +568,10 @@ export class WorldFoodsService {
       })
       .finally(() => {
         this.everydayRun = undefined;
+        if (this.everydayAgain) {
+          this.everydayAgain = false;
+          void this.applyEveryday();
+        }
       });
     return this.everydayRun;
   }
