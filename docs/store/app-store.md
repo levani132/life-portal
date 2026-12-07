@@ -20,15 +20,13 @@ owner); app record "LifePortal: Life in One Place", bundle id `one.lifeportal.ap
 
 ## Pricing and Availability
 
-**Free.** All countries except China mainland (see App Compliance). Version 1.0 sells nothing:
-Plus comes as in-app subscriptions through RevenueCat (LP-71; built, sold from the first version
-whose build carries the plugin once its products and keys are set: `docs/modules/billing.md`,
-"Setting it up"). The app must never sell Plus any other way nor point to buying it elsewhere
+**Free.** All countries except China mainland (see App Compliance). The app sells Plus as in-app
+subscriptions through RevenueCat (LP-71; `docs/modules/billing.md`, "Setting it up"), listed on
+the version under "In-App Purchases and Subscriptions". The app must never sell Plus any other way nor point to buying it elsewhere
 (guideline 3.1.1): Paddle's checkout is hidden in the apps (`lib/plus-checkout.ts`) and so is the
 Pricing link of the legal pages (`data-web-only`). Do not mention web prices or "buy on the web" in
-the listing either. With in-app purchases, the version that first sells them lists them under
-"In-App Purchases and Subscriptions", and the review notes say the review account already has
-Plus (a sandbox purchase works with any sandbox Apple ID).
+the listing either. The review notes say the review account already has Plus (a sandbox purchase
+works with any sandbox Apple ID).
 
 ## Version information (1.0)
 
@@ -72,16 +70,14 @@ Plus (a sandbox purchase works with any sandbox Apple ID).
 >
 > Your data is never sold and never used to train AI models. Delete your account and everything
 > in it at any time, in the app.
-
-From the version that sells Plus in the app, add these lines at the end (Apple asks a description
-of an auto-renewing subscription to say so and to link the terms; the price itself is shown by the
-store, so never write one here):
-
+>
 > LifePortal Plus is a monthly or yearly subscription. It renews automatically until you cancel it
 > in your App Store subscriptions, at least a day before it renews.
 > Terms: https://lifeportal.one/terms · Privacy: https://lifeportal.one/privacy
 
-What the description says is free and what is Plus must match `/pricing` (its `ROWS`) and the AI
+The last lines are there because Plus is sold in the app: Apple asks the description of an
+auto-renewing subscription to say so and to link the terms. The price is shown by the store, so
+never write one here. What the description says is free and what is Plus must match `/pricing` (its `ROWS`) and the AI
 settings; change them together.
 
 **Keywords** (100 characters, commas, no spaces needed; the name and subtitle already count):
@@ -159,8 +155,9 @@ The Play screenshots are a separate set made from the web app (`google-play.md`,
   EU storefronts an address, a phone number and `support@lifeportal.one`. Without it the app is
   removed from the EU. Submitted 2026-12-06 as Levan Beroshvili (the personal account; see
   DECISIONS 2026-12-06), in review.
-- **Paid Apps Agreement:** not signed until Plus is sold in the app (LP-71); it needs the legal
-  entity, bank and tax details, and the steps in DECISIONS 2026-12-06 first.
+- **Paid Apps Agreement:** must be active (Business → Agreements) before the Plus subscriptions
+  can be submitted or sold: it needs the legal entity, bank and tax details, and the steps in
+  DECISIONS 2026-12-06 first. Check it shows Active before Add for Review.
 - **Regulated medical device:** declared **No** (Health & Fitness asks): food and training
   tracking with general guidance; no diagnosis, treatment or monitoring of a condition, and the
   terms say it is not medical advice.
@@ -189,12 +186,10 @@ these be declared is LP-207.
   > The first time a photo is read or the coach is used, the app asks once for consent to send
   > that data to the named AI provider; accept it to continue. Apple Health is optional (You →
   > Settings → Apple Health). Delete account: Menu → Your data and account → Delete account.
-  > Plus is not sold in this version (in-app purchase comes in a later version).
+  > Plus is an auto-renewing subscription (Menu → AI this month); the review account already has
+  > it, and a sandbox purchase works with any sandbox Apple ID.
   > The AI coach screenshot shows the head coach, which is part of Plus; its caption says so.
   > Deleting this account is fine to test; if you do, sign up with any address to continue.
-  In a version that sells Plus in the app, replace the "Plus is not sold" line with: "Plus is an
-  auto-renewing subscription (Menu → AI this month); the review account already has it, and a
-  sandbox purchase works with any sandbox Apple ID."
 - **Contact:** the owner's name, phone and email (only Apple sees them).
 
 ## App Privacy (the "nutrition label")
@@ -211,7 +206,7 @@ is no advertising SDK, so no App Tracking Transparency prompt.
 | User Content: Other User Content (posts, comments, foods, plans) | Yes | Yes | App Functionality |
 | User Content: Customer Support (what someone writes to support) | Yes | Yes | App Functionality |
 | Identifiers: User ID | Yes | Yes | App Functionality |
-| Purchases: Purchase History (the Plus state, bought on the web) | Yes | Yes | App Functionality |
+| Purchases: Purchase History (the Plus state, bought in the app or on the web) | Yes | Yes | App Functionality |
 | Usage Data: Product Interaction (which day an account used which part, as counts: `UsageService`) | Yes | Yes | Analytics |
 | Diagnostics: Other Diagnostic Data (the scrubbed error log) | Yes | **No** | App Functionality |
 | Location, Contacts, Browsing/Search History, Sensitive Info, Financial Info, Device ID, Audio, Gameplay | No | | |
@@ -249,8 +244,8 @@ Android only), add Diagnostics: Crash Data (not linked).
 
 - **Encryption:** answered by the build (`ITSAppUsesNonExemptEncryption` false: HTTPS through
   Apple's own stack only), so **no encryption documentation** is uploaded.
-- **App Store Server Notifications** (Production and Sandbox URLs): empty until Plus is sold in the
-  app (LP-71); then RevenueCat's notification address goes in both.
+- **App Store Server Notifications** (Production and Sandbox URLs): RevenueCat's notification
+  address in both, now that Plus is sold in the app (LP-71).
 - **App-Specific Shared Secret:** not used; RevenueCat takes an In-App Purchase key (.p8) instead
   (LP-71).
 
