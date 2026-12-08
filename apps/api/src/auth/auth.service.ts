@@ -81,8 +81,8 @@ export class AuthService {
       throw new ForbiddenException('A valid invite code is required to register.');
     }
 
-    // Owner, 2026-12-08: 18 or older, confirmed on the form.
-    if (dto.adult !== true) throw new BadRequestException({ code: 'ADULT_REQUIRED', message: 'LifePortal is for people 18 or older.' });
+    // 16 or older, confirmed on the form (owner, 2026-12-08).
+    if (dto.adult !== true) throw new BadRequestException({ code: 'ADULT_REQUIRED', message: 'LifePortal is for people 16 or older.' });
     const email = dto.email.toLowerCase().trim();
     assertPasswordPolicy(dto.password, email);
     if (this.signupByCode) return this.startSignup(dto, email, ctx);

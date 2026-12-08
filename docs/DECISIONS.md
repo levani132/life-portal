@@ -4235,3 +4235,20 @@ LP-148. The header and the tab bar keep their blur, since they do not scroll; th
 keeps its glass. The rule for widgets, the portal card and tab strips does not depend on
 `html[data-wallpaper]`, because that mark is replaced on tab switches and the cards flickered with
 it; the mark itself is released a frame late (`releaseChrome()`).
+
+## The minimum age is 16, not 18 (owner, 2026-12-08, same day)
+
+The 18+ minimum above was a misreading: the owner's "allowed between adults, 18+" was about what
+adults may send each other in private chats, not about who may join. LifePortal stays **16 or
+older** (also the EU's usual age of digital consent). What changes with minors on the app:
+
+- **Private chats are not read or judged** (as on Telegram and most messengers). The Community
+  Rules allow sexual content only between adults who both want it, and never to or of anyone under
+  18: with 16- and 17-year-olds here, that is a crime as well as a breach of the rules, and the
+  rule and the sign-up tick are what show we told people. Report and block stay.
+- **PhotoDNA stays.** It has nothing to do with age: it only recognises copies of already-known
+  child-abuse images, whoever sends them. On for posts and photos; on chats still behind
+  `PHOTODNA_CHATS` and the lawyer's answer. Our chats are not end-to-end encrypted, so we hold the
+  photos, which is why we keep this minimum.
+- The sign-up tick, `users.adultConfirmedAt` and `ADULT_REQUIRED` keep their names and now mean
+  "confirmed 16 or older". `LEGAL_VERSION` moves to 2026-12-26.

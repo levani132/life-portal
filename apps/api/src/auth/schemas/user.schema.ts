@@ -141,8 +141,9 @@ export class User {
   agreedVersion?: string;
 
   /**
-   * Owner, 2026-12-08: LifePortal is for people 18 or older. When the person confirmed they are,
-   * at sign-up (absent on accounts made before then, which agreed to the 16-or-older terms).
+   * When the person confirmed at sign-up that they are old enough for LifePortal: 16 or older
+   * (owner, 2026-12-08; named while the minimum was briefly 18). Absent on accounts made before
+   * the tick existed.
    */
   @Prop()
   adultConfirmedAt?: Date;

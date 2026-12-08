@@ -23,7 +23,7 @@ export default function RegisterPage() {
   const [canApple, setCanApple] = useState(false);
   const [needsInvite, setNeedsInvite] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  // Owner, 2026-12-08: LifePortal is for people 18 or older.
+  // Owner, 2026-12-08: LifePortal is for people 16 or older (it was briefly 18).
   const [adult, setAdult] = useState(false);
   /** LP-48: the address a code was sent to; the form then asks for the code. */
   const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null);
@@ -173,7 +173,7 @@ export default function RegisterPage() {
               onChange={(event) => setAdult(event.target.checked)}
               required
             />
-            <span>I am 18 or older.</span>
+            <span>I am 16 or older.</span>
           </label>
           {(canGoogle || canApple) && (
             <>

@@ -90,7 +90,7 @@ it('limits sign-ups to 5 an hour per address, new or registered alike', async ()
   expect((await start(taken)).status).toBe(429);
 });
 
-it('refuses a sign-up that does not confirm 18 or older (owner, 2026-12-08)', async () => {
+it('refuses a sign-up that does not confirm 16 or older (owner, 2026-12-08)', async () => {
   const refused = await api.call<{ code?: string }>(null, 'POST', '/auth/register', { email: `teen-${randomUUID().slice(0, 8)}@int.test`, password: `pw-${randomUUID()}`, name: 'T', agreed: true }, from());
   expect(refused.status).toBe(400);
   expect(refused.body.code).toBe('ADULT_REQUIRED');

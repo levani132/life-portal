@@ -163,7 +163,7 @@ function LinkWithPassword(props: { email: string; ticket: string; binding: strin
 
 /**
  * A new account from Google or Apple (owner, 2026-12-08): the same two ticks as the sign-up form
- * (health information stored; 18 or older), and the invite code when this server needs one. The
+ * (health information stored; 16 or older), and the invite code when this server needs one. The
  * account is made only after this, never silently from the sign-in page.
  */
 function CompleteSignup(props: { email: string; ticket: string; binding: string; inviteRequired: boolean; onDone: (result: GoogleExchangeResult) => void }) {
@@ -211,7 +211,7 @@ function CompleteSignup(props: { email: string; ticket: string; binding: string;
       </label>
       <label className="flex items-start gap-3 text-sm text-ink-muted">
         <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--accent-solid))]" checked={adult} onChange={(e) => setAdult(e.target.checked)} required />
-        <span>I am 18 or older.</span>
+        <span>I am 16 or older.</span>
       </label>
       {props.inviteRequired && (
         <Field label="Invite code">

@@ -71,11 +71,13 @@ agreed to the terms, privacy policy and community rules and to their health info
 stored. Set by `POST /auth/register {agreed: true}` (the web app always sends it, from a required
 tick) and for accounts made with Google or Apple. Absent on accounts made before 2026-11-22.
 
-**18 or older** (owner, 2026-12-08; it was 16). `POST /auth/register` refuses a sign-up without
+**16 or older** (owner, 2026-12-08: it was briefly 18; the field names `adult`, `adultConfirmedAt`
+and the code `ADULT_REQUIRED` are from then and mean "confirmed the minimum age"). `POST
+/auth/register` refuses a sign-up without
 `adult: true` (400 `ADULT_REQUIRED`); the form has a second required tick, which also gates the
 Google and Apple buttons. A new account from Google or Apple, from either page, is never made
 silently: it stops at "Create your account" (`needs_invite`, now with `inviteRequired`), where
 `POST /auth/google/complete-signup` needs both ticks (`agreed`, `adult`; 400
 `AGREEMENT_REQUIRED`) and the invite code only when the server sets one. `users.adultConfirmedAt`
-records it (absent on accounts made before, under the 16-or-older terms). The three documents are `apps/web/src/app/terms`,
+records it (absent on accounts made before the tick). The three documents are `apps/web/src/app/terms`,
 `privacy` and `rules`, public routes rendered without the portal.

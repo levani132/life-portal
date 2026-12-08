@@ -28,13 +28,14 @@ User-visible changes. Newest first.
   a widget to scroll.
 - For the developer: Menu → Exercise names renames a shared exercise by hand.
 
-## 2026-12-08: 18 or older; chats between adults
+## 2026-12-08: 16 or older; chats between adults
 
-- LifePortal is now for people 18 or older (it was 16): sign-up asks you to confirm it, also with
-  Google or Apple, which now always show a "Create your account" step for a new account.
-- Community Rules: nudity and sexual content stay out of anything others can see; in a chat
-  between two adults, what both want to share is their own business. Sending it to someone who did
-  not ask is harassment.
+- LifePortal is for people 16 or older (for a few hours on 8 December it said 18). Sign-up asks you
+  to confirm it, also with Google or Apple, which now always show a "Create your account" step for
+  a new account.
+- Community Rules: nudity and sexual content stay out of anything others can see. In a private chat
+  we do not read or judge what two adults who both want it send each other; it must never be sent
+  to, or show, anyone under 18. Sending it to someone who did not ask is harassment.
 
 ## 2026-12-07: Desktop menu in the side rail, and wallpapers on a computer
 

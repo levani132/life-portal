@@ -23,9 +23,13 @@ export default function RulesPage() {
           <li><strong>Anything that sexualises or endangers a child.</strong> It is removed, the account is closed, and it is reported to the authorities.</li>
           <li>
             <strong>Nudity and sexual content</strong> in anything other people can see: posts, comments, profiles,
-            pages and group chats. Ordinary gym, sport and progress photos are fine. In a chat between two adults, what
-            both of you want to share is your own business; sending it to someone who did not ask for it is harassment,
-            and they can report it.
+            pages and group chats. Ordinary gym, sport and progress photos are fine.
+          </li>
+          <li>
+            <strong>Sexual content in private chats, except between adults who both want it.</strong> We do not read
+            or judge what two adults send each other. Never send it to, or of, anyone under 18: LifePortal is open to
+            people from 16, and that is a crime as well as a breach of these rules. Sending it to someone who did not
+            ask for it is harassment, and they can report or block you.
           </li>
           <li><strong>Violence, gore and cruelty</strong>, and threats against anyone.</li>
           <li><strong>Harassment and hate:</strong> attacking a person or a group for who they are, mocking someone’s body, weight or food, or following someone around the app after they asked you to stop.</li>

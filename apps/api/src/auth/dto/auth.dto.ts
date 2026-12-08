@@ -26,7 +26,7 @@ export class RegisterDto {
   @IsBoolean()
   agreed?: boolean;
 
-  /** Owner, 2026-12-08: the person confirmed they are 18 or older (required). */
+  /** The person confirmed they are 16 or older (required). Named while the minimum was briefly 18. */
   @IsOptional()
   @IsBoolean()
   adult?: boolean;

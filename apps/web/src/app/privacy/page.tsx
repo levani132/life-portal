@@ -177,7 +177,7 @@ export default function PrivacyPage() {
 
       <LegalSection title="9. Children">
         <p>
-          {APP_WORDMARK} is for people aged 18 and over. If you believe a younger person has an account, tell us and we
+          {APP_WORDMARK} is for people aged 16 and over. If you believe a younger person has an account, tell us and we
           will delete it.
         </p>
       </LegalSection>

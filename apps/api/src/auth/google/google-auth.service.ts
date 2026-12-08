@@ -213,7 +213,7 @@ export class GoogleAuthService {
   async completeSignup(input: { ticket: string; binding: string; inviteCode?: string; agreed?: boolean; adult?: boolean }, device: string, ctx: RequestContext): Promise<GoogleExchangeResult> {
     await this.security.hit(RATE_RULES.registerByIp, ctx.ip, ctx);
     if (input.agreed !== true || input.adult !== true) {
-      throw new BadRequestException({ code: 'AGREEMENT_REQUIRED', message: 'Tick both boxes to create your account: LifePortal is for people 18 or older.' });
+      throw new BadRequestException({ code: 'AGREEMENT_REQUIRED', message: 'Tick both boxes to create your account: LifePortal is for people 16 or older.' });
     }
     const filter = { kind: 'result' as const, keyHash: sha256(input.ticket), bindingHash: sha256(input.binding), 'outcome.kind': 'needs_invite' as const, expiresAt: { $gt: new Date() } };
     const pending = await this.flows.findOne(filter).lean();
@@ -301,7 +301,7 @@ export class GoogleAuthService {
     if (existing) return { kind: 'needs_password', userId: String(existing._id), subject: claims.sub, email, ...extra };
     const name = claims.name?.trim() || email.split('@')[0] || 'Friend';
     // Owner, 2026-12-08: a new account, from either page, stops at "Create your account" for the
-    // two ticks the sign-up form asks for (health information stored; 18 or older), and the
+    // two ticks the sign-up form asks for (health information stored; 16 or older), and the
     // invite code when the server needs one. It is never made silently from the sign-in page.
     return { kind: 'needs_invite', subject: claims.sub, email, name, ...extra };
   }

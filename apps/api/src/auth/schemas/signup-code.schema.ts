@@ -26,7 +26,7 @@ export class SignupCode {
   @Prop()
   agreedVersion?: string;
 
-  /** The person confirmed on the form that they are 18 or older. */
+  /** The person confirmed on the form that they are 16 or older (the minimum age). */
   @Prop()
   adult?: boolean;
 

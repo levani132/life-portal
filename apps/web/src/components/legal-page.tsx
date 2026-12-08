@@ -56,7 +56,7 @@ export function LegalAgreement({ action }: { action: string }) {
       By {action} you agree to the{' '}
       <Link href="/terms" className="text-accent hover:underline">Terms</Link>, the{' '}
       <Link href="/privacy" className="text-accent hover:underline">Privacy Policy</Link> and the{' '}
-      <Link href="/rules" className="text-accent hover:underline">Community Rules</Link>, and confirm you are 18 or older.
+      <Link href="/rules" className="text-accent hover:underline">Community Rules</Link>, and confirm you are 16 or older.
     </p>
   );
 }
