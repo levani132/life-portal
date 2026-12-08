@@ -117,4 +117,21 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
     await expect(rail.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
     await snap(page, `21-desk-small-${name}`);
   }
+
+  // Owner, 2026-12-07: a photo dragged in from the computer is added to the new post.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/new');
+  await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible();
+  const files = await page.evaluateHandle(async () => {
+    const blob = await (await fetch('/meal-tests/banana-oatmeal.jpg')).blob();
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], 'breakfast.jpg', { type: 'image/jpeg' }));
+    return transfer;
+  });
+  await page.evaluate((dataTransfer) => window.dispatchEvent(new DragEvent('dragenter', { dataTransfer, bubbles: true, cancelable: true })), files);
+  await expect(page.getByText('Drop to add photos and videos')).toBeVisible();
+  await snap(page, '21-desk-drop');
+  await page.evaluate((dataTransfer) => window.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true })), files);
+  await expect(page.getByText('Drop to add photos and videos')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove photo 1' })).toBeVisible();
 });

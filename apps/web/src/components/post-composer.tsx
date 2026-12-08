@@ -296,6 +296,50 @@ export function PostComposer({
     // Once, on opening.
   }, []);
 
+  // LP-265: on a desktop, photos and videos dragged in from the computer are added like picked
+  // ones. A drop anywhere counts while the composer is open, so a near miss never makes the
+  // browser open the file instead of the app.
+  const [dropping, setDropping] = useState(false);
+  const addFilesRef = useRef<(files: FileList | null) => void>(() => undefined);
+  addFilesRef.current = (files) => void addFiles(files);
+  useEffect(() => {
+    let depth = 0;
+    const carriesFiles = (event: DragEvent) => !!event.dataTransfer && Array.from(event.dataTransfer.types).includes('Files');
+    const onEnter = (event: DragEvent) => {
+      if (!carriesFiles(event)) return;
+      event.preventDefault();
+      depth += 1;
+      setDropping(true);
+    };
+    const onOver = (event: DragEvent) => {
+      if (!carriesFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    };
+    const onLeave = (event: DragEvent) => {
+      if (!carriesFiles(event)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDropping(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!carriesFiles(event)) return;
+      event.preventDefault();
+      depth = 0;
+      setDropping(false);
+      addFilesRef.current(event.dataTransfer?.files ?? null);
+    };
+    window.addEventListener('dragenter', onEnter);
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onEnter);
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
+
   async function addFiles(files: FileList | File[] | null) {
     if (!files) return;
     const room = MAX_POST_MEDIA - attachments.length;
@@ -556,6 +600,12 @@ export function PostComposer({
       aria-label="New post"
       data-no-tab-swipe
     >
+      {dropping && (
+        <div aria-hidden className="pointer-events-none absolute inset-3 z-[60] flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-accent-solid bg-surface/85 text-accent backdrop-blur-sm">
+          <ImagePlus size={36} />
+          <p className="text-base font-semibold">Drop to add photos and videos</p>
+        </div>
+      )}
       <div
         className={clsx('flex min-h-0 flex-1 flex-col bg-surface', camera === 'full' && dragHeight === null && 'hidden')}
         onFocusCapture={(event) => {
