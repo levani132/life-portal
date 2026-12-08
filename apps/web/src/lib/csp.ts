@@ -74,6 +74,8 @@ const PADDLE_CHECKOUT = 'https://buy.paddle.com https://sandbox-buy.paddle.com';
  * attribution service.
  */
 const TRYBE_SCRIPT = 'https://track.lifeportal.one';
+/** LP-279: Trybe creators' profile photos in the Creators admin (Trybe's API documents this CDN). */
+const TRYBE_IMAGES = 'https://cdn.jointrybe.com';
 const TRYBE_CONNECT = 'https://track.lifeportal.one https://prod-trybe-platform-6mi3j.ondigitalocean.app';
 
 export function buildCsp({ nonce, dev, apiUrl, storageOrigin, liveUrl }: CspInput): string {
@@ -86,7 +88,7 @@ export function buildCsp({ nonce, dev, apiUrl, storageOrigin, liveUrl }: CspInpu
     // WebAssembly only; JavaScript `eval` stays refused in production.
     ['script-src', extra("'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'", dev ? "'unsafe-eval'" : undefined, TRYBE_SCRIPT)],
     ['style-src', "'self' 'unsafe-inline'"],
-    ['img-src', extra("'self'", 'data:', 'blob:', storageOrigin, PADDLE, TRYBE_SCRIPT)],
+    ['img-src', extra("'self'", 'data:', 'blob:', storageOrigin, PADDLE, TRYBE_SCRIPT, TRYBE_IMAGES)],
     ['media-src', extra("'self'", 'blob:', storageOrigin)],
     ['font-src', "'self' data:"],
     // Development: the dev server's hot reload socket.
