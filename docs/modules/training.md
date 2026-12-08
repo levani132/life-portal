@@ -207,7 +207,8 @@ Exercises are collapsed to a summary line until opened; a new one opens and scro
 Problems from `validatePlan` are listed beside the Save that was pressed, and each one switches to
 its day and opens its exercise. A plan and its editor are history steps (`?plan=`, `?editPlan=`,
 pushed with `history.pushState`, which Next's router keeps in step), so the header's back arrow,
-iOS's swipe and Android's back go editor → plan → list instead of leaving Training. Leaving the
+iOS's swipe and Android's back go editor → plan → list instead of leaving Training. Either
+address opens Training on Plans, so a reload keeps the plan or editor on screen (LP-231). Leaving the
 editor with unsaved changes (back, Cancel, reloading, or another Training section, LP-230) asks "Discard your changes to this plan?";
 `Plans` asks on back (`hasUnsavedPlanEdit`) and on "no" pushes the editor's step back. A save or a
 confirmed Cancel never asks twice.

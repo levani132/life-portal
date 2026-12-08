@@ -55,7 +55,9 @@ function Training() {
     return true;
   }, []);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has('plan')) setTab('plans');
+    // LP-231: the plan editor's address (`?editPlan=`) opens Plans too, on a reload or a link.
+    const query = new URLSearchParams(window.location.search);
+    if (query.has('plan') || query.has('editPlan')) setTab('plans');
     const open = () => setTab('plans');
     window.addEventListener(OPEN_PLAN_EVENT, open);
     return () => window.removeEventListener(OPEN_PLAN_EVENT, open);

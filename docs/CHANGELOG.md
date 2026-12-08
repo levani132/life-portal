@@ -13,6 +13,8 @@ User-visible changes. Newest first.
 - The Food day says "½ serving" (and "0.5 serving"), not "servings", for one serving or less.
 - Switching Training section while a plan has unsaved changes now asks "Discard your changes to
   this plan?" first, as Back does, instead of throwing the changes away.
+- Reloading the plan editor (or opening its address) opens the editor again, not the Workout
+  section.
 
 ## 2026-12-08: Training streak in days
 
