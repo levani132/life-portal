@@ -2,6 +2,7 @@
 
 import clsx from 'clsx';
 import Link from 'next/link';
+import { DropOverlay, useFileDrop } from '../lib/file-drop';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Brain, CalendarCheck, Check, ChevronDown, Globe, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
@@ -722,6 +723,17 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const [scansOpen, setScansOpen] = useState(false);
   // LP-83: a photo waiting to go with the next message (re-drawn on the phone: no location).
   const [attachment, setAttachment] = useState<{ previewUrl: string; photo: string; thumb: string } | null>(null);
+  const attachPhoto = (file: File) => {
+    void Promise.all([mealPhotoBase64(file), mealPhotoBase64(file, 256)])
+      .then(([photo, thumb]) => setAttachment({ previewUrl: URL.createObjectURL(file), photo, thumb }))
+      .catch(() => setFailed({ text: '', error: 'That photo could not be opened.' }));
+  };
+  // LP-265: a photo dragged in from the computer goes with the next message, like a picked one.
+  // Before the early returns below: hooks after them crash the page.
+  const dropping = useFileDrop((files) => {
+    const photo = files.find((file) => file.type.startsWith('image/'));
+    if (photo) attachPhoto(photo);
+  }, !pending);
   const photoInput = useRef<HTMLInputElement>(null);
   // LP-61: a draft from a meal photo that was not kept as a scan.
   const [composerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
@@ -888,6 +900,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
                 </button>
               </div>
             )}
+            {dropping && <DropOverlay label="Drop to add a photo" />}
             <div className="flex items-end gap-2">
               <input
                 ref={photoInput}
@@ -897,10 +910,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = '';
-                  if (!file) return;
-                  void Promise.all([mealPhotoBase64(file), mealPhotoBase64(file, 256)])
-                    .then(([photo, thumb]) => setAttachment({ previewUrl: URL.createObjectURL(file), photo, thumb }))
-                    .catch(() => setFailed({ text: '', error: 'That photo could not be opened.' }));
+                  if (file) attachPhoto(file);
                 }}
               />
               <button type="button" className="btn-ghost h-11 w-11 shrink-0 justify-center p-0" aria-label="Add a photo" disabled={!!pending} onClick={() => photoInput.current?.click()}>

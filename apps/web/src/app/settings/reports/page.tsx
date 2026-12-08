@@ -1,4 +1,5 @@
 'use client';
+import clsx from 'clsx';
 import { REPORT_REASON_LABELS, type KnownImageMatchView, type ModerationCheck, type ModerationItem, type SuspendedAccount, type ModerationQueue, type PortalState } from '@life-portal/shared-types';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -80,9 +81,13 @@ function Review() {
             docs/runbooks/csam-reporting.md: report to NCMEC and the police with these details, write the references in your
             private note, then mark it reported here. Do not open, download or keep the photo.
           </p>
-          {queue.data.matches.map((match) => (
-            <article key={match.id} className="card border-danger-solid/40 p-4 text-sm">
+          {queue.data.matches.map((match) => {
+            // Microsoft's own harmless test image ("Test" source): proof the check works, nothing to report.
+            const test = match.matches.length > 0 && match.matches.every((detail) => detail.source === 'Test');
+            return (
+            <article key={match.id} className={clsx('card p-4 text-sm', test ? 'border-border' : 'border-danger-solid/40')}>
               <p className="font-semibold">{WHERE[match.where]}</p>
+              {test && <p className="mt-1 text-xs text-ink-muted">Microsoft’s test image: the check works. Nothing to report.</p>}
               <p className="mt-1">
                 <Link href={`/people/${match.account.id}`} className="font-semibold hover:text-accent-hover">
                   {match.account.displayName}
@@ -109,12 +114,21 @@ function Review() {
               <button
                 className="btn-ghost mt-3"
                 disabled={action.pending}
-                onClick={() => act(() => api.post(`/posts/moderation/matches/${match.id}/reported`), 'Mark this as reported to NCMEC and the police?')}
+                onClick={() =>
+                  act(
+                    () => api.post(`/posts/moderation/matches/${match.id}/reported`),
+                    test
+                      ? 'Clear this test match from the queue?'
+                      : 'Have you reported this to NCMEC and the police yourself? This only records that you did: the app sends nothing to anyone.',
+                  )
+                }
               >
-                Mark reported
+                {test ? 'Clear test' : 'Mark reported'}
               </button>
+              {!test && <p className="mt-2 text-xs text-ink-faint">Mark reported only records that you filed the reports; nothing is sent by the app.</p>}
             </article>
-          ))}
+            );
+          })}
         </section>
       )}
       {queue.error ? (

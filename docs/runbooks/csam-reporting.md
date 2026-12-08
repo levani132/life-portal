@@ -70,7 +70,10 @@ kept, and the queue never shows its photos), the account is suspended with the n
 the evidence is recorded, and you get an urgent email naming no one. Steps 1 and 3 are done for
 you. In the queue, "Matched known child abuse material" lists each with Microsoft's details (the
 database, its category, the match id and tracking id): put them in the report (step 4), which
-for a match needs **no look at the photo**. Then press **Mark reported**. Steps 2 and 5 are as
+for a match needs **no look at the photo**. Then press **Mark reported**: it only records that
+you filed the reports and takes the item off the queue; the app sends nothing to anyone. A match
+from the source "Test" is Microsoft's harmless test image (the queue says so, with **Clear
+test**): nothing to report. Steps 2 and 5 are as
 above. A match on a profile photo or wallpaper is the same, without a post.
 
 Material that is not already known still arrives through the photo check (nudity) or a

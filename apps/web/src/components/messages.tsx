@@ -39,6 +39,7 @@ import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
 import { shownThisSession } from '../lib/chat-memory';
 import { getWithOfflineCopy } from '../lib/offline/reads';
 import { useWheelSideways } from '../lib/desk';
+import { DropOverlay, useFileDrop } from '../lib/file-drop';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { typingIn, useIsOnline, useIsTyping } from '../lib/presence';
 import { OwnWallpaper } from './portal-wallpaper';
@@ -1312,8 +1313,14 @@ function AttachingComposer({ onSend, onTyping }: { onSend: (text: string, media:
     setMedia((now) => [...now, ...next].slice(0, MAX_MESSAGE_MEDIA));
     setBusy(false);
   };
+  // LP-265: photos and videos dragged in from the computer are added like picked ones.
+  const dropping = useFileDrop(
+    (files) => void pick(files.filter((file) => file.type.startsWith('image/') || file.type.startsWith('video/'))),
+    canAttach && !busy,
+  );
   return (
     <div>
+      {dropping && <DropOverlay label="Drop to send photos and videos" />}
       {media.length > 0 && (
         <ul className="mb-2 flex gap-2 overflow-x-auto" aria-label="To send" data-no-tab-swipe>
           {media.map((item, index) => (

@@ -134,4 +134,19 @@ test('the main screens on a desktop, with and without a wallpaper', async ({ pag
   await page.evaluate((dataTransfer) => window.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true })), files);
   await expect(page.getByText('Drop to add photos and videos')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Remove photo 1' })).toBeVisible();
+
+  // …and into a chat, where it waits to be sent with the next message.
+  await page.goto(`/messages/${chat}`);
+  await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
+  // A dragged file belongs to the page it was made on: made again after the navigation.
+  const chatFiles = await page.evaluateHandle(async () => {
+    const blob = await (await fetch('/meal-tests/banana-oatmeal.jpg')).blob();
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], 'breakfast.jpg', { type: 'image/jpeg' }));
+    return transfer;
+  });
+  await page.evaluate((dataTransfer) => window.dispatchEvent(new DragEvent('dragenter', { dataTransfer, bubbles: true, cancelable: true })), chatFiles);
+  await expect(page.getByText('Drop to send photos and videos')).toBeVisible();
+  await page.evaluate((dataTransfer) => window.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true })), chatFiles);
+  await expect(page.getByRole('img', { name: 'Photo to send' })).toBeVisible();
 });
