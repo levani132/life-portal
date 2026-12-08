@@ -1,5 +1,5 @@
 import { HealthService } from './health.service';
-import { activityTargets, applyPlanTargets, cleanBrand, combinePlanRules, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
+import { activityTargets, applyPlanTargets, cleanBrand, combinePlanRules, kcalLooksWrong, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
 import type { PlanRule, WidgetQuickFood } from '@life-portal/shared-types';
 
 /** The fields of a followed meal plan these targets read. */
@@ -503,6 +503,10 @@ export class NutritionService {
     const row = await this.world.get(worldId);
     const source = row.source === 'usda' ? 'usda' : 'openfoodfacts';
     const existing = await this.foods.findOne({ userId, source, sourceRef: row.ref, archived: false });
+    // LP-224: numbers no food can have are never copied into someone's foods.
+    if (!existing && kcalLooksWrong(row)) {
+      throw new BadRequestException('This product\'s numbers in the database cannot be right. Add it with the numbers from the packet.');
+    }
     const doc = existing ?? (await this.createFromLookup(userId, { ...row, name: displayName(row), brand: cleanBrand(row.brand), code: row.ref } as unknown as FoodLookupResult, row.source));
     if (!existing) {
       await this.world.used(worldId);

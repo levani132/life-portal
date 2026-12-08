@@ -15,7 +15,7 @@ import { AccessService } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { MediaService } from '../media/media.service';
-import { cleanBrand, friendlyFoodName, queryTerms, rankFoods } from '@life-portal/shared-domain';
+import { cleanBrand, friendlyFoodName, kcalLooksWrong, queryTerms, rankFoods } from '@life-portal/shared-domain';
 import { EVERYDAY_FOODS } from './everyday-foods';
 import { everydayPhoto } from './everyday-photos';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
@@ -228,6 +228,22 @@ function toResult(row: Row, imageUrl?: string): FoodLookupResult {
   return result;
 }
 
+/**
+ * LP-224: a scanned product whose per-100 numbers cannot be right (over 950 kcal, macros over
+ * 100 g, or calories far from the macros) is answered as "found, but without numbers", so the
+ * person adds it from the packet instead of logging nonsense. Search leaves such rows out already
+ * (`rankFoods()`); a barcode answers one product, so it keeps its name and says why.
+ */
+export function trustedBarcodeAnswer(result: FoodLookupResult): BarcodeLookupResponse {
+  if (!kcalLooksWrong(result)) return { available: true, result };
+  const { code, name, brand, unit, attribution, servingSize } = result;
+  return {
+    available: true,
+    reason: `The database's numbers for “${name}” cannot be right. Add it with the numbers from the packet.`,
+    result: { code, name, unit, attribution, ...(brand ? { brand } : {}), ...(servingSize != null ? { servingSize } : {}) },
+  };
+}
+
 @Injectable()
 export class WorldFoodsService {
   private readonly logger = new Logger(WorldFoodsService.name);
@@ -319,12 +335,13 @@ export class WorldFoodsService {
     const clean = code.replace(/\D/g, '');
     if (!clean) return { available: true };
     const row = (await this.rows.findOne({ barcode: clean }).lean()) as Row | null;
-    if (row) return { available: true, result: (await this.show([row]))[0] };
+    if (row) return trustedBarcodeAnswer(kcalLooksWrong(row) ? toResult(row) : (await this.show([row]))[0]);
     if (!this.productBudget.take()) {
       return { available: false, reason: 'Many people are scanning right now. Try again in a minute, or add the food by hand.' };
     }
     const live = await this.off.byBarcode(clean);
     if (!live.result) return live;
+    if (kcalLooksWrong(live.result)) return trustedBarcodeAnswer({ ...live.result, imageUrl: undefined });
     const [kept] = await this.keep('off', [live.result]);
     // A product without a calorie figure is not kept, but the form can still start from it (no photo).
     if (!kept) return { available: true, result: { ...live.result, imageUrl: undefined } };

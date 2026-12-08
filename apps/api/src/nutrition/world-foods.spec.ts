@@ -1,4 +1,4 @@
-import { Budget, searchWords, usdaToResult } from './world-foods';
+import { Budget, searchWords, trustedBarcodeAnswer, usdaToResult } from './world-foods';
 
 describe('world foods (spec 050)', () => {
   it('maps a USDA food per 100 g, in milligrams, and leaves a missing nutrient absent', () => {
@@ -35,5 +35,21 @@ describe('world foods (spec 050)', () => {
     expect([budget.take(), budget.take(), budget.take()]).toEqual([true, true, false]);
     now = 60_001;
     expect(budget.take()).toBe(true);
+  });
+});
+
+describe('impossible numbers from the world database (LP-224)', () => {
+  const lentils = { code: '3560070123456', name: 'Lentilles', unit: 'g' as const, attribution: 'Source: Open Food Facts', brand: 'Marconi Brand', energyKcalPer100: 1050, proteinMgPer100: 78_000, carbMgPer100: 186_000, fatMgPer100: 0, worldId: 'abc' };
+
+  it('answers a product with 1050 kcal and 186 g carbs per 100 g without its numbers', () => {
+    const answer = trustedBarcodeAnswer(lentils);
+    expect(answer.available).toBe(true);
+    expect(answer.reason).toContain('cannot be right');
+    expect(answer.result).toEqual({ code: lentils.code, name: 'Lentilles', unit: 'g', attribution: lentils.attribution, brand: 'Marconi Brand' });
+  });
+
+  it('passes a product with believable numbers through untouched', () => {
+    const fine = { ...lentils, energyKcalPer100: 116, proteinMgPer100: 9_000, carbMgPer100: 20_000, fatMgPer100: 400 };
+    expect(trustedBarcodeAnswer(fine)).toEqual({ available: true, result: fine });
   });
 });

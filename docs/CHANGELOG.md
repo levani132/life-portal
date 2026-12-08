@@ -6,6 +6,8 @@ User-visible changes. Newest first.
 
 - Scanning a barcode that no database has yet now says "Not in the database yet" with Add it,
   instead of an error from Open Food Facts.
+- A scanned product whose database numbers cannot be right (like 1050 kcal per 100 g) is no longer
+  added as it is: the camera asks you to add it with the numbers from the packet.
 
 ## 2026-12-08: Training streak in days
 

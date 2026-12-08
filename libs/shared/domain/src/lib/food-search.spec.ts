@@ -52,3 +52,11 @@ describe('food search (LP-261)', () => {
     expect(friendlyFoodName('Hummus')).toBe('Hummus');
   });
 });
+
+describe('LP-224: the lentils with impossible numbers', () => {
+  it('are never ranked into a search', () => {
+    const bad = { name: 'Lentils', energyKcalPer100: 1050, proteinMgPer100: 78_000, carbMgPer100: 186_000, fatMgPer100: 0 };
+    expect(kcalLooksWrong(bad)).toBe(true);
+    expect(rankFoods('lentils', [bad, { name: 'Lentils, cooked', energyKcalPer100: 116, proteinMgPer100: 9_000, carbMgPer100: 20_000, fatMgPer100: 400 }]).map((food) => food.name)).toEqual(['Lentils, cooked']);
+  });
+});

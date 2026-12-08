@@ -175,7 +175,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           kind: 'missing',
           code,
           name: lookup.result?.name,
-          note: lookup.result ? `“${lookup.result.name}” has no calorie figure in the database.` : lookup.available ? undefined : lookup.reason,
+          note: lookup.result ? (lookup.reason ?? `“${lookup.result.name}” has no calorie figure in the database.`) : lookup.available ? undefined : lookup.reason,
           unanswered: !lookup.result && !lookup.available,
         });
       } catch (caught) {

@@ -309,7 +309,10 @@ for the catalogue, for Open Food Facts' live answers and (matching only) for the
   names, what people add most (`uses`), a photo, a brand.
 - **Left out:** numbers that cannot be right (`kcalLooksWrong()`: calories over 950 a 100, or far
   from 4/4/9 kcal a gram of protein, carbs and fat; looser than the form's
-  `macroEnergyMismatch()` warning), and the same name, brand and calories twice.
+  `macroEnergyMismatch()` warning), and the same name, brand and calories twice. A barcode that
+  finds such a product answers with its name only and a `reason` (`trustedBarcodeAnswer()`), so
+  the camera opens **Add it** for the packet's numbers, and `POST /foods/world/:id` refuses to
+  copy one into someone's foods (LP-224).
 - **Clean names.** `cleanBrand()` drops Open Food Facts' tags (`xx:galicia` → Galicia) and keeps
   the first of several brands, on the way in and on read for rows kept before. A USDA description
   is shown as people say it (`friendlyFoodName()`: "Potatoes, mashed, …" → "Mashed potatoes (…)");
