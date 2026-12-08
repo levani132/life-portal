@@ -27,6 +27,21 @@ export function wallpaperSrc(wallpaper: PortalWallpaper): string {
 let chromeOwner: symbol | null = null;
 
 /**
+ * LP-275: the screen marks go a frame later, and only if no screen took them meanwhile. On a tab
+ * switch the leaving screen let go before the coming one took hold, and for that moment the cards
+ * and posts showed their look without a wallpaper (owner: they flickered).
+ */
+function releaseChrome() {
+  requestAnimationFrame(() => {
+    if (chromeOwner !== null) return;
+    const root = document.documentElement;
+    delete root.dataset.wallpaper;
+    delete root.dataset.wallpaperTop;
+    window.dispatchEvent(new Event(THEME_APPLIED_EVENT));
+  });
+}
+
+/**
  * The portal's wallpaper (spec 048), fixed behind the whole screen like a phone's home screen.
  * While it is on screen the app's header turns see-through (`html[data-wallpaper]`), so on an
  * iPhone it runs under the status bar too; Android cannot draw there, so its status bar takes the
@@ -120,8 +135,7 @@ export function PortalWallpaperLayer({
         else delete root.dataset.wallpaperTop;
       } else if (chromeOwner === token) {
         chromeOwner = null;
-        delete root.dataset.wallpaper;
-        delete root.dataset.wallpaperTop;
+        releaseChrome();
       }
       window.dispatchEvent(new Event(THEME_APPLIED_EVENT));
     };
@@ -133,9 +147,7 @@ export function PortalWallpaperLayer({
       release(layer, token);
       if (chromeOwner === token) {
         chromeOwner = null;
-        delete root.dataset.wallpaper;
-        delete root.dataset.wallpaperTop;
-        window.dispatchEvent(new Event(THEME_APPLIED_EVENT));
+        releaseChrome();
       }
     };
   }, [src, top, pathname, variant, desktop]);

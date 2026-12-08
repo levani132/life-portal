@@ -1102,13 +1102,19 @@ html[data-os='android'][data-wallpaper] :is(.portal-post, .wallpaper-glass, .por
  * leaving them see-through; the header and the tab bar, which do not scroll, keep theirs. The
  * desktop browser keeps its glass.
  */
-html[data-wallpaper]:is([data-app], [data-native]) :is(.portal-post, .wallpaper-glass, .portal-glass, .home-widget, .glass, .glass-tabs) {
+/* The widgets, the portal card and the tab strips are glass with or without a wallpaper, so their
+   rule is never tied to `html[data-wallpaper]`: that mark goes and comes back on tab switches, and
+   the cards flickered to their blurred look and back with it (owner, 2026-12-08). Posts and the
+   Messages panel are glass only over a wallpaper, so theirs is. */
+html:is([data-app], [data-native]) :is(.portal-glass, .home-widget, .glass, .glass-tabs),
+html[data-wallpaper]:is([data-app], [data-native]) :is(.portal-post, .wallpaper-glass) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background-color: rgb(var(--surface-raised) / 0.88) !important;
 }
 @media (max-width: 1023px) {
-  html[data-wallpaper] :is(.portal-post, .wallpaper-glass, .portal-glass, .home-widget, .glass, .glass-tabs) {
+  html :is(.portal-glass, .home-widget, .glass, .glass-tabs),
+  html[data-wallpaper] :is(.portal-post, .wallpaper-glass) {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background-color: rgb(var(--surface-raised) / 0.88) !important;
