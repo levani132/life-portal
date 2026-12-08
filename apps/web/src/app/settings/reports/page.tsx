@@ -100,7 +100,7 @@ function Review() {
                 Found {new Date(match.foundAt).toLocaleString()}
                 {match.postId ? ` · post ${match.postId}` : ''}
               </p>
-              <ul className="mt-2 space-y-0.5 text-xs text-ink-muted">
+              <ul className="mt-2 space-y-0.5 break-all text-xs text-ink-muted">
                 {match.matches.map((detail, index) => (
                   <li key={index}>
                     {detail.source}
