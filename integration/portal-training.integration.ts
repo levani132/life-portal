@@ -50,7 +50,7 @@ describe('Training on a portal', () => {
     expect(workouts?.training?.workouts?.summary.latestRecord).toBeUndefined();
     expect(workouts?.training?.records).toBeUndefined();
     // Home's own card, without the record (records are not shared) and without its Play button.
-    expect(workouts?.card?.stats.map((stat) => stat.label)).toEqual(['Workouts', 'Time', 'Last workout']);
+    expect(workouts?.card?.stats.map((stat) => stat.label)).toEqual(['Workouts', 'Day streak', 'Last workout']);
     expect(workouts?.card?.quickAction).toBeUndefined();
     expect(workouts?.training?.level).toBeUndefined();
 

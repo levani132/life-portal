@@ -812,7 +812,8 @@ export function trainingCard(training: NonNullable<DashboardResponse['summaries'
     id: 'training',
     title: 'Training',
     // The labels fit a phone card only when short, so "this week" lives here, once.
-    subtitle: training.openSessionId ? 'this week · workout in progress' : 'this week',
+    // LP-273: the week's time sits here, so the streak gets a figure of its own.
+    subtitle: training.openSessionId ? `this week · ${time} · workout in progress` : `this week · ${time}`,
     href: '/training',
     icon: 'dumbbell',
     accent: 'orange',
@@ -824,7 +825,9 @@ export function trainingCard(training: NonNullable<DashboardResponse['summaries'
         value: training.otherWorkoutsThisWeek ? `${training.workoutsThisWeek} +${training.otherWorkoutsThisWeek}` : String(training.workoutsThisWeek),
         raw: training.workoutsThisWeek,
       },
-      { label: 'Time', value: time, raw: training.secondsThisWeek },
+      training.streak
+        ? { label: 'Day streak', value: String(training.streak.days), raw: training.streak.days, tone: training.streak.days > 0 ? 'good' : 'neutral' }
+        : { label: 'Time', value: time, raw: training.secondsThisWeek },
       third,
     ],
     quickAction: training.openSessionId

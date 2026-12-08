@@ -54,7 +54,7 @@ function fixture() {
 describe('TrainingSummaryService (spec 020 US4)', () => {
   it('is empty for someone who has never trained', async () => {
     const f = fixture();
-    expect(await f.summary.summary(ME, TODAY)).toEqual({ workoutsThisWeek: 0, secondsThisWeek: 0, weightUnit: 'kg' });
+    expect(await f.summary.summary(ME, TODAY)).toEqual({ workoutsThisWeek: 0, secondsThisWeek: 0, weightUnit: 'kg', streak: { weeks: 0, days: 0 } });
     expect(f.profileRows.docs).toHaveLength(0); // reading the unit creates no profile
   });
 

@@ -271,8 +271,8 @@ export interface TrainingSummary {
    */
   nextPlanWorkout?: NextPlanWorkout;
   /**
-   * LP-273: the training streak, from `GET /training/summary` only (the Home card's server-built
-   * figures do not need it): alive while every week has a workout; `days` is the days trained in it.
+   * LP-273: the training streak: alive while every week has a workout; `days` is the days trained
+   * in it. Home's card shows it; absent only in a portal's copy of the summary.
    */
   streak?: { weeks: number; days: number };
 }

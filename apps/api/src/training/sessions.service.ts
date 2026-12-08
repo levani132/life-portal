@@ -45,6 +45,8 @@ type SetResult = { set: WorkoutSetDto; records: RecordKind[] };
 type ExerciseRow = WorkoutExercise & { _id: unknown };
 
 const PAGE_SIZE = 20;
+/** LP-274: at most this many more workouts to finish a page's last month. */
+const MONTH_CAP = 200;
 
 /** Mongo's duplicate-key error: a retried request or a race on a unique index. */
 const isDuplicateKey = (error: unknown) =>
@@ -239,6 +241,24 @@ export class SessionsService {
       .limit(PAGE_SIZE + 1)
       .lean<SessionRow[]>();
     const page = rows.slice(0, PAGE_SIZE);
+    let more = rows.length > PAGE_SIZE;
+    // LP-274: a page ends on a month's first day, so History's calendar never shows a month half
+    // loaded (with "Older workouts" still to press, a blank day could have been a workout).
+    const oldest = page[page.length - 1];
+    if (more && oldest) {
+      const monthStart = `${oldest.day.slice(0, 7)}-01`;
+      const rest = await this.sessions
+        .find({
+          userId,
+          day: { $gte: monthStart },
+          $or: [{ day: { $lt: oldest.day } }, { day: oldest.day, startedAt: { $lt: oldest.startedAt } }],
+        })
+        .sort({ day: -1, startedAt: -1 })
+        .limit(MONTH_CAP)
+        .lean<SessionRow[]>();
+      page.push(...rest);
+      more = rest.length >= MONTH_CAP || (await this.sessions.exists({ userId, day: { $lt: monthStart } })) !== null;
+    }
     const ids = page.map((row) => String(row._id));
     const [exercises, sets] = await Promise.all([
       this.exercises
@@ -282,7 +302,7 @@ export class SessionsService {
     return {
       sessions,
       nextCursor:
-        rows.length > PAGE_SIZE && last
+        more && last
           ? encodeCursor({ day: last.day, startedAt: last.startedAt.toISOString() })
           : undefined,
     };

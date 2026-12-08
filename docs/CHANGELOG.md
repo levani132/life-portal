@@ -5,8 +5,9 @@ User-visible changes. Newest first.
 ## 2026-12-08: Training streak in days
 
 - Your training streak now counts the days you trained, and it stays alive as long as you train at
-  least once every week. It shows on the Training page, and on your portal's Training widget at
-  any width.
+  least once every week. It shows on Home's Training card (the week's time moved next to "this
+  week"), on your portal and on the Training page.
+- "Older workouts" always loads whole months, so the calendar never shows a month half filled.
 - The training calendar's coloured days are easier to see, especially in dark mode.
 
 ## 2026-12-08: Exercises named like Liftoff's

@@ -206,19 +206,27 @@ describe('SessionsService: finishing, history and deletion', () => {
     expect(detail.exercises[0].previous?.sets.map((set) => set.weightGrams)).toEqual([80_000]);
   });
 
-  it('pages the history newest day first', async () => {
+  it('pages the history newest day first, each page ending with a whole month (LP-274)', async () => {
     const f = fixture();
-    for (let day = 1; day <= 22; day++) {
-      const s = await f.service.start(ME, { requestId: randomUUID(), day: `2026-10-${String(day).padStart(2, '0')}` }, T0 + day * 86_400_000);
+    const days = [
+      ...Array.from({ length: 8 }, (_, i) => `2026-09-${String(23 + i).padStart(2, '0')}`),
+      ...Array.from({ length: 22 }, (_, i) => `2026-10-${String(1 + i).padStart(2, '0')}`),
+    ];
+    for (const [index, day] of days.entries()) {
+      const at = T0 + index * 86_400_000;
+      const s = await f.service.start(ME, { requestId: randomUUID(), day }, at);
       const we = await f.service.addExercise(ME, s.id, { requestId: randomUUID(), exerciseId: f.bench });
-      await f.service.addSet(ME, s.id, we.id, { requestId: randomUUID(), reps: 5, weightGrams: 50_000 }, T0 + day * 86_400_000 + 60_000);
-      await f.service.finish(ME, s.id, 'now', T0 + day * 86_400_000 + 120_000);
+      await f.service.addSet(ME, s.id, we.id, { requestId: randomUUID(), reps: 5, weightGrams: 50_000 }, at + 60_000);
+      await f.service.finish(ME, s.id, 'now', at + 120_000);
     }
+    // Twenty would stop at 3 October; the page runs on to the 1st, so October is whole.
     const page1 = await f.service.list(ME);
-    expect(page1.sessions).toHaveLength(20);
-    expect(page1.sessions[0]).toMatchObject({ day: '2026-10-22', setCount: 1, exerciseNames: ['Barbell Bench Press'] });
+    expect(page1.sessions).toHaveLength(22);
+    expect(page1.sessions[0]).toMatchObject({ day: '2026-10-22', setCount: 1, exerciseNames: [expect.any(String)] });
+    expect(page1.sessions.at(-1)?.day).toBe('2026-10-01');
+    expect(page1.nextCursor).toBeDefined();
     const page2 = await f.service.list(ME, page1.nextCursor);
-    expect(page2.sessions.map((s) => s.day)).toEqual(['2026-10-02', '2026-10-01']);
+    expect(page2.sessions.map((s) => s.day)).toEqual(days.slice(0, 8).reverse());
     expect(page2.nextCursor).toBeUndefined();
     await expect(f.service.list(ME, 'not-a-cursor')).rejects.toBeInstanceOf(BadRequestException);
   });

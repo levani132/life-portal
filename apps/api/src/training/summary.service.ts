@@ -8,6 +8,7 @@ import {
   mergeExternalWorkouts,
   recordEntryFor,
   sessionDurationSeconds,
+  trainingStreak,
   weekSummary,
   weekdayOf,
 } from '@life-portal/shared-domain';
@@ -15,7 +16,7 @@ import { ExternalWorkoutRow } from './external-workouts';
 import { PlansService } from './plans.service';
 import { TrainingProfileService } from './profile.service';
 import { ProgressService } from './progress.service';
-import { WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
+import { NOT_IMPORTED, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
 
 type SessionRow = WorkoutSession & { _id: unknown };
 type ExerciseRow = WorkoutExercise & { _id: unknown };
@@ -27,6 +28,9 @@ type SetRow = WorkoutSet & { _id: unknown };
  * All derived on read; the arithmetic is `weekSummary` in the domain lib. `today` is the
  * person's day, sent by the browser like every dashboard read.
  */
+/** How far back the streak looks: two years of weeks. */
+const STREAK_DAYS = 7 * 104;
+
 @Injectable()
 export class TrainingSummaryService {
   constructor(
@@ -39,6 +43,19 @@ export class TrainingSummaryService {
     /** LP-153: other apps' workouts, counted beside ours. */
     @Optional() @InjectModel(ExternalWorkoutRow.name) private readonly external?: Model<ExternalWorkoutRow>,
   ) {}
+
+  /**
+   * LP-273: the training streak (`trainingStreak`): finished workouts of the last two years, never
+   * imported ones, and other apps' workouts (LP-153). The same figure the portal shows.
+   */
+  async streak(userId: string, today: string): Promise<{ weeks: number; days: number }> {
+    const since = addDays(today, -STREAK_DAYS);
+    const [ours, theirs] = await Promise.all([
+      this.sessions.find({ userId, status: 'finished', day: { $gte: since, $lte: today }, ...NOT_IMPORTED }).select('day').lean<{ day: string }[]>(),
+      this.external ? this.external.find({ userId, day: { $gte: since, $lte: today } }).select('day').lean<{ day: string }[]>() : [],
+    ]);
+    return trainingStreak([...ours, ...theirs].map((row) => row.day), today);
+  }
 
   /** LP-153: other apps' workouts this week that are not one of ours (merged ones count as ours). */
   private async otherThisWeek(userId: string, today: string, ours: SessionRow[]): Promise<number> {
@@ -103,10 +120,11 @@ export class TrainingSummaryService {
       this.recentRecords(userId, exerciseRows, since, today),
       open ? undefined : this.plans?.nextUp(userId, today),
     ]);
-    const other = await this.otherThisWeek(userId, today, recent);
+    const [other, streak] = await Promise.all([this.otherThisWeek(userId, today, recent), this.streak(userId, today)]);
     return {
       ...weekSummary({ sessions, records, today }),
       ...(other ? { otherWorkoutsThisWeek: other } : {}),
+      streak,
       weightUnit: profile.weightUnit,
       ...(nextPlanWorkout ? { nextPlanWorkout } : {}),
     };

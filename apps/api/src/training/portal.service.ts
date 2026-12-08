@@ -67,7 +67,7 @@ export class TrainingPortalService {
     return (await this.streak(userId, today)).weeks;
   }
 
-  /** LP-273: the training streak, weeks and days trained in it, for Training's own page. */
+  /** LP-273: the training streak, weeks and days trained in it. */
   async streak(userId: string, today: string): Promise<TrainingStreak> {
     const rows = await this.sessions
       .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today }, ...NOT_IMPORTED })

@@ -1203,10 +1203,15 @@ week has at least one finished workout (rest days never break it, and a week wit
 *this* week does not break it until it is over), and its number is the **days trained** in those
 weeks, each day once: `trainingStreak(days, today) → {weeks, days}` (`trainingWeekStreak()` is its
 `weeks`, still used by the phone widgets and the consistency badge). Imported workouts are left
-out (`NOT_IMPORTED`), as everywhere a portal shows; other apps' workouts (LP-153) count. Shown as
-"Day streak" on the portal's Training widget (second figure, so a two-wide widget shows it), in
-its folder ("12 days trained, 5 weeks in a row") and on Training's own hero, from
-`GET /training/summary`'s `streak`. **Body weight never appears**: a record resting on a weigh-in
+out (`NOT_IMPORTED`), as everywhere a portal shows; other apps' workouts (LP-153) count. `TrainingSummary.streak`
+(`TrainingSummaryService.streak()`) carries it, so it is on **Home's Training card** (`trainingCard`:
+"Day streak" is the second figure and the week's time moves into the subtitle, "this week · 1 h
+30 min"; the phone widgets show the same card), on a portal's copy of that card, on a visitor's
+Training widget and folder ("12 days trained, 5 weeks in a row") and on Training's own hero.
+
+**History pages end on a whole month (LP-274).** `GET /training/sessions` returns 20 workouts and
+then the rest of the oldest one's month (at most 200 more), so the calendar view never shows a
+month half loaded; `nextCursor` is set only while older workouts exist. **Body weight never appears**: a record resting on a weigh-in
 is left out and a rank is only its tier. Web: Privacy and sharing → "Training on your portal";
 the portal's Training widget and its folder (`portal-grid.tsx`), which renders Training's own
 `TrainingHeroView` and `HistoryRow` (`components/training/history-row.tsx`) read only, and the
