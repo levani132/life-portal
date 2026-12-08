@@ -52,7 +52,8 @@ Token-authenticated and public routes have no session user and are untouched.
 the library. `AccessService.forUser()` answers it for any account of kind `page`, whatever the
 owner's switches say, and answers nothing-on for a suspended page. `GET /portal` answers a page
 with no modules, no widgets and setup complete, and stores nothing. A page's posts are public or
-unshared: the `friends` audience is refused (`PAGE_AUDIENCE`). A page cannot be anyone's friend
+unshared: the `friends` audience is refused (`PAGE_AUDIENCE`), and neither the composer nor a
+post's audience control offers it while acting as a page (LP-238). A page cannot be anyone's friend
 (`NOT_A_PERSON`).
 
 ## Routes

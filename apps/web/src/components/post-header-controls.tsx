@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { revalidate } from '../lib/hooks';
 import { chooseNativeAction, nativeActionsAvailable } from '../lib/native-chrome';
 import { postTimeLabel } from '../lib/post-time';
+import { actingPageId } from '../lib/identity';
 
 export function PostRelativeTime({ date }: { date: string }) {
   const [now, setNow] = useState(Date.now);
@@ -62,6 +63,7 @@ export function PostAudienceControl({
   useEffect(() => {
     setValue(audience);
   }, [audience]);
+  const page = !!actingPageId();
   const shown = link && value === 'private' ? LINK_ONLY : audiences[value];
   const Icon = shown.icon;
   if (!isOwner)
@@ -113,7 +115,10 @@ export function PostAudienceControl({
           }}
         >
           {link && value === 'private' && <option value="link">{LINK_ONLY.label}</option>}
-          {Object.entries(audiences).map(([key, option]) => (
+          {Object.entries(audiences)
+            // LP-238: a page has followers, not friends (spec 040); the API refuses it too.
+            .filter(([key]) => key !== 'friends' || !page || value === 'friends')
+            .map(([key, option]) => (
             <option key={key} value={key}>
               {option.label}
             </option>

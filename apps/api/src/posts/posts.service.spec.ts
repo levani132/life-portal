@@ -238,6 +238,18 @@ it('updates only the audience and only for the post owner', async () => {
   ).rejects.toThrow(NotFoundException);
 });
 
+it('refuses Friends for a page, on a post it already has too (LP-238, spec 040)', async () => {
+  const f = fixture();
+  const id = String(f.row._id);
+  f.access.forUser.mockResolvedValue({ page: true, access: { social: true, nutrition: true, foodPosts: true } });
+  f.posts.updateOne.mockResolvedValue({ matchedCount: 1 });
+  await expect(f.service.updateAudience('page', id, 'friends')).rejects.toThrow(BadRequestException);
+  expect(f.posts.updateOne).not.toHaveBeenCalled();
+  await f.service.updateAudience('page', id, 'public');
+  await f.service.updateAudience('page', id, 'private');
+  expect(f.posts.updateOne).toHaveBeenCalledTimes(2);
+});
+
 describe('posts without food (spec 014)', () => {
   const textOnly = {
     requestId: 'text-request',

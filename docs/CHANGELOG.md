@@ -21,6 +21,7 @@ User-visible changes. Newest first.
   "1 reps" (a plan's workouts, History's weeks, the workout's planned sets, shared workouts).
 - The header's "LifePortal" now reads over a dark wallpaper in light mode (and a light one in
   dark mode): it takes the light or dark tone that stands out against the top of the picture.
+- A page's post no longer offers "Friends" in its audience control, which the page could not choose.
 
 ## 2026-12-08: Training streak in days
 
