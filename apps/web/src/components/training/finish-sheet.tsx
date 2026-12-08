@@ -13,6 +13,7 @@ import { todayLocal } from '../../lib/local-day';
 import { useApi } from '../../lib/hooks';
 import { formatDuration, formatWeight, useTrainingProfile, useWorkoutDay } from '../../lib/training';
 import { trainingWrites } from '../../lib/training-offline';
+import { sessionPlannedSets } from '../../lib/training-workout';
 import { weighInField, weighInWrite } from '../../lib/finish-weigh-in';
 
 export const RECENT_WEIGH_INS_KEY = '/training/weigh-ins/recent';
@@ -79,7 +80,8 @@ export function FinishSheet({
   const planned = weighInWrite(field, enteredGrams, save);
 
   const totals = workoutTotals({ ...session, durationSeconds: elapsedSeconds });
-  const unlogged = session.exercises.reduce((sum, exercise) => sum + (exercise.skipped ? 0 : exercise.openTargets.length), 0);
+  // LP-232: the same count as the workout's "x of y planned sets" (the rows, not the plan's targets).
+  const unlogged = sessionPlannedSets(session).open;
 
   const confirm = async () => {
     setBusy(true);

@@ -15,6 +15,8 @@ User-visible changes. Newest first.
   this plan?" first, as Back does, instead of throwing the changes away.
 - Reloading the plan editor (or opening its address) opens the editor again, not the Workout
   section.
+- A workout's "x of 8 planned sets" and the finish sheet's "planned sets are not logged" now count
+  the same sets: the rows the workout has.
 
 ## 2026-12-08: Training streak in days
 

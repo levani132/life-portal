@@ -170,8 +170,9 @@ the `{userId, 'plan.planId', day}` index.
   draft's `extra`). Adding a fourth set to a three-set exercise makes it a four-set exercise: it
   stays current, and its chip reads 3/4, until the fourth is ticked; an exercise added with three
   rows reads 0/3 and is done at three. Whatever shows this re-reads when a draft changes
-  (`useDraftsVersion`); the header's "of N planned sets" is the sum of `setGoal`, and
-  `openTargets` still counts the plan's targets.
+  (`useDraftsVersion`); the header's "x of N planned sets" and the finish sheet's "N planned sets
+  are not logged" are one count, `plannedSetCount` (domain) over `setGoal` (LP-232).
+  `openTargets` still counts the plan's targets, for the API alone.
 - **Open rows are kept on the device until the workout ends (issue #32)**,
   `lib/training-drafts.ts`: per workout (`training:draft:<sessionId>` in the training cache, plus
   memory), per workout exercise, the typed fields by row position and `extra` (rows added minus

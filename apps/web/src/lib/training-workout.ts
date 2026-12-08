@@ -2,7 +2,7 @@
 
 import { extraRows } from './training-drafts';
 import { useSyncExternalStore } from 'react';
-import { restAfter, startingRowCount, supersetRuns, workoutFocus, type FocusExercise, type SupersetPlace } from '@life-portal/shared-domain';
+import { plannedSetCount, restAfter, startingRowCount, supersetRuns, workoutFocus, type FocusExercise, type SupersetPlace } from '@life-portal/shared-domain';
 import type { PlanDetail, PlanInput, SessionDetail, SessionExercise } from '@life-portal/shared-types';
 
 /**
@@ -34,6 +34,15 @@ export interface SessionFocus {
  */
 export const setGoal = (exercise: SessionExercise): number =>
   Math.max(0, startingRowCount(exercise.previous?.sets, exercise.planned?.targets) + extraRows(exercise.sessionId, exercise.id));
+
+/**
+ * LP-232: planned sets done and still open in a workout, the one count the progress bar and the
+ * finish sheet both show. Like `setGoal`, re-render on `useDraftsVersion()`.
+ */
+export const sessionPlannedSets = (session: Pick<SessionDetail, 'exercises'>) =>
+  plannedSetCount(
+    session.exercises.map((exercise) => ({ skipped: exercise.skipped, targetCount: setGoal(exercise), logged: exercise.sets.length })),
+  );
 
 /** The rest an exercise asks for: chosen in this workout, else the plan's. Absent: the default. */
 export const exerciseRest = (exercise: SessionExercise): number | undefined =>

@@ -109,6 +109,32 @@ export interface FocusExercise {
   restSeconds?: number;
 }
 
+export interface PlannedSetCount {
+  /** Sets the workout asks for: each exercise's rows, skipped exercises left out. */
+  total: number;
+  /** Of those, the ones logged; sets beyond an exercise's rows do not count twice. */
+  done: number;
+  /** Still to log: `total - done`. */
+  open: number;
+}
+
+/**
+ * LP-232: the one count of planned sets, shared by the workout's progress bar and the finish
+ * sheet's "N planned sets are not logged". The planned sets are the rows each exercise has
+ * (`targetCount`: last time's count, else the plan's, plus rows added), not the plan's targets.
+ */
+export function plannedSetCount(exercises: readonly Pick<FocusExercise, 'skipped' | 'targetCount' | 'logged'>[]): PlannedSetCount {
+  let total = 0;
+  let done = 0;
+  for (const exercise of exercises) {
+    if (exercise.skipped) continue;
+    const goal = Math.max(0, exercise.targetCount);
+    total += goal;
+    done += Math.min(Math.max(0, exercise.logged), goal);
+  }
+  return { total, done, open: total - done };
+}
+
 export interface WorkoutFocus {
   /** Done: every planned set logged, or, with no plan, logged and moved on from. */
   doneIds: Set<string>;

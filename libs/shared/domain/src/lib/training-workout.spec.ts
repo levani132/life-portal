@@ -1,6 +1,7 @@
 import {
   isSupersetKey,
   linkWithNext,
+  plannedSetCount,
   restAfter,
   supersetRuns,
   unlinkFromNext,
@@ -164,5 +165,26 @@ describe('restAfter', () => {
   it("is the exercise's own rest, else the default", () => {
     expect(restAfter(list, 'c', 'c', 90)).toBe(60);
     expect(restAfter(list, 'd', 'd', 90)).toBe(90);
+  });
+});
+
+describe('plannedSetCount (LP-232)', () => {
+  it('counts the rows the workout started with, not the plan, for the bar and the finish sheet alike', () => {
+    // A 4 × 3 plan done last time as 3 + 1 + 3 + 1: the workout has 8 rows, one set logged.
+    const count = plannedSetCount([
+      ex('a', { targetCount: 3, logged: 1 }),
+      ex('b', { targetCount: 1 }),
+      ex('c', { targetCount: 3 }),
+      ex('d', { targetCount: 1 }),
+    ]);
+    expect(count).toEqual({ total: 8, done: 1, open: 7 });
+  });
+
+  it('leaves skipped exercises out and never lets extra sets overfill', () => {
+    const count = plannedSetCount([
+      ex('a', { targetCount: 2, logged: 4 }),
+      ex('b', { targetCount: 3, logged: 1, skipped: true }),
+    ]);
+    expect(count).toEqual({ total: 2, done: 2, open: 0 });
   });
 });

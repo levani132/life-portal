@@ -68,7 +68,7 @@ import { SuggestedPlans } from './plan-suggestions';
 import { GROUP_STYLES, exerciseGroup, usePlanStyle } from '../../lib/training-colors';
 import { RestTimer } from './rest-timer';
 import { RestEditor } from './rest-editor';
-import { exerciseRest, sessionFocus, setGoal } from '../../lib/training-workout';
+import { exerciseRest, sessionFocus, sessionPlannedSets, setGoal } from '../../lib/training-workout';
 import { useDraftsVersion } from '../../lib/training-drafts';
 import { SetForm, type SetFormValue } from './set-row';
 import { SetTable } from './set-table';
@@ -280,10 +280,8 @@ export function WorkoutSession({
 
   // Sets done over sets planned (spec 024): the planned sets are the rows each exercise has
   // (`setGoal`), so a row added is a set planned. Skipped exercises are left out, and sets beyond
-  // the rows do not overfill the bar.
-  const planned = session.exercises.filter((exercise) => !exercise.skipped);
-  const plannedTotal = planned.reduce((sum, exercise) => sum + setGoal(exercise), 0);
-  const plannedDone = planned.reduce((sum, exercise) => sum + Math.min(exercise.sets.length, setGoal(exercise)), 0);
+  // the rows do not overfill the bar. The finish sheet counts the same way (LP-232).
+  const { total: plannedTotal, done: plannedDone } = sessionPlannedSets(session);
   const setCount = session.exercises.reduce((sum, exercise) => sum + exercise.sets.length, 0);
 
   return (
