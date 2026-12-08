@@ -182,6 +182,10 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   (`none` on the tab bar, `back` on "Back to messages") or `setScreenNav()` for native buttons.
   A back arrow must call `goBack()`, not `router.back()`: React finishes a `popstate`
   synchronously and never animates it.
+- **Cards on a phone have no backdrop blur** (LP-275, owner, 2026-12-08): a dense surface at 88%,
+  as on Android; only the header and the tab bar are glass there, and the desktop browser keeps its
+  glass. iOS's WebKit kept dropping the cards' blur and they flickered see-through. Don't add a
+  `backdrop-filter` to anything that scrolls on a phone.
 - **Never put a transform, opacity below 1 or a filter on an ancestor of a glass card** (LP-271).
   iOS looks for what a `backdrop-filter` blurs only up to the nearest such ancestor, so the card
   turns see-through over the wallpaper. Pull-to-refresh moves the page with `top`, and a widget's

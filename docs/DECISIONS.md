@@ -4222,3 +4222,16 @@ Owner's decisions, after weighing the risks:
   not end-to-end encrypted. Behind `PHOTODNA_CHATS`, off until a lawyer confirms scanning private
   messages for people in the EU (the ePrivacy derogation for voluntary CSAM detection).
 
+
+## Phone cards have no blur (LP-275, owner, 2026-12-08)
+
+Over a wallpaper on an iPhone, the glass cards (widgets, the portal card, posts, the Messages panel)
+kept losing their backdrop blur for seconds: after a tab switch, when a screen slid in, while the
+page was pulled. They showed the picture sharp through a half-transparent fill. Several workarounds
+(LP-271: no transformed ancestors, redrawing the blur after each switch) made it rarer but never
+gone; it is a WebKit bug we cannot fix. The owner tried cards without blur and kept them: on a
+phone (the app, or a browser under 1024 px) they are `surface-raised` at 88%, as on Android since
+LP-148. The header and the tab bar keep their blur, since they do not scroll; the desktop browser
+keeps its glass. The rule for widgets, the portal card and tab strips does not depend on
+`html[data-wallpaper]`, because that mark is replaced on tab switches and the cards flickered with
+it; the mark itself is released a frame late (`releaseChrome()`).

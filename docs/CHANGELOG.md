@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   least once every week. It shows on Home's Training card (the week's time moved next to "this
   week"), on your portal and on the Training page.
 - "Older workouts" always loads whole months, so the calendar never shows a month half filled.
+- On a phone, cards are now solid instead of see-through glass, so they no longer flicker over your
+  wallpaper. The top bar and the tab bar stay glass.
 - The training calendar's coloured days are easier to see, especially in dark mode.
 
 ## 2026-12-08: Exercises named like Liftoff's

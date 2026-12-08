@@ -1097,10 +1097,11 @@ html[data-os='android'][data-wallpaper] :is(.portal-post, .wallpaper-glass, .por
 }
 
 /*
- * LP-275 (owner, 2026-12-08, on trial): on a phone every card over a wallpaper is the same dense
- * surface as on Android, without a blur. iOS's WebKit kept dropping the cards' blur (see LP-271),
- * leaving them see-through; the header and the tab bar, which do not scroll, keep theirs. The
- * desktop browser keeps its glass.
+ * LP-275 (owner, 2026-12-08, kept after trying it): on a phone, cards are a dense surface without a
+ * blur, as on Android. iOS's WebKit kept dropping the cards' blur (LP-271), leaving them
+ * see-through for seconds; the owner prefers steady cards to glass that flickers. The header and
+ * the tab bar, which do not scroll, keep theirs; the desktop browser keeps its glass. Don't bring
+ * a backdrop blur back to a phone's cards. See docs/DECISIONS.md.
  */
 /* The widgets, the portal card and the tab strips are glass with or without a wallpaper, so their
    rule is never tied to `html[data-wallpaper]`: that mark goes and comes back on tab switches, and
