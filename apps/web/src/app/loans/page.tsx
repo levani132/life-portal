@@ -488,7 +488,7 @@ function Scenarios({
                         <span className="ml-2 text-xs text-ink-faint">
                           {relativeDays(today, scenario.payoffDate)}
                           {scenario.monthsToPayoff != null &&
-                            ` · ${scenario.monthsToPayoff} months`}
+                            ` · ${scenario.monthsToPayoff} ${scenario.monthsToPayoff === 1 ? 'month' : 'months'}`}
                         </span>
                       </>
                     ) : (

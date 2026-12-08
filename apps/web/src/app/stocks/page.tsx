@@ -309,7 +309,7 @@ function PositionPanel({
                 </Chip>
               </p>
               <p className="mt-0.5 text-xs text-ink-faint">
-                over {position.suggestedTarget.horizonMonths} months · tap to see the maths
+                over {position.suggestedTarget.horizonMonths} {position.suggestedTarget.horizonMonths === 1 ? 'month' : 'months'} · tap to see the maths
               </p>
             </div>
             <span className="text-xs text-ink-faint">{showMaths ? '▲' : '▼'}</span>

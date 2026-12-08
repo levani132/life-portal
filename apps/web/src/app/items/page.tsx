@@ -112,12 +112,12 @@ function Items() {
         <Tile
           label="Already sold"
           value={formatCents(summary.realisedProceedsCents, summary.currency)}
-          hint={`${summary.soldCount} items`}
+          hint={`${summary.soldCount} ${summary.soldCount === 1 ? 'item' : 'items'}`}
         />
       </div>
 
       <div className="space-y-5">
-        <Panel title="Still to sell" description={`${open.length} items`}>
+        <Panel title="Still to sell" description={`${open.length} ${open.length === 1 ? 'item' : 'items'}`}>
           {open.length === 0 ? (
             <EmptyState
               message="Nothing waiting to be sold."
