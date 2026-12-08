@@ -249,7 +249,7 @@ function Card({ task, epic, onOpen }: { task: TeamTaskSummary; epic?: string; on
  * one is a link to its run or deploy, and CI opens into one chip per workflow (LP-174); on a
  * board card (inside the card's own button) they are labels only.
  */
-function CommitBadges({ commit, small = false }: { commit: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api' | 'checks' | 'webUrl' | 'apiUrl'>; small?: boolean }) {
+function CommitBadges({ commit, small = false, row = false }: { commit: Pick<TeamTaskCommit, 'sha' | 'ci' | 'web' | 'api' | 'checks' | 'webUrl' | 'apiUrl'>; small?: boolean; row?: boolean }) {
   const tone = (state: string, good: string[], bad: string[]) =>
     good.includes(state) ? 'bg-success-solid/15 text-success' : bad.includes(state) ? 'bg-danger-solid/15 text-danger' : 'bg-warning-solid/15 text-warning';
   const part = (label: string, state: string | undefined, good: string[], bad: string[], url?: string, title?: string) => {
@@ -269,7 +269,14 @@ function CommitBadges({ commit, small = false }: { commit: Pick<TeamTaskCommit, 
   const checks = commit.checks ?? [];
   const failing = checks.filter((check) => check.state === 'failure').map((check) => check.name);
   return (
-    <span className={clsx('ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1', small ? 'text-[10px]' : 'text-[11px]')}>
+    <span
+      className={clsx(
+        'flex flex-wrap items-center gap-1',
+        // LP-222: in the sheet's Work list the chips take their own line on a phone, under the message.
+        row ? 'min-w-0 flex-1 justify-start desk:ml-auto desk:flex-none desk:shrink-0 desk:justify-end' : 'ml-auto shrink-0 justify-end',
+        small ? 'text-[10px]' : 'text-[11px]',
+      )}
+    >
       {!small && <span className="font-mono text-ink-faint">{commit.sha.slice(0, 7)}</span>}
       {small || !checks.length
         ? part('CI', commit.ci, ['success'], ['failure'], undefined, failing.length ? `CI failed: ${failing.join(', ')}` : undefined)
@@ -427,14 +434,14 @@ function TaskSheet({ taskRef, board, onClose, onOpen }: { taskRef: string; board
             ) : (
               <ul className="divide-y divide-border">
                 {data.commits.map((commit) => (
-                  <li key={commit.sha} className="flex items-start gap-2 py-2 text-sm">
-                    <span className="min-w-0 flex-1">
+                  <li key={commit.sha} className="flex flex-wrap items-start gap-x-2 gap-y-1 py-2 text-sm desk:flex-nowrap">
+                    <span className="min-w-0 basis-full desk:basis-auto desk:flex-1">
                       <span className="block truncate">{commit.message.split('\n')[0] || commit.sha}</span>
                       <span className="text-xs text-ink-faint">{new Date(commit.at).toLocaleString()}</span>
                     </span>
-                    <CommitBadges commit={commit} />
+                    <CommitBadges commit={commit} row />
                     {commit.url && (
-                      <a href={commit.url} target="_blank" rel="noreferrer" aria-label="Open the commit" className="text-ink-faint">
+                      <a href={commit.url} target="_blank" rel="noreferrer" aria-label="Open the commit" className="shrink-0 text-ink-faint">
                         <ExternalLink size={14} />
                       </a>
                     )}

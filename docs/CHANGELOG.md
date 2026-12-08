@@ -30,6 +30,8 @@ User-visible changes. Newest first.
   its name, dates and when it was last used.
 - The team board refuses to make two tasks wait for each other (directly or through a chain of
   tasks), which would have left them both blocked for good.
+- On a phone, a task's commits show their message on its own line with the CI and deploy chips
+  underneath, instead of squeezing the message to one letter.
 
 ## 2026-12-08: Training streak in days
 
