@@ -1097,11 +1097,31 @@ html[data-os='android'][data-wallpaper] :is(.portal-post, .wallpaper-glass, .por
 }
 
 /*
+ * LP-275 (owner, 2026-12-08, on trial): on a phone every card over a wallpaper is the same dense
+ * surface as on Android, without a blur. iOS's WebKit kept dropping the cards' blur (see LP-271),
+ * leaving them see-through; the header and the tab bar, which do not scroll, keep theirs. The
+ * desktop browser keeps its glass.
+ */
+html[data-wallpaper]:is([data-app], [data-native]) :is(.portal-post, .wallpaper-glass, .portal-glass, .home-widget, .glass, .glass-tabs) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: rgb(var(--surface-raised) / 0.88) !important;
+}
+@media (max-width: 1023px) {
+  html[data-wallpaper] :is(.portal-post, .wallpaper-glass, .portal-glass, .home-widget, .glass, .glass-tabs) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: rgb(var(--surface-raised) / 0.88) !important;
+  }
+}
+
+/*
  * LP-271: for two frames after a tab switch or a screen slide (`lib/glass-reset.ts`) nothing has a
  * backdrop blur, so iOS's WebKit draws each one afresh. Without it a screen coming back showed its
  * cards see-through over the wallpaper for seconds.
  */
-html[data-glass-reset] * {
+/* The screen's own content only: the header and the tab bar keep their blur throughout. */
+html[data-glass-reset] :is([data-tab-panel], [data-kb-frame]) * {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
