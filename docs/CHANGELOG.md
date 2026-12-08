@@ -24,6 +24,8 @@ User-visible changes. Newest first.
 - A page's post no longer offers "Friends" in its audience control, which the page could not choose.
 - A comment's "N replies" no longer counts replies from someone you blocked (or who blocked you),
   which were hidden anyway.
+- An address that does not exist now shows "This page does not exist" in the app's own light or
+  dark look, with Back to Home, instead of a white "404" screen.
 
 ## 2026-12-08: Training streak in days
 
