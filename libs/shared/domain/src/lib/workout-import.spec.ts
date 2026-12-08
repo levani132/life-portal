@@ -26,6 +26,13 @@ describe('reading a workout export (spec 060)', () => {
     expect(upper).toMatchObject({ name: 'Upper', exercises: [{ name: 'Bench Press', sets: [{ reps: 10, weightGrams: 40_000 }] }] });
   });
 
+  it('reads a timer left running as an unknown length, not as a 51-hour workout (LP-272)', () => {
+    const forgot = LIFTOFF.replace(/00 hours 50 minutes 00 seconds/g, '51 hours 01 minutes 28 seconds');
+    const [legs, upper] = parseWorkoutFile(forgot).workouts;
+    expect(legs.durationSeconds).toBe(3930);
+    expect(upper.durationSeconds).toBeUndefined();
+  });
+
   it('takes a unit the person chose over the detected one', () => {
     expect(parseWorkoutFile(LIFTOFF, 'kg').workouts[0].exercises[0].sets[1].weightGrams).toBe(132_277);
   });

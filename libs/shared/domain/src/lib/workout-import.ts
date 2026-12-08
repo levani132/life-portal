@@ -44,6 +44,11 @@ export interface ParsedWorkoutFile {
 }
 
 const GRAMS_PER_POUND = 453.59237;
+/**
+ * LP-272: a workout said to be longer than this had its timer left running; its length is read as
+ * unknown (the server then gives it an hour) rather than refusing the whole file.
+ */
+export const MAX_IMPORTED_WORKOUT_SECONDS = 5 * 3600;
 const METRES_PER_MILE = 1609.344;
 
 /** CSV (or tab-separated) rows: quotes, doubled quotes, a byte-order mark and CRLF line ends. */
@@ -179,6 +184,8 @@ export function parseWorkoutFile(text: string, unit?: ImportWeightUnit): ParsedW
         const end = normaliseStart(get(row, 'end_time') ?? '');
         if (end) durationSeconds = positive(Math.round((Date.parse(end.replace(' ', 'T') + 'Z') - Date.parse(start.replace(' ', 'T') + 'Z')) / 1000));
       } else durationSeconds = parseDurationText(get(row, 'duration'));
+      // A timer left running (Liftoff wrote 51 hours) says nothing about the workout (LP-272).
+      if (durationSeconds && durationSeconds > MAX_IMPORTED_WORKOUT_SECONDS) durationSeconds = undefined;
       workout = { start, day: start.slice(0, 10), ...(name ? { name: name.slice(0, 80) } : {}), ...(durationSeconds ? { durationSeconds } : {}), exercises: [] };
       workouts.set(start, workout);
     }

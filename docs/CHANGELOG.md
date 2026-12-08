@@ -11,6 +11,7 @@ User-visible changes. Newest first.
 - Common exercises carry the names Liftoff uses too: Bench Press, Squat, Chest Press, Dips, Lat
   Pulldown, Hammer Curl, Seated Cable Row, Tricep Rope Pushdown and more.
 - Assisted Pull Ups import as pull-ups with assistance, not as added weight.
+- A workout whose timer was left running (days long) no longer stops the whole import.
 - Over a wallpaper, cards no longer turn see-through for a moment while you pull the page or touch
   a widget to scroll.
 - For the developer: Menu → Exercise names renames a shared exercise by hand.

@@ -1247,6 +1247,9 @@ and Hevy exports; the file is read on the device by `parseWorkoutFile()` and nev
 - **Parsing** (`libs/shared/domain/src/lib/workout-import.ts`, tested): columns by name; a weight
   without a unit is read in the unit in which most weights are round (Liftoff writes kilograms
   converted to pounds); sets with nothing done are dropped; timed sets keep their seconds.
+  A workout longer than `MAX_IMPORTED_WORKOUT_SECONDS` (5 hours) had its timer left running
+  (Liftoff wrote 51 hours); its length is read as unknown, so the server gives it an hour,
+  rather than the whole import being refused (LP-272).
 - **Matching** (`exerciseNameScore`, `rankImportMatches`): words in common with plurals and
   spellings evened out, extra words cost, other equipment costs most, a bare lift is the barbell
   one; below 0.72 nothing is offered and the name is kept as the person's own exercise
