@@ -28,6 +28,8 @@ User-visible changes. Newest first.
   dark look, with Back to Home, instead of a white "404" screen.
 - The bank-message tokens page no longer receives each token's stored hash from the server: only
   its name, dates and when it was last used.
+- The team board refuses to make two tasks wait for each other (directly or through a chain of
+  tasks), which would have left them both blocked for good.
 
 ## 2026-12-08: Training streak in days
 

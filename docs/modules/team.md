@@ -25,7 +25,9 @@ Numbers, themes and Team integrations stay the developer's.
   the same change gives a status. When the blocker is done (moved, edited or created done) or
   deleted, every task waiting for it loses the link, the blocked ones go back to To do, and each
   gets a comment saying what freed it. The connector's `create_team_task`/`update_team_task` take
-  `blockedBy` (a ref, or `none`).
+  `blockedBy` (a ref, or `none`). A task cannot wait for itself, nor for a task that already waits
+  for it, directly or through a chain (A → B → C → A): the link is refused with a 400
+  (`closesLoop()`, `team/blocked-by.ts`; LP-219), since neither could ever free the other.
 - `context` on a bug: path, viewport, theme, user agent, installed or not. Nothing from the account.
 - On an empty board the epics and 30 test tasks (`team/team-seed.ts`) are created, at boot and on
   the first board read (single-flight), as status `toTest`, kind `test`.

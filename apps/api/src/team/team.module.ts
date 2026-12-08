@@ -53,6 +53,7 @@ import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { SEED_EPICS, SEED_TESTS } from './team-seed';
+import { closesLoop } from './blocked-by';
 
 /**
  * Spec 049: the team's board. Only the developer and accounts in the `team` group reach any of
@@ -366,6 +367,9 @@ export class TeamService implements OnModuleInit {
     if (input.kind !== undefined) set['kind'] = input.kind;
     if (input.priority !== undefined) set['priority'] = input.priority;
     if (input.blockedById === String(row._id)) throw new BadRequestException('A task cannot wait for itself.');
+    if (input.blockedById && (await closesLoop(String(row._id), input.blockedById, (id) => this.waitsFor(id)))) {
+      throw new BadRequestException('That task already waits for this one, so they would wait for each other.');
+    }
     if (input.blockedById === null) unset['blockedById'] = 1;
     else if (input.blockedById !== undefined) set['blockedById'] = input.blockedById;
     // Naming what it waits for blocks it, unless the same change says where it goes.
@@ -452,6 +456,11 @@ export class TeamService implements OnModuleInit {
     await this.release(String(row._id));
     await this.tasks.deleteOne({ _id: row._id });
     return { deleted: true };
+  }
+
+  private async waitsFor(id: string): Promise<string | undefined> {
+    const row = await this.tasks.findById(id).select('blockedById').lean();
+    return row?.blockedById ?? undefined;
   }
 
   private async checkRefs(input: TaskInputDto) {

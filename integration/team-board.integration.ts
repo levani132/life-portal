@@ -73,6 +73,11 @@ describe('the team board', () => {
     // Naming what it waits for blocks it; a task cannot wait for itself.
     expect((await api.call<TeamTask>(owner, 'PATCH', `/team/tasks/${widget.ref}`, { blockedById: account.id })).body.status).toBe('blocked');
     expect((await api.call(owner, 'PATCH', `/team/tasks/${widget.ref}`, { blockedById: widget.id })).status).toBe(400);
+    // LP-219: nor for something that already waits for it, directly or through a chain.
+    expect((await api.call(owner, 'PATCH', `/team/tasks/${account.ref}`, { blockedById: push.id })).status).toBe(400);
+    const tests = (await api.call<TeamTask>(owner, 'POST', '/team/tasks', { title: 'Push tests', blockedById: push.id })).body;
+    expect((await api.call(owner, 'PATCH', `/team/tasks/${account.ref}`, { blockedById: tests.id })).status).toBe(400);
+    expect((await api.call<TeamTask>(owner, 'GET', `/team/tasks/${account.ref}`)).body.status).toBe('todo');
     expect((await api.call<TeamTask>(owner, 'GET', `/team/tasks/${account.ref}`)).body.blocking.map((task) => task.ref)).toEqual([push.ref, widget.ref]);
     const board = (await api.call<TeamBoard>(owner, 'GET', '/team/board')).body;
     expect(board.tasks.find((task) => task.ref === push.ref)?.blockedBy?.ref).toBe(account.ref);
