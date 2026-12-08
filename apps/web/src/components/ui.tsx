@@ -280,6 +280,7 @@ export function Modal({
   error,
   wide,
   headerAction,
+  hideCancel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -292,6 +293,8 @@ export function Modal({
   pending?: boolean;
   error?: string | null;
   wide?: boolean;
+  /** No Cancel beside the submit button: once the form is done and submit only closes it. */
+  hideCancel?: boolean;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -387,9 +390,11 @@ export function Modal({
               </p>
             )}
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className="btn-ghost" onClick={onClose}>
-                Cancel
-              </button>
+              {!hideCancel && (
+                <button type="button" className="btn-ghost" onClick={onClose}>
+                  Cancel
+                </button>
+              )}
               <button type="submit" className="btn-primary" disabled={pending}>
                 {pending ? 'Saving…' : submitLabel}
               </button>

@@ -32,6 +32,7 @@ User-visible changes. Newest first.
   tasks), which would have left them both blocked for good.
 - On a phone, a task's commits show their message on its own line with the CI and deploy chips
   underneath, instead of squeezing the message to one letter.
+- After sending a bug report or a problem, its dialog shows only Close, not Cancel beside it.
 
 ## 2026-12-08: Training streak in days
 

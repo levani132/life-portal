@@ -126,6 +126,7 @@ export function BugReporter({ enabled, team }: { enabled: boolean; team: boolean
       onClose={() => setOpen(false)}
       title={from.foundInRef ? `Bug found on ${from.foundInRef}` : toBoard ? 'Report a bug' : 'Report a problem'}
       submitLabel={sent ? 'Close' : 'Send'}
+      hideCancel={Boolean(sent)}
       pending={action.pending}
       error={action.error}
       onSubmit={() => {
