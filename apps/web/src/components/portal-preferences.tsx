@@ -13,11 +13,14 @@ import {
   type PortalPreferences,
   type MyPlan,
   type PortalState,
+  type NutritionProfile,
+  type WeighIn,
 } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { ErrorNote, Select, Spinner } from './ui';
 import { NutritionOnboarding } from './nutrition-onboarding';
+import { hasSavedBodyNumbers } from '../lib/body-numbers';
 import { AppleHealthPanel } from './apple-health';
 import { useIsIOS } from '../lib/ios-device';
 import { healthAvailable } from '../lib/native-health';
@@ -138,6 +141,14 @@ function PreferencesEditor({
     ),
   );
   const [completed, setCompleted] = useState(initial.completedSetupSteps ?? []);
+  const atReady = mode === 'setup' && step === READY_STEP && selected.includes('nutrition');
+  // LP-218: the last step says goals "can wait" only to someone who has not given their numbers.
+  const readyProfile = useApi<{ profile: NutritionProfile }>(
+    atReady ? '/nutrition/profile' : null,
+  );
+  const readyWeights = useApi<WeighIn[]>(
+    atReady ? '/nutrition/weigh-ins' : null,
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -258,7 +269,11 @@ function PreferencesEditor({
                   ? plusOffer === 'buy'
                     ? 'Optional. More of the AI every day, or skip it: Free keeps all your tracking.'
                     : 'Optional. Try everything the AI can do for a week, or skip it: Free keeps all your tracking.'
-                  : 'Your portal is ready. Start with one small thing.'}
+                  : active === 3
+                    ? 'Optional. Your body and how much you move set your daily food targets.'
+                    : active === 4
+                      ? 'Optional. Your phone’s steps, activity and weight can adjust your food targets.'
+                      : 'Your portal is ready. Start with one small thing.'}
       </p>
       {error && (
         <div className="mb-4" role="alert">
@@ -466,7 +481,10 @@ function PreferencesEditor({
             </p>
             <p className="mt-2 text-sm text-ink-muted">
               {selected.includes('nutrition')
-                ? 'Try logging your first food. Nutrition goals and body measurements can wait until you want them.'
+                ? readyProfile.data?.profile &&
+                  hasSavedBodyNumbers(readyProfile.data.profile, Array.isArray(readyWeights.data) ? readyWeights.data : [])
+                  ? 'Try logging your first food.'
+                  : 'Try logging your first food. Nutrition goals and body measurements can wait until you want them.'
                 : 'Open a module from Home whenever you’re ready.'}
             </p>
           </div>

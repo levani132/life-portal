@@ -4,6 +4,7 @@ import type { NutritionProfile, WeighIn } from '@life-portal/shared-types';
 import { localDay, currentWeighIn } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { useApi } from '../lib/hooks';
+import { hasSavedBodyNumbers } from '../lib/body-numbers';
 import { NutritionSettings } from './nutrition-settings';
 import { ErrorNote, Field, Input, Spinner } from './ui';
 
@@ -54,8 +55,9 @@ function Editor({
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-muted">
-        Your saved numbers are filled in. Review what changed, save, or skip and
-        edit these later in Food → You.
+        {hasSavedBodyNumbers(profile, weights)
+          ? 'Your saved numbers are filled in. Review what changed, save, or skip and edit these later in Food → You.'
+          : 'Add what you know, or skip and add it later in Food → You.'}
       </p>
       <Field
         label="Current weight (kg)"

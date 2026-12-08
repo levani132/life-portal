@@ -35,6 +35,9 @@ User-visible changes. Newest first.
 - After sending a bug report or a problem, its dialog shows only Close, not Cancel beside it.
 - Items to sell says "1 item" (still to sell and sold), and a debt's payoff or a share's target
   horizon says "1 month", where they said "1 items" and "1 months".
+- Setup's food step no longer tells a new account its "saved numbers are filled in" (only someone
+  with saved numbers hears that), and it and the health-app step have their own subtitles instead
+  of "Your portal is ready". The last step says goals can wait only if you have not given them.
 
 ## 2026-12-08: Training streak in days
 
