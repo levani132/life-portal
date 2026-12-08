@@ -186,7 +186,9 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   iOS looks for what a `backdrop-filter` blurs only up to the nearest such ancestor, so the card
   turns see-through over the wallpaper. Pull-to-refresh moves the page with `top`, and a widget's
   press scales the card itself (`.portal-press`), for this reason. A tab swipe is the accepted
-  exception: it lasts only the swipe.
+  exception: it lasts only the swipe. A screen coming back (tab switch, slide, app foreground)
+  also loses the blur in WebKit until redrawn, so `resetGlass()` (`lib/glass-reset.ts`) takes
+  every blur away for two frames then: keep calling it there.
 - **Top chrome starts at `var(--top-chrome)` (or `var(--chat-top)`), not `env(safe-area-inset-top)`.** In the installed
   iOS app it adds room for the blur iOS 26 draws over the top of web apps; content placed in that
   band looks out of focus and nothing turns the blur off. See `docs/DECISIONS.md`.

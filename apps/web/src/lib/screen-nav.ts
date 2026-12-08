@@ -19,6 +19,8 @@
  * Nothing is moved here: the browser animates pictures of the two screens, so no tab or screen
  * ever carries a transform, and fixed layers (modals, the keyboard frame) stay where they are.
  */
+
+import { resetGlass } from './glass-reset';
 const EDGE = 24;
 /** How far right a finger from the edge must travel to be the system's back swipe. */
 const SWIPE_TRAVEL = 30;
@@ -66,7 +68,10 @@ export function startScreenNav(): () => void {
   if (original) {
     doc.startViewTransition = function (this: unknown, ...args: unknown[]) {
       clearLeftovers();
-      return original.apply(this, args);
+      const transition = original.apply(this, args) as { finished?: Promise<unknown> } | undefined;
+      // LP-271: the screen that slid in gets its glass blur drawn afresh once it is the real page.
+      transition?.finished?.then(resetGlass, resetGlass);
+      return transition;
     };
   }
   const byTarget = (target: EventTarget | null) => {
@@ -95,7 +100,15 @@ export function startScreenNav(): () => void {
   window.addEventListener('touchstart', onTouch, { capture: true, passive: true });
   window.addEventListener('touchmove', onMove, { capture: true, passive: true });
   window.addEventListener('popstate', onPop, { capture: true });
+  // LP-271: coming back to the app is also a screen coming back (see `lib/glass-reset.ts`).
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') resetGlass();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('pageshow', resetGlass);
   return () => {
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('pageshow', resetGlass);
     if (original) doc.startViewTransition = original;
     window.removeEventListener('pointerdown', onPointer, { capture: true });
     window.removeEventListener('touchstart', onTouch, { capture: true });

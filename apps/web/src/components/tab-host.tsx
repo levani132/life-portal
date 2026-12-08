@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { mutate } from 'swr';
+import { resetGlass } from '../lib/glass-reset';
 import { RefreshScope, setActiveRefreshScope } from '../lib/refresh-scope';
 import {
   useEffect,
@@ -147,6 +148,8 @@ export function TabHost({
     emitSwipe(null);
     shown.current = active;
     window.scrollTo(0, active ? (scrolls.current.get(active) ?? 0) : 0);
+    // LP-271: the tab that is now open gets its glass blur drawn afresh (`lib/glass-reset.ts`).
+    resetGlass();
   }, [active]);
 
   useEffect(() => {

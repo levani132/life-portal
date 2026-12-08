@@ -1096,6 +1096,16 @@ html[data-os='android'][data-wallpaper] :is(.portal-post, .wallpaper-glass, .por
   background-color: rgb(var(--surface-raised) / 0.88) !important;
 }
 
+/*
+ * LP-271: for two frames after a tab switch or a screen slide (`lib/glass-reset.ts`) nothing has a
+ * backdrop blur, so iOS's WebKit draws each one afresh. Without it a screen coming back showed its
+ * cards see-through over the wallpaper for seconds.
+ */
+html[data-glass-reset] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 html[data-wallpaper] .wallpaper-glass {
   background-color: rgb(var(--surface-raised) / 0.6);
   -webkit-backdrop-filter: blur(24px) saturate(1.3);
