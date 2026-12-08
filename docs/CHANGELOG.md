@@ -11,6 +11,8 @@ User-visible changes. Newest first.
 - A meal or day attached to a post is named once, as "Breakfast · 6 Dec 2026", instead of
   "breakfast · 2026-12-06" with the same again underneath.
 - The Food day says "½ serving" (and "0.5 serving"), not "servings", for one serving or less.
+- Switching Training section while a plan has unsaved changes now asks "Discard your changes to
+  this plan?" first, as Back does, instead of throwing the changes away.
 
 ## 2026-12-08: Training streak in days
 

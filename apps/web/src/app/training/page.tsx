@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Camera, ChevronLeft, ChevronRight, ClipboardList, Dumbbell, History as HistoryIcon, Library, type LucideIcon } from 'lucide-react';
 import type { ExternalWorkout, SessionListItem, SessionPage, TrainingSummary } from '@life-portal/shared-types';
@@ -10,6 +10,7 @@ import { ExternalWorkoutRow } from '../../components/training/external-workout-r
 import { AppShell } from '../../components/app-shell';
 import { ExerciseLibrary } from '../../components/training/exercise-library';
 import { Plans } from '../../components/training/plans';
+import { hasUnsavedPlanEdit } from '../../components/training/plan-editor';
 import { GlassPill } from '../../components/glass-pill';
 import { TrainingHero } from '../../components/training/training-hero';
 import { HistoryRow } from '../../components/training/history-row';
@@ -42,13 +43,23 @@ export default function TrainingPage() {
 
 function Training() {
   // LP-120: opened at a plan (the coach's "Open plan"): the Plans tab.
-  const [tab, setTab] = useState<Tab>('workout');
+  const [tab, setTabNow] = useState<Tab>('workout');
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  // LP-230: leaving Plans while its editor holds unsaved changes asks first, as Back does (LP-178).
+  const setTab = useCallback((next: Tab) => {
+    if (next !== tabRef.current && tabRef.current === 'plans' && hasUnsavedPlanEdit() && !window.confirm('Discard your changes to this plan?')) {
+      return false;
+    }
+    setTabNow(next);
+    return true;
+  }, []);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('plan')) setTab('plans');
     const open = () => setTab('plans');
     window.addEventListener(OPEN_PLAN_EVENT, open);
     return () => window.removeEventListener(OPEN_PLAN_EVENT, open);
-  }, []);
+  }, [setTab]);
   // LP-143: Start on the phone's workout widget: the workout starts here, once per tap.
   const { start: startWorkout } = useStartWorkout();
   const { data: openSession } = useCurrentSession();
@@ -66,7 +77,7 @@ function Training() {
     fromWidget();
     window.addEventListener(WIDGET_START_EVENT, fromWidget);
     return () => window.removeEventListener(WIDGET_START_EVENT, fromWidget);
-  }, []);
+  }, [setTab]);
   const [settings, setSettings] = useState(false);
   const today = useWorkoutDay()();
   // The same summary the hero reads. On the Workout tab an open workout's header replaces the hero.
@@ -80,12 +91,11 @@ function Training() {
   }, [tab]);
   useEffect(() => {
     const open = () => {
-      setTab('workout');
-      window.scrollTo({ top: 0 });
+      if (setTab('workout')) window.scrollTo({ top: 0 });
     };
     window.addEventListener(OPEN_WORKOUT_EVENT, open);
     return () => window.removeEventListener(OPEN_WORKOUT_EVENT, open);
-  }, []);
+  }, [setTab]);
   // Issue #30 (correcting #26): Training has no visible title row in any tab or state. The tab
   // strip already says where you are, and the row cost about 60 px on a phone. The heading stays
   // for screen readers. Training's settings gear is at the top right of the hero; where
