@@ -17,12 +17,17 @@ const PUBLISHED_SLOT_NAMES: Record<string, string> = {
   uncategorized: 'Meal',
 };
 
+/** LP-293: a meal's name as a post shows it, "Breakfast", never the stored "breakfast". */
+export function publishedSlotName(slot: string): string {
+  return PUBLISHED_SLOT_NAMES[slot] ?? slot.charAt(0).toUpperCase() + slot.slice(1);
+}
+
 /**
  * LP-236: what a diary meal or day attached to a post is called: "Breakfast · 6 Dec 2026", or
  * "Meals · 6 Dec 2026" for a whole day. One line, in the app's usual date form.
  */
 export function diaryPublicationLabel(day: string, slot?: string): string {
-  const name = slot ? (PUBLISHED_SLOT_NAMES[slot] ?? slot.charAt(0).toUpperCase() + slot.slice(1)) : 'Meals';
+  const name = slot ? publishedSlotName(slot) : 'Meals';
   return `${name} · ${/^\d{4}-\d{2}-\d{2}$/.test(day) ? formatDay(day) : day}`;
 }
 const FACT_KEYS = [

@@ -6,6 +6,7 @@ import type {
 import {
   canReadFoodPost,
   diaryPublicationLabel,
+  publishedSlotName,
   canRepost,
   imageHoldCategories,
   reportsHoldPost,
@@ -169,5 +170,13 @@ describe('diaryPublicationLabel (LP-236)', () => {
     expect(diaryPublicationLabel('2026-12-06', 'breakfast')).toBe('Breakfast · 6 Dec 2026');
     expect(diaryPublicationLabel('2026-12-06', 'uncategorized')).toBe('Meal · 6 Dec 2026');
     expect(diaryPublicationLabel('2026-12-06')).toBe('Meals · 6 Dec 2026');
+  });
+});
+
+describe('publishedSlotName (LP-293)', () => {
+  it('names a meal as a post heading does, never the stored lower-case value', () => {
+    expect(publishedSlotName('breakfast')).toBe('Breakfast');
+    expect(publishedSlotName('uncategorized')).toBe('Meal');
+    expect(publishedSlotName('brunch')).toBe('Brunch');
   });
 });

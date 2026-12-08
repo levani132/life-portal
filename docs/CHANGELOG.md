@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-08: Fixes
 
+- A food on a posted meal or day names its meal like the heading, "Breakfast" rather than
+  "breakfast", and a single-meal post no longer repeats it on every row (LP-293).
 - `/creators` now welcomes creators who are not on Trybe yet: payouts go through Trybe, which is
   free for creators, step 2 links to our program there, and the Trybe name or email in the
   application is optional (LP-294).
