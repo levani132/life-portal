@@ -1,4 +1,4 @@
-import { recipePortion, servingsProblem, servingsText } from './recipes';
+import { recipePortion, servingWord, servingsProblem, servingsText } from './recipes';
 
 describe('recipes (spec 044)', () => {
   const pot = [{ foodId: 'lentils', amount: 400 }, { foodId: 'oil', amount: 30 }, { foodId: 'salt', amount: 2 }];
@@ -17,5 +17,12 @@ describe('recipes (spec 044)', () => {
   });
   it('says servings as people do', () => {
     expect([0.25, 0.5, 1, 1.5, 2.75].map(servingsText)).toEqual(['¼', '½', '1', '1½', '2¾']);
+  });
+});
+
+describe('servingWord (LP-227)', () => {
+  it('is singular up to and including one serving', () => {
+    expect([0.25, 0.38, 0.5, 1].map(servingWord)).toEqual(['serving', 'serving', 'serving', 'serving']);
+    expect([1.25, 2].map(servingWord)).toEqual(['servings', 'servings']);
   });
 });

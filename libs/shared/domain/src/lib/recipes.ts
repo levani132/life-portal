@@ -25,3 +25,8 @@ export function servingsText(servings: number): string {
   const part = ['', '¼', '½', '¾'][quarter] ?? '';
   return whole === 0 ? part || '0' : `${whole}${part}`;
 }
+
+/** LP-227: "serving" for one or less ("½ serving", "0.38 serving"), "servings" above one. */
+export function servingWord(servings: number): 'serving' | 'servings' {
+  return servings <= 1 ? 'serving' : 'servings';
+}

@@ -31,6 +31,7 @@ import type {
 import {
   checkFoodRules,
   servingsText,
+  servingWord,
   sumTotals,
   referenceOf,
   type CombinedRule,
@@ -666,7 +667,7 @@ function SlotSection({
                 {/* Amount on one line, the macros on their own: side by side, fat was cut off at phone width. */}
                 <p className="truncate text-[13px] text-ink-muted">
                   {entry.amount} {entry.unit}
-                  {entry.servings > 0 && ` · ${entry.servings} serving${entry.servings === 1 ? '' : 's'}`}
+                  {entry.servings > 0 && ` · ${entry.servings} ${servingWord(entry.servings)}`}
                 </p>
                 <p className="text-[13px] text-ink-muted">
                   <MacroLine totals={entry.totals} />
@@ -733,7 +734,7 @@ function SlotSection({
     const totals = sumTotals(group.entries.map((each) => each.totals));
     const unsaved = group.entries.some(isUnsaved);
     const makes = recipe?.servings ?? 1;
-    const amount = group.servings !== undefined && (makes > 1 || group.servings !== 1) ? `${servingsText(group.servings)} ${makes > 1 ? (group.servings === 1 ? 'serving' : 'servings') : '× recipe'} · ` : '';
+    const amount = group.servings !== undefined && (makes > 1 || group.servings !== 1) ? `${servingsText(group.servings)} ${makes > 1 ? servingWord(group.servings) : '× recipe'} · ` : '';
     const removeAll = () =>
       void run(async () => {
         for (const each of group.entries) await foodWrites.removeEntry(each);

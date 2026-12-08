@@ -3,7 +3,7 @@
 import { Minus, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MEAL_SLOTS, type Food, type MealSlot, type SavedMeal } from '@life-portal/shared-types';
-import { mgToG, servingsProblem, servingsText } from '@life-portal/shared-domain';
+import { mgToG, servingWord, servingsProblem, servingsText } from '@life-portal/shared-domain';
 import { useAction } from '../lib/hooks';
 import { foodWrites } from '../lib/nutrition-offline';
 import { ErrorNote, Field, Modal, Select } from './ui';
@@ -76,7 +76,7 @@ export function LogRecipeSheet({
             <button type="button" className="btn-ghost h-11 w-11 justify-center border border-border" aria-label="A quarter more" onClick={() => step(0.25)}>
               <Plus size={16} />
             </button>
-            <span className="text-sm text-ink-muted">{makes > 1 ? (servings === 1 ? 'serving' : 'servings') : servings === 1 ? 'the whole recipe' : '× the recipe'}</span>
+            <span className="text-sm text-ink-muted">{makes > 1 ? servingWord(servings) : servings === 1 ? 'the whole recipe' : '× the recipe'}</span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {/* "All N" stands for the whole recipe; a quick chip with the same number would repeat it. */}
