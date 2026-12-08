@@ -7,8 +7,12 @@
 ## What it does
 
 1. A person reads `/creators` and, signed in, applies once: name, handles (Instagram, TikTok,
-   YouTube; at least one, a leading `@` dropped), the name or email they use on Trybe, a note.
-   Applying grants nothing.
+   YouTube; at least one, a leading `@` dropped), the name or email they use on Trybe (optional
+   since LP-294: someone not on Trybe yet applies without it; blank is not stored), a note.
+   Applying grants nothing. The page's step 2 links to our program on Trybe:
+   `NEXT_PUBLIC_TRYBE_PROGRAM_URL` (public, web build time; `TRYBE.programUrl` in
+   `apps/web/src/lib/trybe.ts`), and until it is set https://jointrybe.com, where a creator
+   account is free. Payouts are always through Trybe.
 2. The developer approves, declines or later revokes. **Approve** writes the `creator` Plus source
    through `AiCoreService.setCreatorPlus()` (`docs/modules/billing.md`, "Creator Plus"): no end date
    unless one is chosen (`plusUntil`). **Revoke** removes it. Transitions are strict: pending →
@@ -22,7 +26,7 @@
 ## Collection
 
 `creator_applications` (owned; deleted and exported with the account): `userId` (unique),
-`name`, `handles`, `trybeName`, `note?`, `status`, `appliedAt`, `decidedAt?`, `decidedBy?`,
+`name`, `handles`, `trybeName?` (absent when not given; the admin shows "not given"), `note?`, `status`, `appliedAt`, `decidedAt?`, `decidedBy?`,
 `approvedAt?` (creator Plus began), `reason?`, `plusUntil?` (YYYY-MM-DD), `trybeCreatorId?`.
 The grant itself is in `entitlements` (owned too), so deleting the account removes both.
 

@@ -23,8 +23,11 @@ export interface CreatorHandles {
 export interface CreatorApplicationInput {
   name: string;
   handles: CreatorHandles;
-  /** The name or email the person uses on Trybe, so the developer can find them there. */
-  trybeName: string;
+  /**
+   * The name or email the person uses on Trybe, so the developer can find them there. Optional
+   * (LP-294): someone not on Trybe yet applies without it; the developer links them later.
+   */
+  trybeName?: string;
   note?: string;
 }
 
@@ -50,7 +53,8 @@ export interface CreatorReview {
   username: string;
   name: string;
   handles: CreatorHandles;
-  trybeName: string;
+  /** Absent when they did not give one (LP-294). */
+  trybeName?: string;
   note?: string;
   status: CreatorStatus;
   appliedAt: string;

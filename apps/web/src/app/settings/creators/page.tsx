@@ -114,7 +114,7 @@ function ReviewCard({ review, onAction }: { review: CreatorReview; onAction: (ki
         <p className="break-words text-ink-muted">
           {handles.map(([network, handle]) => `${network === 'instagram' ? 'Instagram' : network === 'tiktok' ? 'TikTok' : 'YouTube'} @${handle}`).join(' · ')}
         </p>
-        <p className="break-words text-ink-muted">On Trybe as {review.trybeName}</p>
+        <p className="break-words text-ink-muted">On Trybe as {review.trybeName || <span className="text-ink-faint">not given</span>}</p>
         {review.note && <p className="whitespace-pre-wrap break-words">{review.note}</p>}
         {review.reason && <p className="text-xs text-ink-faint">Reason given: {review.reason}</p>}
       </div>
@@ -253,7 +253,13 @@ function DecisionDialog({ dialog, onClose, onDone }: { dialog: Dialog; onClose: 
       {kind === 'link' && (
         <div className="space-y-2">
           <p className="text-sm text-ink-muted">
-            They told us they are <span className="font-medium text-ink">{review.trybeName}</span> on Trybe.
+            {review.trybeName ? (
+              <>
+                They told us they are <span className="font-medium text-ink">{review.trybeName}</span> on Trybe.
+              </>
+            ) : (
+              'They did not give a Trybe name: find them by the name they applied with.'
+            )}
           </p>
           {!trybe.data ? (
             <Spinner label="Asking Trybe…" />

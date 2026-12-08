@@ -42,6 +42,17 @@ describe('CreatorsService (LP-279)', () => {
     expect(w.reminders).toEqual([]);
   });
 
+  it('takes an application without a Trybe name (LP-294): someone not on Trybe yet still applies', async () => {
+    const w = world();
+    const withoutTrybe = { name: application.name, handles: application.handles, note: application.note };
+    expect(await w.service.apply(ANA, withoutTrybe)).not.toHaveProperty('trybeName');
+    expect(await w.service.apply(BEN, { ...application, trybeName: '   ' })).not.toHaveProperty('trybeName');
+    const reviews = await w.service.list(DEV, TODAY);
+    expect(reviews).toHaveLength(2);
+    for (const review of reviews) expect(review).not.toHaveProperty('trybeName');
+    expect(w.grants.size).toBe(0);
+  });
+
   it('lets only the developer see and decide', async () => {
     const w = world();
     await w.service.apply(ANA, application);

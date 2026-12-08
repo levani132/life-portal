@@ -21,11 +21,13 @@ entitlement source, `creator`, honoured by the tier exactly like a paid Plus.
 
 1. **`/creators`** (public, never inside the portal shell, no tracking script, not a consent page):
    what LifePortal is; what creators get (free Plus while they are a creator; commission through
-   Trybe); how it works (apply, join our program on Trybe, post and link people to
-   lifeportal.one/join with their Trybe link). Signed out: "Sign in or create an account to apply",
+   Trybe, which is free for creators); how it works (apply, join our program on Trybe, post and
+   link people to lifeportal.one/join with their Trybe link). Step 2 welcomes creators not on
+   Trybe yet: "Not on Trybe yet? Creating a creator account is free.", linking to our program on
+   Trybe (`NEXT_PUBLIC_TRYBE_PROGRAM_URL`, public; unset: https://jointrybe.com) (LP-294). Signed out: "Sign in or create an account to apply",
    with sign-in returning to `/creators` (`/login?next=/creators`) and the sign-up form returning
    there. Signed in: name, Instagram/TikTok/YouTube handles (at least one), the name or email they
-   use on Trybe, a short note. One application per account; afterwards the page shows its status
+   use on Trybe (optional since LP-294: the developer links the Trybe creator later), a short note. One application per account; afterwards the page shows its status
    (waiting / approved / declined / ended) and any reason. Visiting or applying grants nothing.
 2. **Menu → People and content → Creators** (developer only, `requireDeveloper`): applications,
    waiting first (oldest first), then approved, declined and revoked. Actions: **Approve** (creator
@@ -49,7 +51,7 @@ entitlement source, `creator`, honoured by the tier exactly like a paid Plus.
 ## Data
 
 `creator_applications` (owned: deleted and exported with the account): `userId` (unique), `name`,
-`handles { instagram?, tiktok?, youtube? }`, `trybeName`, `note?`, `status`
+`handles { instagram?, tiktok?, youtube? }`, `trybeName?`, `note?`, `status`
 (`pending`/`approved`/`declined`/`revoked`), `appliedAt`, `decidedAt?`, `decidedBy?`,
 `approvedAt?`, `reason?`, `plusUntil?` (YYYY-MM-DD), `trybeCreatorId?`.
 
@@ -79,10 +81,13 @@ administrator), and that for creators we read their Trybe figures to see the com
   application per account; notifications; Trybe linking and unavailable reasons.
 - `trybe-brand.spec.ts`: error mapping, the key only in the header and never logged, caching,
   pagination, ad-platform figures left out, date ranges.
-- Integration `creators.integration.ts`: apply → approve → Plus on → revoke → Plus off; decline.
+- Integration `creators.integration.ts`: apply → approve → Plus on → revoke → Plus off; decline
+  (applied without a Trybe name).
 - Screen `25-creators.spec.ts`: signed-out explanation, the form, the waiting status.
 
 ## Not built
+
+Fallbacks for creators who refuse Trybe (free Plus only, or paying them directly) (LP-294).
 
 Sign-ups and paying subscribers attributed per creator (the board task mentions them): our stored
 visitor ID does not say which creator it came from, so this would need Trybe's per-creator data

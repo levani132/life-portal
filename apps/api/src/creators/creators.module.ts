@@ -44,7 +44,8 @@ export class CreatorApplicationRow {
   @Prop({ required: true, unique: true }) userId!: string;
   @Prop({ required: true }) name!: string;
   @Prop({ type: Object, required: true }) handles!: CreatorHandles;
-  @Prop({ required: true }) trybeName!: string;
+  /** Optional since LP-294: a creator not on Trybe yet applies without it. */
+  @Prop() trybeName?: string;
   @Prop() note?: string;
   @Prop({ required: true, type: String, enum: ['pending', 'approved', 'declined', 'revoked'], index: true }) status!: CreatorStatus;
   @Prop({ required: true }) appliedAt!: Date;
@@ -70,7 +71,7 @@ class HandlesDto implements CreatorHandles {
 export class ApplyDto implements CreatorApplicationInput {
   @IsString() @MinLength(2) @MaxLength(CREATOR_NAME_MAX) name!: string;
   @IsObject() @ValidateNested() @Type(() => HandlesDto) handles!: HandlesDto;
-  @IsString() @MinLength(2) @MaxLength(CREATOR_TRYBE_NAME_MAX) trybeName!: string;
+  @IsOptional() @IsString() @MaxLength(CREATOR_TRYBE_NAME_MAX) trybeName?: string;
   @IsOptional() @IsString() @MaxLength(CREATOR_NOTE_MAX) note?: string;
 }
 class ApproveDto {
@@ -122,7 +123,7 @@ export class CreatorsService implements OnModuleInit {
       status: row.status,
       name: row.name,
       handles: row.handles,
-      trybeName: row.trybeName,
+      ...(row.trybeName ? { trybeName: row.trybeName } : {}),
       ...(row.note ? { note: row.note } : {}),
       ...((row.status === 'declined' || row.status === 'revoked') && row.reason ? { reason: row.reason } : {}),
       appliedAt: row.appliedAt.toISOString(),
@@ -141,12 +142,11 @@ export class CreatorsService implements OnModuleInit {
     );
     if (!Object.keys(handles).length) throw new BadRequestException({ code: 'HANDLE_NEEDED', message: 'Give at least one of your Instagram, TikTok or YouTube handles.' });
     const name = dto.name.trim();
-    const trybeName = dto.trybeName.trim();
+    const trybeName = dto.trybeName?.trim();
     if (name.length < 2) throw new BadRequestException('Give your name.');
-    if (trybeName.length < 2) throw new BadRequestException('Give the name or email you use on Trybe.');
     const note = dto.note?.trim();
     try {
-      await this.rows.create({ userId, name, handles, trybeName, ...(note ? { note } : {}), status: 'pending', appliedAt: new Date() });
+      await this.rows.create({ userId, name, handles, ...(trybeName ? { trybeName } : {}), ...(note ? { note } : {}), status: 'pending', appliedAt: new Date() });
     } catch (error) {
       if ((error as { code?: number })?.code === 11000) throw new ConflictException({ code: 'ALREADY_APPLIED', message: 'You have already applied.' });
       throw error;
@@ -172,7 +172,7 @@ export class CreatorsService implements OnModuleInit {
         username: authors.get(row.userId)?.username ?? '',
         name: row.name,
         handles: row.handles,
-        trybeName: row.trybeName,
+        ...(row.trybeName ? { trybeName: row.trybeName } : {}),
         ...(row.note ? { note: row.note } : {}),
         status: row.status,
         appliedAt: row.appliedAt.toISOString(),

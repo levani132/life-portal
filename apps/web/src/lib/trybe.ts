@@ -18,6 +18,11 @@ export const TRYBE = {
   /** Our own tracking address (a CNAME to Trybe's proxy), where `pixel.js` is served from. */
   domain: 'track.lifeportal.one',
   serviceUrl: 'https://prod-trybe-platform-6mi3j.ondigitalocean.app/attribution',
+  /**
+   * LP-294: our creator program on Trybe (its share link), linked from `/creators`. Until the owner
+   * sets `NEXT_PUBLIC_TRYBE_PROGRAM_URL`, Trybe's own site, where a creator account is free.
+   */
+  programUrl: process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com',
 };
 
 /** The public pages the pixel may load on: the landing page, sign-in, sign-up, pricing and `/join`. */

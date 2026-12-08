@@ -56,7 +56,10 @@ describe('creator program', () => {
     const owner = await api.account('owner2');
     api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
     const ben = await api.account('ben');
-    await api.call(ben, 'POST', '/creators/me', { name: 'Ben', handles: { youtube: 'benlifts' }, trybeName: 'Ben L' });
+    // LP-294: the Trybe name is optional.
+    const benApplied = await api.call<MyCreatorApplication>(ben, 'POST', '/creators/me', { name: 'Ben', handles: { youtube: 'benlifts' } });
+    expect(benApplied.status).toBe(200);
+    expect(benApplied.body).not.toHaveProperty('trybeName');
     expect((await api.call(owner, 'POST', `/creators/admin/${ben.id}/decline`, { reason: 'Not a fit for now.' })).status).toBe(200);
     expect((await api.call<MyCreatorApplication>(ben, 'GET', '/creators/me')).body).toMatchObject({ status: 'declined', reason: 'Not a fit for now.' });
     expect((await api.call(owner, 'POST', `/creators/admin/${ben.id}/approve`, {})).status).toBe(409);

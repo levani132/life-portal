@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { BadgeDollarSign, Megaphone, Sparkles, type LucideIcon } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   CREATOR_HANDLE_MAX,
   CREATOR_NAME_MAX,
@@ -17,6 +17,7 @@ import { ErrorNote, Field, Input, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 import { APP_WORDMARK } from '../../lib/brand';
+import { TRYBE } from '../../lib/trybe';
 import { useAction, useApi } from '../../lib/hooks';
 
 /**
@@ -33,7 +34,7 @@ const GETS: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: BadgeDollarSign,
     title: 'Commission through Trybe',
-    text: 'You earn a commission on the Plus subscriptions of the people you bring. Trybe tracks your link and pays you.',
+    text: 'You earn a commission on the Plus subscriptions of the people you bring. Payouts go through Trybe, which is free for creators.',
   },
   {
     icon: Megaphone,
@@ -42,9 +43,19 @@ const GETS: { icon: LucideIcon; title: string; text: string }[] = [
   },
 ];
 
-const STEPS = [
+const STEPS: { title: string; text: ReactNode }[] = [
   { title: 'Apply here', text: 'Tell us who you are and where you post. We read every application ourselves.' },
-  { title: 'Join our program on Trybe', text: 'Use the same name or email you give us, so we can match you.' },
+  {
+    title: 'Join our program on Trybe',
+    text: (
+      <>
+        Not on Trybe yet? Creating a creator account is free.{' '}
+        <a href={TRYBE.programUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline">
+          Our program on Trybe
+        </a>
+      </>
+    ),
+  },
   { title: 'Post and share your link', text: 'Link people to lifeportal.one/join with your Trybe link, so each sign-up counts for you.' },
 ];
 
@@ -161,7 +172,7 @@ function ApplyForm({ defaultName, onSent }: { defaultName: string; onSent: (next
     setMissing(!filled);
     if (!filled) return;
     void action.run(async () => {
-      onSent(await api.post<MyCreatorApplication>('/creators/me', { name, handles, trybeName, ...(note.trim() ? { note } : {}) }));
+      onSent(await api.post<MyCreatorApplication>('/creators/me', { name, handles, ...(trybeName.trim() ? { trybeName } : {}), ...(note.trim() ? { note } : {}) }));
     }, { revalidate: false });
   };
   return (
@@ -186,8 +197,8 @@ function ApplyForm({ defaultName, onSent }: { defaultName: string; onSent: (next
         ))}
         {missing && <p className="text-xs text-danger">Give at least one of your Instagram, TikTok or YouTube handles.</p>}
       </fieldset>
-      <Field label="Your name or email on Trybe" hint="So we can find you in our program there.">
-        <Input required minLength={2} maxLength={CREATOR_TRYBE_NAME_MAX} autoCapitalize="none" value={trybeName} onChange={(event) => setTrybeName(event.target.value)} />
+      <Field label="Your name or email on Trybe (optional)" hint="If you are already on Trybe, so we can find you in our program there.">
+        <Input maxLength={CREATOR_TRYBE_NAME_MAX} autoCapitalize="none" value={trybeName} onChange={(event) => setTrybeName(event.target.value)} />
       </Field>
       <Field label="A short note (optional)" hint="What you make, and who watches it.">
         <Textarea maxLength={CREATOR_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} />

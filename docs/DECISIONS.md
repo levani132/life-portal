@@ -4321,3 +4321,19 @@ decided by the developer in Menu → Creators after a person applies on `/creato
 - **The notification is personal (`remind()`)**: the decision is the app's, not a member's, and the
   lock screen carries only the decision, never the reason.
 - Privacy policy: the application and the Trybe figures; `LEGAL_VERSION` 2026-12-29.
+
+---
+
+## 2026-12-08 · Creators need not be on Trybe to apply (LP-294)
+
+The application's Trybe name or email is optional, and `/creators` walks creators who are not on
+Trybe yet into it ("Creating a creator account is free"), linking to our program there through the
+public `NEXT_PUBLIC_TRYBE_PROGRAM_URL` (unset: https://jointrybe.com).
+
+**Why:** the owner wants any creator to be able to join, not only those already on Trybe. Payouts
+still go only through Trybe (free for creators, and it pays US creators through Stripe), so we
+never handle creator payments. The developer links the Trybe creator by hand after approval, as
+before, so a missing name only means finding them by the name they applied with.
+
+**Cost:** a creator who will not use Trybe has no way to be paid; fallbacks (free Plus only,
+direct payouts) are not built.

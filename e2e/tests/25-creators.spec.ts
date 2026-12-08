@@ -9,6 +9,9 @@ test('explains the program, takes an application and shows it waiting', async ({
   await expect(page.getByRole('heading', { level: 1, name: /Create for/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in or create an account to apply' })).toBeVisible();
   await expect(page.getByRole('link', { name: /sign in/ })).toHaveAttribute('href', '/login?next=/creators');
+  // LP-294: creators not on Trybe yet are walked into it; without NEXT_PUBLIC_TRYBE_PROGRAM_URL the link is Trybe's site.
+  await expect(page.getByText('Not on Trybe yet? Creating a creator account is free.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Our program on Trybe' })).toHaveAttribute('href', process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com');
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await snap(page, colorScheme === 'light' ? '25-creators' : '25-creators-dark');
@@ -19,7 +22,8 @@ test('explains the program, takes an application and shows it waiting', async ({
   await signIn(page, ana);
   await page.goto('/creators');
   await expect(page.getByRole('heading', { name: 'Apply' })).toBeVisible();
-  await page.getByLabel('Your name or email on Trybe').fill('ana@example.com');
+  // LP-294: the Trybe name is optional, so it is left empty here.
+  await expect(page.getByLabel('Your name or email on Trybe (optional)')).not.toHaveAttribute('required', '');
   await page.getByRole('button', { name: 'Send my application' }).click();
   await expect(page.getByText('Give at least one of your Instagram, TikTok or YouTube handles.')).toBeVisible();
   await page.getByLabel('TikTok').fill('@ana.eats');

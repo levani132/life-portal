@@ -4,6 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-08: Fixes
 
+- `/creators` now welcomes creators who are not on Trybe yet: payouts go through Trybe, which is
+  free for creators, step 2 links to our program there, and the Trybe name or email in the
+  application is optional (LP-294).
 - The creator program: `/creators` explains it and, signed in, takes one application; once the
   developer approves it (Menu → Creators), Plus is on for as long as you are a LifePortal creator,
   shown as "Plus (creator)". You are told when it is answered (LP-279).
