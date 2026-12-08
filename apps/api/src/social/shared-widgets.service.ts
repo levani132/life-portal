@@ -95,7 +95,8 @@ export class SharedWidgetsService {
         if (training?.workouts)
           stats.push(
             { label: 'Workouts this week', value: String(training.workouts.thisWeek) },
-            { label: 'Week streak', value: String(training.workouts.streakWeeks) },
+            // LP-273: days trained in the streak (alive while every week has a workout).
+            { label: 'Training streak', value: `${training.workouts.streakDays} ${training.workouts.streakDays === 1 ? 'day' : 'days'}` },
           );
         if (training?.level) stats.push({ label: 'Level', value: String(training.level.level) });
         if (training?.records?.[0]) stats.push({ label: `PR · ${training.records[0].exerciseName}`, value: training.records[0].value });

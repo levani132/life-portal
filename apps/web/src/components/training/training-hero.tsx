@@ -62,7 +62,7 @@ export function TrainingHeroView({
   visitor,
 }: {
   summary?: Pick<TrainingSummary, 'workoutsThisWeek' | 'secondsThisWeek' | 'latestRecord' | 'daysSinceLast' | 'weightUnit' | 'openSessionId'> &
-    Partial<Pick<TrainingSummary, 'otherWorkoutsThisWeek'>>;
+    Partial<Pick<TrainingSummary, 'otherWorkoutsThisWeek' | 'streak'>>;
   level?: Pick<TrainingLevel, 'level' | 'xpIntoLevel' | 'xpForLevel'>;
   action?: React.ReactNode;
   onRanks?: () => void;
@@ -120,6 +120,15 @@ export function TrainingHeroView({
             <Stat icon={<Zap className="h-4 w-4" />} value={data?.openSessionId ? 'Now' : lastLabel(data?.daysSinceLast)} label="last workout" />
           )}
         </dl>}
+        {/* LP-273: alive while every week has a workout; the number is the days trained in it. */}
+        {data?.streak && (
+          <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold">
+            <Flame className="h-4 w-4 shrink-0" aria-hidden />
+            {data.streak.days > 0
+              ? `${data.streak.days}-day streak · ${data.streak.weeks} ${data.streak.weeks === 1 ? 'week' : 'weeks'} in a row`
+              : 'One workout this week starts a streak'}
+          </p>
+        )}
         {level && <LevelBar data={level} onRanks={onRanks} />}
       </div>
     </section>

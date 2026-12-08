@@ -120,12 +120,15 @@ export class TrainingController {
     private readonly planUpdates: PlanDayUpdateService,
     private readonly recaps: TrainingRecapService,
     private readonly nutrition: NutritionService,
+    private readonly portal: TrainingPortalService,
   ) {}
 
   /** The Home card's figures, for the person's `today` (spec 020 US4). */
   @Get('summary')
-  summary(@CurrentUser('userId') userId: string, @Today() today: string) {
-    return this.summaries.summary(userId, today);
+  async summary(@CurrentUser('userId') userId: string, @Today() today: string) {
+    // LP-273: the streak is shown on Training's own page, so it rides along here.
+    const [summary, streak] = await Promise.all([this.summaries.summary(userId, today), this.portal.streak(userId, today)]);
+    return { ...summary, streak };
   }
 
   /** The caller's uncapped training level (issue #5a); 403 without `trainingLevels`. */

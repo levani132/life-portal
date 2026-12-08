@@ -1190,14 +1190,23 @@ shapes these services use. Manual checks: `specs/020-training-logging/quickstart
 
 Training is shareable since 046 (no longer in `UNSHAREABLE_MODULES`): its audience is chosen like
 any module's, and four switches on the training profile decide what shows, all off until turned
-on: `shareWorkouts` (this week's workouts and time, the week streak, the last seven days in
+on: `shareWorkouts` (this week's workouts and time, the training streak, the last seven days in
 minutes, the twenty newest finished workouts as History's rows — `SessionListItem` without `id`,
 `startedAt` or `endedAt` — and Training's own week summary for the hero, its `latestRecord` only
 with `shareRecords` and never one from a weigh-in), `shareRecords` (the five newest records of the last 60 days),
 `shareLevel` and `shareRanks` (each ranked lift's tier and division, current or past).
-`TrainingPortalService.portal()` builds it (`PortalTraining`); the streak is
-`trainingWeekStreak()` (weeks in a row with a workout, not broken by a Monday with nothing yet)
-and the week `portalTrainingWeek()`. **Body weight never appears**: a record resting on a weigh-in
+`TrainingPortalService.portal()` builds it (`PortalTraining`); the streak is `trainingStreak()`
+and the week `portalTrainingWeek()`.
+
+**The training streak (LP-273, owner 2026-12-08).** It stays alive while every Monday-to-Sunday
+week has at least one finished workout (rest days never break it, and a week with nothing yet
+*this* week does not break it until it is over), and its number is the **days trained** in those
+weeks, each day once: `trainingStreak(days, today) → {weeks, days}` (`trainingWeekStreak()` is its
+`weeks`, still used by the phone widgets and the consistency badge). Imported workouts are left
+out (`NOT_IMPORTED`), as everywhere a portal shows; other apps' workouts (LP-153) count. Shown as
+"Day streak" on the portal's Training widget (second figure, so a two-wide widget shows it), in
+its folder ("12 days trained, 5 weeks in a row") and on Training's own hero, from
+`GET /training/summary`'s `streak`. **Body weight never appears**: a record resting on a weigh-in
 is left out and a rank is only its tier. Web: Privacy and sharing → "Training on your portal";
 the portal's Training widget and its folder (`portal-grid.tsx`), which renders Training's own
 `TrainingHeroView` and `HistoryRow` (`components/training/history-row.tsx`) read only, and the

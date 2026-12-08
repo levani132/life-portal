@@ -2,6 +2,7 @@ import {
   CATALOGUE_EQUIPMENT_SUFFIX,
   mergeExternalWorkouts,
   portalTrainingWeek,
+  trainingStreak,
   trainingWeekStreak,
   catalogueName,
   matchesExerciseSearch,
@@ -521,6 +522,15 @@ describe('portal training (spec 046)', () => {
     // A gap of a full week ends it; days after today do not count.
     expect(trainingWeekStreak(['2026-11-03', '2026-12-01'], '2026-11-26')).toBe(0);
     expect(trainingWeekStreak([], '2026-11-26')).toBe(0);
+  });
+
+  it('counts the days trained in a streak of weeks, each day once (LP-273)', () => {
+    // Weeks of 23, 16 and 9 Nov all trained; two workouts on the 24th count as one day.
+    expect(trainingStreak(['2026-11-24', '2026-11-24', '2026-11-25', '2026-11-17', '2026-11-10', '2026-11-12', '2026-11-14', '2026-10-27'], '2026-11-26')).toEqual({ weeks: 3, days: 6 });
+    // Nothing yet this week: last week's run still counts, with its days.
+    expect(trainingStreak(['2026-11-17', '2026-11-18', '2026-11-10'], '2026-11-26')).toEqual({ weeks: 2, days: 3 });
+    // A week with nothing ends it, however many days came before.
+    expect(trainingStreak(['2026-11-03', '2026-11-04', '2026-11-05'], '2026-11-26')).toEqual({ weeks: 0, days: 0 });
   });
   it('adds up minutes per day over the last seven days', () => {
     const week = portalTrainingWeek('2026-11-26', [

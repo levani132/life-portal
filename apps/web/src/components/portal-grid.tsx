@@ -419,10 +419,11 @@ function TrainingBody({ widget, w, h }: { widget: SharedWidget; w: number; h: nu
         <span className="text-ink-muted"> {workouts.thisWeek === 1 ? 'workout' : 'workouts'} this week</span>
       </p>
     );
+  // LP-273: the streak is second, so a two-wide widget shows it too (it hid behind the time).
   const figures = [
     { label: 'Workouts', value: String(workouts.thisWeek) },
+    { label: 'Day streak', value: String(workouts.streakDays ?? 0) },
     { label: 'Time', value: minutesText(workouts.minutesThisWeek) },
-    { label: 'Week streak', value: String(workouts.streakWeeks) },
   ].slice(0, w >= 3 ? 3 : 2);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -461,6 +462,12 @@ function MinutesBars({ widget, tall = false, interactive = false }: { widget: Sh
   );
 }
 
+/** LP-273: "12 days trained, 5 weeks in a row" (the streak lives while every week has a workout). */
+export const streakText = (days: number, weeks: number) =>
+  days === 0
+    ? 'No streak yet: one workout a week keeps one going'
+    : `${days} ${days === 1 ? 'day' : 'days'} trained, ${weeks} ${weeks === 1 ? 'week' : 'weeks'} in a row`;
+
 const weekLetter = (day: string) => 'SMTWTFS'[new Date(`${day}T12:00:00Z`).getUTCDay()];
 
 /**
@@ -481,7 +488,7 @@ function TrainingFolder({ widget }: { widget: SharedWidget }) {
             <MinutesBars widget={widget} interactive />
           </div>
           <p className="mt-1 text-xs text-ink-muted">
-            {training.workouts.streakWeeks} {training.workouts.streakWeeks === 1 ? 'week' : 'weeks'} in a row
+            {streakText(training.workouts.streakDays ?? 0, training.workouts.streakWeeks)}
           </p>
         </section>
       )}

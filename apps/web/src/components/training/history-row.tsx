@@ -7,14 +7,16 @@ import { weekdayOf } from '@life-portal/shared-domain';
 import { formatDuration } from '../../lib/training';
 
 /** Decoration only: each weekday keeps one colour, so a week reads as a row of colours. */
+// LP-273: a stronger fill and an edge of the same colour; at 10% the days were barely visible on
+// dark mode's black (owner, 2026-12-08).
 export const DAY_BLOCKS = [
-  'bg-train-cardio/10 text-train-cardio',
-  'bg-train-pull/10 text-train-pull',
-  'bg-train-push/10 text-train-push',
-  'bg-train-legs/10 text-train-legs',
-  'bg-train-arms/10 text-train-arms',
-  'bg-train-core/10 text-train-core',
-  'bg-train-pull/10 text-train-pull',
+  'bg-train-cardio-solid/25 text-train-cardio ring-1 ring-inset ring-train-cardio-solid/40',
+  'bg-train-pull-solid/25 text-train-pull ring-1 ring-inset ring-train-pull-solid/40',
+  'bg-train-push-solid/25 text-train-push ring-1 ring-inset ring-train-push-solid/40',
+  'bg-train-legs-solid/25 text-train-legs ring-1 ring-inset ring-train-legs-solid/40',
+  'bg-train-arms-solid/25 text-train-arms ring-1 ring-inset ring-train-arms-solid/40',
+  'bg-train-core-solid/25 text-train-core ring-1 ring-inset ring-train-core-solid/40',
+  'bg-train-pull-solid/25 text-train-pull ring-1 ring-inset ring-train-pull-solid/40',
 ] as const;
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 

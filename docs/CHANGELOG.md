@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-08: Training streak in days
+
+- Your training streak now counts the days you trained, and it stays alive as long as you train at
+  least once every week. It shows on the Training page, and on your portal's Training widget at
+  any width.
+- The training calendar's coloured days are easier to see, especially in dark mode.
+
 ## 2026-12-08: Exercises named like Liftoff's
 
 - Importing from Liftoff now matches the exercises it used to miss: Side Plank, Belt Squat, V Squat,

@@ -127,7 +127,7 @@ export function HistoryCalendar({ sessions, today, onOpen }: { sessions: Session
                   <button
                     key={day}
                     type="button"
-                    className={clsx('relative aspect-square overflow-hidden rounded-lg', !photo && DAY_BLOCKS[weekday], day === today && 'ring-2 ring-accent-solid')}
+                    className={clsx('relative aspect-square overflow-hidden rounded-lg', !photo && DAY_BLOCKS[weekday], day === today && 'outline outline-2 outline-offset-1 outline-accent-solid')}
                     aria-label={`${items.map(title).join(', ')}, ${day}`}
                     onClick={() => onOpen(items[0].id)}
                   >

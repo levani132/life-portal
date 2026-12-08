@@ -695,21 +695,37 @@ function mondayOf(day: string): string {
   return addDays(day, -((weekdayOf(day) + 6) % 7));
 }
 
+/** LP-273: a training streak: how long it has run (weeks) and how many days were trained in it. */
+export interface TrainingStreak {
+  weeks: number;
+  days: number;
+}
+
 /**
- * Spec 046: the week streak on a portal's Training widget: how many weeks in a row, ending this
- * week, had at least one workout. A week with nothing logged yet *this* week does not break it:
- * the streak then counts from last week, so it does not drop to zero every Monday morning.
+ * The training streak (spec 046, LP-273). It stays alive while every week (Monday to Sunday) has at
+ * least one workout, so rest days never break it; its number is the **days trained** in those weeks
+ * (owner, 2026-12-08), each day once however many workouts it had. A week with nothing logged yet
+ * *this* week does not break it: the streak then counts from last week, so it does not drop to zero
+ * every Monday morning. Pure.
  */
-export function trainingWeekStreak(workoutDays: readonly string[], today: string): number {
-  const weeks = new Set(workoutDays.filter((day) => day <= today).map(mondayOf));
+export function trainingStreak(workoutDays: readonly string[], today: string): TrainingStreak {
+  const days = new Set(workoutDays.filter((day) => day <= today));
+  const weeks = new Map<string, number>();
+  for (const day of days) weeks.set(mondayOf(day), (weeks.get(mondayOf(day)) ?? 0) + 1);
   let week = mondayOf(today);
   if (!weeks.has(week)) week = addDays(week, -7);
-  let streak = 0;
+  const streak: TrainingStreak = { weeks: 0, days: 0 };
   while (weeks.has(week)) {
-    streak++;
+    streak.weeks++;
+    streak.days += weeks.get(week) ?? 0;
     week = addDays(week, -7);
   }
   return streak;
+}
+
+/** The streak's length in weeks (the phone widgets and badges still count weeks). */
+export function trainingWeekStreak(workoutDays: readonly string[], today: string): number {
+  return trainingStreak(workoutDays, today).weeks;
 }
 
 /**

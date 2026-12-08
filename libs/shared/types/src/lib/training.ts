@@ -159,6 +159,8 @@ export interface PortalTraining {
     thisWeek: number;
     minutesThisWeek: number;
     streakWeeks: number;
+    /** LP-273: days trained in the streak (the number people see); `streakWeeks` is how long it ran. */
+    streakDays: number;
     days: { day: string; minutes: number }[];
     /** Finished workouts, newest first, as Training's History lists them, without their ids. */
     recent: Omit<SessionListItem, 'id' | 'startedAt' | 'endedAt'>[];
@@ -268,6 +270,11 @@ export interface TrainingSummary {
    * first `GET /plans/suggested` entry), so Home's Play starts it (issue #7). Absent otherwise.
    */
   nextPlanWorkout?: NextPlanWorkout;
+  /**
+   * LP-273: the training streak, from `GET /training/summary` only (the Home card's server-built
+   * figures do not need it): alive while every week has a workout; `days` is the days trained in it.
+   */
+  streak?: { weeks: number; days: number };
 }
 
 export interface NextPlanWorkout {
