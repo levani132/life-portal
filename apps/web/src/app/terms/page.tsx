@@ -20,7 +20,7 @@ export default function TermsPage() {
 
       <LegalSection title="2. Your account">
         <ul>
-          <li>You must be <strong>16 or older</strong> to have an account.</li>
+          <li>You must be <strong>18 or older</strong> to have an account. When you sign up you confirm that you are.</li>
           <li>An account is for one person. Keep your password to yourself and tell us if you think someone else has used your account.</li>
           <li>Give an email address you can read: it is how you get back in if you forget your password.</li>
           <li>You can delete your account at any time in Menu → Your data and account. Deleting is immediate and cannot be undone.</li>

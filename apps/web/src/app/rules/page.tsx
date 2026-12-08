@@ -21,7 +21,12 @@ export default function RulesPage() {
       <LegalSection title="What is not allowed">
         <ul>
           <li><strong>Anything that sexualises or endangers a child.</strong> It is removed, the account is closed, and it is reported to the authorities.</li>
-          <li><strong>Nudity and sexual content.</strong> Ordinary gym, sport and progress photos are fine.</li>
+          <li>
+            <strong>Nudity and sexual content</strong> in anything other people can see: posts, comments, profiles,
+            pages and group chats. Ordinary gym, sport and progress photos are fine. In a chat between two adults, what
+            both of you want to share is your own business; sending it to someone who did not ask for it is harassment,
+            and they can report it.
+          </li>
           <li><strong>Violence, gore and cruelty</strong>, and threats against anyone.</li>
           <li><strong>Harassment and hate:</strong> attacking a person or a group for who they are, mocking someone’s body, weight or food, or following someone around the app after they asked you to stop.</li>
           <li><strong>Encouraging self-harm or disordered eating:</strong> starvation targets, purging, “thinspiration”, or pushing someone to eat or train in a way that puts them in danger.</li>

@@ -1,4 +1,5 @@
 'use client';
+import { APP_WORDMARK } from '../../../lib/brand';
 import { Wordmark } from '../../../components/wordmark';
 
 import type { GoogleErrorCode, GoogleExchangeResult } from '@life-portal/shared-types';
@@ -21,7 +22,7 @@ type State =
   | { kind: 'working' }
   | { kind: 'error'; code: GoogleErrorCode }
   | { kind: 'needs_password'; email: string; ticket: string }
-  | { kind: 'needs_invite'; email: string; ticket: string };
+  | { kind: 'needs_invite'; email: string; ticket: string; inviteRequired?: boolean };
 
 /**
  * Where the API sends the browser back after Google (issue #28). The fragment carries a one-time
@@ -84,7 +85,7 @@ export default function GoogleReturnPage() {
           <LinkWithPassword email={state.email} ticket={state.ticket} binding={binding} onDone={finish} />
         )}
         {state.kind === 'needs_invite' && binding && (
-          <InviteOnly email={state.email} ticket={state.ticket} binding={binding} onDone={finish} />
+          <CompleteSignup email={state.email} ticket={state.ticket} binding={binding} inviteRequired={state.inviteRequired !== false} onDone={finish} />
         )}
       </div>
     </div>
@@ -160,9 +161,15 @@ function LinkWithPassword(props: { email: string; ticket: string; binding: strin
   );
 }
 
-/** Sign-up is invite-only on this server: a new account from Google needs the code too. */
-function InviteOnly(props: { email: string; ticket: string; binding: string; onDone: (result: GoogleExchangeResult) => void }) {
+/**
+ * A new account from Google or Apple (owner, 2026-12-08): the same two ticks as the sign-up form
+ * (health information stored; 18 or older), and the invite code when this server needs one. The
+ * account is made only after this, never silently from the sign-in page.
+ */
+function CompleteSignup(props: { email: string; ticket: string; binding: string; inviteRequired: boolean; onDone: (result: GoogleExchangeResult) => void }) {
   const [inviteCode, setInviteCode] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  const [adult, setAdult] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -174,7 +181,7 @@ function InviteOnly(props: { email: string; ticket: string; binding: string; onD
       props.onDone(
         await request<GoogleExchangeResult>('/auth/google/complete-signup', {
           method: 'POST',
-          body: { ticket: props.ticket, binding: props.binding, inviteCode },
+          body: { ticket: props.ticket, binding: props.binding, agreed, adult, ...(props.inviteRequired ? { inviteCode } : {}) },
           anonymous: true,
         }),
       );
@@ -190,15 +197,29 @@ function InviteOnly(props: { email: string; ticket: string; binding: string; onD
       <div className="space-y-1 text-sm">
         <p className="font-medium">Create your account</p>
         <p className="text-ink-muted">
-          Sign-up needs an invitation. Enter your invite code to create an account for{' '}
-          <span className="break-all text-ink">{props.email}</span>.
+          There is no {APP_WORDMARK} account for <span className="break-all text-ink">{props.email}</span> yet.
+          {props.inviteRequired ? ' Sign-up needs an invitation.' : ''}
         </p>
       </div>
-      <Field label="Invite code">
-        <Input required value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} />
-      </Field>
+      <label className="flex items-start gap-3 text-sm text-ink-muted">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--accent-solid))]" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
+        <span>
+          I agree that {APP_WORDMARK} stores the health information I enter, such as food, body weight and training, to show
+          it back to me and to the people I choose, and to the <Link href="/terms" className="underline">Terms</Link>,{' '}
+          <Link href="/privacy" className="underline">Privacy Policy</Link> and <Link href="/rules" className="underline">Community Rules</Link>.
+        </span>
+      </label>
+      <label className="flex items-start gap-3 text-sm text-ink-muted">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--accent-solid))]" checked={adult} onChange={(e) => setAdult(e.target.checked)} required />
+        <span>I am 18 or older.</span>
+      </label>
+      {props.inviteRequired && (
+        <Field label="Invite code">
+          <Input required value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} />
+        </Field>
+      )}
       {error && <ErrorNote message={error} />}
-      <button type="submit" className="btn-primary w-full" disabled={pending}>
+      <button type="submit" className="btn-primary w-full" disabled={pending || !agreed || !adult}>
         {pending ? 'Creating…' : 'Create account'}
       </button>
     </form>

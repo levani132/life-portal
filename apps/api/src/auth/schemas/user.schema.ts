@@ -141,6 +141,13 @@ export class User {
   agreedVersion?: string;
 
   /**
+   * Owner, 2026-12-08: LifePortal is for people 18 or older. When the person confirmed they are,
+   * at sign-up (absent on accounts made before then, which agreed to the 16-or-older terms).
+   */
+  @Prop()
+  adultConfirmedAt?: Date;
+
+  /**
    * Spec 039: set by the reviewer. A suspended account cannot sign in, has no session, and
    * every feature reads as off for it, so nothing it posted is shown to anyone.
    */

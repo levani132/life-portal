@@ -81,6 +81,8 @@ export class AuthService {
       throw new ForbiddenException('A valid invite code is required to register.');
     }
 
+    // Owner, 2026-12-08: 18 or older, confirmed on the form.
+    if (dto.adult !== true) throw new BadRequestException({ code: 'ADULT_REQUIRED', message: 'LifePortal is for people 18 or older.' });
     const email = dto.email.toLowerCase().trim();
     assertPasswordPolicy(dto.password, email);
     if (this.signupByCode) return this.startSignup(dto, email, ctx);
@@ -97,6 +99,7 @@ export class AuthService {
       roles: ['owner'],
       cohort: 'production',
       ...(dto.agreed ? { agreedAt: new Date(), agreedVersion: LEGAL_VERSION } : {}),
+      adultConfirmedAt: new Date(),
     });
 
     await this.security.record('register', ctx, String(created._id));
@@ -139,6 +142,7 @@ export class AuthService {
             createdAt: now,
             expiresAt: new Date(now.getTime() + SIGNUP_CODE_MINUTES * 60_000),
             ...(dto.agreed ? { agreedVersion: LEGAL_VERSION } : {}),
+            adult: true,
           },
           ...(dto.agreed ? {} : { $unset: { agreedVersion: 1 } }),
         },
@@ -182,6 +186,7 @@ export class AuthService {
         cohort: 'production',
         emailVerifiedAt: new Date(),
         ...(spent.agreedVersion ? { agreedAt: spent.createdAt, agreedVersion: spent.agreedVersion } : {}),
+        ...(spent.adult ? { adultConfirmedAt: spent.createdAt } : {}),
       });
     } catch {
       // The address got an account meanwhile (Google sign-in): nothing to make.
@@ -431,9 +436,10 @@ export class AuthService {
       roles: ['owner'],
       cohort: 'production',
       emailVerifiedAt: input.emailVerifiedAt,
-      // The agreement is stated beside every "Continue with Google" button.
+      // Ticked on the "Create your account" step every new Google or Apple account goes through.
       agreedAt: new Date(),
       agreedVersion: LEGAL_VERSION,
+      adultConfirmedAt: new Date(),
     });
     await this.security.record('register', ctx, String(created._id), 'google');
     return created;

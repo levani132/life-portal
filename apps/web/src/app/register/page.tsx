@@ -23,6 +23,8 @@ export default function RegisterPage() {
   const [canApple, setCanApple] = useState(false);
   const [needsInvite, setNeedsInvite] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  // Owner, 2026-12-08: LifePortal is for people 18 or older.
+  const [adult, setAdult] = useState(false);
   /** LP-48: the address a code was sent to; the form then asks for the code. */
   const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null);
   const [code, setCode] = useState('');
@@ -56,6 +58,7 @@ export default function RegisterPage() {
         // Only sent when filled in; the API requires it if the server sets an invite code.
         inviteCode: form.inviteCode || undefined,
         agreed,
+        adult,
       });
       if (waiting) {
         setResent(Boolean(sentTo));
@@ -162,9 +165,19 @@ export default function RegisterPage() {
               training, to show it back to me and to the people I choose.
             </span>
           </label>
+          <label className="flex items-start gap-3 text-sm text-ink-muted">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--accent-solid))]"
+              checked={adult}
+              onChange={(event) => setAdult(event.target.checked)}
+              required
+            />
+            <span>I am 18 or older.</span>
+          </label>
           {(canGoogle || canApple) && (
             <>
-              <div className={agreed ? 'space-y-3' : 'pointer-events-none space-y-3 opacity-50'} aria-disabled={!agreed}>
+              <div className={agreed && adult ? 'space-y-3' : 'pointer-events-none space-y-3 opacity-50'} aria-disabled={!(agreed && adult)}>
                 {canApple && <AppleButton label="Sign up with Apple" />}
                 {canGoogle && <GoogleButton label="Sign up with Google" />}
               </div>

@@ -92,7 +92,11 @@ export type GoogleExchangeResult =
   | { kind: 'session'; session: AuthSession; returnTo: string }
   | { kind: 'linked'; returnTo: string }
   | { kind: 'needs_password'; email: string; ticket: string }
-  | { kind: 'needs_invite'; email: string; ticket: string }
+  /**
+   * A new account from Google or Apple: the "Create your account" step (owner, 2026-12-08: the
+   * health-information and 18-or-older ticks, and the invite code when `inviteRequired`).
+   */
+  | { kind: 'needs_invite'; email: string; ticket: string; inviteRequired?: boolean }
   | { kind: 'error'; code: GoogleErrorCode };
 
 export type GoogleErrorCode =

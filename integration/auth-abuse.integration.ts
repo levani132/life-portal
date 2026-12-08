@@ -76,7 +76,7 @@ describe('no account enumeration on sign-in', () => {
 describe('password policy', () => {
   it('applies on registration', async () => {
     const register = (password: string) =>
-      api.call<{ code: string; reason: string }>(null, 'POST', '/auth/register', { email: `p-${randomUUID().slice(0, 8)}@int.test`, password, name: 'P' }, from());
+      api.call<{ code: string; reason: string }>(null, 'POST', '/auth/register', { email: `p-${randomUUID().slice(0, 8)}@int.test`, password, name: 'P', adult: true }, from());
     expect((await register('Password123')).body).toMatchObject({ code: 'WEAK_PASSWORD', reason: 'common' });
     expect((await register('ა'.repeat(25))).body).toMatchObject({ code: 'WEAK_PASSWORD' });
     expect((await register('x'.repeat(73))).body).toMatchObject({ code: 'WEAK_PASSWORD' });

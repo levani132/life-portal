@@ -117,7 +117,8 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
   };
 
   const signUp: TestApi['signUp'] = async (body, headers = {}) => {
-    const started = await call(null, 'POST', '/auth/register', body, headers);
+    // Owner, 2026-12-08: every sign-up confirms 18 or older.
+    const started = await call(null, 'POST', '/auth/register', { adult: true, ...(body as object) }, headers);
     if (started.status >= 300) return started as never;
     const code = await signupCode(body.email);
     return call(null, 'POST', '/auth/register/confirm', { email: body.email, code }, headers) as never;

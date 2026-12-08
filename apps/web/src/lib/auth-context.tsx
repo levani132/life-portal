@@ -39,7 +39,7 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   /** LP-48: answers the pending sign-up when the server emailed a code; signs in otherwise. */
-  register: (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean }) => Promise<SignupPending | null>;
+  register: (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean; adult?: boolean }) => Promise<SignupPending | null>;
   confirmSignup: (email: string, code: string) => Promise<void>;
   /** Signs in with a session obtained elsewhere (Continue with Google, issue #28), then goes to `to`. */
   adopt: (session: AuthSession, to?: string) => Promise<void>;
@@ -163,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean }) => {
+    async (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean; adult?: boolean }) => {
       const result = await api.register(body);
       if ('pending' in result) return result;
       await adopt(result);

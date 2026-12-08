@@ -4204,3 +4204,21 @@ can be saved first.
   244 px rail looked cramped. It now always shows names: 248 px from 1024 px, 300 px from 1280 px;
   the chats column is 320 px, then 360 px, and the open chat starts after both.
 
+## 18 or older; adult nudity allowed in private chats; chat photos matched with PhotoDNA (2026-12-08)
+
+Owner's decisions, after weighing the risks:
+- **Minimum age 18** (was 16): the app holds health data, has an AI coach and payments, and now
+  allows adult nudity between adults in private chats, which with teenagers would be a grooming
+  risk. Every sign-up confirms it; Google and Apple sign-ups no longer create an account silently
+  from the sign-in page (they skipped the health-information tick too) but stop at a "Create your
+  account" step with both ticks. Accounts made before keep working under the terms they agreed
+  to; the new `LEGAL_VERSION` asks them to accept the new ones.
+- **Adult nudity in a chat between two adults** is their own business; in anything others can
+  see (posts, comments, profiles, pages, group chats) it is not allowed, and sending it to someone
+  who did not ask is harassment, acted on when reported. The OpenAI nudity check never looks at
+  private chats: it would send private photos to an outside company to judge legal content.
+- **Known child-abuse images in chats** (LP-268): PhotoDNA only, which compares a fingerprint with
+  known illegal images and judges nothing else; what mainstream services do for messages that are
+  not end-to-end encrypted. Behind `PHOTODNA_CHATS`, off until a lawyer confirms scanning private
+  messages for people in the EU (the ePrivacy derogation for voluntary CSAM detection).
+

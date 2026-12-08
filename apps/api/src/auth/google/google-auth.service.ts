@@ -181,7 +181,7 @@ export class GoogleAuthService {
           provider: row.provider,
           expiresAt: new Date(Date.now() + RESULT_TTL),
         });
-        return { kind: outcome.kind, email: outcome.email, ticket };
+        return { kind: outcome.kind, email: outcome.email, ticket, ...(outcome.kind === 'needs_invite' ? { inviteRequired: this.auth.inviteRequired } : {}) } as GoogleExchangeResult;
       }
       case 'error':
         return { kind: 'error', code: outcome.code };
@@ -210,8 +210,11 @@ export class GoogleAuthService {
   }
 
   /** A new account through Google on a server whose sign-up needs an invite code. */
-  async completeSignup(input: { ticket: string; binding: string; inviteCode?: string }, device: string, ctx: RequestContext): Promise<GoogleExchangeResult> {
+  async completeSignup(input: { ticket: string; binding: string; inviteCode?: string; agreed?: boolean; adult?: boolean }, device: string, ctx: RequestContext): Promise<GoogleExchangeResult> {
     await this.security.hit(RATE_RULES.registerByIp, ctx.ip, ctx);
+    if (input.agreed !== true || input.adult !== true) {
+      throw new BadRequestException({ code: 'AGREEMENT_REQUIRED', message: 'Tick both boxes to create your account: LifePortal is for people 18 or older.' });
+    }
     const filter = { kind: 'result' as const, keyHash: sha256(input.ticket), bindingHash: sha256(input.binding), 'outcome.kind': 'needs_invite' as const, expiresAt: { $gt: new Date() } };
     const pending = await this.flows.findOne(filter).lean();
     const outcome = pending?.outcome;
@@ -297,12 +300,10 @@ export class GoogleAuthService {
     const existing = await this.users.findOne({ email }).select('_id').lean<{ _id: unknown }>();
     if (existing) return { kind: 'needs_password', userId: String(existing._id), subject: claims.sub, email, ...extra };
     const name = claims.name?.trim() || email.split('@')[0] || 'Friend';
-    if (this.auth.inviteRequired) return { kind: 'needs_invite', subject: claims.sub, email, name, ...extra };
-
-    // Created here, at the callback, so a fresh browser exchange finds a ready account.
-    const created = await this.auth.createPasswordless({ email, name, emailVerifiedAt: new Date() }, {});
-    await this.link(String(created._id), claims.sub, email, provider, grant);
-    return { kind: 'signin', userId: String(created._id) };
+    // Owner, 2026-12-08: a new account, from either page, stops at "Create your account" for the
+    // two ticks the sign-up form asks for (health information stored; 18 or older), and the
+    // invite code when the server needs one. It is never made silently from the sign-in page.
+    return { kind: 'needs_invite', subject: claims.sub, email, name, ...extra };
   }
 
   private async createAccount(

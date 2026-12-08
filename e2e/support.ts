@@ -58,7 +58,7 @@ export async function account(name = 'Tester'): Promise<Account> {
   const email = `${name.toLowerCase().replace(/\W+/g, '-')}-${randomUUID().slice(0, 8)}@e2e.test`;
   const password = `pw-${randomUUID()}`;
   const from = { 'X-Forwarded-For': `10.${randomBytes(3).join('.')}` };
-  await call(null, 'POST', '/auth/register', { email, password, name }, from);
+  await call(null, 'POST', '/auth/register', { email, password, name, agreed: true, adult: true }, from);
   await call(null, 'POST', '/auth/register/confirm', { email, code: await signupCode(email) }, from);
   const users = (await db()).collection('users');
   await users.updateOne({ email }, { $set: { cohort: 'internal', emailVerifiedAt: new Date() } });

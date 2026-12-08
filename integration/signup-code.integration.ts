@@ -16,7 +16,7 @@ let n = 0;
 const from = () => ({ 'X-Forwarded-For': `10.48.${Math.floor(n / 250)}.${n++ % 250}` });
 const address = () => `s-${randomUUID().slice(0, 8)}@int.test`;
 const start = (email: string, extra: Record<string, unknown> = {}) =>
-  api.call<SignupPending>(null, 'POST', '/auth/register', { email, password: `pw-${randomUUID()}`, name: 'Sam', ...extra }, from());
+  api.call<SignupPending>(null, 'POST', '/auth/register', { email, password: `pw-${randomUUID()}`, name: 'Sam', adult: true, ...extra }, from());
 const confirm = (email: string, code: string) => api.call<AuthSession & { code?: string }>(null, 'POST', '/auth/register/confirm', { email, code }, from());
 const mail = (email: string) => api.db.collection('dev_mail').find({ to: email }).toArray();
 
@@ -88,4 +88,12 @@ it('limits sign-ups to 5 an hour per address, new or registered alike', async ()
   const taken = (await api.account('limited')).email;
   for (let i = 0; i < 4; i++) expect((await start(taken)).status).toBe(201);
   expect((await start(taken)).status).toBe(429);
+});
+
+it('refuses a sign-up that does not confirm 18 or older (owner, 2026-12-08)', async () => {
+  const refused = await api.call<{ code?: string }>(null, 'POST', '/auth/register', { email: `teen-${randomUUID().slice(0, 8)}@int.test`, password: `pw-${randomUUID()}`, name: 'T', agreed: true }, from());
+  expect(refused.status).toBe(400);
+  expect(refused.body.code).toBe('ADULT_REQUIRED');
+  const no = await api.call(null, 'POST', '/auth/register', { email: `teen-${randomUUID().slice(0, 8)}@int.test`, password: `pw-${randomUUID()}`, name: 'T', agreed: true, adult: false }, from());
+  expect(no.status).toBe(400);
 });

@@ -37,7 +37,7 @@ const valueOf = (setCookie: string) => /^lp_refresh=([^;]*)/.exec(setCookie)?.[1
 
 /** LP-48: sign-up answers "check your inbox"; the session comes from confirming the code. */
 async function signUp(body: { email: string; password: string; name: string }, headers: Record<string, string> = {}) {
-  const started = await raw('/auth/register', { body, headers });
+  const started = await raw('/auth/register', { body: { adult: true, ...body }, headers });
   expect(started.status).toBe(201);
   expect(started.cookies).toEqual([]);
   return raw('/auth/register/confirm', { body: { email: body.email, code: await api.signupCode(body.email) }, headers });

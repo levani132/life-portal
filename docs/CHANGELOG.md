@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-08: 18 or older; chats between adults
+
+- LifePortal is now for people 18 or older (it was 16): sign-up asks you to confirm it, also with
+  Google or Apple, which now always show a "Create your account" step for a new account.
+- Community Rules: nudity and sexual content stay out of anything others can see; in a chat
+  between two adults, what both want to share is their own business. Sending it to someone who did
+  not ask is harassment.
+
 ## 2026-12-07: Desktop menu in the side rail, and wallpapers on a computer
 
 - On a computer your profile is first in the left rail, with a dropdown to use the app as one of

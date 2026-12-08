@@ -25,6 +25,11 @@ export class RegisterDto {
   @IsOptional()
   @IsBoolean()
   agreed?: boolean;
+
+  /** Owner, 2026-12-08: the person confirmed they are 18 or older (required). */
+  @IsOptional()
+  @IsBoolean()
+  adult?: boolean;
 }
 
 /** LP-48: the code emailed by sign-up. */
@@ -124,6 +129,15 @@ export class GoogleSignupDto {
   @IsString()
   @MaxLength(200)
   inviteCode?: string;
+
+  /** Owner, 2026-12-08: ticked on this step, like the sign-up form's two boxes (both required). */
+  @IsOptional()
+  @IsBoolean()
+  agreed?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  adult?: boolean;
 }
 
 /** Spec 039: why an account is suspended, for the reviewer's own record. */

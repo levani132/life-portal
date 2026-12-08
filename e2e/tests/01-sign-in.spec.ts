@@ -68,7 +68,8 @@ for (const phone of [
 test('signs up with the code from the email', async ({ page }) => {
   const email = `new-${randomUUID().slice(0, 8)}@e2e.test`;
   await page.goto('/register');
-  await page.getByRole('checkbox').check();
+  // Both boxes: health information, and 18 or older (owner, 2026-12-08).
+  for (const box of await page.getByRole('checkbox').all()) await box.check();
   await page.getByLabel('Name').fill('Nino');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(`pw-${randomUUID()}`);
@@ -84,7 +85,8 @@ test('signs up with the code from the email', async ({ page }) => {
 test('a registered address gets the same "check your email" answer', async ({ page }) => {
   const ana = await account('Ana');
   await page.goto('/register');
-  await page.getByRole('checkbox').check();
+  // Both boxes: health information, and 18 or older (owner, 2026-12-08).
+  for (const box of await page.getByRole('checkbox').all()) await box.check();
   await page.getByLabel('Name').fill('Someone');
   await page.getByLabel('Email').fill(ana.email);
   await page.getByLabel('Password').fill(`pw-${randomUUID()}`);

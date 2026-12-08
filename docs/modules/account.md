@@ -69,6 +69,13 @@ whole. `libs/shared/domain/src/lib/account.spec.ts` covers the two pure helpers.
 `users.agreedAt` and `agreedVersion` (`LEGAL_VERSION`, in shared types) record that the person
 agreed to the terms, privacy policy and community rules and to their health information being
 stored. Set by `POST /auth/register {agreed: true}` (the web app always sends it, from a required
-tick) and for accounts made with Google, where the tick gates the button on the sign-up page.
-Absent on accounts made before 2026-11-22. The three documents are `apps/web/src/app/terms`,
+tick) and for accounts made with Google or Apple. Absent on accounts made before 2026-11-22.
+
+**18 or older** (owner, 2026-12-08; it was 16). `POST /auth/register` refuses a sign-up without
+`adult: true` (400 `ADULT_REQUIRED`); the form has a second required tick, which also gates the
+Google and Apple buttons. A new account from Google or Apple, from either page, is never made
+silently: it stops at "Create your account" (`needs_invite`, now with `inviteRequired`), where
+`POST /auth/google/complete-signup` needs both ticks (`agreed`, `adult`; 400
+`AGREEMENT_REQUIRED`) and the invite code only when the server sets one. `users.adultConfirmedAt`
+records it (absent on accounts made before, under the 16-or-older terms). The three documents are `apps/web/src/app/terms`,
 `privacy` and `rules`, public routes rendered without the portal.
