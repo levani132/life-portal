@@ -17,6 +17,8 @@ User-visible changes. Newest first.
   section.
 - A workout's "x of 8 planned sets" and the finish sheet's "planned sets are not logged" now count
   the same sets: the rows the workout has.
+- Training says "1 exercise", "1 set" and "1 rep" where it said "1 exercises", "1 sets" and
+  "1 reps" (a plan's workouts, History's weeks, the workout's planned sets, shared workouts).
 
 ## 2026-12-08: Training streak in days
 

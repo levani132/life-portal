@@ -222,7 +222,7 @@ function History() {
             <p className="shrink-0 text-xs tabular-nums text-ink-faint">
               {week.sessions.length > 0 && (
                 <>
-                  {week.sessions.length} {week.sessions.length === 1 ? 'workout' : 'workouts'} · {week.sets} sets ·{' '}
+                  {week.sessions.length} {week.sessions.length === 1 ? 'workout' : 'workouts'} · {week.sets} {week.sets === 1 ? 'set' : 'sets'} ·{' '}
                   {formatDuration(week.seconds)}
                 </>
               )}

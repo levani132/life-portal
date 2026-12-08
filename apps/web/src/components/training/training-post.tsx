@@ -33,12 +33,15 @@ function useViewerUnit(): WeightUnit {
   return profile.data?.weightUnit ?? 'kg';
 }
 
+/** LP-233: `1 set`, `3 sets`. */
+const setCountText = (count: number) => `${count} ${count === 1 ? 'set' : 'sets'}`;
+
 /** `8–12 reps`, `60 kg × 8`, `1:30`: one planned or logged set, in words. */
 function setText(set: PlanTarget | PublishedSet, unit: WeightUnit): string {
   const parts: string[] = [];
   if (set.reps != null) {
     const reps = 'repsMax' in set && set.repsMax != null ? `${set.reps}–${set.repsMax}` : String(set.reps);
-    parts.push(set.weightGrams != null ? `${formatWeight(set.weightGrams, unit)} × ${reps}` : `${reps} reps`);
+    parts.push(set.weightGrams != null ? `${formatWeight(set.weightGrams, unit)} × ${reps}` : `${reps} ${reps === '1' ? 'rep' : 'reps'}`);
   } else if (set.weightGrams != null) parts.push(formatWeight(set.weightGrams, unit));
   if (set.assistGrams != null) parts.push(`${formatWeight(set.assistGrams, unit)} assist`);
   if (set.distanceMeters != null) parts.push(set.distanceMeters >= 1000 ? `${(set.distanceMeters / 1000).toFixed(set.distanceMeters % 1000 ? 1 : 0)} km` : `${set.distanceMeters} m`);
@@ -234,7 +237,7 @@ export function TrainingAttachmentView({ training, compact = false }: { training
             </span>
             <span>
               {workout.exercises.length} exercise{workout.exercises.length === 1 ? '' : 's'} ·{' '}
-              {workout.exercises.reduce((sum, row) => sum + row.setTypes.length, 0)} sets
+              {setCountText(workout.exercises.reduce((sum, row) => sum + row.setTypes.length, 0))}
             </span>
           </p>
           <ul className="space-y-1.5">

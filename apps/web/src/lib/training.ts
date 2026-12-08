@@ -90,7 +90,7 @@ export function describeSet(set: SetValues, measure: Measure, unit: WeightUnit =
         ? `+${w(set.weightGrams)} × ${set.reps}`
         : set.assistGrams
           ? `−${w(set.assistGrams)} × ${set.reps}`
-          : `${set.reps} reps`;
+          : `${set.reps} ${set.reps === 1 ? 'rep' : 'reps'}`;
     case 'assisted_reps':
       return `−${w(set.assistGrams ?? 0)} × ${set.reps ?? 0}`;
     case 'duration':

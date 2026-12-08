@@ -181,20 +181,22 @@ export function validatePlan(
 export function describeTarget(measure: Measure, target: PlanTarget, unit: WeightUnit = 'kg'): string {
   const reps = target.reps == null ? '' : target.repsMax ? `${target.reps}–${target.repsMax}` : `${target.reps}`;
   const w = (grams: number) => formatWeight(grams, unit);
+  // LP-233: `1 rep`, never `1 reps`.
+  const repsText = `${reps} ${reps === '1' ? 'rep' : 'reps'}`;
   let text: string;
   switch (measure) {
     case 'weight_reps':
-      text = target.weightGrams != null ? `${w(target.weightGrams)} × ${reps}` : `${reps} reps`;
+      text = target.weightGrams != null ? `${w(target.weightGrams)} × ${reps}` : repsText;
       break;
     case 'bodyweight_reps':
       text = target.weightGrams
         ? `+${w(target.weightGrams)} × ${reps}`
         : target.assistGrams
           ? `−${w(target.assistGrams)} × ${reps}`
-          : `${reps} reps`;
+          : repsText;
       break;
     case 'assisted_reps':
-      text = target.assistGrams ? `−${w(target.assistGrams)} × ${reps}` : `${reps} reps`;
+      text = target.assistGrams ? `−${w(target.assistGrams)} × ${reps}` : repsText;
       break;
     case 'duration': {
       const time = formatDuration(target.durationSeconds ?? 0);

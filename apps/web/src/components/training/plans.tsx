@@ -423,7 +423,7 @@ function PlanView({
                       )}
                     </div>
                     <p className="text-xs text-ink-faint">
-                      {workout.exercises.length} exercises · {lastDoneLabel(workout.lastDoneDay, workoutDay())}
+                      {workout.exercises.length} {workout.exercises.length === 1 ? 'exercise' : 'exercises'} · {lastDoneLabel(workout.lastDoneDay, workoutDay())}
                       {workout.sharedBy ? ` · ${workout.sharedBy.label}` : ''}
                     </p>
                   </div>

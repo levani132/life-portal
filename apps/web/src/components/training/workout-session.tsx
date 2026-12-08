@@ -358,7 +358,7 @@ export function WorkoutSession({
                 />
               </div>
               <p className="mt-1 text-[11px] text-white/80">
-                {plannedDone} of {plannedTotal} planned sets
+                {plannedDone} of {plannedTotal} planned {plannedTotal === 1 ? 'set' : 'sets'}
               </p>
             </div>
           )}

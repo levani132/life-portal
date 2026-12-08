@@ -157,6 +157,12 @@ describe('describeTarget', () => {
     expect(describeTarget('weight_reps', { type: 'warmup', reps: 10 })).toBe('Warm-up 10 reps');
   });
 
+  it('says one rep in the singular (LP-233)', () => {
+    expect(describeTarget('weight_reps', working({ reps: 1 }))).toBe('1 rep');
+    expect(describeTarget('assisted_reps', working({ reps: 1 }))).toBe('1 rep');
+    expect(describeTarget('weight_reps', working({ reps: 1, repsMax: 3 }))).toBe('1–3 reps');
+  });
+
   it('uses the display unit', () => {
     expect(describeTarget('weight_reps', working({ reps: 5, weightGrams: 102_058 }), 'lb')).toBe('225 lb × 5');
   });

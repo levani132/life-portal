@@ -212,7 +212,7 @@ function Progress({ position, benchmark }: { position: RankPosition; benchmark: 
 function describeBasis(position: RankPosition, benchmark: RankBenchmark, unit: WeightUnit) {
   const b = position.basis;
   const day = formatDay(b.day);
-  if (benchmark.method === 'reps') return `${b.reps} reps on ${day}`;
+  if (benchmark.method === 'reps') return `${b.reps} ${b.reps === 1 ? 'rep' : 'reps'} on ${day}`;
   const parts = [`${formatWeight(b.loadGrams ?? 0, unit)} × ${b.reps} on ${day}`];
   if (b.oneRepMaxGrams) parts.push(`est. 1RM ${formatWeight(b.oneRepMaxGrams, unit)}`);
   if (b.bodyWeightGrams && b.bodyWeightDay) parts.push(`body weight ${formatWeight(b.bodyWeightGrams, unit)} (${formatDay(b.bodyWeightDay)})`);
