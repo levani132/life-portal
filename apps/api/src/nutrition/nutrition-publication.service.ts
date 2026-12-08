@@ -18,6 +18,7 @@ import {
   type PublishedFood,
 } from '@life-portal/shared-types';
 import {
+  diaryPublicationLabel,
   publicationFoodIdentity,
   validPostSelection,
   toDay,
@@ -148,9 +149,7 @@ export class NutritionPublicationService {
         label:
           source.kind === 'entry'
             ? items[0].name
-            : source.kind === 'meal'
-              ? `${source.slot} · ${source.day}`
-              : `Meals · ${source.day}`,
+            : diaryPublicationLabel(source.day as string, source.kind === 'meal' ? source.slot : undefined),
         day: source.kind === 'entry' ? rows[0].day : source.day,
         ...(source.kind !== 'day'
           ? { slot: rows[0].slot as PublishedFood['slot'] }

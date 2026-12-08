@@ -5,6 +5,7 @@ import type {
 } from '@life-portal/shared-types';
 import {
   canReadFoodPost,
+  diaryPublicationLabel,
   canRepost,
   imageHoldCategories,
   reportsHoldPost,
@@ -160,5 +161,13 @@ describe('moderation rules (spec 039)', () => {
   it('holds for sexual, graphic and self-harm images, not for plain violence', () => {
     expect(imageHoldCategories(['violence', 'harassment'])).toEqual([]);
     expect(imageHoldCategories(['violence', 'violence/graphic', 'sexual', 'sexual'])).toEqual(['sexual', 'violence/graphic']);
+  });
+});
+
+describe('diaryPublicationLabel (LP-236)', () => {
+  it('names a diary meal or day once, capitalised, with the usual date', () => {
+    expect(diaryPublicationLabel('2026-12-06', 'breakfast')).toBe('Breakfast · 6 Dec 2026');
+    expect(diaryPublicationLabel('2026-12-06', 'uncategorized')).toBe('Meal · 6 Dec 2026');
+    expect(diaryPublicationLabel('2026-12-06')).toBe('Meals · 6 Dec 2026');
   });
 });

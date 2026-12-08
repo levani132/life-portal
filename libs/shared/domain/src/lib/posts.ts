@@ -6,7 +6,25 @@ import type {
   PublishedMacros,
   ReportReason,
 } from '@life-portal/shared-types';
+import { formatDay } from './dates';
 import { entryTotals } from './nutrition';
+
+const PUBLISHED_SLOT_NAMES: Record<string, string> = {
+  breakfast: 'Breakfast',
+  lunch: 'Lunch',
+  dinner: 'Dinner',
+  snack: 'Snack',
+  uncategorized: 'Meal',
+};
+
+/**
+ * LP-236: what a diary meal or day attached to a post is called: "Breakfast · 6 Dec 2026", or
+ * "Meals · 6 Dec 2026" for a whole day. One line, in the app's usual date form.
+ */
+export function diaryPublicationLabel(day: string, slot?: string): string {
+  const name = slot ? (PUBLISHED_SLOT_NAMES[slot] ?? slot.charAt(0).toUpperCase() + slot.slice(1)) : 'Meals';
+  return `${name} · ${/^\d{4}-\d{2}-\d{2}$/.test(day) ? formatDay(day) : day}`;
+}
 const FACT_KEYS = [
   'energyKcalPer100',
   'proteinMgPer100',

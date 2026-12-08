@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   instead of an error from Open Food Facts.
 - A scanned product whose database numbers cannot be right (like 1050 kcal per 100 g) is no longer
   added as it is: the camera asks you to add it with the numbers from the packet.
+- A meal or day attached to a post is named once, as "Breakfast · 6 Dec 2026", instead of
+  "breakfast · 2026-12-06" with the same again underneath.
 - The Food day says "½ serving" (and "0.5 serving"), not "servings", for one serving or less.
 
 ## 2026-12-08: Training streak in days

@@ -38,7 +38,7 @@ import {
   PublishedNutritionSummary,
 } from './published-nutrition';
 import { api } from '../lib/api';
-import { describePlanRule, planSlotsLabel } from '@life-portal/shared-domain';
+import { describePlanRule, diaryPublicationLabel, formatDay, planSlotsLabel } from '@life-portal/shared-domain';
 import {
   PostAudienceControl,
   PostDateLink,
@@ -552,6 +552,10 @@ export function PostCard({
   // Spec 042: a meal plan's numbers are per day, not for all its days added up.
   const planDays = post.kind === 'mealPlan' ? Math.max(1, post.days?.length ?? 1) : 1;
   const perDay = (value: number) => Math.round(value / planDays);
+  // LP-236: a diary meal or day is named once, "Breakfast · 6 Dec 2026" (posts made before kept
+  // "breakfast · 2026-12-06"), and the line under it does not say it again.
+  const diary = (post.kind === 'meal' || post.kind === 'day') && !!post.day;
+  const contentLabel = diary ? diaryPublicationLabel(post.day as string, post.kind === 'meal' ? post.slot : undefined) : post.contentLabel;
   const hasFood = !!post.kind;
   // LP-265: on a desktop a post with photos opens like Instagram's: the photos on the left, the
   // words and the comments on the right (global.css, "post-detail-split").
@@ -653,7 +657,7 @@ export function PostCard({
             : 'Only you can see this post for now: it is waiting for a review.'}
         </p>
       )}
-      {post.title && post.title !== post.contentLabel && (
+      {post.title && post.title !== post.contentLabel && post.title !== contentLabel && (
         <h2 className="mt-3 whitespace-pre-wrap break-words text-lg font-semibold">
           {post.title}
         </h2>
@@ -692,21 +696,21 @@ export function PostCard({
             </p>
             <h2 className="break-words text-sm font-semibold sm:text-base">
               {detail ? (
-                post.contentLabel || post.title || presentation.label
+                contentLabel || post.title || presentation.label
               ) : (
                 <Link
                   href={`/posts/${post.id}`}
                   className="hover:text-accent-hover"
                 >
-                  {post.contentLabel || post.title || presentation.label}
+                  {contentLabel || post.title || presentation.label}
                 </Link>
               )}
             </h2>
             <p className="mt-1 text-xs text-ink-muted">
-              {post.slot
+              {post.slot && !diary
                 ? `${post.slot.charAt(0).toUpperCase() + post.slot.slice(1)} · `
                 : ''}
-              {post.day ? `${post.day} · ` : ''}
+              {post.day && !diary ? `${formatDay(post.day)} · ` : ''}
               {post.itemCount === 0 && post.kind === 'mealPlan'
                 ? `A plan of ${post.planRules?.plan.length ?? 0} ${post.planRules?.plan.length === 1 ? 'rule' : 'rules'}`
                 : post.itemCount === 0
