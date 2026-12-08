@@ -924,6 +924,18 @@ describe('link-only posts', () => {
     expect(f.posts.updateOne).not.toHaveBeenCalled();
   });
 
+  it('never lists a link-only post, not even on its author\'s own portal (LP-276)', async () => {
+    const f = linked();
+    const find = jest.fn().mockReturnValue({ sort: () => ({ limit: () => ({ lean: jest.fn().mockResolvedValue([]) }) }) });
+    (f.posts as { find?: jest.Mock }).find = find;
+    f.posts.findOne.mockReturnValue({ lean: jest.fn().mockResolvedValue(null) });
+    await f.service.list('owner', { authorId: 'owner', preview: 'normal' } as never);
+    expect(f.posts.findOne.mock.calls[0][0]).toMatchObject({ linkKey: { $exists: false } });
+    const filters = find.mock.calls.map((call: unknown[]) => call[0]);
+    expect(filters.length).toBeGreaterThan(0);
+    for (const filter of filters) expect(filter).toMatchObject({ linkKey: { $exists: false } });
+  });
+
   it('choosing an audience ends link sharing', async () => {
     const f = linked();
     f.posts.updateOne.mockResolvedValue({ matchedCount: 1 });

@@ -273,7 +273,10 @@ For sending something to particular people without posting it: a food, a meal, a
 A link-only post is a **private** post (`audience: 'private'`) with two extra fields on
 `food_posts`: `linkKey` (16 random bytes, base64url) and `linkViewers` (user ids, at most 200).
 Because its audience is private, every list, feed, profile, search, repost rule and the public
-preview treat it exactly as a private post. Only the single-post read path knows more:
+preview treat it exactly as a private post, with one more rule: **no list or feed ever shows it,
+not even the author's own portal** (LP-276, owner 2026-12-08). It was only sent to people, so it
+is seen in those chats and their shared media; `list()` and its pinned post filter
+`linkKey: { $exists: false }`. Only the single-post read path knows more:
 `readable()` also lets in a viewer listed in `linkViewers`, through `canReadFoodPost`'s
 `granted`, which never beats a block, a report, deletion or the author's access being off.
 

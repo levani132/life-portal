@@ -622,7 +622,7 @@ export class PostsService {
     // Spec 045: a page's pinned post opens its profile, and is not repeated further down.
     let pinnedId: string | undefined;
     if (query.authorId && !query.cursor) {
-      const pinned = await this.posts.findOne({ userId: query.authorId, pinnedAt: { $exists: true }, deleted: { $ne: true } }).lean();
+      const pinned = await this.posts.findOne({ userId: query.authorId, pinnedAt: { $exists: true }, deleted: { $ne: true }, linkKey: { $exists: false } }).lean();
       const card = pinned && !(query.authorId === userId && query.preview !== 'normal' && pinned.audience !== 'public') ? await this.card(userId, pinned, shown, authorFacts) : null;
       if (card) {
         visible.push(card);
@@ -637,6 +637,10 @@ export class PostsService {
         .find({
           deleted: { $ne: true },
           userId: { $in: authors },
+          // LP-276: a link-only post (a plan or post sent in a chat) is only for the people it was
+          // sent to: it is seen in that chat and its shared media, never in a feed or on a portal,
+          // the author's own included (owner, 2026-12-08).
+          linkKey: { $exists: false },
           ...(cursor
             ? {
                 $or: [
