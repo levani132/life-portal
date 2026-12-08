@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-08: Fixes
 
+- Messages, acting as a page, no longer shows a row of grey circles above the chats that never
+  filled in: a page has no friends row (LP-295).
 - A food on a posted meal or day names its meal like the heading, "Breakfast" rather than
   "breakfast", and a single-meal post no longer repeats it on every row (LP-293).
 - `/creators` now welcomes creators who are not on Trybe yet: payouts go through Trybe, which is
