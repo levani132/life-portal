@@ -174,6 +174,7 @@ export function PublicHeader({ signIn = true, create = true, actions = true }: {
 const LINKS = [
   { href: '/pricing', label: 'Pricing' },
   { href: '/for-trainers', label: 'For trainers' },
+  { href: '/creators', label: 'Creators' },
   { href: '/terms', label: 'Terms' },
   { href: '/privacy', label: 'Privacy' },
   { href: '/rules', label: 'Community rules' },

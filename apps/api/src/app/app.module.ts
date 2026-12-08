@@ -13,6 +13,7 @@ import { ImageCheckModule } from '../moderation/image-checker';
 import { KnownMatchesModule } from '../moderation/known-matches';
 import { ErrorsModule } from '../errors/errors.module';
 import { FeedbackModule } from '../feedback/feedback.module';
+import { CreatorsModule } from '../creators/creators.module';
 import { AnalyticsModule } from '../analytics/analytics.module';
 import { RoadmapModule } from '../roadmap/roadmap.module';
 import { TeamModule } from '../team/team.module';
@@ -105,6 +106,7 @@ import { LiveModule } from '../live/live';
     TeamModule,
     ErrorsModule,
     FeedbackModule,
+    CreatorsModule,
     AnalyticsModule,
     AccountModule,
     UsageModule,

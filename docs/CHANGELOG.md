@@ -4,6 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-08: Fixes
 
+- The creator program: `/creators` explains it and, signed in, takes one application; once the
+  developer approves it (Menu → Creators), Plus is on for as long as you are a LifePortal creator,
+  shown as "Plus (creator)". You are told when it is answered (LP-279).
 - Creators now have a join page (`/join`): a few lines on the app and creating an account first,
   then the iPhone app or the web. With the marketing cookie accepted, the creator who sent you is
   credited for your Plus payments for a year (amount, currency and time only, through Trybe). The

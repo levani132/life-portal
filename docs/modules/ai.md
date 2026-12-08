@@ -12,13 +12,14 @@ tier:
 
 | `entitlements` field | Meaning |
 | --- | --- |
-| `plusSources.<source> { active, until? }` | LP-247: Plus per source (`comp`, `paddle`, `stripe`, `apple`, `google`); Plus is on while any is current (see "Plus from every source"). |
+| `plusSources.<source> { active, until? }` | LP-247: Plus per source (`comp`, `creator`, `paddle`, `stripe`, `apple`, `google`); Plus is on while any is current (see "Plus from every source"). |
 | `plus { source, active, until? }` | The last answer worked out from `plusSources` (older rows: the only Plus). Never decides on its own. |
 | `trialStartedOn`, `trialEndsOn` | The opt-in free week. Once used, `trialAvailable` is false. |
 | `trialOffersSeen`, `trialOfferSeenOn` | The gentle reminder: at most `TRIAL_REMINDERS` (3), `TRIAL_REMINDER_GAP_DAYS` (21) apart. |
 
 Payment providers will write only through `AiCoreService.setPaidPlus()` (webhooks, LP-69/70);
-nothing else turns Plus on except `comp()`.
+nothing else turns Plus on except `comp()` and, for an approved creator, `setCreatorPlus()`
+(LP-279, `docs/modules/billing.md` "Creator Plus").
 
 ## Settings (`ai_settings`, key `main`; history in `ai_settings_log`)
 
@@ -110,11 +111,12 @@ everyday screens.
 
 ## Plus from every source (LP-247)
 
-`entitlements.plusSources` holds Plus per source (`comp`, `paddle`, `stripe`, `apple`, `google`),
-each `{ active, until? }` and written only by its own source: payments through `setPaidPlus()`,
-the developer's gift through `comp()`. **Plus is worked out on read** by `currentPlus()`
+`entitlements.plusSources` holds Plus per source (`comp`, `creator`, `paddle`, `stripe`, `apple`,
+`google`), each `{ active, until? }` and written only by its own source: payments through
+`setPaidPlus()`, the developer's gift through `comp()`, an approved creator's through
+`setCreatorPlus()` (LP-279). **Plus is worked out on read** by `currentPlus()`
 (domain, pure, tested): on while any source is active and not past its `until`; the source shown
-is the longest-lasting (no end beats any date; ties: gift, web, stores). `entitlements.plus` is
+is the longest-lasting (no end beats any date; ties: gift, creator, web, stores). `entitlements.plus` is
 that answer stored at the last write, for reading at a glance; a row from before sources is read
 through it (`plusGrants()` adds it as its source). So one source ending (a TestFlight sandbox
 subscription expiring, a web refund) never ends Plus another still gives, whichever came first.

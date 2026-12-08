@@ -151,6 +151,11 @@ export interface AppConfig {
    * that came through a creator's link are reported to Trybe with it. Unset: nothing is sent.
    */
   trybeOrdersApiKey?: string;
+  /**
+   * LP-279: Trybe's read-only Brand API key (`TRYBE_BRAND_API_KEY`, `tk_live_…`), for the creators'
+   * commission figures in Menu → Creators. Unset: the page says the figures are unavailable.
+   */
+  trybeBrandApiKey?: string;
 }
 
 export type ImageCheckConfig = { provider: 'openai'; apiKey: string };
@@ -568,6 +573,7 @@ export function loadConfig(): AppConfig {
     ...paddleConfigs(process.env),
     revenueCat: revenueCatConfig(process.env),
     trybeOrdersApiKey: process.env['TRYBE_ORDERS_API_KEY']?.trim() || undefined,
+    trybeBrandApiKey: process.env['TRYBE_BRAND_API_KEY']?.trim() || undefined,
   };
 }
 

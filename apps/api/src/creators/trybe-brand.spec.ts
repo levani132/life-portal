@@ -1,0 +1,110 @@
+import { Logger } from '@nestjs/common';
+import { TRYBE_BRAND_API, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges } from './trybe-brand';
+
+const KEY = 'tk_live_secret_value_for_test';
+const CREATOR = 'creator_0f8fad5b-d9cb-469f-a165-70867728950e';
+
+function client(respond: (url: string, init?: RequestInit) => Promise<Response> | Response, key: string | null = KEY) {
+  const trybe = new TrybeBrandClient({ trybeBrandApiKey: key ?? undefined } as never);
+  const calls: { url: string; init?: RequestInit }[] = [];
+  trybe.fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(input), init });
+    return respond(String(input), init);
+  }) as typeof fetch;
+  let now = 1_000_000;
+  trybe.now = () => now;
+  return { trybe, calls, advance: (ms: number) => (now += ms) };
+}
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const row = {
+  object: 'creator_performance',
+  creator: { id: CREATOR, name: 'Ana', avatar_url: 'https://cdn.example/ana.jpg', joined_at: '2026-10-01T12:00:00Z' },
+  activity: { last_submission_at: '2026-12-05T09:00:00Z', last_ad_day: '2026-12-06' },
+  performance: { start_date: '2026-11-08', end_date: '2026-12-07', currency: 'USD', earnings_cents: 1500, trybe_conversions: 3, trybe_gmv_cents: 3597, new_submissions: 2, active_submissions: 4, ads: 5, spend_cents: 99999, purchases: 40, purchase_value_cents: 500000, roas: 5 },
+};
+
+describe('Trybe Brand API client (LP-279)', () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  it('maps Trybe’s errors', () => {
+    expect([401, 403, 404, 429, 503, 500, undefined].map(trybeErrorReason)).toEqual(['invalid_key', 'not_enabled', 'not_found', 'rate_limited', 'error', 'error', 'error']);
+  });
+
+  it('asks nothing without a key', async () => {
+    const { trybe, calls } = client(() => json(200, {}), null);
+    expect(await trybe.get('/creators')).toEqual({ ok: false, reason: 'key_missing' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('sends the key only in the header and never logs it, on success or failure', async () => {
+    const { trybe, calls } = client(() => json(429, { error: { type: 'rate_limit_exceeded' } }));
+    expect(await trybe.get('/creators', { limit: '100' })).toEqual({ ok: false, reason: 'rate_limited' });
+    expect(calls[0].url).toBe(`${TRYBE_BRAND_API}/creators?limit=100`);
+    expect((calls[0].init?.headers as Record<string, string>)['authorization']).toBe(`Bearer ${KEY}`);
+    expect(calls[0].url).not.toContain(KEY);
+    expect(warn).toHaveBeenCalled();
+    for (const args of warn.mock.calls) expect(JSON.stringify(args)).not.toContain(KEY);
+    const broken = client(() => Promise.reject(new Error(`boom ${KEY}`)));
+    expect(await broken.trybe.get('/creators')).toEqual({ ok: false, reason: 'error' });
+    for (const args of warn.mock.calls) expect(JSON.stringify(args)).not.toContain(KEY);
+  });
+
+  it('keeps an answer five minutes and a refusal one', async () => {
+    const ok = client(() => json(200, { object: 'list', data: [], has_more: false }));
+    await ok.trybe.get('/creators');
+    ok.advance(4 * 60_000);
+    await ok.trybe.get('/creators');
+    expect(ok.calls).toHaveLength(1);
+    ok.advance(2 * 60_000);
+    await ok.trybe.get('/creators');
+    expect(ok.calls).toHaveLength(2);
+    const limited = client(() => json(429, {}));
+    await limited.trybe.get('/creators');
+    limited.advance(61_000);
+    await limited.trybe.get('/creators');
+    expect(limited.calls).toHaveLength(2);
+  });
+
+  it('reads every page of creators', async () => {
+    const { trybe, calls } = client((url) =>
+      url.includes('after=c1')
+        ? json(200, { data: [{ id: 'creator_b', name: 'Ben', avatar_url: null, joined_at: '2026-01-01T00:00:00Z' }], has_more: false, next_cursor: null })
+        : json(200, { data: [{ id: 'creator_z', name: 'Zoe', avatar_url: 'https://cdn.example/z.jpg' }], has_more: true, next_cursor: 'c1' }),
+    );
+    expect(await trybe.creators()).toEqual({ ok: true, body: [{ id: 'creator_b', name: 'Ben', joinedAt: '2026-01-01T00:00:00Z' }, { id: 'creator_z', name: 'Zoe', avatarUrl: 'https://cdn.example/z.jpg' }] });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('reads one creator’s figures, Trybe’s own only, and says when Trybe does not list them', async () => {
+    const { trybe, calls } = client((url) => (url.includes(CREATOR) ? json(200, { data: [row], has_more: false }) : json(200, { data: [], has_more: false })));
+    const answer = await trybe.performance(CREATOR, '2026-11-08', '2026-12-07');
+    expect(answer).toEqual({
+      ok: true,
+      body: {
+        creator: { id: CREATOR, name: 'Ana', avatarUrl: 'https://cdn.example/ana.jpg', joinedAt: '2026-10-01T12:00:00Z' },
+        figures: { startDate: '2026-11-08', endDate: '2026-12-07', earningsCents: 1500, trybeConversions: 3, trybeGmvCents: 3597, newSubmissions: 2, lastSubmissionAt: '2026-12-05T09:00:00Z' },
+      },
+    });
+    expect(calls[0].url).toContain('start_date=2026-11-08');
+    expect(await trybe.performance('creator_other', '2026-11-08', '2026-12-07')).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('never adds ad-platform numbers to the figures', () => {
+    const figures = trybeFigures(row)!;
+    expect(Object.keys(figures).sort()).toEqual(['earningsCents', 'endDate', 'lastSubmissionAt', 'newSubmissions', 'startDate', 'trybeConversions', 'trybeGmvCents']);
+    expect(figures.trybeGmvCents).toBe(3597);
+  });
+
+  it('asks for whole days ending yesterday: 30 of them, and since joining at most 365', () => {
+    expect(trybeRanges('2026-12-08')).toEqual({ last30: { start: '2026-11-08', end: '2026-12-07' } });
+    expect(trybeRanges('2026-12-08', '2026-10-01T12:00:00Z').sinceJoined).toEqual({ start: '2026-10-01', end: '2026-12-07' });
+    expect(trybeRanges('2026-12-08', '2024-01-01T00:00:00Z').sinceJoined).toEqual({ start: '2025-12-08', end: '2026-12-07' });
+    expect(trybeRanges('2026-12-08', '2026-12-08T09:00:00Z').sinceJoined).toBeUndefined();
+  });
+});

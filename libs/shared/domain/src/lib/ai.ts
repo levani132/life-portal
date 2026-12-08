@@ -33,7 +33,7 @@ export function plusGrants(facts: EntitlementFacts | undefined): [EntitlementSou
 }
 
 /** When two sources are equally good, the one shown: a gift, then the web, then the stores. */
-const SOURCE_ORDER: EntitlementSource[] = ['comp', 'paddle', 'stripe', 'apple', 'google', 'trial'];
+const SOURCE_ORDER: EntitlementSource[] = ['comp', 'creator', 'paddle', 'stripe', 'apple', 'google', 'trial'];
 
 /**
  * LP-247: Plus on `today`, from every source at once. On while any source is current; the one

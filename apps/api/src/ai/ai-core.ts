@@ -485,8 +485,27 @@ export class AiCoreService implements OnModuleInit {
    * own grant, so a source ending never ends Plus that another still gives (a web subscription
    * paid to the end of its year, a store one that renews, a gift).
    */
-  async setPaidPlus(userId: string, source: Exclude<EntitlementSource, 'trial' | 'comp'>, active: boolean, until?: string): Promise<void> {
+  async setPaidPlus(userId: string, source: Exclude<EntitlementSource, 'trial' | 'comp' | 'creator'>, active: boolean, until?: string): Promise<void> {
     await this.writePlusSource(userId, source, { active, ...(until ? { until } : {}) });
+  }
+
+  /**
+   * LP-279: the creator program's only door (`CreatorsService`, after the developer approved or
+   * revoked). Its own source, so it never touches a payment's grant and a payment never ends it;
+   * the tier treats it exactly like a paid Plus (same allowances and credits). `null` removes it.
+   */
+  async setCreatorPlus(userId: string, grant: { until?: string } | null): Promise<void> {
+    await this.writePlusSource(userId, 'creator', grant ? { active: true, ...(grant.until ? { until: grant.until } : {}) } : null);
+  }
+
+  /** LP-279: each account's creator grant as stored, for Menu → Creators. */
+  async creatorGrants(userIds: string[]): Promise<Map<string, { active: boolean; until?: string }>> {
+    if (!userIds.length) return new Map();
+    const rows = await this.entitlements.find({ userId: { $in: userIds } }).lean();
+    return new Map(rows.flatMap((row) => {
+      const grant = row.plusSources?.creator;
+      return grant ? [[row.userId, grant] as const] : [];
+    }));
   }
 
   /**
@@ -869,7 +888,7 @@ export class AiCoreService implements OnModuleInit {
     const tiers = AI_TIERS.map((tier) => {
       const rows = usage.filter((row) => row.tier === tier);
       const costs = rows.map((row) => row.photoCostMicros + row.chatCostMicros).sort((a, b) => b - a);
-      const paid = entitlements.filter((row) => tier === 'plus' && effectiveTier(row, today) === 'plus' && currentPlus(row, today)?.source !== 'comp');
+      const paid = entitlements.filter((row) => tier === 'plus' && effectiveTier(row, today) === 'plus' && !['comp', 'creator'].includes(currentPlus(row, today)?.source ?? ''));
       return {
         tier,
         people: countIn(tier),

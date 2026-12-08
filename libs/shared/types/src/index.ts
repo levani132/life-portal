@@ -38,3 +38,4 @@ export * from './lib/ai-chat';
 export * from './lib/verification';
 export * from './lib/widgets';
 export * from './lib/challenges';
+export * from './lib/creators';

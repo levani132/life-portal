@@ -1,0 +1,170 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { TrybeCreatorOption, TrybeFigures, TrybeUnavailable } from '@life-portal/shared-types';
+import { CONFIG, type AppConfig } from '../config/configuration';
+
+/**
+ * LP-279 (spec 063): Trybe's read-only Brand API, for the creators' commission figures in
+ * Menu → Creators. The key (`TRYBE_BRAND_API_KEY`) is added to each request here and never
+ * stored, logged or returned; answers are kept a few minutes so a page load or two does not spend
+ * Trybe's rate limit. Every failure is an answer (`{ ok: false, reason }`), never a throw.
+ */
+export const TRYBE_BRAND_API = 'https://api.jointrybe.com/v1';
+
+export type TrybeFailure = { ok: false; reason: TrybeUnavailable };
+export type TrybeAnswer<T> = { ok: true; body: T } | TrybeFailure;
+/** Narrows an answer (the API's tsconfig does not narrow on `ok` alone). */
+export const trybeFailed = (answer: TrybeAnswer<unknown>): answer is TrybeFailure => !answer.ok;
+
+/** Trybe's documented errors: 401 invalid_api_key, 403 feature_not_enabled, 404, 429, 503. */
+export function trybeErrorReason(status: number | undefined): TrybeUnavailable {
+  if (status === 401) return 'invalid_key';
+  if (status === 403) return 'not_enabled';
+  if (status === 404) return 'not_found';
+  if (status === 429) return 'rate_limited';
+  return 'error';
+}
+
+/** How long an answer is kept: a good one five minutes, a refusal a minute, a failure half that. */
+export function trybeCacheMs(answer: TrybeAnswer<unknown>): number {
+  if (!trybeFailed(answer)) return 5 * 60_000;
+  return answer.reason === 'error' ? 30_000 : 60_000;
+}
+
+const day = (date: Date) => date.toISOString().slice(0, 10);
+const addDays = (value: string, days: number) => {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return day(date);
+};
+
+/**
+ * The two ranges shown, in whole UTC days ending yesterday (Trybe rejects a future end): the last
+ * 30 days, and since the creator joined, at most 365 days (Trybe rejects longer). No "since" range
+ * when they joined today. Pure: "today" is explicit.
+ */
+export function trybeRanges(today: string, joinedAt?: string): { last30: { start: string; end: string }; sinceJoined?: { start: string; end: string } } {
+  const end = addDays(today, -1);
+  const last30 = { start: addDays(today, -30), end };
+  if (!joinedAt) return { last30 };
+  const joined = joinedAt.slice(0, 10);
+  const earliest = addDays(end, -364);
+  const start = joined > earliest ? joined : earliest;
+  return start > end ? { last30 } : { last30, sinceJoined: { start, end } };
+}
+
+const whole = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 0);
+const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+
+/**
+ * One `creator_performance` row as we show it: Trybe's own earnings, conversions and GMV and the
+ * creator's submissions. The ad-platform numbers (spend, purchases, purchase value, ROAS) are left
+ * out on purpose: they are not Trybe's and are never added to its GMV.
+ */
+export function trybeFigures(row: unknown): TrybeFigures | undefined {
+  if (!row || typeof row !== 'object') return undefined;
+  const value = row as { performance?: Record<string, unknown>; activity?: Record<string, unknown> };
+  const performance = value.performance;
+  if (!performance) return undefined;
+  const last = text(value.activity?.['last_submission_at']);
+  return {
+    startDate: text(performance['start_date']) ?? '',
+    endDate: text(performance['end_date']) ?? '',
+    earningsCents: whole(performance['earnings_cents']),
+    trybeConversions: whole(performance['trybe_conversions']),
+    trybeGmvCents: whole(performance['trybe_gmv_cents']),
+    newSubmissions: whole(performance['new_submissions']),
+    ...(last ? { lastSubmissionAt: last } : {}),
+  };
+}
+
+/** A `creator` object (or a performance row's `creator`) as an option to link. */
+export function trybeCreatorOption(value: unknown): (TrybeCreatorOption & { joinedAt?: string }) | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const creator = value as Record<string, unknown>;
+  const id = text(creator['id']);
+  if (!id) return undefined;
+  const avatarUrl = text(creator['avatar_url']);
+  const joinedAt = text(creator['joined_at']);
+  return {
+    id,
+    name: text(creator['name']) ?? id,
+    ...(avatarUrl && /^https:\/\//.test(avatarUrl) ? { avatarUrl } : {}),
+    ...(joinedAt ? { joinedAt } : {}),
+  };
+}
+
+export interface TrybeList {
+  data?: unknown[];
+  has_more?: boolean;
+  next_cursor?: string | null;
+}
+
+@Injectable()
+export class TrybeBrandClient {
+  private readonly logger = new Logger('TrybeBrand');
+  private readonly cache = new Map<string, { at: number; answer: TrybeAnswer<unknown> }>();
+  /** Seams for the unit test. */
+  fetcher: typeof fetch = (input, init) => fetch(input, init);
+  now: () => number = () => Date.now();
+
+  constructor(@Inject(CONFIG) private readonly config: AppConfig) {}
+
+  get configured(): boolean {
+    return !!this.config.trybeBrandApiKey;
+  }
+
+  async get<T>(path: string, query: Record<string, string | undefined> = {}): Promise<TrybeAnswer<T>> {
+    const key = this.config.trybeBrandApiKey;
+    if (!key) return { ok: false, reason: 'key_missing' };
+    const url = new URL(`${TRYBE_BRAND_API}${path}`);
+    for (const [name, value] of Object.entries(query)) if (value !== undefined) url.searchParams.set(name, value);
+    const cacheKey = url.toString();
+    const cached = this.cache.get(cacheKey);
+    if (cached && this.now() - cached.at < trybeCacheMs(cached.answer)) return cached.answer as TrybeAnswer<T>;
+    let answer: TrybeAnswer<T>;
+    try {
+      const response = await this.fetcher(url, { headers: { authorization: `Bearer ${key}`, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+      if (response.ok) answer = { ok: true, body: (await response.json()) as T };
+      else {
+        answer = { ok: false, reason: trybeErrorReason(response.status) };
+        // The path and the status only: never the key, the query or Trybe's body.
+        this.logger.warn(`Trybe Brand API ${path} answered ${response.status}`);
+      }
+    } catch {
+      answer = { ok: false, reason: 'error' };
+      this.logger.warn(`Trybe Brand API ${path} did not answer`);
+    }
+    if (this.cache.size > 500) this.cache.clear();
+    this.cache.set(cacheKey, { at: this.now(), answer });
+    return answer;
+  }
+
+  /** Every active creator (enrolled, not departed), up to 500. */
+  async creators(): Promise<TrybeAnswer<(TrybeCreatorOption & { joinedAt?: string })[]>> {
+    const creators: (TrybeCreatorOption & { joinedAt?: string })[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const answer = await this.get<TrybeList>('/creators', { limit: '100', after });
+      if (trybeFailed(answer)) return page === 0 ? answer : { ok: true, body: creators };
+      for (const item of (answer as { body: TrybeList }).body.data ?? []) {
+        const option = trybeCreatorOption(item);
+        if (option) creators.push(option);
+      }
+      const list = (answer as { body: TrybeList }).body;
+      if (!list.has_more || !list.next_cursor) break;
+      after = list.next_cursor;
+    }
+    return { ok: true, body: creators.sort((a, b) => a.name.localeCompare(b.name)) };
+  }
+
+  /** One creator's row for a range: the row, or `not_found` when Trybe does not list them. */
+  async performance(creatorId: string, start: string, end: string): Promise<TrybeAnswer<{ creator?: TrybeCreatorOption & { joinedAt?: string }; figures: TrybeFigures }>> {
+    const answer = await this.get<TrybeList>('/creator-performance', { creator_id: creatorId, start_date: start, end_date: end, limit: '1' });
+    if (trybeFailed(answer)) return answer;
+    const row = ((answer as { body: TrybeList }).body.data ?? []).find((item) => trybeCreatorOption((item as { creator?: unknown })?.creator)?.id === creatorId);
+    const figures = trybeFigures(row);
+    if (!row || !figures) return { ok: false, reason: 'not_found' };
+    const creator = trybeCreatorOption((row as { creator?: unknown }).creator);
+    return { ok: true, body: { ...(creator ? { creator } : {}), figures } };
+  }
+}

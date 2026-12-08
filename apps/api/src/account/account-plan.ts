@@ -131,6 +131,8 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   error_events: noPerson('Scrubbed error counts.'),
   // LP-256: what the person reported (a problem or an idea) and where it was seen.
   feedback: owned,
+  // LP-279: a creator application (name, handles, Trybe name); the grant itself is in entitlements.
+  creator_applications: owned,
   // Spec 059: what happened to subscriptions (trial, paid, renewal, ended…), with no person.
   subscription_events: noPerson('Counted subscription events: a day, what happened, the plan, an estimated amount and the account\'s arrival campaign and sign-up week; no id.'),
   sync_health_daily: noPerson('Daily counters with no account.'),

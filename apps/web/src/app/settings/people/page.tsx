@@ -385,7 +385,7 @@ function PlusGift({ personId }: { personId: string }) {
             .finally(() => setPending(false));
         }}
       />
-      {other ? `${AI_TIER_LABELS[plan.data.tier]} (${plan.data.source === 'trial' ? 'their free week' : 'paid'})` : 'Plus, given by you'}
+      {other ? `${AI_TIER_LABELS[plan.data.tier]} (${plan.data.source === 'trial' ? 'their free week' : plan.data.source === 'creator' ? 'creator: Menu → Creators' : 'paid'})` : 'Plus, given by you'}
     </label>
   );
 }

@@ -350,6 +350,11 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
     hint: 'When you are on pace to run out of this month’s AI',
   },
   {
+    type: 'creatorProgram',
+    label: 'Creator program',
+    hint: 'When your creator application is answered',
+  },
+  {
     type: 'tournamentEnrollmentOpen',
     label: 'Tournaments open',
     hint: 'When next month’s tournaments open, if you have joined one before',
@@ -622,6 +627,8 @@ function activityText(item: ActivityItem): string {
       return 'Your weekly look-back is ready';
     case 'challengeNudge':
       return 'Today isn’t done yet in your challenge';
+    case 'creatorProgram':
+      return 'Your creator application was answered';
     case 'tournamentEnrollmentOpen':
       return 'Next month’s tournaments are open';
     case 'tournamentGroupAssigned':

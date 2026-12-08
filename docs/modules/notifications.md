@@ -179,6 +179,7 @@ Current types:
 | `tournamentEnrollmentOpen` | TournamentsService (`personal`, `remind()`) | none | season | `/training` |
 | `tournamentGroupAssigned` | TournamentsService (`personal`, `remind()`) | none | group | `/training` |
 | `tournamentResultsReady` | TournamentsService (`personal`, `remind()`), once per group when results freeze | none | group | `/training` |
+| `creatorProgram` | CreatorsService (`personal`, `remind()`; LP-279), when the developer approves, declines or revokes a creator | none | `creatorProgram` | `/settings/ai-usage` on approval, else `/creators` |
 
 ## Personal reminders: `remind()` (spec 025)
 

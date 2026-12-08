@@ -9,8 +9,8 @@ export const AI_TIERS = ['trial', 'free', 'plus'] as const;
 export type AiTier = (typeof AI_TIERS)[number];
 export const AI_TIER_LABELS: Record<AiTier, string> = { trial: 'Plus trial', free: 'Free', plus: 'Plus' };
 
-/** Where a person's Plus comes from. Payment providers write it; features only read the tier. */
-export const ENTITLEMENT_SOURCES = ['trial', 'comp', 'stripe', 'paddle', 'apple', 'google'] as const;
+/** Where a person's Plus comes from. Payment providers write it; features only read the tier. LP-279: `creator` is the developer's grant to an approved creator, worth exactly a paid Plus. */
+export const ENTITLEMENT_SOURCES = ['trial', 'comp', 'creator', 'stripe', 'paddle', 'apple', 'google'] as const;
 export type EntitlementSource = (typeof ENTITLEMENT_SOURCES)[number];
 
 /** What the person sees about their plan. */

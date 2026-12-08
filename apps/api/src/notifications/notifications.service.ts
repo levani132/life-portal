@@ -612,7 +612,7 @@ export class NotificationsService {
  */
 export function notificationChannel(type: NotificationType): 'messages' | 'social' | 'training' | 'reminders' {
   if (type === 'message') return 'messages';
-  if (type === 'restOver' || type === 'aiUsage' || type === 'coachReview' || type === 'challengeNudge') return 'reminders';
+  if (type === 'restOver' || type === 'aiUsage' || type === 'coachReview' || type === 'challengeNudge' || type === 'creatorProgram') return 'reminders';
   if (type === 'badgeEarned' || type.startsWith('tournament')) return 'training';
   return 'social';
 }

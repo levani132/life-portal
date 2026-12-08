@@ -4299,3 +4299,25 @@ Trybe's Orders API with that ID. Spec 062.
 - **A loaded pixel is dropped with a reload** when consent is withdrawn or the visitor moves into
   the signed-in app: a script cannot be unloaded, and the signed-in screens hold health and money.
 - Privacy policy sections 3 and 6 say what Trybe receives; `LEGAL_VERSION` moves to 2026-12-28.
+
+## Creator Plus is an admin grant with its own source (LP-279, owner, 2026-12-08)
+
+Approved creators get Plus free while they are LifePortal creators. Until now only a provider's
+signed webhook (and the developer's gift) could turn Plus on; this is a second deliberate door,
+decided by the developer in Menu → Creators after a person applies on `/creators`. Spec 063.
+
+- **Its own source, `creator`**, beside `comp` and the payment sources, so approving and revoking
+  never touch a subscription the creator pays for, and a payment ending never ends creator Plus.
+  The tier treats it exactly like a paid Plus (same allowances and credits); it is not revenue and
+  not counted as paying on the economics page. `setPaidPlus()` cannot write it.
+- **Not `comp`**: a gift is a tester's or friend's and is toggled from Menu → People; a creator's
+  grant follows an application with a status, a reason the person sees, and an optional end date.
+- **Nothing a visitor or applicant does grants anything**: only the developer's approval.
+- **One application per account**, strict transitions (pending → approved/declined, approved →
+  revoked), so the history the creator sees is the decision that was made.
+- **Trybe's Brand API is read from the server only**, cached minutes, the key never logged or sent
+  to the browser; ad-platform figures are never added to Trybe GMV. Without the key the page says
+  why the figures are missing.
+- **The notification is personal (`remind()`)**: the decision is the app's, not a member's, and the
+  lock screen carries only the decision, never the reason.
+- Privacy policy: the application and the Trybe figures; `LEGAL_VERSION` 2026-12-29.

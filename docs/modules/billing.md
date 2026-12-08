@@ -278,6 +278,19 @@ App Store page is live) only after.
    connection health should show the pixel's data. A real (non-sandbox) Plus payment of an account
    made there appears as an order in Trybe within a few minutes.
 
+## Creator Plus (LP-279, spec 063)
+
+The one way to Plus besides a payment and the developer's gift (`comp`), and deliberate: the
+developer approves a creator's application in Menu → Creators (`docs/modules/creators.md`). It is
+its own source, `entitlements.plusSources.creator { active, until? }`, written only by
+`AiCoreService.setCreatorPlus()` (approve: on, with no `until` unless the developer set an end
+date; revoke: removed). The tier (`effectiveTier`/`currentPlus`) treats it exactly like a paid Plus:
+the same allowances and credits. The payment paths are untouched: `setPaidPlus()` cannot write
+`creator`, a payment ending never ends it, and revoking never ends a subscription the creator pays
+for. It is not revenue (`netRevenueCents` 0) and is left out of the paying count on the AI
+economics page, like a gift. `GET /ai/plan` says `source: 'creator'`; Menu → AI this month shows
+"Plus (creator)". Deleting the account deletes the grant with `entitlements`.
+
 ## The native apps: RevenueCat (LP-71)
 
 Inside the iPhone and Android apps the stores allow only their own payments (App Store guideline

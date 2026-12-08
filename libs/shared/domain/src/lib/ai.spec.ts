@@ -10,6 +10,21 @@ describe('AI tiers and allowances (spec 053)', () => {
     expect(effectiveTier({ plus: { source: 'stripe', active: false } }, '2026-12-01')).toBe('free');
   });
 
+  it('LP-279: honours a creator grant exactly like a paid Plus, to its last day, beside payments', () => {
+    const creator = { plusSources: { creator: { active: true } } };
+    expect(effectiveTier(creator, '2026-12-08')).toBe('plus');
+    expect(currentPlus(creator, '2026-12-08')).toEqual({ source: 'creator', active: true });
+    const ending = { plusSources: { creator: { active: true, until: '2026-12-31' } } };
+    expect(effectiveTier(ending, '2026-12-31')).toBe('plus');
+    expect(effectiveTier(ending, '2027-01-01')).toBe('free');
+    // Revoked: the grant is gone, and Plus a payment gives is untouched by it (and the other way round).
+    expect(effectiveTier({ plusSources: {} }, '2026-12-08')).toBe('free');
+    const both = { plusSources: { creator: { active: true, until: '2026-12-31' }, paddle: { active: true, until: '2027-02-01' } } };
+    expect(currentPlus(both, '2026-12-08')).toEqual({ source: 'paddle', active: true, until: '2027-02-01' });
+    expect(currentPlus({ plusSources: { creator: { active: true }, paddle: { active: false, until: '2026-12-01' } } }, '2026-12-08')).toEqual({ source: 'creator', active: true });
+    expect(netRevenueCents(1199, 'creator')).toBe(0);
+  });
+
   it('ends a 7-day trial on its seventh day, across a month end', () => {
     expect(trialEnd('2026-11-28', 7)).toBe('2026-12-04');
   });

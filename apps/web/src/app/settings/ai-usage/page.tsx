@@ -45,6 +45,8 @@ function Usage() {
       <section className="card space-y-4 p-5">
         <p className="text-sm text-ink-muted">
           {AI_TIER_LABELS[data.tier]}
+          {/* LP-279: Plus given to an approved LifePortal creator. */}
+          {data.tier === 'plus' && data.plan.source === 'creator' ? ' (creator)' : ''}
           {data.plan.until ? ` until ${longDate(data.plan.until)}` : ''} · resets on {longDate(data.resetsOn)}
         </p>
         <div>

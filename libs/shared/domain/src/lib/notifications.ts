@@ -186,6 +186,13 @@ export function notificationText(
     case 'challengeNudge':
       // Generic: which challenge, its metric and anyone's score stay off the lock screen.
       return { title: 'Challenge', body: 'Today isn’t done yet. You’re still in: keep it going.' };
+    case 'creatorProgram':
+      // LP-279: the decision only; a reason is shown on /creators, never on the lock screen.
+      return event.targetId === 'approved'
+        ? { title: 'LifePortal creator', body: 'You’re a LifePortal creator: Plus is on.' }
+        : event.targetId === 'revoked'
+          ? { title: 'LifePortal creator', body: 'Your creator Plus has ended. Thank you for being part of it.' }
+          : { title: 'LifePortal creator', body: 'We have answered your creator application.' };
     case 'restOver':
       // Lock-screen text stays generic: no exercise, weight or plan reaches it.
       return { title: 'Rest over', body: 'Time for your next set.' };

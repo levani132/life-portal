@@ -189,6 +189,11 @@ describe('notificationText', () => {
       ).body,
     ).toBe('liked “Tuesday lunch”');
   });
+  it('LP-279: says only the creator decision, never a reason', () => {
+    expect(notificationText({ type: 'creatorProgram', actorName: '', targetId: 'approved' }, off)).toEqual({ title: 'LifePortal creator', body: 'You’re a LifePortal creator: Plus is on.' });
+    expect(notificationText({ type: 'creatorProgram', actorName: '', targetId: 'declined' }, off).body).toBe('We have answered your creator application.');
+    expect(notificationText({ type: 'creatorProgram', actorName: '', targetId: 'revoked' }, off).body).toContain('Plus has ended');
+  });
   it('counts collapsed likes', () => {
     const like = { type: 'postLike' as const, actorName: 'Ana', postTitle: 'Lunch' };
     expect(notificationText(like, { ...off, others: 1 }).body).toBe(

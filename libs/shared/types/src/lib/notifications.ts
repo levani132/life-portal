@@ -26,6 +26,11 @@ export const NOTIFICATION_TYPES = [
   'coachReview',
   /** Spec 057: survival's evening nudge, today not reached yet. Personal, sent with `remind()`. */
   'challengeNudge',
+  /**
+   * LP-279: the developer decided on the person's creator application (targetId: `approved`,
+   * `declined` or `revoked`). Personal, sent with `remind()`: no member did anything.
+   */
+  'creatorProgram',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
