@@ -19,13 +19,33 @@ const BCRYPT_ROUNDS = 12;
  */
 const TOKEN_PATTERN = /^lp_([0-9a-fA-F]{24})_([A-Za-z0-9_-]{20,})$/;
 
+/**
+ * The fields the token page shows, and nothing else (LP-241).
+ *
+ * Never the row itself: it carries `secretHash` and `userId`, and the hash of a credential has no
+ * reason to reach a browser.
+ */
+export function toTokenSummary(row: { toJSON(): unknown }): IngestTokenSummary {
+  const r = row.toJSON() as Record<string, unknown>;
+  const summary: IngestTokenSummary = {
+    id: String(r['id'] ?? r['_id']),
+    label: r['label'] as string,
+    expiresAt: r['expiresAt'] as string,
+    createdAt: r['createdAt'] as string,
+    updatedAt: r['updatedAt'] as string,
+  };
+  if (r['lastUsedAt']) summary.lastUsedAt = r['lastUsedAt'] as string;
+  if (r['revokedAt']) summary.revokedAt = r['revokedAt'] as string;
+  return summary;
+}
+
 @Injectable()
 export class IngestTokenService {
   constructor(@InjectModel(IngestToken.name) private readonly tokens: Model<IngestToken>) {}
 
   async list(userId: string): Promise<IngestTokenSummary[]> {
     const rows = await this.tokens.find({ userId }).sort({ createdAt: -1 });
-    return rows.map((r) => r.toJSON() as unknown as IngestTokenSummary);
+    return rows.map(toTokenSummary);
   }
 
   /**
@@ -42,8 +62,7 @@ export class IngestTokenService {
       expiresAt,
       secretHash: await bcrypt.hash(secret, BCRYPT_ROUNDS),
     });
-    const summary = created.toJSON() as unknown as IngestTokenSummary;
-    return { ...summary, token: `lp_${String(created._id)}_${secret}` };
+    return { ...toTokenSummary(created), token: `lp_${String(created._id)}_${secret}` };
   }
 
   /** Revokes rather than deletes, so a withdrawn credential stays auditable. */
@@ -55,7 +74,7 @@ export class IngestTokenService {
       { new: true },
     );
     if (!updated) throw new NotFoundException(`Token ${id} not found`);
-    return updated.toJSON() as unknown as IngestTokenSummary;
+    return toTokenSummary(updated);
   }
 
   /**

@@ -26,6 +26,8 @@ User-visible changes. Newest first.
   which were hidden anyway.
 - An address that does not exist now shows "This page does not exist" in the app's own light or
   dark look, with Back to Home, instead of a white "404" screen.
+- The bank-message tokens page no longer receives each token's stored hash from the server: only
+  its name, dates and when it was last used.
 
 ## 2026-12-08: Training streak in days
 

@@ -206,7 +206,7 @@ dismissal on.
 | `GET` | `/api/spending/suggestions` | Budget proposals, each an `Estimate<Cents>` showing its working |
 | `POST` | `/api/spending/suggestions/:expenseId/accept` | Applies it through `CashflowService`; a `purpose:` id creates the line |
 | `POST` | `/api/spending/suggestions/:expenseId/dismiss` | Records the figure refused on the expense row |
-| `GET` `POST` `DELETE` | `/api/spending/tokens[/:id]` | The plain token exists in exactly one response |
+| `GET` `POST` `DELETE` | `/api/spending/tokens[/:id]` | The plain token exists in exactly one response. Every response is `toTokenSummary()`: id, label, expiry, last used, revoked, timestamps; never `secretHash` or `userId` (LP-241) |
 
 ## Cross-links
 
