@@ -11,7 +11,7 @@ test('explains the program, takes an application and shows it waiting', async ({
   await expect(page.getByRole('link', { name: /sign in/ })).toHaveAttribute('href', '/login?next=/creators');
   // LP-294: creators not on Trybe yet are walked into it; without NEXT_PUBLIC_TRYBE_PROGRAM_URL the link is Trybe's site.
   await expect(page.getByText('Not on Trybe yet? Creating a creator account is free.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Our program on Trybe' })).toHaveAttribute('href', process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com');
+  await expect(page.getByRole('link', { name: 'Our program on Trybe' })).toHaveAttribute('href', process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com/auth/program-invite/cmxegj61g00050wlh5g67rmmo');
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await snap(page, colorScheme === 'light' ? '25-creators' : '25-creators-dark');

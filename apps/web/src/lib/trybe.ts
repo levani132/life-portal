@@ -19,10 +19,10 @@ export const TRYBE = {
   domain: 'track.lifeportal.one',
   serviceUrl: 'https://prod-trybe-platform-6mi3j.ondigitalocean.app/attribution',
   /**
-   * LP-294: our creator program on Trybe (its share link), linked from `/creators`. Until the owner
-   * sets `NEXT_PUBLIC_TRYBE_PROGRAM_URL`, Trybe's own site, where a creator account is free.
+   * LP-294: our creator program on Trybe ("LifePortal Creators", its invite link, owner 2026-12-08),
+   * linked from `/creators`. Public; `NEXT_PUBLIC_TRYBE_PROGRAM_URL` overrides it.
    */
-  programUrl: process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com',
+  programUrl: process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com/auth/program-invite/cmxegj61g00050wlh5g67rmmo',
 };
 
 /** The public pages the pixel may load on: the landing page, sign-in, sign-up, pricing and `/join`. */
