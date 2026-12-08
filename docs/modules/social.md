@@ -172,7 +172,10 @@ as it; its assistant uses `set_page_wallpaper`). An own photo is
 checked like a profile photo before it is stored; the old file is deleted on every change.
 On the web, `PortalWallpaperLayer` draws it fixed behind the screen and, while that portal is on
 screen, sets `html[data-wallpaper]` (the header turns see-through) and `data-wallpaper-top`
-(Android's status bar colour, via `ThemeSync`). See `specs/048-portal-wallpaper/spec.md`.
+(Android's status bar colour, via `ThemeSync`). `ThemeSync` also sets `data-wallpaper-ink="surface"`
+when the theme's surface contrasts more with that top colour than its ink does (LP-237: a dark
+wallpaper in light mode), and the header's name then takes the surface role. See
+`specs/048-portal-wallpaper/spec.md`.
 
 Your own wallpaper is behind every tab (owner, 2026-12-02): Home, Messages and Search show it as a
 band (`OwnWallpaper`, the same `/social/me` read as the tab bar's photo), your portal as a portal.

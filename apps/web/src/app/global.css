@@ -1175,6 +1175,13 @@ html[data-wallpaper] .portal-header .header-row :is(a, button):not([data-wordmar
 html[data-wallpaper] .portal-header .wordmark-title {
   text-shadow: 0 1px 8px rgb(var(--surface) / 0.6);
 }
+/* LP-237: over a picture whose top is the theme's own ink tone (a dark wallpaper in light mode, a
+   light one in dark mode) the name turns to the surface tone, with its shadow the other way round.
+   `ThemeSync` measures which reads better and sets `data-wallpaper-ink`. */
+html[data-wallpaper][data-wallpaper-ink='surface'] .portal-header .wordmark-title {
+  color: rgb(var(--surface));
+  text-shadow: 0 1px 8px rgb(var(--ink) / 0.6);
+}
 
 /*
  * A portal widget two rows tall is flatter than Home's card (rows are 0.8 of a square): the four

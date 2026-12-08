@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { THEME_APPLIED_EVENT } from '../lib/theme-runtime';
 import { Field, Panel, Select } from './ui';
 import { applyNativeStatusBar } from '../lib/native-status-bar';
+import { wallpaperInk } from '../lib/wallpaper-ink';
 
 const STORAGE_KEY = 'lp.theme.v1';
 const CHANGE_EVENT = 'lp-theme-change';
@@ -68,12 +69,21 @@ export function ThemeSync() {
       document.documentElement.dataset.theme = theme;
       // The status bar takes the page's surface, whatever theme set it (spec 037).
       // Spec 048: while a portal's wallpaper is on screen, the bar takes the wallpaper's top colour.
-      const wallpaperTop = document.documentElement.dataset.wallpaperTop;
+      const root = document.documentElement;
+      const wallpaperTop = root.dataset.wallpaperTop;
+      const style = getComputedStyle(root);
+      const surface = style.getPropertyValue('--surface').trim();
+      // LP-237: the header's name has no card behind it over a wallpaper, so it takes whichever of
+      // the theme's ink and surface reads on the picture's top colour (`global.css`).
+      if (wallpaperTop && wallpaperInk(wallpaperTop, style.getPropertyValue('--ink'), surface) === 'surface') {
+        root.dataset.wallpaperInk = 'surface';
+      } else {
+        delete root.dataset.wallpaperInk;
+      }
       if (wallpaperTop) {
         setThemeColor(wallpaperTop);
         return;
       }
-      const surface = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim();
       const fallback = theme === 'dark' ? '#0c0e14' : '#f5f7fa';
       setThemeColor(/^\d{1,3} \d{1,3} \d{1,3}$/.test(surface) ? hex(surface) : fallback);
     }
