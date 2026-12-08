@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LegalPage, LegalSection } from '../../components/legal-page';
+import { CookieSettingsLink } from '../../components/consent-banner';
 import { APP_WORDMARK, LEGAL_ADDRESS, LEGAL_OPERATOR, PRIVACY_EMAIL } from '../../lib/brand';
 
 export const metadata: Metadata = { title: `Privacy · ${APP_WORDMARK}` };
@@ -37,7 +38,7 @@ export default function PrivacyPage() {
           <li><strong>Notification details,</strong> if you allow notifications: the address your phone or browser gives us to deliver them, and, if you manage pages, which of them that device is using the app as.</li>
         </ul>
         <p>
-          We do not use advertising or tracking cookies and we run no third-party analytics. On the website we count
+          We run no third-party analytics, and the only cookie that is not needed to run the site is the optional marketing cookie in section 3, set only if you agree. On the website we count
           views of the public pages (the home page, pricing, sign-in and sign-up, support, the legal pages, portals and
           shared posts) to see where visitors come from and where signing up stops: each view adds one to a daily
           total for that page and, for the first page of a visit, for the kind of site you came from (a search engine,
@@ -85,16 +86,41 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="3. Why, and on what legal ground">
+      <LegalSection title="3. Cookies and similar storage" id="cookies">
+        <p>
+          <strong>Necessary storage</strong> needs no choice, because the site cannot work without it: the cookie and
+          device storage that keep you signed in, your settings on this device (such as light or dark mode), the
+          offline copy described above, and the record of your cookie choice itself. None of it is used to follow you
+          or for advertising.
+        </p>
+        <p>
+          <strong>The marketing cookie is optional.</strong> When a creator we work with links to {APP_WORDMARK}, we
+          credit (and pay) them for the people they send. For that, our creator-marketing partner{' '}
+          <strong>Trybe</strong> runs a small script from our own address (track.lifeportal.one) on the public pages
+          of the website only (the home page, pricing, sign-in, sign-up and the creator pages), and only after you
+          choose &ldquo;Accept&rdquo;. It records a random visitor ID tied to the creator link you arrived from, so the
+          right creator is credited. It never runs on the
+          screens you see once signed in, never in the iPhone or Android app, and never receives what you log.
+        </p>
+        <p>
+          On your first visit to a public page we ask, with two equal choices: &ldquo;Accept&rdquo; and &ldquo;Only
+          necessary&rdquo;. Your choice is kept on your device only, for a year, and then asked again. You can change it
+          at any time with <CookieSettingsLink className="text-accent underline underline-offset-2" />, also at the
+          foot of the public pages; choosing &ldquo;Only necessary&rdquo; stops the marketing cookie from then on.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="4. Why, and on what legal ground">
         <ul>
           <li><strong>To run the app for you</strong> (your account, your records, what you share): this is the service you asked for when you created an account.</li>
           <li><strong>Health information</strong> (food, weight, training, Apple Health activity): on your explicit consent, which you give when you create your account and can withdraw at any time by deleting what you entered or your account.</li>
           <li><strong>Keeping accounts and people safe</strong> (sign-in records, limits on repeated attempts, checking photos, reviewing reports): our legitimate interest in a safe service, and our legal duties.</li>
+          <li><strong>The marketing cookie</strong> (section 3): only on your consent, which you can withdraw at any time with Cookie settings.</li>
           <li><strong>Emails about your account</strong> (confirming your address, resetting a password, a notice that your account was deleted or suspended, or that a post of yours was removed): part of running the account. We send no marketing email.</li>
         </ul>
       </LegalSection>
 
-      <LegalSection title="4. Who can see what">
+      <LegalSection title="5. Who can see what">
         <ul>
           <li><strong>Private is the default.</strong> What you log is seen by you alone until you choose otherwise.</li>
           <li>For each post you choose who sees it: only you, your friends, everyone in {APP_WORDMARK}, or the people you send its link to. You can change that or delete the post.</li>
@@ -107,7 +133,7 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="5. Other companies that handle your data for us">
+      <LegalSection title="6. Other companies that handle your data for us">
         <p>They act on our instructions and only for the purpose named.</p>
         <ul>
           <li><strong>MongoDB Atlas</strong>: the database where your records are kept.</li>
@@ -115,6 +141,7 @@ export default function PrivacyPage() {
           <li><strong>Cloudflare (R2)</strong>: storage for photos and videos. Files are private; each view uses a link that expires.</li>
           <li><strong>Paddle</strong> (Paddle.com): only if you buy Plus or coach credits on the web. Paddle is our reseller and the seller of record: it takes your payment, keeps the subscription, sends receipts and handles tax, and receives your name, email, country and payment details for that, as the seller under its own privacy notice. We send it only your account number (so the payment can be matched to you) and receive from it whether your subscription is active and until when. Your card details never reach us. Paddle keeps payment records as the law requires, also after you delete your account; deleting your account cancels the subscription first.</li>
           <li><strong>Apple and Google, through RevenueCat</strong>: only if you buy Plus or coach credits inside the iPhone or Android app. The App Store or Google Play takes the payment and keeps the subscription under its own terms and privacy policy; we never see your payment details. <strong>RevenueCat</strong> (RevenueCat, Inc., in the United States, under the European Commission's standard contractual clauses) checks the store's receipts for us: the app gives it your account number, and it receives from the store and your phone the purchase records, your store's country and currency, and the phone's model, system and app version. We receive from it only whether your subscription is active, its plan and until when. When you delete your account we ask RevenueCat to delete what it holds about you; the store keeps its own payment records as the law requires. For coach credits bought on the web or in an app, we keep how many, when, and the store’s or Paddle’s purchase number, so each purchase counts once; that record is deleted with your account.</li>
+          <li><strong>Trybe</strong>: only on the public pages of the website and only if you accept the marketing cookie (section 3), to credit the creator whose link brought you. It receives a random visitor ID and the creator link you arrived from; not your name, email, account or anything you log.</li>
           <li><strong>Resend</strong>: delivers the emails about your account, so it receives your email address and the message.</li>
           <li><strong>OpenAI</strong>: checks photos and video stills that <em>other people can see</em>, and profile photos and portal wallpapers, for nudity, graphic violence and self-harm before they are shown. It receives an expiring link to the picture and nothing else: not your name, your account or your text. A private post is never sent.</li>
           <li><strong>Microsoft</strong> (PhotoDNA): the same photos are compared with the databases of known child sexual abuse material kept by child-protection organisations. Microsoft never receives the photo: our server turns it into a short fingerprint that cannot be turned back into a picture, and only that is sent, with nothing about you. If a photo matches, it is hidden from everyone, the account is suspended, and the match is reported to the authorities, as the Community Rules say. Photos and video stills you send in chats may be compared the same way, and only that way: nothing else about your chats is checked or judged.</li>
@@ -145,7 +172,7 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="6. What we never do">
+      <LegalSection title="7. What we never do">
         <ul>
           <li>We do not sell or rent your data.</li>
           <li>We do not show advertising based on your health information, and we do not let anyone target you by it.</li>
@@ -153,7 +180,7 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="7. How long we keep it">
+      <LegalSection title="8. How long we keep it">
         <ul>
           <li>Your records stay until you delete them or your account.</li>
           <li><strong>Deleting your account deletes everything at once:</strong> your records, posts, photos, comments, likes and messages, including conversations you were in. We keep no copy and there is no waiting period.</li>
@@ -164,7 +191,7 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="8. Your rights">
+      <LegalSection title="9. Your rights">
         <ul>
           <li><strong>See and take your data:</strong> Menu → Your data and account → Download your data gives you everything as one file.</li>
           <li><strong>Correct it:</strong> edit it in the app.</li>
@@ -175,14 +202,14 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="9. Children">
+      <LegalSection title="10. Children">
         <p>
           {APP_WORDMARK} is for people aged 16 and over. If you believe a younger person has an account, tell us and we
           will delete it.
         </p>
       </LegalSection>
 
-      <LegalSection title="10. Security">
+      <LegalSection title="11. Security">
         <p>
           Connections are encrypted, passwords are stored only in scrambled form, every request is checked against a
           live sign-in, and you can see and sign out your devices in Sign-in &amp; security. No service is perfectly
@@ -191,7 +218,7 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="11. Changes">
+      <LegalSection title="12. Changes">
         <p>
           When this policy changes in a way that matters, we say so in the app or by email before it takes effect, and
           the date at the top changes.

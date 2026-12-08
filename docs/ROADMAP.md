@@ -145,7 +145,9 @@ three have moved into the numbered steps, because friends already use the app.
      (`site_counts_daily`), and the sign-up funnel, in Menu → Numbers. An outside tool (Plausible,
      Umami) would still be a decision for the privacy page.
    - **Never:** a per-person history of what someone looked at, health information in
-     analytics, or third-party trackers with cookies.
+     analytics, or third-party trackers with cookies, with one exception the owner made on
+     2026-12-08: Trybe's creator-attribution pixel on the public website pages only, only after
+     cookie consent (LP-290 built the consent, LP-287 adds the pixel), never in the apps.
 4. ~~**Switch on what is built.**~~ Done 2026-11-22: the owner switched every feature on for
    everyone, except the money, shares, debts, items to sell, personal plans and projects modules,
    which stay the owner's own.

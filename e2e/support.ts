@@ -91,5 +91,22 @@ export async function snap(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(__dirname, 'screenshots', `${name}.png`) });
 }
 
-export const test = base;
+/**
+ * LP-290: every test starts with the cookie choice already made ("Only necessary"), so the banner
+ * on the public pages covers nothing the tests tap or measure. The banner's own test turns it off
+ * with `test.use({ consentChosen: false })`.
+ */
+export const test = base.extend<{ consentChosen: boolean }>({
+  consentChosen: [true, { option: true }],
+  page: async ({ page, consentChosen }, use) => {
+    if (consentChosen) {
+      await page.addInitScript(() => {
+        if (!window.localStorage.getItem('lp.consent')) {
+          window.localStorage.setItem('lp.consent', JSON.stringify({ v: 1, marketing: false, at: new Date().toISOString().slice(0, 10) }));
+        }
+      });
+    }
+    await use(page);
+  },
+});
 export { expect };

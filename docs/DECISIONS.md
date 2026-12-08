@@ -4252,3 +4252,28 @@ older** (also the EU's usual age of digital consent). What changes with minors o
   photos, which is why we keep this minimum.
 - The sign-up tick, `users.adultConfirmedAt` and `ADULT_REQUIRED` keep their names and now mean
   "confirmed 16 or older". `LEGAL_VERSION` moves to 2026-12-26.
+
+## Cookie consent on the website, before any tracking script (LP-290, owner, 2026-12-08)
+
+The owner is adding Trybe's creator-attribution pixel (served from our own `track.lifeportal.one`)
+to the public website pages for creator marketing: a creator is paid for the people their link
+brings. In the EU a tracking script may load only after consent, so the consent comes first
+(LP-290) and the pixel next (LP-287); LP-290 loads nothing. This is the one exception to the
+roadmap's "no third-party trackers with cookies".
+
+- **Only where the pixel will be**: the public website pages, signed out. Never on signed-in
+  screens and never in the native apps (`NATIVE_BUILD`, `html[data-app]`, `html[data-native]`):
+  the apps never load the pixel, so asking there would be a question with no purpose, and the
+  stores have their own tracking rules.
+- **Reject as easy as accept**: two buttons of the same style, "Only necessary" and "Accept",
+  nothing pre-ticked, no "more options" layer. A bar, not a modal, so the page stays usable; a
+  spacer under the page keeps the sign-up button reachable above it.
+- **On the device only** (`localStorage['lp.consent']`, with a version and the day). A server
+  record would need an account or an id for a visitor who has neither. A new purpose bumps
+  `CONSENT_VERSION` and asks everyone again; a choice is asked again after a year.
+- **One door for marketing scripts**: `onMarketingConsent()` in `lib/consent.ts`. Withdrawal is
+  heard through `onConsentChange()`; the loader (LP-287) must remove what it set.
+- The privacy policy gains section 3, "Cookies and similar storage", already naming Trybe and what
+  it records (a random visitor ID tied to the creator link), and Trybe among the companies;
+  `LEGAL_VERSION` moves to 2026-12-27. If LP-287 sends Trybe more than that (sign-up or purchase
+  events), the policy changes with it.

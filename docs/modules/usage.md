@@ -109,7 +109,35 @@ Our own counter, not an outside analytics service (the privacy page says there i
 ## Not here
 
 A per-person history of what anyone looked at, health information in analytics, and third-party
-trackers with cookies: never (roadmap step 3).
+trackers with cookies: never (roadmap step 3). The one exception (owner, 2026-12-08) is Trybe's
+creator-attribution pixel (LP-287), on the public website pages only and only after the visitor
+accepts the marketing cookie (below).
+
+## Cookie consent (LP-290, spec 061)
+
+The website asks for cookie consent before anything marketing loads. `apps/web/src/lib/consent.ts`
+holds the choice and `components/consent-banner.tsx` asks for it.
+
+- **Where**: the public website pages (`consentPath()`: `/`, sign-in and sign-up, pricing, for
+  trainers, support, the legal pages, and `/join` reserved for LP-287's creator pages), signed out
+  only. Never on a signed-in screen and never in the native apps (`consentApplies()`: no
+  `NATIVE_BUILD`, no `html[data-app]`, no `html[data-native]`).
+- **The choice**: two equal buttons, "Only necessary" and "Accept", nothing pre-ticked. A fixed
+  bar at the bottom on a phone (a floating box at the bottom right on `desk:`), not a modal, with a
+  spacer under the page so the sign-up button is never left beneath it.
+- **Stored on the device only**: `localStorage['lp.consent'] = { v, marketing, at }` (`at` is
+  `YYYY-MM-DD`, UTC). A different `v` (`CONSENT_VERSION`), junk, a future day or a choice
+  `CONSENT_DAYS` (365) old reads as no choice, so the banner asks again. Never sent to the server.
+- **Changing it**: "Cookie settings" (`CookieSettingsLink`) in the public pages' footer and in the
+  privacy policy's section 3 (`/privacy#cookies`) fires `lp:consent-open`, which reopens the bar,
+  signed in or not.
+- **The hook**: `onMarketingConsent(callback)` runs the callback once marketing consent is given
+  (at once, or when it is). LP-287 loads the pixel from there and nowhere else, and must also
+  listen with `onConsentChange()` to stop and clear its cookie when consent is withdrawn. The CSP
+  allows nothing for it yet.
+- **Tests**: `apps/web/src/lib/consent.spec.ts`, `components/consent-banner.spec.tsx`,
+  `e2e/tests/23-cookie-consent.spec.ts`. Every other screen test starts with the choice made
+  (`consentChosen` in `e2e/support.ts`).
 
 ## Tests
 

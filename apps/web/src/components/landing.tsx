@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Camera, Dumbbell, Flame, Heart, Lock, MessageCircle, ScanBarcode, Trophy } from 'lucide-react';
 import { LEGAL_OPERATOR, SUPPORT_EMAIL } from '../lib/brand';
 import { Wordmark } from './wordmark';
+import { CookieSettingsLink } from './consent-banner';
 
 /**
  * What a signed-out visitor sees beside the sign-in form (owner, 2026-12-01; LP-95, rebuilt in
@@ -184,6 +185,7 @@ export function LandingFooter() {
             {link.label}
           </Link>
         ))}
+        <CookieSettingsLink className="hover:text-ink hover:underline" />
         <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-ink hover:underline">
           Contact: {SUPPORT_EMAIL}
         </a>

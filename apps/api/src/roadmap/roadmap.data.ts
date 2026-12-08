@@ -73,7 +73,7 @@ export const ROADMAP: Roadmap = {
       points: [
         'Done: accounts, new accounts, people active per day, week and month, who comes back after 1, 7 and 30 days, how many log food, train or post',
         'Then where sign-up loses people and where visitors come from: a counter with no cookie and no person, our own or a self-hosted tool',
-        'Never a per-person history, health information in analytics, or third-party trackers',
+        'Never a per-person history, health information in analytics, or third-party trackers; the one exception (owner, 2026-12-08) is the creator-attribution pixel on the public website pages, only after cookie consent (LP-290, LP-287)',
       ],
     },
     {

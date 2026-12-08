@@ -38,9 +38,9 @@ export function LegalPage({ title, lead, children }: { title: string; lead: stri
   );
 }
 
-export function LegalSection({ title, children }: { title: string; children: ReactNode }) {
+export function LegalSection({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   return (
-    <section>
+    <section id={id} className={id ? 'scroll-mt-6' : undefined}>
       <h2 className="mb-2 text-base font-semibold">{title}</h2>
       <div className="space-y-3 text-sm leading-relaxed text-ink-muted [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 [&_li]:ml-5 [&_li]:list-disc [&_strong]:font-semibold [&_strong]:text-ink [&_ul]:space-y-1.5">
         {children}

@@ -10,6 +10,7 @@ import { ThemeLoader } from '../components/theme-loader';
 import { ThemeSync } from '../components/theme-preference';
 import { AuthProvider } from '../lib/auth-context';
 import { PortalShell } from '../components/app-shell';
+import { ConsentBanner } from '../components/consent-banner';
 import { VisitCounter } from '../components/visit-counter';
 import { ServiceWorkerRegistration } from '../components/service-worker';
 import { NativeShell } from '../components/native-shell';
@@ -91,6 +92,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <ThemeLoader />
           <ErrorWatch />
           <PortalShell>{children}</PortalShell>
+          {/* LP-290: the cookie choice, on the public website pages only (never in the apps). */}
+          <ConsentBanner />
           {/* LP-151: photos shared to the app from another app. */}
           <ShareIn />
         </AuthProvider>

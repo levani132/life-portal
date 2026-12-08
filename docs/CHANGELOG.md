@@ -4,6 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-08: Fixes
 
+- The website now asks for cookie consent on its public pages ("Accept" or "Only necessary"), and
+  "Cookie settings" at the foot of the page and in the privacy policy changes it. Signed-in screens
+  and the iPhone and Android apps never ask. The privacy policy has a new section on cookies.
 - Scanning a barcode that no database has yet now says "Not in the database yet" with Add it,
   instead of an error from Open Food Facts.
 - A scanned product whose database numbers cannot be right (like 1050 kcal per 100 g) is no longer
