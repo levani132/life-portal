@@ -67,6 +67,15 @@ function apiOrigin(apiUrl: string | undefined): string | undefined {
 const PADDLE = 'https://*.paddle.com';
 const PADDLE_CHECKOUT = 'https://buy.paddle.com https://sandbox-buy.paddle.com';
 
+/**
+ * LP-287: Trybe's attribution pixel (loaded only with marketing consent, on public pages). Its
+ * script comes from our own tracking address and is inserted by ours (trusted under
+ * `'strict-dynamic'`; the host is listed for browsers without it); it reports there and to Trybe's
+ * attribution service.
+ */
+const TRYBE_SCRIPT = 'https://track.lifeportal.one';
+const TRYBE_CONNECT = 'https://track.lifeportal.one https://prod-trybe-platform-6mi3j.ondigitalocean.app';
+
 export function buildCsp({ nonce, dev, apiUrl, storageOrigin, liveUrl }: CspInput): string {
   const extra = (...values: (string | undefined)[]) => values.filter(Boolean).join(' ');
   const api = apiOrigin(apiUrl);
@@ -75,13 +84,13 @@ export function buildCsp({ nonce, dev, apiUrl, storageOrigin, liveUrl }: CspInpu
     ['default-src', "'self'"],
     // Spec 051: `'wasm-unsafe-eval'` lets the barcode reader's WebAssembly compile. It allows
     // WebAssembly only; JavaScript `eval` stays refused in production.
-    ['script-src', extra("'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'", dev ? "'unsafe-eval'" : undefined)],
+    ['script-src', extra("'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'", dev ? "'unsafe-eval'" : undefined, TRYBE_SCRIPT)],
     ['style-src', "'self' 'unsafe-inline'"],
-    ['img-src', extra("'self'", 'data:', 'blob:', storageOrigin, PADDLE)],
+    ['img-src', extra("'self'", 'data:', 'blob:', storageOrigin, PADDLE, TRYBE_SCRIPT)],
     ['media-src', extra("'self'", 'blob:', storageOrigin)],
     ['font-src', "'self' data:"],
     // Development: the dev server's hot reload socket.
-    ['connect-src', extra("'self'", api, live, storageOrigin, PADDLE, dev ? 'ws:' : undefined)],
+    ['connect-src', extra("'self'", api, live, storageOrigin, PADDLE, TRYBE_CONNECT, dev ? 'ws:' : undefined)],
     // Paddle's checkout opens in its own frame (owner, 2026-12-01: Paddle sells Plus).
     ['frame-src', extra("'self'", PADDLE_CHECKOUT)],
     ['worker-src', "'self'"],

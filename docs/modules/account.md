@@ -81,3 +81,16 @@ silently: it stops at "Create your account" (`needs_invite`, now with `inviteReq
 `AGREEMENT_REQUIRED`) and the invite code only when the server sets one. `users.adultConfirmedAt`
 records it (absent on accounts made before the tick). The three documents are `apps/web/src/app/terms`,
 `privacy` and `rules`, public routes rendered without the portal.
+
+## Creator attribution at sign-up (LP-287, spec 062)
+
+`users.attribution = { trybeVid, at }`: the Trybe visitor ID the browser sent with the sign-up
+(`trybeVid` on `POST /auth/register`, kept on the `signup_codes` row until the code is used, and on
+`/auth/register/confirm` and `/auth/google/complete-signup`). The web sends it only with marketing
+consent (spec 061). The API keeps it only when `cleanTrybeVid()` accepts it (8–100 plain
+characters) and drops anything else without refusing the sign-up; it is set when the account is
+made and never later, so an existing account is never re-attributed. `select: false` and removed
+by `User.toJSON`: it is in no response and not in the export. It goes with the user row on
+deletion; `trybe_orders` (the payments waiting to be reported to Trybe) is owned machinery in
+`ACCOUNT_PLAN`, deleted and not exported. What it is used for: `docs/modules/billing.md`
+("Creator attribution: Trybe").

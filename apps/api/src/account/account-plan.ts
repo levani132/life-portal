@@ -25,7 +25,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   users: { kind: 'custom', how: 'The account itself: deleted last, so an interrupted deletion can be run again.' },
   auth_sessions: machinery,
   auth_email_tokens: machinery,
-  signup_codes: noPerson('A sign-up not yet confirmed: no account exists. Deleted when its code is used or after 30 minutes.'),
+  signup_codes: noPerson('A sign-up not yet confirmed: no account exists (and, with marketing consent, the Trybe visitor ID it will carry). Deleted when its code is used or after 30 minutes.'),
   oauth_flows: machinery,
   user_identities: owned,
   security_events: owned,
@@ -158,6 +158,9 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   meal_scans: owned,
   billing_customers: owned,
   store_subscriptions: owned,
+  // LP-287: payments and refunds queued for Trybe (creator attribution). Deleted with the account;
+  // not exported: the visitor ID is never shown to anyone (spec 062).
+  trybe_orders: machinery,
   verification_requests: owned,
   ai_chat_messages: owned,
   ai_memories: owned,

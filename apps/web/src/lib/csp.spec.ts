@@ -4,12 +4,15 @@ import { buildCsp, cspHeaderName, originOnly } from './csp';
 const directive = (policy: string, name: string) =>
   policy.split('; ').find((part) => part.startsWith(`${name} `))?.slice(name.length + 1);
 
+/** LP-287: Trybe's pixel reports to our tracking address and to Trybe's attribution service. */
+const TRYBE = 'https://track.lifeportal.one https://prod-trybe-platform-6mi3j.ondigitalocean.app';
+
 const base = { nonce: 'abc123', dev: false, apiUrl: '/api', storageOrigin: undefined };
 
 describe('buildCsp', () => {
   it('allows scripts only by nonce, with strict-dynamic and no eval in production', () => {
     const scripts = directive(buildCsp(base), 'script-src');
-    expect(scripts).toBe("'self' 'nonce-abc123' 'strict-dynamic' 'wasm-unsafe-eval'");
+    expect(scripts).toBe("'self' 'nonce-abc123' 'strict-dynamic' 'wasm-unsafe-eval' https://track.lifeportal.one");
     // WebAssembly may compile (the barcode reader); JavaScript eval may not.
     expect(scripts?.split(' ')).not.toContain("'unsafe-eval'");
   });
@@ -18,7 +21,7 @@ describe('buildCsp', () => {
     const policy = buildCsp({ ...base, dev: true });
     expect(directive(policy, 'script-src')).toContain("'unsafe-eval'");
     expect(directive(policy, 'connect-src')).toContain('ws:');
-    expect(directive(buildCsp(base), 'connect-src')).toBe("'self' https://*.paddle.com");
+    expect(directive(buildCsp(base), 'connect-src')).toBe(`'self' https://*.paddle.com ${TRYBE}`);
   });
 
   it('lets Paddle’s checkout open, and nothing else in a frame', () => {
@@ -37,9 +40,9 @@ describe('buildCsp', () => {
 
   it('adds the API origin only when the API is another site', () => {
     expect(directive(buildCsp({ ...base, apiUrl: 'https://api.example.com/api' }), 'connect-src')).toBe(
-      "'self' https://api.example.com wss://api.example.com https://*.paddle.com",
+      `'self' https://api.example.com wss://api.example.com https://*.paddle.com ${TRYBE}`,
     );
-    expect(directive(buildCsp({ ...base, apiUrl: undefined }), 'connect-src')).toBe("'self' https://*.paddle.com");
+    expect(directive(buildCsp({ ...base, apiUrl: undefined }), 'connect-src')).toBe(`'self' https://*.paddle.com ${TRYBE}`);
   });
 
   it('adds the storage origin to uploads, images and media', () => {

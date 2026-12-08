@@ -30,6 +30,15 @@ export class RegisterDto {
   @IsOptional()
   @IsBoolean()
   adult?: boolean;
+
+  /**
+   * LP-287: the Trybe visitor ID, when the browser has one (marketing consent given). Checked by
+   * `cleanTrybeVid()` in the service; one that does not look right is dropped, never a refusal.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  trybeVid?: string;
 }
 
 /** LP-48: the code emailed by sign-up. */
@@ -40,6 +49,15 @@ export class ConfirmSignupDto {
   @IsString()
   @Matches(/^\d{6}$/, { message: 'The code is 6 digits.' })
   code!: string;
+
+  /**
+   * LP-287: the Trybe visitor ID, when the browser has one (marketing consent given). Checked by
+   * `cleanTrybeVid()` in the service; one that does not look right is dropped, never a refusal.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  trybeVid?: string;
 }
 
 export class LoginDto {
@@ -138,6 +156,15 @@ export class GoogleSignupDto {
   @IsOptional()
   @IsBoolean()
   adult?: boolean;
+
+  /**
+   * LP-287: the Trybe visitor ID, when the browser has one (marketing consent given). Checked by
+   * `cleanTrybeVid()` in the service; one that does not look right is dropped, never a refusal.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  trybeVid?: string;
 }
 
 /** Spec 039: why an account is suspended, for the reviewer's own record. */

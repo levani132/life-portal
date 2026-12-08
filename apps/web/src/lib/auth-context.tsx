@@ -1,6 +1,7 @@
 'use client';
 
 import { takeArrival } from '../components/visit-counter';
+import { forgetHeldTrybeVid, trybeVidForSignup } from './trybe';
 import { mutate } from 'swr';
 
 import { useRouter } from 'next/navigation';
@@ -39,8 +40,9 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   /** LP-48: answers the pending sign-up when the server emailed a code; signs in otherwise. */
-  register: (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean; adult?: boolean }) => Promise<SignupPending | null>;
-  confirmSignup: (email: string, code: string) => Promise<void>;
+  /** `to`: where to go once the account is made (default home; `/join` stays on its welcome). */
+  register: (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean; adult?: boolean }, to?: string) => Promise<SignupPending | null>;
+  confirmSignup: (email: string, code: string, to?: string) => Promise<void>;
   /** Signs in with a session obtained elsewhere (Continue with Google, issue #28), then goes to `to`. */
   adopt: (session: AuthSession, to?: string) => Promise<void>;
   /** Signs out. With unsent changes on this device it asks first (spec 027). */
@@ -163,16 +165,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean; adult?: boolean }) => {
-      const result = await api.register(body);
+    async (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean; adult?: boolean }, to?: string) => {
+      // LP-287: the creator's visitor ID goes with the sign-up, only with marketing consent.
+      const trybeVid = trybeVidForSignup();
+      const result = await api.register({ ...body, ...(trybeVid ? { trybeVid } : {}) });
       if ('pending' in result) return result;
-      await adopt(result);
+      forgetHeldTrybeVid();
+      await adopt(result, to);
       return null;
     },
     [adopt],
   );
 
-  const confirmSignup = useCallback(async (email: string, code: string) => adopt(await api.confirmSignup(email, code)), [adopt]);
+  const confirmSignup = useCallback(
+    async (email: string, code: string, to?: string) => {
+      const session = await api.confirmSignup(email, code, trybeVidForSignup());
+      forgetHeldTrybeVid();
+      await adopt(session, to);
+    },
+    [adopt],
+  );
 
   /** Everything this device holds of the account, unsent changes included, and back to sign-in. */
   const forget = useCallback(async () => {

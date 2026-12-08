@@ -167,6 +167,7 @@ const PAGE_LABELS: Record<VisitPage, string> = {
   portal: 'Portals',
   post: 'Shared posts',
   trainers: 'For trainers',
+  join: 'Creator join page',
 };
 const SOURCE_LABELS: Record<VisitSource, string> = {
   direct: 'Direct or unknown',

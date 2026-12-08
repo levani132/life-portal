@@ -1,3 +1,4 @@
+import { cleanTrybeVid } from '../billing/trybe-rules';
 import { cleanTag } from '@life-portal/shared-domain';
 import type { VisitSource } from '@life-portal/shared-types';
 import {
@@ -55,6 +56,15 @@ export function assertPasswordPolicy(password: string, email?: string): void {
   if (problem) throw new BadRequestException({ code: 'WEAK_PASSWORD', reason: problem, message: PASSWORD_MESSAGES[problem] });
 }
 
+/**
+ * LP-287 (spec 062): the creator attribution a new account is made with: the Trybe visitor ID the
+ * browser sent, if it looks like one, and when. Only ever at creation; never changed later.
+ */
+export function attribution(vid: string | undefined): { attribution?: { trybeVid: string; at: Date } } {
+  const trybeVid = cleanTrybeVid(vid);
+  return trybeVid ? { attribution: { trybeVid, at: new Date() } } : {};
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger('Auth');
@@ -100,6 +110,7 @@ export class AuthService {
       cohort: 'production',
       ...(dto.agreed ? { agreedAt: new Date(), agreedVersion: LEGAL_VERSION } : {}),
       adultConfirmedAt: new Date(),
+      ...attribution(dto.trybeVid),
     });
 
     await this.security.record('register', ctx, String(created._id));
@@ -131,6 +142,7 @@ export class AuthService {
     } else {
       const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
       const now = new Date();
+      const vid = cleanTrybeVid(dto.trybeVid);
       await this.signupCodes.updateOne(
         { email },
         {
@@ -143,8 +155,9 @@ export class AuthService {
             expiresAt: new Date(now.getTime() + SIGNUP_CODE_MINUTES * 60_000),
             ...(dto.agreed ? { agreedVersion: LEGAL_VERSION } : {}),
             adult: true,
+            ...(vid ? { trybeVid: vid } : {}),
           },
-          ...(dto.agreed ? {} : { $unset: { agreedVersion: 1 } }),
+          ...(dto.agreed && vid ? {} : { $unset: { ...(dto.agreed ? {} : { agreedVersion: 1 }), ...(vid ? {} : { trybeVid: 1 }) } }),
         },
         { upsert: true },
       );
@@ -187,6 +200,8 @@ export class AuthService {
         emailVerifiedAt: new Date(),
         ...(spent.agreedVersion ? { agreedAt: spent.createdAt, agreedVersion: spent.agreedVersion } : {}),
         ...(spent.adult ? { adultConfirmedAt: spent.createdAt } : {}),
+        // LP-287: the visitor ID from this page if it has one now, else the one sent with the form.
+        ...attribution(dto.trybeVid ?? spent.trybeVid),
       });
     } catch {
       // The address got an account meanwhile (Google sign-in): nothing to make.
@@ -429,7 +444,7 @@ export class AuthService {
   }
 
   /** A new account without a password, for Continue with Google (#28). The caller checked the invite. */
-  async createPasswordless(input: { email: string; name: string; emailVerifiedAt: Date }, ctx: RequestContext): Promise<UserDocument> {
+  async createPasswordless(input: { email: string; name: string; emailVerifiedAt: Date; trybeVid?: string }, ctx: RequestContext): Promise<UserDocument> {
     const created = await this.userModel.create({
       email: input.email.toLowerCase().trim(),
       name: input.name.trim().slice(0, 120) || input.email.split('@')[0],
@@ -440,6 +455,7 @@ export class AuthService {
       agreedAt: new Date(),
       agreedVersion: LEGAL_VERSION,
       adultConfirmedAt: new Date(),
+      ...attribution(input.trybeVid),
     });
     await this.security.record('register', ctx, String(created._id), 'google');
     return created;

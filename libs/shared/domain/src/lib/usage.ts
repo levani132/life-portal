@@ -45,6 +45,8 @@ export function visitPage(pathname: string): VisitPage | undefined {
   if (path === '/register') return 'register';
   if (path === '/support') return 'support';
   if (path === '/for-trainers') return 'trainers';
+  // LP-287: the creator join page.
+  if (path === '/join') return 'join';
   if (['/terms', '/privacy', '/rules', '/refunds', '/delete-account'].includes(path)) return 'legal';
   if (/^\/(@|u\/)[^/]+$/.test(path)) return 'portal';
   if (/^\/posts\/[^/]+$/.test(path)) return 'post';

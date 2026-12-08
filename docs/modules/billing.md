@@ -215,6 +215,69 @@ RevenueCat → Product catalog → Products → add both (App Store app); no ent
 needed. Submit them with the next app version. Paddle needs nothing: the items are made per
 transaction.
 
+## Creator attribution: Trybe (LP-287, spec 062)
+
+Creators who link to LifePortal (`https://lifeportal.one/join?trybe=<id>`) are paid a commission
+on the Plus subscriptions of the people they send, through Trybe. The account carries the visitor
+ID Trybe's pixel gave the browser (`users.attribution.trybeVid`, `docs/modules/account.md`), so a
+payment made later, on the web or in the iPhone app, is still credited.
+
+**What is reported** (`apps/api/src/billing/trybe-rules.ts`, pure and tested; `trybe.ts`):
+
+- **Orders**: a Plus payment the server already hears about, for an account with a visitor ID,
+  within 12 months of its first reported payment (`orderDecision`, `TRYBE_WINDOW_MONTHS`).
+  Paddle: the signed `transaction.paid` / `transaction.completed` of a subscription transaction
+  (`paddlePayment`: order id = the transaction id, value = `grand_total`, the gross paid in the
+  currency charged, time = `billed_at`). RevenueCat: `INITIAL_PURCHASE` and `RENEWAL` from the App
+  Store or Play with the Plus entitlement (`revenueCatPayment`: order id = the store's transaction
+  id, value = `price_in_purchased_currency`). The free trial's start pays nothing and is not sent;
+  its first charge is a renewal and is. **Never**: a coach-credit top-up (Paddle `kind: credits`,
+  RevenueCat `NON_RENEWING_PURCHASE`; the commission is on subscriptions), the sandbox, an
+  account without a visitor ID. No email (owner, 2026-12-08), no name, no account id.
+- **Refunds**: Paddle's approved refund or chargeback (`adjustment.*`, `paddleRefund`; refund id =
+  the adjustment id) and RevenueCat's `CANCELLATION` with `cancel_reason: CUSTOMER_SUPPORT`
+  (`revenueCatRefund`; refund id = the event id; without a price, the whole order), only for an
+  order we queued, never more than it.
+
+**Never in the way of a payment.** The webhooks only queue a row in `trybe_orders`
+(`TrybeService.queueOrder` / `queueRefund`, which never throw); a repeated webhook is the same row
+(unique `kind + orderId + refundId`). `@Cron('30 */2 * * * *')` sends what is due
+(`POST https://jointrybe.com/attribution/v1/orders` and `/orders/refunds`, the key added at send
+time and never stored) and follows `sendOutcome`: 2xx done; 409 on an order done (Trybe has it);
+429 waits for `Retry-After`; 5xx, no answer, and 404 on a refund (Trybe has not processed the
+order yet) back off from a minute, doubling, to six hours, 25 tries, then `failed`; 403 is a bad
+key: logged once and nothing more is sent until the API restarts; any other 4xx is `rejected` and
+logged. **Without `TRYBE_ORDERS_API_KEY`** nothing is sent (logged once at boot); rows wait and go
+once the key is set.
+
+`trybe_orders`: `userId`, `kind`, `provider`, `orderId`, `refundId` (`''` for an order),
+`amountCents` (minor units of `currency`), `currency` (ISO 4217), `vid`, `orderTime` (ISO),
+`status` (`pending`/`sent`/`rejected`/`failed`), `attempts`, `nextAt` (ISO), `lastStatus`. Owned
+machinery: deleted with the account, not exported.
+
+**The pixel** is the web's (`apps/web/src/lib/trybe.ts`, `components/trybe-pixel.tsx`): only
+through `onMarketingConsent()`, only on `/`, `/login`, `/register`, `/pricing` and `/join`, only
+signed out, never in the native apps; withdrawal deletes `ugc_vid` / `ugc_vid_<storeId>`, and a
+loaded pixel is dropped with a reload (also when the visitor moves into the signed-in app). Pixel
+code and store id are public (`NEXT_PUBLIC_TRYBE_PIXEL_CODE`, `NEXT_PUBLIC_TRYBE_STORE_ID`, our
+values as defaults). The CSP lists `track.lifeportal.one` (script, image, connect) and
+`prod-trybe-platform-6mi3j.ondigitalocean.app` (connect). `/join` is the creators' page: sign-up
+first, the App Store link (`APP_STORE_URL`, `NEXT_PUBLIC_APP_STORE_URL`; a placeholder until the
+App Store page is live) only after.
+
+### Setting it up (owner)
+
+1. Trybe → Integrations: the tracking domain `track.lifeportal.one` (CNAME to
+   `proxy.jointrybe.com` in Vercel DNS) is verified; the pixel code and store id are the defaults in
+   `lib/trybe.ts`.
+2. Render: `TRYBE_ORDERS_API_KEY` (the `sk_…` Orders API key). The API logs "Trybe orders are off"
+   at boot while it is missing.
+3. Vercel: `NEXT_PUBLIC_APP_STORE_URL` once the App Store page is live.
+4. Creator links point to `https://lifeportal.one/join?trybe=<trybe_id>`, never to the App Store.
+5. Check: open such a link in a private window, choose Accept, and Trybe → Integrations →
+   connection health should show the pixel's data. A real (non-sandbox) Plus payment of an account
+   made there appears as an order in Trybe within a few minutes.
+
 ## The native apps: RevenueCat (LP-71)
 
 Inside the iPhone and Android apps the stores allow only their own payments (App Store guideline

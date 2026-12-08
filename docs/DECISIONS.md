@@ -4277,3 +4277,25 @@ roadmap's "no third-party trackers with cookies".
   it records (a random visitor ID tied to the creator link), and Trybe among the companies;
   `LEGAL_VERSION` moves to 2026-12-27. If LP-287 sends Trybe more than that (sign-up or purchase
   events), the policy changes with it.
+
+## Creators are credited through Trybe: a visitor ID kept at sign-up, payments reported from the server (LP-287, owner, 2026-12-08)
+
+Creators who link to LifePortal are paid a commission on the Plus subscriptions of the people they
+send (Trybe pays them). Trybe's pixel can only see the browser, and most people will pay later, in
+the iPhone app, where no pixel runs. So the link (`/join?trybe=<id>`) leads to a web page whose first
+action is creating an account, the visitor ID goes with the sign-up and stays on the account, and
+the server reports every Plus payment it already hears about (Paddle and RevenueCat webhooks) to
+Trybe's Orders API with that ID. Spec 062.
+
+- **No App Store link before sign-up**: an account made in the app could not carry the ID.
+- **The ID only with consent** (spec 061), only at creation (an account is never re-attributed),
+  dropped rather than refused when malformed, and never in any response or the export.
+- **12 months from the first reported payment**, the commission's term; refunds and chargebacks
+  are reported too. A top-up of coach credits is not Plus and is never sent. **No email** (owner):
+  Trybe's matching works on the ID, and the email would be one more person-identifying field.
+- **An outbox, not a call in the webhook** (`trybe_orders` and a two-minute schedule): a payment's
+  handling must never wait on, or fail because of, an attribution partner. Idempotent by the
+  provider's own charge id; 409 on an order is success.
+- **A loaded pixel is dropped with a reload** when consent is withdrawn or the visitor moves into
+  the signed-in app: a script cannot be unloaded, and the signed-in screens hold health and money.
+- Privacy policy sections 3 and 6 say what Trybe receives; `LEGAL_VERSION` moves to 2026-12-28.

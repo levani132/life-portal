@@ -390,6 +390,11 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   `completionHandler()` called from a Swift `Task` runs on a background thread, and UIKit aborts the
   app (`_performBlockAfterCATransactionCommitSynchronizes`): the Reply action crashed this way.
   Hop back with `DispatchQueue.main.async` after any `await`.
+- **Trybe attribution never touches a payment's handling** (LP-287, spec 062). Webhooks only queue
+  `trybe_orders`; a schedule sends. `users.attribution` is `select: false`, set at creation only and
+  never in a response. The pixel loads only through `onMarketingConsent()`, signed out, on the
+  public pages, never in the apps; never report a top-up, the sandbox or an email. See
+  `docs/modules/billing.md`.
 - **The API's port is `API_PORT`, not `PORT`.** `next dev` and `next start` also read `PORT`, so
   a shared value makes whichever app starts second die with `EADDRINUSE`. The web ports are
   pinned to 4200 in `apps/web/project.json` for the same reason. `PORT` remains a fallback for

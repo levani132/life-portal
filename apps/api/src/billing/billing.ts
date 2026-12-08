@@ -12,6 +12,8 @@ import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
 import { SubscriptionEventRow, SubscriptionEventSchema, SubscriptionEventsService } from './subscription-events';
+import { TrybeGateway, TrybeOrderRow, TrybeOrderSchema, TrybeService } from './trybe';
+import { paddlePayment, paddleRefund, revenueCatPayment, revenueCatRefund, type PaddleAdjustmentData, type PaddleTransactionData, type RevenueCatPurchaseEvent } from './trybe-rules';
 import type { PaidNow, SubscriptionSnapshot } from '@life-portal/shared-domain';
 
 /** Spec 059: a store subscription row as a snapshot, for counting what changed. */
@@ -126,9 +128,14 @@ export class StoreSubscriptionRow {
 }
 export const StoreSubscriptionSchema = SchemaFactory.createForClass(StoreSubscriptionRow);
 
-/** RevenueCat's webhook events that are about other people: the ids to read again. */
-export interface RevenueCatEvent {
+/**
+ * RevenueCat's webhook events that are about other people: the ids to read again. The purchase
+ * fields (LP-287) are what a payment is reported to Trybe with.
+ */
+export interface RevenueCatEvent extends RevenueCatPurchaseEvent {
   type?: string;
+  store?: string;
+  entitlement_ids?: string[] | null;
   app_user_id?: string;
   original_app_user_id?: string;
   aliases?: string[];
@@ -147,6 +154,7 @@ export class StoreBillingService {
     private readonly gateway: RevenueCatGateway,
     private readonly ai: AiCoreService,
     private readonly events: SubscriptionEventsService,
+    private readonly trybe: TrybeService,
   ) {}
 
   /** The public SDK keys for the apps, where set. */
@@ -181,7 +189,29 @@ export class StoreBillingService {
       // A failure is RevenueCat's to retry: it resends until it gets a 2xx.
       await this.sync(id);
     }
+    await this.reportToTrybe(event);
     return { received: true };
+  }
+
+  /**
+   * LP-287: a store payment or refund, reported to Trybe for an account that came through a
+   * creator's link (`TrybeService` decides, and queues; it never throws). Only App Store and Play
+   * subscriptions carrying the Plus entitlement; a top-up is never reported.
+   */
+  private async reportToTrybe(event: RevenueCatEvent, now = new Date()): Promise<void> {
+    const store = ({ APP_STORE: 'apple', MAC_APP_STORE: 'apple', PLAY_STORE: 'google' } as const)[event.store ?? ''];
+    const userId = event.app_user_id;
+    if (!store || !userId || !isValidObjectId(userId)) return;
+    const payment = revenueCatPayment(event, store, now);
+    if (payment) {
+      const entitled = !event.entitlement_ids || event.entitlement_ids.includes(this.config.revenueCat?.entitlement ?? 'plus');
+      await this.trybe.queueOrder(userId, { ...payment, plus: payment.plus && entitled });
+      return;
+    }
+    if (event.type === 'CANCELLATION' && event.transaction_id) {
+      const refund = revenueCatRefund(event, (await this.trybe.order(String(event.transaction_id)).catch(() => null)) ?? undefined);
+      if (refund) await this.trybe.queueRefund(refund);
+    }
   }
 
   /**
@@ -289,6 +319,7 @@ export class BillingService {
     private readonly access: AccessService,
     private readonly events: SubscriptionEventsService,
     private readonly store: StoreBillingService,
+    private readonly trybe: TrybeService,
   ) {}
 
   /**
@@ -474,7 +505,21 @@ export class BillingService {
     }
     const subscriptionId = type.startsWith('subscription.') ? event.data?.id : type.startsWith('transaction.') ? (event.data?.subscription_id ?? undefined) : undefined;
     if (subscriptionId) await this.syncPaddle(await this.paddle.subscription(subscriptionId, env), env);
+    if (type === 'transaction.completed' || type === 'transaction.paid') await this.reportToTrybe(event.data ?? {}, env);
     return { received: true };
+  }
+
+  /**
+   * LP-287: a paid subscription transaction (the first month, a renewal), reported to Trybe for an
+   * account that came through a creator's link. The event is signed by Paddle, so its totals are
+   * used as they are. `transaction.paid` and `transaction.completed` are the same order (the
+   * transaction id). `TrybeService` decides and queues, and never throws.
+   */
+  private async reportToTrybe(data: PaddleTransactionData, env: BillingEnvironment): Promise<void> {
+    const payment = paddlePayment(data, env === 'sandbox', new Date());
+    if (!payment?.plus || !data.subscription_id) return;
+    const owner = await this.customers.findOne({ subscriptionId: data.subscription_id }).select('userId').lean().catch(() => null);
+    if (owner) await this.trybe.queueOrder(owner.userId, payment);
   }
 
   /**
@@ -486,6 +531,9 @@ export class BillingService {
    * total and the subscription are read from Paddle.
    */
   private async moneyReturned(data: NonNullable<PaddleEvent['data']>, env: BillingEnvironment): Promise<void> {
+    // LP-287: money back on a payment reported to Trybe is reported too (nothing for any other).
+    const returned = env === 'sandbox' ? undefined : paddleRefund(data as PaddleAdjustmentData);
+    if (returned) await this.trybe.queueRefund(returned);
     const subscriptionId = data.subscription_id;
     // Spec 058: money back for a top-up (no subscription): what is left of its credits goes.
     if (!subscriptionId && data.transaction_id && ((data.action === 'refund' && data.status === 'approved') || data.action === 'chargeback')) {
@@ -799,11 +847,12 @@ export class BillingController {
       { name: StoreSubscriptionRow.name, schema: StoreSubscriptionSchema },
       { name: User.name, schema: UserSchema },
       { name: SubscriptionEventRow.name, schema: SubscriptionEventSchema },
+      { name: TrybeOrderRow.name, schema: TrybeOrderSchema },
     ]),
     AiCoreModule,
   ],
   controllers: [BillingController],
-  providers: [BillingService, StripeGateway, PaddleGateway, RevenueCatGateway, StoreBillingService, SubscriptionEventsService],
+  providers: [BillingService, StripeGateway, PaddleGateway, RevenueCatGateway, StoreBillingService, SubscriptionEventsService, TrybeService, TrybeGateway],
   exports: [BillingService, SubscriptionEventsService],
 })
 export class BillingModule {}

@@ -30,6 +30,10 @@ export class SignupCode {
   @Prop()
   adult?: boolean;
 
+  /** LP-287: the Trybe visitor ID sent with the sign-up, kept on the account when it is made. */
+  @Prop()
+  trybeVid?: string;
+
   @Prop({ required: true })
   createdAt!: Date;
 

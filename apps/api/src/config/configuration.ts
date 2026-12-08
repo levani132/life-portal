@@ -146,6 +146,11 @@ export interface AppConfig {
    * keys the apps start RevenueCat with. Absent: the webhook answers 404 and the apps sell nothing.
    */
   revenueCat?: { secretKey: string; webhookAuth: string; entitlement: string; appleKey?: string; googleKey?: string };
+  /**
+   * LP-287: Trybe's Orders API key (`TRYBE_ORDERS_API_KEY`, `sk_…`). Plus payments of accounts
+   * that came through a creator's link are reported to Trybe with it. Unset: nothing is sent.
+   */
+  trybeOrdersApiKey?: string;
 }
 
 export type ImageCheckConfig = { provider: 'openai'; apiKey: string };
@@ -562,6 +567,7 @@ export function loadConfig(): AppConfig {
     stripe: stripeConfig(process.env),
     ...paddleConfigs(process.env),
     revenueCat: revenueCatConfig(process.env),
+    trybeOrdersApiKey: process.env['TRYBE_ORDERS_API_KEY']?.trim() || undefined,
   };
 }
 

@@ -210,7 +210,7 @@ export class GoogleAuthService {
   }
 
   /** A new account through Google on a server whose sign-up needs an invite code. */
-  async completeSignup(input: { ticket: string; binding: string; inviteCode?: string; agreed?: boolean; adult?: boolean }, device: string, ctx: RequestContext): Promise<GoogleExchangeResult> {
+  async completeSignup(input: { ticket: string; binding: string; inviteCode?: string; agreed?: boolean; adult?: boolean; trybeVid?: string }, device: string, ctx: RequestContext): Promise<GoogleExchangeResult> {
     await this.security.hit(RATE_RULES.registerByIp, ctx.ip, ctx);
     if (input.agreed !== true || input.adult !== true) {
       throw new BadRequestException({ code: 'AGREEMENT_REQUIRED', message: 'Tick both boxes to create your account: LifePortal is for people 16 or older.' });
@@ -222,7 +222,7 @@ export class GoogleAuthService {
     if (!this.auth.inviteAccepted(input.inviteCode)) throw new ForbiddenException('A valid invite code is required to register.');
     if (!(await this.flows.findOneAndDelete(filter))) throw expired();
 
-    const session = await this.createAccount(outcome.subject, outcome.email, outcome.name, device, ctx, outcome.provider ?? 'google', outcome.grant);
+    const session = await this.createAccount(outcome.subject, outcome.email, outcome.name, device, ctx, outcome.provider ?? 'google', outcome.grant, input.trybeVid);
     return { kind: 'session', session, returnTo: pending.returnTo ?? '/' };
   }
 
@@ -314,11 +314,12 @@ export class GoogleAuthService {
     ctx: RequestContext,
     provider: SignInProvider = 'google',
     grant?: ProviderGrant,
+    trybeVid?: string,
   ): Promise<AuthSession> {
     if (await this.users.exists({ email })) {
       throw new ConflictException({ code: 'EMAIL_TAKEN', message: `An account with this email was just created. Start again to link ${provider === 'apple' ? 'Apple' : 'Google'} to it.` });
     }
-    const created = await this.auth.createPasswordless({ email, name, emailVerifiedAt: new Date() }, ctx);
+    const created = await this.auth.createPasswordless({ email, name, emailVerifiedAt: new Date(), trybeVid }, ctx);
     await this.link(String(created._id), subject, email, provider, grant);
     await this.security.record(`${provider}_signin`, ctx, String(created._id), 'signup');
     return this.auth.startSession(String(created._id), device);

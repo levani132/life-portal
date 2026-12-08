@@ -21,6 +21,8 @@ import { baseSchemaOptions } from '../../common/mongoose';
       const out = base(doc, ret);
       delete out['passwordHash'];
       delete out['refreshTokenHash'];
+      // LP-287: the creator attribution is never in any response.
+      delete out['attribution'];
       return out;
     },
   },
@@ -63,6 +65,14 @@ export class User {
    * tags), set once just after it was made. Never shown per person; deleted with the account.
    */
   @Prop({ type: Object }) arrival?: { group: string; source?: string; medium?: string; campaign?: string };
+
+  /**
+   * LP-287 (spec 062): the Trybe visitor ID the browser had when the account was made, so the
+   * creator who sent the person is credited for their Plus payments. Set only at creation, never
+   * changed; never shown to anyone and never in a response (`select: false`, and `toJSON` drops
+   * it). Deleted with the account row.
+   */
+  @Prop({ type: Object, select: false }) attribution?: { trybeVid: string; at: Date };
 
   @Prop({ type: String, enum: ['production', 'internal', 'team'] })
   cohort?: 'production' | 'internal' | 'team';

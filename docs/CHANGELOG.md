@@ -4,6 +4,10 @@ User-visible changes. Newest first.
 
 ## 2026-12-08: Fixes
 
+- Creators now have a join page (`/join`): a few lines on the app and creating an account first,
+  then the iPhone app or the web. With the marketing cookie accepted, the creator who sent you is
+  credited for your Plus payments for a year (amount, currency and time only, through Trybe). The
+  privacy policy says so.
 - The website now asks for cookie consent on its public pages ("Accept" or "Only necessary"), and
   "Cookie settings" at the foot of the page and in the privacy policy changes it. Signed-in screens
   and the iPhone and Android apps never ask. The privacy policy has a new section on cookies.

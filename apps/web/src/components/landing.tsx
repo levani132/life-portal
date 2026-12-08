@@ -140,26 +140,33 @@ export function LandingIntro() {
   );
 }
 
-/** The bar across the top of the public pages: the name, and the way in. */
-export function PublicHeader({ signIn = true }: { signIn?: boolean }) {
+/**
+ * The bar across the top of the public pages: the name, and the way in. `create: false` where the
+ * page is itself the sign-up (`/join`); `actions: false` for someone already signed in there.
+ */
+export function PublicHeader({ signIn = true, create = true, actions = true }: { signIn?: boolean; create?: boolean; actions?: boolean }) {
   return (
     <header className="flex items-center justify-between gap-4 py-3 sm:py-4">
       <Link href="/login" className="text-xl" aria-label="LifePortal">
         <Wordmark />
       </Link>
-      <nav aria-label="Main" className="flex items-center gap-2 text-sm">
-        <Link href="/pricing" className={`whitespace-nowrap rounded-lg px-3 py-2 font-medium text-ink-muted hover:text-ink ${signIn ? 'hidden sm:block' : ''}`}>
-          Pricing
-        </Link>
-        {signIn && (
-          <Link href="/login" className="btn-ghost whitespace-nowrap">
-            Sign in
+      {actions && (
+        <nav aria-label="Main" className="flex items-center gap-2 text-sm">
+          <Link href="/pricing" className={`whitespace-nowrap rounded-lg px-3 py-2 font-medium text-ink-muted hover:text-ink ${signIn ? 'hidden sm:block' : ''}`}>
+            Pricing
           </Link>
-        )}
-        <Link href="/register" className="btn-primary whitespace-nowrap">
-          Create account
-        </Link>
-      </nav>
+          {signIn && (
+            <Link href="/login" className="btn-ghost whitespace-nowrap">
+              Sign in
+            </Link>
+          )}
+          {create && (
+            <Link href="/register" className="btn-primary whitespace-nowrap">
+              Create account
+            </Link>
+          )}
+        </nav>
+      )}
     </header>
   );
 }

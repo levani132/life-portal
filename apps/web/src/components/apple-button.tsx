@@ -1,6 +1,7 @@
 'use client';
 
 import { holdArrival } from './visit-counter';
+import { holdTrybeVid } from '../lib/trybe';
 import { useState } from 'react';
 import { startApple } from '../lib/apple-signin';
 import { AuthCancelled } from '../lib/native-auth';
@@ -18,7 +19,7 @@ function AppleMark() {
  * "Sign in with Apple" (LP-139), offered wherever Google is (App Store rule 4.8). Black on light,
  * white on dark, as Apple's guidelines draw it; theme roles keep it in step with the theme.
  */
-export function AppleButton({ label = 'Continue with Apple' }: { label?: string }) {
+export function AppleButton({ label = 'Continue with Apple', returnTo }: { label?: string; returnTo?: string }) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
@@ -31,7 +32,8 @@ export function AppleButton({ label = 'Continue with Apple' }: { label?: string 
           setPending(true);
           setFailed(false);
           holdArrival();
-          void startApple().catch((error: unknown) => {
+          holdTrybeVid();
+          void startApple(returnTo ? { returnTo } : {}).catch((error: unknown) => {
             setPending(false);
             if (!(error instanceof AuthCancelled) && (error as { code?: string }).code !== 'cancelled') setFailed(true);
           });

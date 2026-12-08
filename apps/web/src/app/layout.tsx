@@ -11,6 +11,7 @@ import { ThemeSync } from '../components/theme-preference';
 import { AuthProvider } from '../lib/auth-context';
 import { PortalShell } from '../components/app-shell';
 import { ConsentBanner } from '../components/consent-banner';
+import { TrybePixel } from '../components/trybe-pixel';
 import { VisitCounter } from '../components/visit-counter';
 import { ServiceWorkerRegistration } from '../components/service-worker';
 import { NativeShell } from '../components/native-shell';
@@ -94,6 +95,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <PortalShell>{children}</PortalShell>
           {/* LP-290: the cookie choice, on the public website pages only (never in the apps). */}
           <ConsentBanner />
+          {/* LP-287: Trybe's attribution pixel, only after that choice, public pages, signed out. */}
+          <TrybePixel />
           {/* LP-151: photos shared to the app from another app. */}
           <ShareIn />
         </AuthProvider>

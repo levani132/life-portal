@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, request } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth-context';
+import { forgetHeldTrybeVid, trybeVidForSignup } from '../../../lib/trybe';
 import {
   forgetGoogleBinding,
   googleBinding,
@@ -64,6 +65,7 @@ export default function GoogleReturnPage() {
       return;
     }
     forgetGoogleBinding();
+    forgetHeldTrybeVid();
     if (result.kind === 'session') void adopt(result.session, safeReturnPath(result.returnTo));
     else if (result.kind === 'linked') router.replace(safeReturnPath(result.returnTo));
     else setState({ kind: 'error', code: result.code });
@@ -181,7 +183,8 @@ function CompleteSignup(props: { email: string; ticket: string; binding: string;
       props.onDone(
         await request<GoogleExchangeResult>('/auth/google/complete-signup', {
           method: 'POST',
-          body: { ticket: props.ticket, binding: props.binding, agreed, adult, ...(props.inviteRequired ? { inviteCode } : {}) },
+          // LP-287: the creator's visitor ID, held in this tab before leaving (marketing consent only).
+          body: { ticket: props.ticket, binding: props.binding, agreed, adult, ...(props.inviteRequired ? { inviteCode } : {}), ...(trybeVidForSignup() ? { trybeVid: trybeVidForSignup() } : {}) },
           anonymous: true,
         }),
       );

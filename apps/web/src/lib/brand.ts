@@ -21,3 +21,10 @@ export const LEGAL_OPERATOR = 'Individual Entrepreneur Ani Beroshvili';
 export const LEGAL_ADDRESS = '36 Afkhazeti St, Tbilisi, Georgia';
 export const SUPPORT_EMAIL = 'support@lifeportal.one';
 export const PRIVACY_EMAIL = 'privacy@lifeportal.one';
+
+/**
+ * LP-287: the iPhone app on the App Store, shown on `/join` once the account exists.
+ * PLACEHOLDER until the app's App Store page is live: set `NEXT_PUBLIC_APP_STORE_URL` to the
+ * real `https://apps.apple.com/app/…/id…` address (no code change needed).
+ */
+export const APP_STORE_URL = process.env.NEXT_PUBLIC_APP_STORE_URL || 'https://apps.apple.com/app/lifeportal/id0000000000';

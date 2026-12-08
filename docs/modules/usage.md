@@ -55,7 +55,7 @@ Our own counter, not an outside analytics service (the privacy page says there i
   `USAGE_TIMEZONE`), metric (`visit`, `source`, `codeSent`), a bounded key, a count, `expiresAt`
   (400 days, a Mongo TTL). Nothing else: no address, cookie, browser, path or referring address.
 - **`POST /api/public/visit { page, from?, landing? }`** (`@Public`, `@AsPerson`, 204): `page` is
-  one of `VISIT_PAGES` (home, pricing, login, register, support, legal, portal, post, trainers);
+  one of `VISIT_PAGES` (home, pricing, login, register, support, legal, portal, post, trainers, join (LP-287));
   `from` is the referring host only, turned by `visitSource()` into a group (`VISIT_SOURCES`:
   direct, search, social, messaging, store, other) and forgotten; only the first page of a visit
   (`landing`) counts a source. Crawlers and link previews (by their browser name) are ignored.
@@ -119,7 +119,7 @@ The website asks for cookie consent before anything marketing loads. `apps/web/s
 holds the choice and `components/consent-banner.tsx` asks for it.
 
 - **Where**: the public website pages (`consentPath()`: `/`, sign-in and sign-up, pricing, for
-  trainers, support, the legal pages, and `/join` reserved for LP-287's creator pages), signed out
+  trainers, support, the legal pages, and `/join`, the creators' page of LP-287), signed out
   only. Never on a signed-in screen and never in the native apps (`consentApplies()`: no
   `NATIVE_BUILD`, no `html[data-app]`, no `html[data-native]`).
 - **The choice**: two equal buttons, "Only necessary" and "Accept", nothing pre-ticked. A fixed
@@ -132,9 +132,10 @@ holds the choice and `components/consent-banner.tsx` asks for it.
   privacy policy's section 3 (`/privacy#cookies`) fires `lp:consent-open`, which reopens the bar,
   signed in or not.
 - **The hook**: `onMarketingConsent(callback)` runs the callback once marketing consent is given
-  (at once, or when it is). LP-287 loads the pixel from there and nowhere else, and must also
-  listen with `onConsentChange()` to stop and clear its cookie when consent is withdrawn. The CSP
-  allows nothing for it yet.
+  (at once, or when it is). LP-287's `TrybePixel` loads Trybe's pixel from there and nowhere else,
+  and listens with `onConsentChange()`: on withdrawal it deletes Trybe's cookies and reloads a page
+  the pixel was loaded on. The CSP allows `track.lifeportal.one` and Trybe's attribution service
+  (`docs/modules/billing.md`, "Creator attribution: Trybe").
 - **Tests**: `apps/web/src/lib/consent.spec.ts`, `components/consent-banner.spec.tsx`,
   `e2e/tests/23-cookie-consent.spec.ts`. Every other screen test starts with the choice made
   (`consentChosen` in `e2e/support.ts`).

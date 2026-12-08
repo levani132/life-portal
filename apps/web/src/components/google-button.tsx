@@ -1,6 +1,7 @@
 'use client';
 
 import { holdArrival } from './visit-counter';
+import { holdTrybeVid } from '../lib/trybe';
 import { useState } from 'react';
 import { startGoogle, type GoogleStart } from '../lib/google-signin';
 
@@ -30,6 +31,7 @@ export function GoogleButton({ label = 'Continue with Google', options }: { labe
       onClick={() => {
         setPending(true);
         holdArrival();
+        holdTrybeVid();
         void startGoogle(options).catch(() => setPending(false));
       }}
     >
