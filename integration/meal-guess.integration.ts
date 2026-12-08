@@ -82,7 +82,7 @@ describe('the meal guess', () => {
     const [oats, sauce, juice] = guess.body.items;
     expect(oats.match).toMatchObject({ kind: 'own', food: { name: 'Bot oats' } });
     expect(sauce.match).toEqual({ kind: 'estimate' });
-    expect(juice.match).toMatchObject({ kind: 'world', result: { name: 'Orange juice, raw', worldId: expect.any(String) } });
+    expect(juice.match).toMatchObject({ kind: 'world', result: { name: 'Orange juice (raw)', worldId: expect.any(String) } });
     // The photo reached the provider without its metadata.
     expect(Buffer.from(seen[0], 'base64').includes(Buffer.from('Exif'))).toBe(false);
 

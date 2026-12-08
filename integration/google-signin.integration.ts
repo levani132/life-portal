@@ -162,11 +162,23 @@ async function roundTrip(
 const exchange = (code: string, binding: string) =>
   api.call<GoogleExchangeResult & { code?: string }>(null, 'POST', '/auth/google/exchange', { code, binding }, ip());
 
-async function signInWithGoogle(person: Person, options: Parameters<typeof roundTrip>[1] = {}) {
+/** "Create your account" with both ticks, as the app sends it (owner, 2026-12-08: never silently). */
+const completeSignup = (ticket: string, binding: string, extra: { inviteCode?: string; agreed?: boolean; adult?: boolean } = {}) =>
+  api.call<GoogleExchangeResult>(null, 'POST', '/auth/google/complete-signup', { ticket, binding, agreed: true, adult: true, ...extra }, ip());
+
+/**
+ * A Google sign-in as a person goes through it: a new account stops at "Create your account"
+ * (`needs_invite`), which the helper completes with both ticks unless `stopAtSignup` is set.
+ */
+async function signInWithGoogle(person: Person, options: Parameters<typeof roundTrip>[1] & { stopAtSignup?: boolean } = {}) {
   const trip = await roundTrip(person, options);
   const code = trip.fragment.get('code');
   if (!code) return { trip, result: { kind: 'error', code: trip.fragment.get('error') } as GoogleExchangeResult };
   const answer = await exchange(code, trip.binding);
+  if (answer.body.kind === 'needs_invite' && !options.stopAtSignup) {
+    const created = await completeSignup(answer.body.ticket, trip.binding);
+    return { trip, result: created.body, status: created.status };
+  }
   return { trip, result: answer.body, status: answer.status };
 }
 
@@ -224,13 +236,14 @@ describe('signing up and in', () => {
     config.registrationInviteCode = 'let-me-in';
     try {
       const person = googler();
-      const { trip, result } = await signInWithGoogle(person);
+      const { trip, result } = await signInWithGoogle(person, { stopAtSignup: true });
       expect(result.kind).toBe('needs_invite');
       if (result.kind !== 'needs_invite') return;
       expect(await api.db.collection('users').countDocuments({ email: person.email })).toBe(0);
 
-      const signup = (inviteCode: string, binding = trip.binding) =>
-        api.call<GoogleExchangeResult>(null, 'POST', '/auth/google/complete-signup', { ticket: result.ticket, binding, inviteCode }, ip());
+      const signup = (inviteCode: string, binding = trip.binding) => completeSignup(result.ticket, binding, { inviteCode });
+      // Both ticks are required first (owner, 2026-12-08), then the invite code.
+      expect((await completeSignup(result.ticket, trip.binding, { inviteCode: 'let-me-in', adult: false })).body).toMatchObject({ code: 'AGREEMENT_REQUIRED' });
       expect((await signup('nope')).status).toBe(403);
       expect((await signup('let-me-in', randomBytes(32).toString('base64url'))).status).toBe(400);
       expect((await signup('let-me-in')).body.kind).toBe('session');
@@ -309,7 +322,8 @@ describe('the round trip is bound to one browser and works once', () => {
     const code = trip.fragment.get('code') as string;
     const otherBrowser = randomBytes(32).toString('base64url');
     expect((await exchange(code, otherBrowser)).status).toBe(400);
-    expect((await exchange(code, trip.binding)).body.kind).toBe('session');
+    // A new person: the code trades once, for the "Create your account" step.
+    expect((await exchange(code, trip.binding)).body.kind).toBe('needs_invite');
     expect((await exchange(code, trip.binding)).status).toBe(400);
   });
 
