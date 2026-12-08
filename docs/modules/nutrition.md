@@ -345,7 +345,8 @@ outside the tabs, like `/new`. It reads a band across the middle of the frame ev
 (`barcode`, so the person's own food wins and works offline), then
 `GET /foods/lookup/barcode/:code` (world catalogue, then Open Food Facts), and a hit is added with
 `POST /foods/world/:id` and opens `LogFoodModal` with it chosen. The same code is ignored for 4 s
-after its sheet closes. Not found: **Add it** opens `FoodForm` with `initialBarcode`, saved on the
+after its sheet closes. Not found (Open Food Facts answers an unknown product with 404, read as
+"not found", never as an error; LP-229): **Add it** opens `FoodForm` with `initialBarcode`, saved on the
 new food. The shutter/library photo is for the AI meal guess (LP-37); until then it leads to
 search. Frames never leave the device.
 

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-08: Fixes
+
+- Scanning a barcode that no database has yet now says "Not in the database yet" with Add it,
+  instead of an error from Open Food Facts.
+
 ## 2026-12-08: Training streak in days
 
 - Your training streak now counts the days you trained, and it stays alive as long as you train at

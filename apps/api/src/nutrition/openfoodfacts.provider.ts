@@ -135,8 +135,11 @@ export class OpenFoodFactsProvider {
     const clean = code.replace(/\D/g, '');
     if (!clean) return { available: true };
 
+    // LP-229: Open Food Facts answers a product it does not have with 404. That is "not in the
+    // database yet", not a failure, so it neither shows an error nor marks the service as down.
     const data = await this.get<{ product?: OffProduct; status?: number }>(
       `${PRODUCT_BASE}/api/v2/product/${clean}.json?fields=${FIELDS}`,
+      { notFound: {} },
     );
     if (data == null) {
       return { available: false, reason: this.lastFailure?.reason ?? this.genericReason };
@@ -177,7 +180,8 @@ export class OpenFoodFactsProvider {
     return data?.products ?? null;
   }
 
-  private async get<T>(url: string): Promise<T | null> {
+  /** `notFound`: what a 404 means for this request (a product read), instead of a failure. */
+  private async get<T>(url: string, options: { notFound?: T } = {}): Promise<T | null> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
@@ -185,6 +189,10 @@ export class OpenFoodFactsProvider {
         signal: controller.signal,
         headers: { 'User-Agent': this.config.offUserAgent, Accept: 'application/json' },
       });
+      if (response.status === 404 && options.notFound !== undefined) {
+        this.lastFailure = undefined;
+        return options.notFound;
+      }
       if (!response.ok) {
         // 429 is the documented rate limit and an expected operating condition, not an incident.
         const reason =
