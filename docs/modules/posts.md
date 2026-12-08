@@ -408,7 +408,9 @@ One level deep. `post_comments.parentId` is the **top-level** comment a reply si
 takes an optional `parentId`: answering a reply stores the new one under the same top-level
 comment (never a tree). 404 `COMMENT_GONE` when the comment is missing, deleted, on another
 post, or its author and the replier are blocked either way. `GET /:id/comments?before=&limit=` lists **top-level comments only**, newest first (10 by
-default, 20 at most), each with `replyCount` and its newest reply in `replies`;
+default, 20 at most), each with `replyCount` and its newest reply in `replies`; `replyCount`
+counts only the replies the viewer can see, leaving out anyone blocked either way (LP-235), here
+and in the single-thread read below;
 `GET /:id/comments/:commentId/replies?before=&limit=` pages the replies under one comment the
 same way (5 by default). The web (`post-engagement.tsx`) shows the latest 3 comments with one
 reply each; "Show earlier comments" adds 10 and "Show N earlier replies" adds 5, until all are

@@ -105,6 +105,25 @@ describe('replies to comments', () => {
     expect((await say(gio, post.body.id, 'Can you hear me', top.body.id)).status).toBe(404);
   });
 
+  it('are counted only when the viewer can see them (LP-235)', async () => {
+    const ana = await api.account('ana');
+    const beka = await api.account('beka');
+    const gio = await api.account('gio');
+    const post = await api.call<FoodPost>(ana, 'POST', '/posts', { requestId: randomUUID(), title: '', caption: 'Counted thread', audience: 'public' });
+    const id = post.body.id;
+    const top = await say(gio, id, 'From Gio');
+    expect((await say(beka, id, 'From Beka', top.body.id)).status).toBeLessThan(300);
+    expect((await comments(ana, id))[0]).toMatchObject({ replyCount: 1 });
+    await api.call(ana, 'GET', '/social/me');
+    await api.call(beka, 'GET', '/social/me');
+    expect((await api.call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'block' })).status).toBe(200);
+    const [seen] = await comments(ana, id);
+    expect(seen).toMatchObject({ text: 'From Gio', replyCount: 0, replies: [] });
+    expect((await api.call<PostComment>(ana, 'GET', `/posts/${id}/comments/${top.body.id}`)).body.replyCount).toBe(0);
+    // Gio, who blocked nobody, still sees and counts it.
+    expect((await comments(gio, id))[0]).toMatchObject({ replyCount: 1 });
+  });
+
   it('show the newest comments first and earlier ones a page at a time', async () => {
     const ana = await api.account('ana');
     const beka = await api.account('beka');

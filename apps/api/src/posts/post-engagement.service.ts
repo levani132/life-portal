@@ -407,8 +407,13 @@ export class PostEngagementService implements OnModuleInit {
       .lean();
     const page = rows.slice(0, size);
     const ids = page.map((row) => String(row._id));
+    // LP-235: a reply from someone blocked either way is hidden, so it is not counted either.
+    const blocked = ids.length ? await this.graph.blockedUserIds(userId) : [];
     const [counts, newest] = await Promise.all([
-      this.comments.aggregate<{ _id: string; n: number }>([{ $match: { postId, deleted: false, parentId: { $in: ids } } }, { $group: { _id: '$parentId', n: { $sum: 1 } } }]),
+      this.comments.aggregate<{ _id: string; n: number }>([
+        { $match: { postId, deleted: false, parentId: { $in: ids }, ...(blocked.length ? { userId: { $nin: blocked } } : {}) } },
+        { $group: { _id: '$parentId', n: { $sum: 1 } } },
+      ]),
       Promise.all(ids.map((id) => this.comments.find({ postId, deleted: false, parentId: id }).sort({ _id: -1 }).limit(REPLIES_FIRST).lean())),
     ]);
     const countOf = new Map(counts.map((row) => [row._id, row.n]));
@@ -512,7 +517,13 @@ export class PostEngagementService implements OnModuleInit {
     const replies = target.parentId
       ? [target]
       : await this.comments.find({ postId, deleted: false, parentId: String(top._id) }).sort({ _id: -1 }).limit(REPLIES_FIRST).lean();
-    thread.replyCount = await this.comments.countDocuments({ postId, deleted: false, parentId: String(top._id) });
+    const blocked = await this.graph.blockedUserIds(userId);
+    thread.replyCount = await this.comments.countDocuments({
+      postId,
+      deleted: false,
+      parentId: String(top._id),
+      ...(blocked.length ? { userId: { $nin: blocked } } : {}),
+    });
     thread.replies = (await this.visibleTo(replies, userId, post.isOwner)).reverse();
     if (target.parentId && !thread.replies.length) throw gone();
     return thread;

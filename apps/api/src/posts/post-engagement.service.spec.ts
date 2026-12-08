@@ -52,6 +52,7 @@ function fixture() {
   };
   const graph = {
     between: jest.fn(async () => ({ blockedBy: [] as string[] })),
+    blockedUserIds: jest.fn(async (..._args: unknown[]) => [] as string[]),
   };
   const notifications = { notify: jest.fn(async () => undefined) };
   const commentLikes = {
@@ -186,6 +187,23 @@ it('hides blocked commenters and returns bounded pages', async () => {
   expect(f.chain.limit).toHaveBeenCalledWith(11);
   await f.service.list('reader', 'post', undefined, 500);
   expect(f.chain.limit).toHaveBeenCalledWith(21);
+});
+
+it('counts only replies the viewer can see, leaving out anyone blocked either way (LP-235)', async () => {
+  const f = fixture();
+  f.graph.blockedUserIds.mockResolvedValue(['blocked']);
+  const aggregate = jest.fn(async (..._args: unknown[]) => [{ _id: f.row._id, n: 0 }]);
+  (f.comments as unknown as { aggregate: jest.Mock }).aggregate = aggregate;
+  const [comment] = (await f.service.list('reader', 'post')).comments;
+  expect(f.graph.blockedUserIds).toHaveBeenCalledWith('reader');
+  expect(aggregate.mock.calls[0][0]).toEqual(
+    expect.arrayContaining([{ $match: expect.objectContaining({ userId: { $nin: ['blocked'] } }) }]),
+  );
+  expect(comment.replyCount).toBe(0);
+  // A link to the thread counts the same way.
+  f.comments.countDocuments.mockResolvedValue(0);
+  expect((await f.service.thread('reader', 'post', f.row._id)).replyCount).toBe(0);
+  expect(f.comments.countDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ userId: { $nin: ['blocked'] } }));
 });
 
 it('notifies the post owner once for a new like or comment, never for repeats', async () => {
