@@ -11,8 +11,8 @@
    since LP-294: someone not on Trybe yet applies without it; blank is not stored), a note.
    Applying grants nothing. The page's step 2 links to our program on Trybe:
    `NEXT_PUBLIC_TRYBE_PROGRAM_URL` (public, web build time; `TRYBE.programUrl` in
-   `apps/web/src/lib/trybe.ts`), and until it is set https://jointrybe.com, where a creator
-   account is free. Payouts are always through Trybe.
+   `apps/web/src/lib/trybe.ts`), which defaults to our program's invite link
+   (https://jointrybe.com/auth/program-invite/cmxegj61g00050wlh5g67rmmo, "LifePortal Creators"). Payouts are always through Trybe.
 2. The developer approves, declines or later revokes. **Approve** writes the `creator` Plus source
    through `AiCoreService.setCreatorPlus()` (`docs/modules/billing.md`, "Creator Plus"): no end date
    unless one is chosen (`plusUntil`). **Revoke** removes it. Transitions are strict: pending →
