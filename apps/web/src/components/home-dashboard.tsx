@@ -291,6 +291,13 @@ export function Dashboard() {
 
       </div>
       <aside className="desk:sticky desk:top-6 desk:flex desk:flex-col desk:gap-3 desk:pt-4 desk:[&>*]:!mt-0" aria-label="Around your portal">
+      {/* LP-265: on a desktop the side column suggests pages to follow (it hides itself when there
+          are none), so it is not empty once setup is done. The phone keeps them in the feed. */}
+      {portal.data?.access.social && portal.data.access.forYou && !isPage && (
+        <div className="hidden desk:block">
+          <SuggestedPages />
+        </div>
+      )}
       {portal.data && !portal.data.setupCompleted && (
         <Link
           href="/setup"
