@@ -53,9 +53,17 @@ NCMEC, the Canadian Centre (Cybertip.ca) and industry hash sharing (all four sou
   `MatchDetails.MatchFlags[]` (`Source`, `Violations`, `MatchDistance`, `AdvancedInfo` `MatchId`)
   describe a match (`readMatchHashAnswer()` in `libs/shared/domain`, tested on Microsoft's test hash).
   This is the one place the API reads a post's photo itself; it is held in memory only.
-- **Config**: `PHOTODNA_KEY` and `PHOTODNA_SDK` (where the server finds the SDK, which is licensed
-  and never committed to this public repository). Both, and the SDK adapter (`loadEdgeHasher()`,
-  waiting for the SDK's files), turn it on; the key alone changes nothing.
+- **Config**: `PHOTODNA_KEY` and `PHOTODNA_SDK`, the folder holding the SDK's single-file
+  WebAssembly build `photoDnaEdgeHashS.js`: on Render a Secret File, so `PHOTODNA_SDK=/etc/secrets`.
+  The SDK is licensed: it is never committed to this public repository, and Microsoft forbids
+  AI agents access to its `*.wasm`, `*.dll`, `*.so.*`, `*.nupkg` and `photoDnaEdgeHashS.js` (they
+  may read its wrappers, samples and `PhotoDnaEdgeHashGenerator.md`), so only a person handles
+  the file. `loadEdgeHasher()` follows Microsoft's Node sample: it runs the script in the process
+  with a stub `document` (removed once it has started), waits for `pdnaHash`, decodes each photo
+  to RGB(A) with sharp and sends the last hash `PhotoDnaEdgeHashV2FromImageData` returns. It runs
+  only a script whose SHA-384 is a published release (`KNOWN_SDK_SHA384`, 1.05.009; a newer one
+  via `PHOTODNA_SDK_SHA384`), and hashes a made-up picture first: any failure leaves matching off
+  (logged) rather than holding every photo. The key alone changes nothing.
 - **Order**: `CombinedImageChecker` asks PhotoDNA first. A match ends the check: the photos go to
   no one else, and `flagged` is `known-abuse-match` with the details in `known`.
 - **Fail closed**: a photo that could not be read, hashed or checked (any status but 3000, or an

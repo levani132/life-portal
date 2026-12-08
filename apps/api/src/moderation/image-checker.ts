@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { KNOWN_ABUSE_MATCH, type KnownImageMatch } from '@life-portal/shared-domain';
 import { CONFIG, type AppConfig } from '../config/configuration';
-import { loadEdgeHasher, PhotoDnaMatcher } from './photodna';
+import { KNOWN_SDK_SHA384, loadEdgeHasher, PhotoDnaMatcher } from './photodna';
 
 /** What a check says about a set of images: the categories it flagged, by the service's names. */
 export interface ImageVerdict {
@@ -107,7 +107,9 @@ export class CombinedImageChecker implements ImageChecker {
 /** Builds `IMAGE_CHECKER` from the config: PhotoDNA and/or OpenAI, or `null` when neither is set. */
 export async function imageCheckerFor(config: AppConfig): Promise<ImageChecker | null> {
   const classifier = config.imageCheck?.provider === 'openai' ? new OpenAiImageChecker(config.imageCheck.apiKey) : null;
-  const hasher = config.photoDna ? await loadEdgeHasher(config.photoDna.sdk) : null;
+  const hasher = config.photoDna
+    ? await loadEdgeHasher(config.photoDna.sdk, [...KNOWN_SDK_SHA384, ...(config.photoDna.sdkSha384 ? [config.photoDna.sdkSha384] : [])])
+    : null;
   if (config.photoDna && hasher) return new CombinedImageChecker(new PhotoDnaMatcher(config.photoDna.key, hasher), classifier);
   return classifier;
 }

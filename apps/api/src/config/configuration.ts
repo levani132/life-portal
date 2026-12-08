@@ -145,13 +145,14 @@ export interface AppConfig {
 
 export type ImageCheckConfig = { provider: 'openai'; apiKey: string };
 
-export type PhotoDnaConfig = { key: string; sdk: string };
+export type PhotoDnaConfig = { key: string; sdk: string; sdkSha384?: string };
 
 /** See `AppConfig.photoDna`. Exported for its unit test. */
 export function photoDnaConfig(env: NodeJS.ProcessEnv): PhotoDnaConfig | undefined {
   const key = env['PHOTODNA_KEY']?.trim() || '';
   const sdk = env['PHOTODNA_SDK']?.trim() || '';
-  return key && sdk ? { key, sdk } : undefined;
+  const sdkSha384 = env['PHOTODNA_SDK_SHA384']?.trim() || '';
+  return key && sdk ? { key, sdk, ...(sdkSha384 ? { sdkSha384 } : {}) } : undefined;
 }
 
 /** See `AppConfig.imageCheck`. Exported for its unit test. */

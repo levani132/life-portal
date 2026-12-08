@@ -1,6 +1,10 @@
 import { photoDnaConfig } from '../config/configuration';
 import { CombinedImageChecker, ImageCheckError, imageCheckerFor } from './image-checker';
-import { PhotoDnaMatcher, type EdgeHasher } from './photodna';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { loadEdgeHasher, PhotoDnaMatcher, type EdgeHasher } from './photodna';
 
 const ok = { Status: { Code: 3000, Description: 'OK' }, IsMatch: false, MatchDetails: { MatchFlags: [] } };
 const hit = { Status: { Code: 3000, Description: 'OK' }, IsMatch: true, MatchDetails: { MatchFlags: [{ Source: 'Test', Violations: ['A1'], MatchDistance: 182, AdvancedInfo: [{ Key: 'MatchId', Value: '7469692' }] }] }, TrackingId: 't' };
@@ -52,7 +56,7 @@ describe('CombinedImageChecker (LP-262)', () => {
     expect(await new CombinedImageChecker({ match: async () => [] }, null).check(['u'])).toEqual({ flagged: [] });
   });
 
-  it('is on only with both the key and the SDK, and the SDK adapter (until it exists, the classifier alone)', async () => {
+  it('is on only with both the key and the SDK (a missing SDK leaves the classifier alone)', async () => {
     expect(photoDnaConfig({ PHOTODNA_KEY: 'k' })).toBeUndefined();
     expect(photoDnaConfig({ PHOTODNA_SDK: '/sdk' })).toBeUndefined();
     expect(photoDnaConfig({ PHOTODNA_KEY: ' k ', PHOTODNA_SDK: '/sdk' })).toEqual({ key: 'k', sdk: '/sdk' });
@@ -60,5 +64,71 @@ describe('CombinedImageChecker (LP-262)', () => {
     expect(checker?.provider).toBe('openai');
     expect(checker?.knownImages).toBe(false);
     expect(await imageCheckerFor({} as never)).toBeNull();
+  });
+});
+
+/**
+ * The Edge Hash SDK is licensed and never in this repository (nor read by an assistant): these
+ * tests load a stand-in written here that defines the same two functions Microsoft's Node sample
+ * relies on (`pdnaHash` when ready, `PhotoDnaEdgeHashV2FromImageData(pixels, w, h, 'RGB'|'RGBA')`).
+ */
+const sha = (body: string) => require('node:crypto').createHash('sha384').update(body).digest('base64') as string;
+function fakeSdk(body: string, layout: 'flat' | 'sdk' = 'flat'): string {
+  const dir = mkdtempSync(join(tmpdir(), 'pdna-'));
+  const folder = layout === 'sdk' ? join(dir, 'webassembly') : dir;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'photoDnaEdgeHashS.js'), body);
+  sums.push(sha(body));
+  return dir;
+}
+
+/** The stand-ins' own checksums, as `PHOTODNA_SDK_SHA384` would name them. */
+const sums: string[] = [];
+
+describe('loadEdgeHasher (LP-262)', () => {
+  it('is off when the SDK is not where PHOTODNA_SDK says', async () => {
+    expect(await loadEdgeHasher(mkdtempSync(join(tmpdir(), 'pdna-empty-')))).toBeNull();
+  });
+
+  it('loads the SDK as Microsoft’s sample does, hashes decoded pixels, and takes the last hash', async () => {
+    const dir = fakeSdk(`
+      var pdnaHash = function () {};
+      var seenDocument = typeof document;
+      var PhotoDnaEdgeHashV2FromImageData = function (pixels, width, height, format) {
+        return { count: 2, data: [{ PhotoDna: 'first' }, { PhotoDna: ['last', width, height, format, pixels.length, seenDocument].join(':') }] };
+      };
+    `, 'sdk');
+    const hasher = await loadEdgeHasher(dir, sums);
+    expect(hasher).not.toBeNull();
+    // The stub document is gone once the module has started.
+    expect(typeof (require('node:vm').runInThisContext('globalThis') as { document?: unknown }).document).toBe('undefined');
+    const png = await sharp({ create: { width: 3, height: 2, channels: 3, background: { r: 1, g: 2, b: 3 } } }).png().toBuffer();
+    expect(await hasher!.hash(new Uint8Array(png))).toBe('last:3:2:RGB:18:object');
+    const rgba = await sharp({ create: { width: 2, height: 2, channels: 4, background: { r: 1, g: 2, b: 3, alpha: 0.5 } } }).png().toBuffer();
+    expect(await hasher!.hash(new Uint8Array(rgba))).toBe('last:2:2:RGBA:16:object');
+  });
+
+  it('stays off when the SDK loads but cannot hash (never a check that holds every photo)', async () => {
+    const dir = fakeSdk(`
+      var pdnaHash = function () {};
+      var PhotoDnaEdgeHashV2FromImageData = function () { return { count: 0, data: [] }; };
+    `);
+    expect(await loadEdgeHasher(dir, sums)).toBeNull();
+  });
+
+  it('refuses a script that is not a published release', async () => {
+    const dir = fakeSdk(`var pdnaHash = function () {}; var PhotoDnaEdgeHashV2FromImageData = function () { return { count: 1, data: [{ PhotoDna: 'h' }] }; };`);
+    expect(await loadEdgeHasher(dir, ['not-its-checksum'])).toBeNull();
+    expect(await loadEdgeHasher(dir, sums)).not.toBeNull();
+  });
+
+  it('turns matching on beside the classifier once the SDK works', async () => {
+    const dir = fakeSdk(`
+      var pdnaHash = function () {};
+      var PhotoDnaEdgeHashV2FromImageData = function () { return { count: 1, data: [{ PhotoDna: 'h' }] }; };
+    `);
+    const checker = await imageCheckerFor({ imageCheck: { provider: 'openai', apiKey: 'o' }, photoDna: { key: 'k', sdk: dir, sdkSha384: sums[sums.length - 1] } } as never);
+    expect(checker?.provider).toBe('photodna+openai');
+    expect(checker?.knownImages).toBe(true);
   });
 });
