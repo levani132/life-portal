@@ -79,8 +79,15 @@ NCMEC, the Canadian Centre (Cybertip.ca) and industry hash sharing (all four sou
   (`POST /posts/moderation/matches/:id/reported`); the report itself follows
   `docs/runbooks/csam-reporting.md`. The record is the account's (deleted with it, files
   included, never exported to the person).
-- **Not yet**: chat photos are checked by neither service; NCMEC's reporting API (needs the ESP
-  account) would replace the manual report.
+- **Chat photos** (LP-268, `PHOTODNA_CHATS=on`, off until a lawyer confirms scanning private
+  messages for people in the EU): `MessagesService.checkChatMedia()` matches a message's photos
+  and video stills with PhotoDNA alone (`CHAT_IMAGE_MATCHER`; OpenAI's classifier never sees a
+  private chat) before it is stored, so no one else can open it first. A match is refused (422
+  `PHOTO_REFUSED`, as for any refused photo), its files are claimed by the match (`match:<id>`)
+  so the unclaimed-upload sweep keeps them as evidence, and `found()` records it (`where:
+  'message'`, with the chat's id), suspends the account and tells the reviewer. PhotoDNA not
+  answering refuses the send (503 `PHOTO_CHECK_DOWN`); the app keeps the message to retry.
+- **Not yet**: NCMEC's reporting API (LP-269, needs the ESP account) would replace the manual report.
 
 ### What it does not catch
 

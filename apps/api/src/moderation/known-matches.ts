@@ -27,8 +27,10 @@ export const MATCH_SUSPENSION_REASON = 'A serious breach of the community rules.
 @Schema({ collection: 'known_image_matches', timestamps: true })
 export class KnownImageMatchRecord {
   @Prop({ required: true, index: true }) userId!: string;
-  @Prop({ required: true, enum: ['post', 'profilePhoto', 'wallpaper'] }) where!: 'post' | 'profilePhoto' | 'wallpaper';
+  @Prop({ required: true, enum: ['post', 'profilePhoto', 'wallpaper', 'message'] }) where!: 'post' | 'profilePhoto' | 'wallpaper' | 'message';
   @Prop() postId?: string;
+  /** LP-268: the chat a refused message was sent in. */
+  @Prop() conversationId?: string;
   /**
    * The matched files, for the report's upload. Never returned. `{key}` so account deletion finds
    * and removes them (`FILE_COLLECTIONS`, `storageKeysIn`).
@@ -67,16 +69,19 @@ export class KnownMatchesService {
    * hidden from everyone), and the reviewer told without naming anyone. Never throws: the caller
    * has already hidden what matched.
    */
-  async found(input: { userId: string; where: 'post' | 'profilePhoto' | 'wallpaper'; postId?: string; keys?: string[]; matches: KnownImageMatch[]; developerEmail: () => Promise<string | undefined> }): Promise<void> {
+  async found(input: { userId: string; where: 'post' | 'profilePhoto' | 'wallpaper' | 'message'; postId?: string; conversationId?: string; keys?: string[]; matches: KnownImageMatch[]; developerEmail: () => Promise<string | undefined> }): Promise<string | undefined> {
+    let recordId: string | undefined;
     try {
-      await this.records.create({
+      const created = await this.records.create({
         userId: input.userId,
         where: input.where,
         ...(input.postId ? { postId: input.postId } : {}),
+        ...(input.conversationId ? { conversationId: input.conversationId } : {}),
         ...(input.keys?.length ? { files: input.keys.map((key) => ({ key })) } : {}),
         matches: input.matches.map(({ index: _index, ...rest }) => rest),
         foundAt: new Date(),
       });
+      recordId = String(created._id);
     } catch (error) {
       this.log.error(`Could not record a known-image match: ${(error as Error).name}`);
     }
@@ -93,6 +98,7 @@ export class KnownMatchesService {
         .then((to) => (to ? this.mailer?.send(knownImageMatchEmail(to, link)) : undefined))
         .catch((error: unknown) => this.log.warn(`Could not send the match notice: ${(error as Error).name}`));
     }
+    return recordId;
   }
 
   /** Matches not yet marked reported, newest first, for the review queue. */
@@ -106,6 +112,7 @@ export class KnownMatchesService {
         id: String((row as { _id: unknown })._id),
         where: row.where,
         ...(row.postId ? { postId: row.postId } : {}),
+        ...(row.conversationId ? { conversationId: row.conversationId } : {}),
         account: { id: row.userId, displayName: person?.displayName ?? 'Former member', ...(person?.username ? { username: person.username } : {}), suspended: away.has(row.userId) },
         foundAt: row.foundAt.toISOString(),
         matches: row.matches.map((match) => ({ source: match.source, violations: match.violations ?? [], ...(match.matchId ? { matchId: match.matchId } : {}), ...(typeof match.distance === 'number' ? { distance: match.distance } : {}), ...(match.trackingId ? { trackingId: match.trackingId } : {}) })),

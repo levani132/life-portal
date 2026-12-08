@@ -287,3 +287,50 @@ describe('notification suppression', () => {
     expect(f.notifications.registerBadgeSource).toHaveBeenCalled();
   });
 });
+
+describe('chat photos and PhotoDNA (LP-268)', () => {
+  const media = [
+    { id: 'm1', kind: 'image', key: 'chat/a.jpg', contentType: 'image/jpeg', width: 1, height: 1 },
+    { id: 'm2', kind: 'video', key: 'chat/v.mp4', posterKey: 'chat/v.jpg', contentType: 'video/mp4', width: 1, height: 1 },
+  ];
+  function checker(match: (urls: string[]) => Promise<unknown[]>) {
+    const service = Object.create(MessagesService.prototype) as MessagesService & Record<string, unknown>;
+    const claim = jest.fn(async () => undefined);
+    const found = jest.fn(async () => 'rec1');
+    const asked: string[][] = [];
+    Object.assign(service, {
+      mediaFiles: {
+        sign: async (items: { key: string; kind: string; posterKey?: string }[]) =>
+          items.map((item) => (item.kind === 'video' ? { kind: 'video', url: `u/${item.key}`, posterUrl: `u/${item.posterKey}` } : { kind: 'image', url: `u/${item.key}` })),
+        claim,
+      },
+      chatMatcher: { match: async (urls: string[]) => (asked.push(urls), match(urls)) },
+      knownMatches: { found },
+      access: { developerEmail: async () => 'dev@example.com' },
+    });
+    const run = () => (service as unknown as { checkChatMedia: (...args: unknown[]) => Promise<void> }).checkChatMedia('u1', 'c1', 'r1', media);
+    return { run, claim, found, asked };
+  }
+
+  it('sends a clean photo on, checking photos and a video by its still', async () => {
+    const w = checker(async () => []);
+    await expect(w.run()).resolves.toBeUndefined();
+    expect(w.asked).toEqual([['u/chat/a.jpg', 'u/chat/v.jpg']]);
+    expect(w.found).not.toHaveBeenCalled();
+  });
+
+  it('refuses a match, keeps its files as evidence and hands it on', async () => {
+    const known = [{ index: 0, source: 'NCMEC', violations: ['A1'] }];
+    const w = checker(async () => known);
+    await expect(w.run()).rejects.toMatchObject({ response: { code: 'PHOTO_REFUSED' } });
+    expect(w.found).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', where: 'message', conversationId: 'c1', keys: ['chat/a.jpg', 'chat/v.mp4', 'chat/v.jpg'], matches: known }));
+    expect(w.claim).toHaveBeenCalledWith('u1', 'r1', 'match:rec1');
+  });
+
+  it('sends nothing when PhotoDNA cannot answer', async () => {
+    const w = checker(async () => {
+      throw new Error('down');
+    });
+    await expect(w.run()).rejects.toMatchObject({ response: { code: 'PHOTO_CHECK_DOWN' } });
+  });
+});

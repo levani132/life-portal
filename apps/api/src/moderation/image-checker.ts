@@ -104,26 +104,44 @@ export class CombinedImageChecker implements ImageChecker {
   }
 }
 
-/** Builds `IMAGE_CHECKER` from the config: PhotoDNA and/or OpenAI, or `null` when neither is set. */
-export async function imageCheckerFor(config: AppConfig): Promise<ImageChecker | null> {
-  const classifier = config.imageCheck?.provider === 'openai' ? new OpenAiImageChecker(config.imageCheck.apiKey) : null;
-  const hasher = config.photoDna
-    ? await loadEdgeHasher(config.photoDna.sdk, [...KNOWN_SDK_SHA384, ...(config.photoDna.sdkSha384 ? [config.photoDna.sdkSha384] : [])])
-    : null;
-  if (config.photoDna && hasher) return new CombinedImageChecker(new PhotoDnaMatcher(config.photoDna.key, hasher), classifier);
-  return classifier;
+/** PhotoDNA alone, when its key and a working SDK are in place; loaded once for the server. */
+export async function photoDnaMatcherFor(config: AppConfig): Promise<PhotoDnaMatcher | null> {
+  if (!config.photoDna) return null;
+  const hasher = await loadEdgeHasher(config.photoDna.sdk, [...KNOWN_SDK_SHA384, ...(config.photoDna.sdkSha384 ? [config.photoDna.sdkSha384] : [])]);
+  return hasher ? new PhotoDnaMatcher(config.photoDna.key, hasher) : null;
 }
 
-/** Provides `IMAGE_CHECKER`: a checker, or `null` when none is configured. */
+/** Builds `IMAGE_CHECKER` from the config: PhotoDNA and/or OpenAI, or `null` when neither is set. */
+export async function imageCheckerFor(config: AppConfig, matcher?: PhotoDnaMatcher | null): Promise<ImageChecker | null> {
+  const classifier = config.imageCheck?.provider === 'openai' ? new OpenAiImageChecker(config.imageCheck.apiKey) : null;
+  const known = matcher === undefined ? await photoDnaMatcherFor(config) : matcher;
+  return known ? new CombinedImageChecker(known, classifier) : classifier;
+}
+
+/** PhotoDNA alone, for the PHOTODNA_MATCHER token. */
+export const PHOTODNA_MATCHER = 'PHOTODNA_MATCHER';
+/**
+ * LP-268: what checks chat photos: PhotoDNA alone (never OpenAI's classifier: a private chat's
+ * legal photos are nobody's to judge), and only with `PHOTODNA_CHATS=on`. `null` otherwise.
+ */
+export const CHAT_IMAGE_MATCHER = 'CHAT_IMAGE_MATCHER';
+
+/** Provides `IMAGE_CHECKER` (posts, profile photos, wallpapers) and `CHAT_IMAGE_MATCHER`. */
 @Global()
 @Module({
   providers: [
+    { provide: PHOTODNA_MATCHER, inject: [CONFIG], useFactory: (config: AppConfig) => photoDnaMatcherFor(config) },
     {
       provide: IMAGE_CHECKER,
-      inject: [CONFIG],
-      useFactory: (config: AppConfig): Promise<ImageChecker | null> => imageCheckerFor(config),
+      inject: [CONFIG, PHOTODNA_MATCHER],
+      useFactory: (config: AppConfig, matcher: PhotoDnaMatcher | null): Promise<ImageChecker | null> => imageCheckerFor(config, matcher),
+    },
+    {
+      provide: CHAT_IMAGE_MATCHER,
+      inject: [CONFIG, PHOTODNA_MATCHER],
+      useFactory: (config: AppConfig, matcher: PhotoDnaMatcher | null) => (config.photoDnaChats ? matcher : null),
     },
   ],
-  exports: [IMAGE_CHECKER],
+  exports: [IMAGE_CHECKER, CHAT_IMAGE_MATCHER],
 })
 export class ImageCheckModule {}

@@ -74,7 +74,9 @@ for a match needs **no look at the photo**. Then press **Mark reported**: it onl
 you filed the reports and takes the item off the queue; the app sends nothing to anyone. A match
 from the source "Test" is Microsoft's harmless test image (the queue says so, with **Clear
 test**): nothing to report. Steps 2 and 5 are as
-above. A match on a profile photo or wallpaper is the same, without a post.
+above. A match on a profile photo or wallpaper is the same, without a post. A match on a photo sent in a
+chat (when chat checking is on, LP-268) was never delivered: the queue names the chat, and its
+files are kept as evidence.
 
 Material that is not already known still arrives through the photo check (nudity) or a
 `child_safety` report, which holds a post on the first report; then this procedure starts at step 1.

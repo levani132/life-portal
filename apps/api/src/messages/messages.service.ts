@@ -9,7 +9,13 @@ import {
   OnModuleInit,
   Optional,
   UnauthorizedException,
+  Inject,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
+import { CHAT_IMAGE_MATCHER } from '../moderation/image-checker';
+import { KnownMatchesService } from '../moderation/known-matches';
+import type { PhotoDnaMatcher } from '../moderation/photodna';
 import { MediaService } from '../media/media.service';
 import { LiveHub } from '../live/live';
 import { MealScansService } from '../nutrition/meal-scans';
@@ -89,6 +95,9 @@ export class MessagesService implements OnModuleInit {
     @Optional() private readonly follows?: FollowsService,
     /** Live updates (`live/live.ts`); absent in tests that build the service alone. */
     @Optional() private readonly live?: LiveHub,
+    /** LP-268: PhotoDNA alone, for chat photos, when `PHOTODNA_CHATS=on`. */
+    @Optional() @Inject(CHAT_IMAGE_MATCHER) private readonly chatMatcher?: Pick<PhotoDnaMatcher, 'match'> | null,
+    @Optional() private readonly knownMatches?: KnownMatchesService,
   ) {}
 
   /**
@@ -479,6 +488,37 @@ export class MessagesService implements OnModuleInit {
     };
   }
 
+  /**
+   * LP-268: photos (and a video's still) sent in a chat are matched with PhotoDNA before anyone
+   * else can open them: a fingerprint compared with known child sexual abuse material, nothing
+   * judged besides. A match is refused like any photo (the sender is told nothing more), its files
+   * kept as evidence (claimed by the match, so the unclaimed-upload sweep never deletes them), the
+   * account suspended and the reviewer told. When PhotoDNA cannot answer, nothing is sent (fail
+   * closed); the app keeps the message to retry.
+   */
+  private async checkChatMedia(userId: string, conversationId: string, requestId: string, media: AttachedMedia[]): Promise<void> {
+    const signed = await this.mediaFiles.sign(media);
+    const urls = signed.flatMap((item) => (item.kind === 'video' ? (item.posterUrl ? [item.posterUrl] : []) : [item.url]));
+    if (!urls.length) return;
+    let matches;
+    try {
+      matches = await this.chatMatcher!.match(urls);
+    } catch {
+      throw new ServiceUnavailableException({ code: 'PHOTO_CHECK_DOWN', message: 'Photos can’t be checked right now. Try again in a minute.' });
+    }
+    if (!matches.length) return;
+    const recordId = await this.knownMatches?.found({
+      userId,
+      where: 'message',
+      conversationId,
+      keys: media.flatMap((item) => [item.key, ...(item.posterKey ? [item.posterKey] : [])]),
+      matches,
+      developerEmail: () => this.access.developerEmail(),
+    });
+    await this.mediaFiles.claim(userId, requestId, `match:${recordId ?? 'unrecorded'}`);
+    throw new UnprocessableEntityException({ code: 'PHOTO_REFUSED', message: 'That photo can’t be sent.' });
+  }
+
   async send(
     userId: string,
     id: string,
@@ -518,6 +558,7 @@ export class MessagesService implements OnModuleInit {
       : dto.mediaIds?.length
         ? await this.mediaFiles.reserve(userId, dto.requestId, dto.mediaIds)
         : undefined;
+    if (media?.length && this.chatMatcher) await this.checkChatMedia(userId, id, dto.requestId, media);
     const text = dto.text?.trim() || undefined;
     const byPerson = !!options.byHand && (await this.social.postAuthor(userId))?.aiManaged === true;
     const result = await this.messages

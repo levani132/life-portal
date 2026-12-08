@@ -129,6 +129,11 @@ export interface AppConfig {
    * both turn it on; the key alone does not, so it can be saved before the SDK is in place.
    */
   photoDna?: PhotoDnaConfig;
+  /**
+   * LP-268: chat photos and video stills are matched with PhotoDNA too (`PHOTODNA_CHATS=on`).
+   * Off until a lawyer confirms scanning private messages for people in the EU.
+   */
+  photoDnaChats: boolean;
   /** LP-69: Stripe for Plus on the web. Absent: no "Get Plus" button, nothing charged. */
   stripe?: StripeConfig;
   /** Paddle, the merchant of record for Plus on the web (owner, 2026-12-01): the account everyone pays through. Wins over Stripe when set. */
@@ -553,6 +558,7 @@ export function loadConfig(): AppConfig {
     apns: apnsConfig(process.env, appleConfig(process.env, web)),
     imageCheck: imageCheckConfig(process.env),
     photoDna: photoDnaConfig(process.env),
+    photoDnaChats: process.env['PHOTODNA_CHATS']?.trim().toLowerCase() === 'on',
     stripe: stripeConfig(process.env),
     ...paddleConfigs(process.env),
     revenueCat: revenueCatConfig(process.env),

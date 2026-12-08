@@ -313,8 +313,10 @@ export interface ModerationItem {
  */
 export interface KnownImageMatchView {
   id: string;
-  where: 'post' | 'profilePhoto' | 'wallpaper';
+  where: 'post' | 'profilePhoto' | 'wallpaper' | 'message';
   postId?: string;
+  /** LP-268: the chat a refused photo was sent in. */
+  conversationId?: string;
   account: { id: string; displayName: string; username?: string; suspended: boolean };
   /** When it was found. */
   foundAt: string;

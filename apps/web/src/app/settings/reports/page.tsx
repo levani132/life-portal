@@ -24,7 +24,7 @@ const HELD: Record<NonNullable<ModerationItem['held']>, string> = {
   match: 'Hidden for good: matched known abuse material',
 };
 
-const WHERE: Record<KnownImageMatchView['where'], string> = { post: 'A post’s photo', profilePhoto: 'A profile photo', wallpaper: 'A wallpaper' };
+const WHERE: Record<KnownImageMatchView['where'], string> = { post: 'A post’s photo', profilePhoto: 'A profile photo', wallpaper: 'A wallpaper', message: 'A photo sent in a chat' };
 const AUDIENCE: Record<ModerationItem['audience'], string> = { public: 'Public', friends: 'Friends', private: 'Private' };
 
 /** The review queue (spec 039): what the automatic check or people flagged, with the post itself. */
@@ -99,6 +99,7 @@ function Review() {
               <p className="mt-1 text-xs text-ink-muted">
                 Found {new Date(match.foundAt).toLocaleString()}
                 {match.postId ? ` · post ${match.postId}` : ''}
+                {match.conversationId ? ` · chat ${match.conversationId}` : ''}
               </p>
               <ul className="mt-2 space-y-0.5 break-all text-xs text-ink-muted">
                 {match.matches.map((detail, index) => (
