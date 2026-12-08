@@ -420,6 +420,11 @@ are Life Portal's own, in `catalogue/life-portal-exercises.json` (facts only, `o
 'life-portal'`, seed key `lp:<id>`): Hanging Knee Raise, Captain's Chair Knee Raise, V Squat,
 Belt Squat, Bulgarian Split Squat, Dumbbell Romanian Deadlift, Single Leg Romanian Deadlift,
 Bodyweight Calf Raise, Half Squat Calf Raise, EZ Bar Preacher Curl, One Arm Machine Reverse Fly.
+Catalogue v6 does the same for the rest of a real Liftoff export: *Bench Press*, *Squat*, *Chest
+Press* (the selectorised machine, formerly *Seated Chest Press (Machine)*, which stays an alias),
+*Dips*, *Dumbbell Curl*, *EZ Bar Curl*, *Hammer Curl*, *Incline Dumbbell Bench Press*, *Incline
+Hammer Curl*, *Lat Pulldown*, *Lying Leg Curl*, *Seated Cable Row*, *Seated Calf Raise*, *Seated
+Dumbbell Shoulder Press* and *Tricep Rope Pushdown*, plus a new *Hack Squat Calf Raise*.
 `fullCatalogue()` joins both files under the dataset file's `version`.
 `catalogue-liftoff.spec.ts` asserts each Liftoff name finds its row first.
 

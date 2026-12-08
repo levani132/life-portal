@@ -8,7 +8,11 @@ User-visible changes. Newest first.
   Hanging and Captain's Chair Knee Raises, Bulgarian Split Squats, Dumbbell and Single Leg Romanian
   Deadlifts, Machine Row and High Row, Machine Chest Fly, EZ Bar Preacher Curl and more. Several
   exercises now carry Liftoff's names (the old names still find them).
+- Common exercises carry the names Liftoff uses too: Bench Press, Squat, Chest Press, Dips, Lat
+  Pulldown, Hammer Curl, Seated Cable Row, Tricep Rope Pushdown and more.
 - Assisted Pull Ups import as pull-ups with assistance, not as added weight.
+- Over a wallpaper, cards no longer turn see-through for a moment while you pull the page or touch
+  a widget to scroll.
 - For the developer: Menu → Exercise names renames a shared exercise by hand.
 
 ## 2026-12-08: 18 or older; chats between adults

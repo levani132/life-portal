@@ -185,14 +185,15 @@ describe('catalogue mapping', () => {
     // LP-270: a display name wins over the suffix, and the dataset name stays an alias.
     expect(catalogueName({ id: 'Butterfly', name: 'Butterfly' })).toEqual({ name: 'Machine Chest Fly', aliases: ['Butterfly', 'Butterfly (Machine)', 'Pec Deck', 'Machine Fly'] });
     expect(catalogueName({ id: 'Pallof_Press', name: 'Pallof Press ' })).toEqual({ name: 'Pallof Press (Cable)', aliases: ['Pallof Press'] });
-    expect(catalogueName({ id: 'Barbell_Squat', name: 'Barbell Squat' })).toEqual({ name: 'Barbell Squat', aliases: [] });
+    expect(catalogueName({ id: 'Barbell_Squat', name: 'Barbell Squat' })).toEqual({ name: 'Squat', aliases: ['Barbell Squat', 'Back Squat'] });
+    expect(catalogueName({ id: 'Front_Squat', name: 'Front Squat' })).toEqual({ name: 'Front Squat', aliases: [] });
     for (const suffix of Object.values(CATALOGUE_EQUIPMENT_SUFFIX)) expect(['Machine', 'Cable']).toContain(suffix);
   });
 
   it('names the selectorised chest press so "chest press" finds it, keeping the dataset name (#23)', () => {
     expect(catalogueName({ id: 'Machine_Bench_Press', name: 'Machine Bench Press' })).toEqual({
-      name: 'Seated Chest Press (Machine)',
-      aliases: ['Machine Bench Press', 'Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
+      name: 'Chest Press',
+      aliases: ['Machine Bench Press', 'Seated Chest Press (Machine)', 'Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
     });
     // The plate-loaded machine keeps its name and stays a separate row.
     expect(catalogueName({ id: 'Leverage_Chest_Press', name: 'Leverage Chest Press' })).toEqual({

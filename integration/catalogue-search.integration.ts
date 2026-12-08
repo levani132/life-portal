@@ -19,7 +19,7 @@ it.each(TERMS)('the picker’s search puts it first for "%s"', async (q) => {
   const me = await api.account();
   const found = await api.call<ExerciseListItem[]>(me, 'GET', `/training/exercises?${new URLSearchParams({ q, limit: '50' })}`);
   expect(found.status).toBe(200);
-  expect(found.body[0]).toMatchObject({ name: 'Seated Chest Press (Machine)', equipmentType: 'machine' });
+  expect(found.body[0]).toMatchObject({ name: 'Chest Press', equipmentType: 'machine' });
   if (q === 'chest press') expect(found.body.map((item) => item.name)).toContain('Leverage Chest Press');
 });
 

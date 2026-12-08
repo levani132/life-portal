@@ -182,6 +182,11 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   (`none` on the tab bar, `back` on "Back to messages") or `setScreenNav()` for native buttons.
   A back arrow must call `goBack()`, not `router.back()`: React finishes a `popstate`
   synchronously and never animates it.
+- **Never put a transform, opacity below 1 or a filter on an ancestor of a glass card** (LP-271).
+  iOS looks for what a `backdrop-filter` blurs only up to the nearest such ancestor, so the card
+  turns see-through over the wallpaper. Pull-to-refresh moves the page with `top`, and a widget's
+  press scales the card itself (`.portal-press`), for this reason. A tab swipe is the accepted
+  exception: it lasts only the swipe.
 - **Top chrome starts at `var(--top-chrome)` (or `var(--chat-top)`), not `env(safe-area-inset-top)`.** In the installed
   iOS app it adds room for the blur iOS 26 draws over the top of web apps; content placed in that
   band looks out of focus and nothing turns the blur off. See `docs/DECISIONS.md`.

@@ -487,6 +487,18 @@ html {
   /* Named, so a rule inside a ring (a container itself) can still ask about the card. */
   container-name: widget;
 }
+/*
+ * LP-271: a portal widget's press. Only the glass card scales, never a box around it: iOS stops a
+ * backdrop blur at a transformed ancestor, so a scaled wrapper (and the pulled page, once moved by
+ * a transform) showed the wallpaper sharp through every card while a finger was on the screen.
+ */
+.portal-press .home-widget {
+  transition: transform 150ms ease-out;
+}
+.portal-press:active .home-widget {
+  transform: scale(0.98);
+}
+
 /* Not while it is being dragged: that state has its own border and shadow. `.glass` is the same
    surface for cards elsewhere (the Food page's macro tiles). */
 .glass,

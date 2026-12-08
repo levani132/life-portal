@@ -266,8 +266,8 @@ export const CATALOGUE_EQUIPMENT_SUFFIX: Readonly<Record<string, 'Machine' | 'Ca
  */
 export const CATALOGUE_DISPLAY_NAMES: Readonly<Record<string, { name?: string; aliases: readonly string[] }>> = {
   Machine_Bench_Press: {
-    name: 'Seated Chest Press (Machine)',
-    aliases: ['Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
+    name: 'Chest Press',
+    aliases: ['Seated Chest Press (Machine)', 'Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
   },
   Leverage_Chest_Press: { aliases: ['Plate-Loaded Chest Press'] },
   // LP-270: the names Liftoff uses, so an import from it matches and the two apps read alike.
@@ -282,6 +282,21 @@ export const CATALOGUE_DISPLAY_NAMES: Readonly<Record<string, { name?: string; a
   Leverage_Iso_Row: { name: 'Machine Row', aliases: ['Seated Machine Row', 'Machine Iso Row'] },
   Reverse_Machine_Flyes: { name: 'Machine Reverse Fly', aliases: ['Reverse Pec Deck', 'Machine Rear Delt Fly'] },
   Preacher_Curl: { name: 'Barbell Preacher Curl', aliases: [] },
+  // LP-270, the rest of a real Liftoff export (catalogue v6).
+  'Barbell_Bench_Press_-_Medium_Grip': { name: 'Bench Press', aliases: ['Barbell Bench Press'] },
+  Barbell_Squat: { name: 'Squat', aliases: ['Back Squat'] },
+  Parallel_Bar_Dip: { name: 'Dips', aliases: ['Chest Dips'] },
+  Dumbbell_Bicep_Curl: { name: 'Dumbbell Curl', aliases: [] },
+  'EZ-Bar_Curl': { name: 'EZ Bar Curl', aliases: [] },
+  Hammer_Curls: { name: 'Hammer Curl', aliases: [] },
+  Incline_Dumbbell_Press: { name: 'Incline Dumbbell Bench Press', aliases: [] },
+  Incline_Hammer_Curls: { name: 'Incline Hammer Curl', aliases: [] },
+  'Wide-Grip_Lat_Pulldown': { name: 'Lat Pulldown', aliases: [] },
+  Lying_Leg_Curls: { name: 'Lying Leg Curl', aliases: ['Lying Leg Curls (Machine)'] },
+  Seated_Cable_Rows: { name: 'Seated Cable Row', aliases: [] },
+  Seated_Calf_Raise: { name: 'Seated Calf Raise', aliases: ['Seated Calf Raise (Machine)'] },
+  Seated_Dumbbell_Press: { name: 'Seated Dumbbell Shoulder Press', aliases: [] },
+  'Triceps_Pushdown_-_Rope_Attachment': { name: 'Tricep Rope Pushdown', aliases: [] },
 };
 
 /** A dataset entry's display name and search aliases: "Butterfly (Machine)", alias "Butterfly". */

@@ -25,6 +25,13 @@ const LIFTOFF = [
   "Captain's Chair Knee Raise",
   'Machine High Row',
   'Belt Squat',
+  // The rest of a real export (catalogue v6).
+  'Bench Press', 'Squat', 'Chest Press', 'Dips', 'Dumbbell Curl', 'EZ Bar Curl', 'Hammer Curl',
+  'Incline Dumbbell Bench Press', 'Incline Hammer Curl', 'Lat Pulldown', 'Lying Leg Curl',
+  'Seated Cable Row', 'Seated Calf Raise', 'Seated Dumbbell Shoulder Press', 'Tricep Rope Pushdown',
+  'Hack Squat Calf Raise', 'Dumbbell Bench Press', 'Face Pull', 'Hanging Leg Raise', 'Incline Dumbbell Curl',
+  'One Arm Lat Pulldown', 'Plank', 'Romanian Deadlift', 'Single Leg Glute Bridge', 'Smith Machine Bench Press',
+  'Smith Machine Calf Raise', 'Smith Machine Squat', 'Pull Ups',
 ];
 
 describe('the catalogue against Liftoff’s names (LP-270)', () => {

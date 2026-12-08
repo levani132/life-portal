@@ -253,7 +253,7 @@ describe('finding the seated chest press machine in the real catalogue (#23)', (
     const found = search('chest press');
     expect(found).toContain('fedb:Leverage_Chest_Press');
     expect(found).toContain('fedb:Cable_Chest_Press');
-    expect(rows.filter((row) => row.name === 'Seated Chest Press (Machine)')).toHaveLength(1);
+    expect(rows.filter((row) => row.name === 'Chest Press')).toHaveLength(1);
     expect(search('plate loaded chest press')[0]).toBe('fedb:Leverage_Chest_Press');
   });
 });

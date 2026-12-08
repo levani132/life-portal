@@ -259,7 +259,10 @@ function PortalWidget({
         ref={ref as never}
         // `data-rows`: a two-row portal widget is flatter than Home's card, so its rings shrink.
         data-rows={size.h}
-        className={clsx('portal-cell relative h-full', !editing && 'cursor-pointer transition-transform active:scale-[0.98]')}
+        // The press is drawn on the glass card itself (`.portal-press`, global.css), never on this
+        // box: a transform here would turn off the card's backdrop blur while a finger is on it
+        // (LP-271), and a scroll starts with a finger on it.
+        className={clsx('portal-cell relative h-full', !editing && 'portal-press cursor-pointer')}
         role={editing ? undefined : 'button'}
         tabIndex={editing ? -1 : 0}
         aria-label={editing ? undefined : `Open ${widget.title}`}

@@ -182,20 +182,22 @@ export function PullToRefresh({
     <div className="relative">
       <div
         aria-hidden
-        // Above the content: while it is pulled, its transform makes it a layer of its own that
-        // would otherwise cover the ring, and a wallpaper band (Home) fills that space.
+        // Above the content: while it is pulled, the content is positioned and would otherwise
+        // cover the ring, and a wallpaper band (Home) fills that space.
         className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-center overflow-hidden"
         style={{ height: pull, opacity: refreshing ? 1 : progress }}
       >
         <RefreshRing progress={progress} spinning={refreshing} />
       </div>
       <div
+        // Moved by `top`, never by a transform (LP-271): a transformed ancestor is where iOS stops
+        // looking for what a card's backdrop blur shows, so while the page was pulled (and while it
+        // sprang back) every glass card over a wallpaper lost its blur and went see-through.
+        className="relative"
         style={{
-          transform: pull > 0 ? `translateY(${pull}px)` : undefined,
+          top: pull,
           // Follows the finger raw; springs back through a transition once it lets go.
-          transition: gesture.current.pulling
-            ? 'none'
-            : 'transform 300ms cubic-bezier(0.4, 0, 0.2, 1)',
+          transition: gesture.current.pulling ? 'none' : 'top 300ms cubic-bezier(0.4, 0, 0.2, 1)',
         }}
       >
         {children}

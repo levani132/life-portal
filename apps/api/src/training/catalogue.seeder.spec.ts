@@ -9,7 +9,7 @@ const file: CatalogueFile = {
   version: 1,
   source: 'test',
   exercises: [
-    { id: 'Barbell_Squat', name: 'Barbell Squat', force: 'push', level: 'beginner', mechanic: 'compound', equipment: 'barbell', primaryMuscles: ['quadriceps'], secondaryMuscles: ['glutes', 'quadriceps'], category: 'strength' },
+    { id: 'Box_Squat', name: 'Box Squat', force: 'push', level: 'beginner', mechanic: 'compound', equipment: 'barbell', primaryMuscles: ['quadriceps'], secondaryMuscles: ['glutes', 'quadriceps'], category: 'strength' },
     { id: 'Plank', name: 'Plank', force: 'static', level: 'beginner', mechanic: null, equipment: 'body only', primaryMuscles: ['abdominals'], secondaryMuscles: [], category: 'strength' },
   ],
 };
@@ -21,12 +21,12 @@ describe('CatalogueSeeder', () => {
     expect(await seeder.seed(file)).toEqual({ upserted: 2, skipped: false });
     expect(await seeder.seed(file)).toEqual({ upserted: 0, skipped: true });
     expect(exercises.docs).toHaveLength(2);
-    expect(exercises.docs[0]).toMatchObject({ seedKey: 'fedb:Barbell_Squat', archived: false, measure: 'weight_reps' });
+    expect(exercises.docs[0]).toMatchObject({ seedKey: 'fedb:Box_Squat', archived: false, measure: 'weight_reps' });
   });
 
   it('never touches a person’s own exercises', async () => {
     const exercises = new FakeModel();
-    const own = { _id: new Types.ObjectId(), userId: 'u', name: 'Barbell Squat', archived: false };
+    const own = { _id: new Types.ObjectId(), userId: 'u', name: 'Box Squat', archived: false };
     exercises.docs.push({ ...own });
     await new CatalogueSeeder(exercises as never).seed(file);
     expect(exercises.docs.find((doc) => doc['userId'] === 'u')).toEqual(own);
@@ -96,9 +96,9 @@ describe('CatalogueSeeder', () => {
     expect(exercises.docs[0]).toMatchObject({
       _id: id,
       seedKey: 'fedb:Machine_Bench_Press',
-      name: 'Seated Chest Press (Machine)',
+      name: 'Chest Press',
       equipmentType: 'machine',
-      aliases: ['Machine Bench Press', 'Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
+      aliases: ['Machine Bench Press', 'Seated Chest Press (Machine)', 'Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
     });
     expect((catalogueFile as CatalogueFile).version).toBeGreaterThanOrEqual(4);
     for (const listed of Object.keys(CATALOGUE_DISPLAY_NAMES)) {
@@ -137,7 +137,7 @@ describe('CatalogueService', () => {
     const service = new CatalogueService(exercises as never, new FakeModel() as never, new FakeModel() as never, fakeMedia() as never);
     const found = await service.list('me', { q: 'SQUAT' });
     expect(found.map((e) => [e.name, e.isOwn])).toEqual([
-      ['Barbell Squat', false],
+      ['Box Squat', false],
       ['My squat machine', true],
     ]);
     const shared = await service.get('me', found[0].id);
