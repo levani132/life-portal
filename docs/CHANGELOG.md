@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-08: Exercises named like Liftoff's
+
+- Importing from Liftoff now matches the exercises it used to miss: Side Plank, Belt Squat, V Squat,
+  Hanging and Captain's Chair Knee Raises, Bulgarian Split Squats, Dumbbell and Single Leg Romanian
+  Deadlifts, Machine Row and High Row, Machine Chest Fly, EZ Bar Preacher Curl and more. Several
+  exercises now carry Liftoff's names (the old names still find them).
+- Assisted Pull Ups import as pull-ups with assistance, not as added weight.
+- For the developer: Menu → Exercise names renames a shared exercise by hand.
+
 ## 2026-12-08: 18 or older; chats between adults
 
 - LifePortal is now for people 18 or older (it was 16): sign-up asks you to confirm it, also with

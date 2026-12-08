@@ -1031,3 +1031,15 @@ export interface WorkoutImportResult {
   skipped: number;
   sets: number;
 }
+
+/** LP-270: a shared catalogue exercise as the developer's rename screen lists it. */
+export interface CatalogueAdminRow {
+  id: string;
+  name: string;
+  aliases: string[];
+  equipmentType: string;
+  /** Where the row came from: free-exercise-db or Life Portal's own additions. */
+  source: 'dataset' | 'life-portal';
+  /** Set once renamed by hand; the seeder then keeps the name. */
+  renamedAt?: string;
+}

@@ -59,17 +59,29 @@ describe('CatalogueSeeder', () => {
   it('renames machine rows whose names hide the equipment in catalogue v3, keeping the row and history (#14)', async () => {
     const exercises = new FakeModel();
     const seeder = new CatalogueSeeder(exercises as never);
-    const butterfly = { id: 'Butterfly', name: 'Butterfly', force: 'push', level: 'beginner', mechanic: 'isolation', equipment: 'machine', primaryMuscles: ['chest'], secondaryMuscles: [], category: 'strength' };
-    exercises.docs.push({ _id: new Types.ObjectId(), seedKey: 'fedb:Butterfly', seedVersion: 2, name: 'Butterfly', aliases: [], archived: false });
+    const butterfly = { id: 'Leg_Extensions', name: 'Leg Extensions', force: 'push', level: 'beginner', mechanic: 'isolation', equipment: 'machine', primaryMuscles: ['quadriceps'], secondaryMuscles: [], category: 'strength' };
+    exercises.docs.push({ _id: new Types.ObjectId(), seedKey: 'fedb:Leg_Extensions', seedVersion: 2, name: 'Leg Extensions', aliases: [], archived: false });
     const id = exercises.docs[0]['_id'];
     await seeder.seed({ version: 3, source: 'test', exercises: [butterfly] });
-    expect(exercises.docs[0]).toMatchObject({ _id: id, name: 'Butterfly (Machine)', aliases: ['Butterfly'], searchName: 'butterfly machine | butterfly' });
+    expect(exercises.docs[0]).toMatchObject({ _id: id, name: 'Leg Extensions (Machine)', aliases: ['Leg Extensions'], searchName: 'leg extensions machine | leg extensions' });
     // Idempotent: a second boot writes nothing.
     expect(await seeder.seed({ version: 3, source: 'test', exercises: [butterfly] })).toEqual({ upserted: 0, skipped: true });
     // The ids the rename list names all exist in the vendored file, and its version moved past 2.
     const ids = new Set((catalogueFile as CatalogueFile).exercises.map((e) => e.id));
     for (const listed of Object.keys(CATALOGUE_EQUIPMENT_SUFFIX)) expect(ids.has(listed)).toBe(true);
     expect((catalogueFile as CatalogueFile).version).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps a name the admin chose when the file changes, and keys Life Portal rows lp: (LP-270)', async () => {
+    const exercises = new FakeModel();
+    const seeder = new CatalogueSeeder(exercises as never);
+    const entry = (catalogueFile as CatalogueFile).exercises.find((e) => e.id === 'Butterfly');
+    if (!entry) throw new Error('Butterfly is missing from the vendored catalogue');
+    const own = { ...entry, id: 'Belt_Squat', name: 'Belt Squat', origin: 'life-portal' as const };
+    exercises.docs.push({ _id: new Types.ObjectId(), seedKey: 'fedb:Butterfly', seedVersion: 4, name: 'Pec Fly', aliases: ['Machine Chest Fly'], searchName: 'pec fly | machine chest fly', renamedAt: new Date(), archived: false });
+    await seeder.seed({ version: 5, source: 'test', exercises: [entry, own] });
+    expect(exercises.docs[0]).toMatchObject({ name: 'Pec Fly', aliases: ['Machine Chest Fly'], seedVersion: 5 });
+    expect(exercises.docs.find((doc) => doc['seedKey'] === 'lp:Belt_Squat')).toMatchObject({ name: 'Belt Squat' });
   });
 
   it('renames the selectorised chest press in catalogue v4, keeping the row, its id and its rank key (#23)', async () => {

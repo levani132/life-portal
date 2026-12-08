@@ -181,7 +181,9 @@ describe('normaliseSearch', () => {
 
 describe('catalogue mapping', () => {
   it('names the equipment where the dataset name does not, keeping the old name as an alias (#14)', () => {
-    expect(catalogueName({ id: 'Butterfly', name: 'Butterfly' })).toEqual({ name: 'Butterfly (Machine)', aliases: ['Butterfly'] });
+    expect(catalogueName({ id: 'Leg_Extensions', name: 'Leg Extensions' })).toEqual({ name: 'Leg Extensions (Machine)', aliases: ['Leg Extensions'] });
+    // LP-270: a display name wins over the suffix, and the dataset name stays an alias.
+    expect(catalogueName({ id: 'Butterfly', name: 'Butterfly' })).toEqual({ name: 'Machine Chest Fly', aliases: ['Butterfly', 'Butterfly (Machine)', 'Pec Deck', 'Machine Fly'] });
     expect(catalogueName({ id: 'Pallof_Press', name: 'Pallof Press ' })).toEqual({ name: 'Pallof Press (Cable)', aliases: ['Pallof Press'] });
     expect(catalogueName({ id: 'Barbell_Squat', name: 'Barbell Squat' })).toEqual({ name: 'Barbell Squat', aliases: [] });
     for (const suffix of Object.values(CATALOGUE_EQUIPMENT_SUFFIX)) expect(['Machine', 'Cable']).toContain(suffix);

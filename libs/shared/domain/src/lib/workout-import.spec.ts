@@ -1,4 +1,4 @@
-import { detectWeightUnit, fitImportedSet, rankImportMatches, guessImportedExercise, parseDelimited, parseDurationText, parseWorkoutFile } from './workout-import';
+import { detectWeightUnit, fitImportedSet, isAssistedName, rankImportMatches, guessImportedExercise, parseDelimited, parseDurationText, parseWorkoutFile } from './workout-import';
 
 // Made-up rows in the exact shape of a Liftoff (and Strong) export: kilograms written as pounds.
 const LIFTOFF = [
@@ -81,6 +81,12 @@ describe('fitting an imported set to an exercise (spec 060)', () => {
     expect(fitImportedSet('weight_reps', { reps: 8, weightGrams: 60_000, durationSeconds: 30 })).toEqual({ reps: 8, weightGrams: 60_000 });
     expect(fitImportedSet('duration', { durationSeconds: 90 })).toEqual({ durationSeconds: 90 });
     expect(fitImportedSet('duration', { reps: 10 })).toBeNull();
+    // LP-270: an assisted pull-up's weight is the help, kept as assistance.
+    expect(fitImportedSet('bodyweight_reps', { reps: 8, weightGrams: 20_000 }, { assisted: true })).toEqual({ reps: 8, assistGrams: 20_000 });
+    expect(fitImportedSet('bodyweight_reps', { reps: 8, weightGrams: 0 }, { assisted: true })).toEqual({ reps: 8 });
+    expect(fitImportedSet('bodyweight_reps', { reps: 8, weightGrams: 10_000 })).toEqual({ reps: 8, weightGrams: 10_000 });
+    expect(isAssistedName('Assisted Pull Ups')).toBe(true);
+    expect(isAssistedName('Pull Ups')).toBe(false);
   });
 });
 

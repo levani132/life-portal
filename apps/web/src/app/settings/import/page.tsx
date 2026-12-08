@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { MUSCLES, type Muscle, type WorkoutImportMatch, type WorkoutImportResult } from '@life-portal/shared-types';
-import { guessImportedExercise, parseWorkoutFile, type ImportWeightUnit, type ParsedWorkoutFile, type WorkoutImportSource } from '@life-portal/shared-domain';
+import { guessImportedExercise, isAssistedName, parseWorkoutFile, type ImportWeightUnit, type ParsedWorkoutFile, type WorkoutImportSource } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { ErrorNote, Select } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -107,7 +107,7 @@ function Importer() {
         setBusy(`Importing workouts ${from + 1}–${Math.min(from + BATCH, file.workouts.length)} of ${file.workouts.length}…`);
         const batch = file.workouts.slice(from, from + BATCH).map(({ day: _day, ...workout }) => ({
           ...workout,
-          exercises: workout.exercises.map((exercise) => ({ exerciseId: ids.get(exercise.name), sets: exercise.sets })),
+          exercises: workout.exercises.map((exercise) => ({ exerciseId: ids.get(exercise.name), sets: exercise.sets, ...(isAssistedName(exercise.name) ? { assisted: true } : {}) })),
         }));
         const result = await api.post<WorkoutImportResult>('/training/import', { source, tzOffsetMinutes: new Date().getTimezoneOffset(), workouts: batch });
         total.created += result.created;

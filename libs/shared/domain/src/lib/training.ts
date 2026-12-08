@@ -209,6 +209,8 @@ export interface CatalogueEntry {
   primaryMuscles: string[];
   secondaryMuscles: string[];
   category: string;
+  /** LP-270: set on the rows Life Portal adds itself (`catalogue/life-portal-exercises.json`). */
+  origin?: 'life-portal';
 }
 
 const EQUIPMENT_MAP: Record<string, EquipmentType> = {
@@ -268,6 +270,18 @@ export const CATALOGUE_DISPLAY_NAMES: Readonly<Record<string, { name?: string; a
     aliases: ['Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
   },
   Leverage_Chest_Press: { aliases: ['Plate-Loaded Chest Press'] },
+  // LP-270: the names Liftoff uses, so an import from it matches and the two apps read alike.
+  Side_Lateral_Raise: { name: 'Dumbbell Lateral Raise', aliases: ['Lateral Raise'] },
+  Pullups: { name: 'Pull Ups', aliases: ['Pull-Up', 'Assisted Pull Ups', 'Machine Assisted Pull Up'] },
+  Side_Bridge: { name: 'Side Plank', aliases: [] },
+  Butterfly: { name: 'Machine Chest Fly', aliases: ['Butterfly (Machine)', 'Pec Deck', 'Machine Fly'] },
+  'One-Arm_Dumbbell_Row': { name: 'Dumbbell Row', aliases: ['Single Arm Dumbbell Row'] },
+  Split_Squat_with_Dumbbells: { name: 'Dumbbell Bulgarian Split Squat', aliases: ['Dumbbell Split Squat', 'Dumbbell Rear Foot Elevated Split Squat'] },
+  Leg_Press: { name: 'Sled Leg Press', aliases: ['45 Degree Leg Press'] },
+  Leverage_High_Row: { name: 'Machine High Row', aliases: [] },
+  Leverage_Iso_Row: { name: 'Machine Row', aliases: ['Seated Machine Row', 'Machine Iso Row'] },
+  Reverse_Machine_Flyes: { name: 'Machine Reverse Fly', aliases: ['Reverse Pec Deck', 'Machine Rear Delt Fly'] },
+  Preacher_Curl: { name: 'Barbell Preacher Curl', aliases: [] },
 };
 
 /** A dataset entry's display name and search aliases: "Butterfly (Machine)", alias "Butterfly". */

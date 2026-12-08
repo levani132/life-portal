@@ -24,6 +24,8 @@ class ImportSetDto {
 class ImportExerciseDto {
   @IsString() @MaxLength(40) exerciseId!: string;
   @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ImportSetDto) sets!: ImportSetDto[];
+  /** LP-270: the other app named it assisted ("Assisted Pull Ups"), so its weight is help, not load. */
+  @IsOptional() @IsBoolean() assisted?: boolean;
 }
 class ImportWorkoutDto {
   /** The local start as written in the file, `YYYY-MM-DD HH:MM:SS`: also what makes it repeatable. */
@@ -113,7 +115,7 @@ export class WorkoutImportService {
           snapshot: { name: each.exercise.name, equipmentType: each.exercise.equipmentType, measure: each.exercise.measure, primaryMuscles: each.exercise.primaryMuscles },
         });
         const sets = each.sets
-          .map((set) => ({ set, values: fitImportedSet(each.exercise.measure as Measure, set) }))
+          .map((set) => ({ set, values: fitImportedSet(each.exercise.measure as Measure, set, { assisted: each.assisted }) }))
           .filter((item): item is { set: ImportSetDto; values: NonNullable<ReturnType<typeof fitImportedSet>> } => item.values !== null)
           .map(({ set, values }, order) => {
             at += step;

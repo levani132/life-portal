@@ -1,0 +1,16 @@
+{
+"source": "Life Portal (LP-270): exercises other apps name that free-exercise-db lacks; facts only",
+"exercises": [
+{"id": "Hanging_Knee_Raise", "name": "Hanging Knee Raise", "force": "pull", "level": "beginner", "mechanic": "isolation", "equipment": "body only", "primaryMuscles": ["abdominals"], "secondaryMuscles": [], "category": "strength", "origin": "life-portal"},
+{"id": "Captains_Chair_Knee_Raise", "name": "Captain's Chair Knee Raise", "force": "pull", "level": "beginner", "mechanic": "isolation", "equipment": "body only", "primaryMuscles": ["abdominals"], "secondaryMuscles": [], "category": "strength", "origin": "life-portal"},
+{"id": "V_Squat", "name": "V Squat", "force": "push", "level": "beginner", "mechanic": "compound", "equipment": "machine", "primaryMuscles": ["quadriceps"], "secondaryMuscles": ["glutes", "hamstrings"], "category": "strength", "origin": "life-portal"},
+{"id": "Belt_Squat", "name": "Belt Squat", "force": "push", "level": "beginner", "mechanic": "compound", "equipment": "machine", "primaryMuscles": ["quadriceps"], "secondaryMuscles": ["glutes", "hamstrings"], "category": "strength", "origin": "life-portal"},
+{"id": "Bulgarian_Split_Squat", "name": "Bulgarian Split Squat", "force": "push", "level": "beginner", "mechanic": "compound", "equipment": "body only", "primaryMuscles": ["quadriceps"], "secondaryMuscles": ["glutes", "hamstrings"], "category": "strength", "origin": "life-portal"},
+{"id": "Dumbbell_Romanian_Deadlift", "name": "Dumbbell Romanian Deadlift", "force": "pull", "level": "beginner", "mechanic": "compound", "equipment": "dumbbell", "primaryMuscles": ["hamstrings"], "secondaryMuscles": ["glutes", "lower back"], "category": "strength", "origin": "life-portal"},
+{"id": "Single_Leg_Romanian_Deadlift", "name": "Single Leg Romanian Deadlift", "force": "pull", "level": "intermediate", "mechanic": "compound", "equipment": "body only", "primaryMuscles": ["hamstrings"], "secondaryMuscles": ["glutes", "lower back"], "category": "strength", "origin": "life-portal"},
+{"id": "Bodyweight_Calf_Raise", "name": "Bodyweight Calf Raise", "force": "push", "level": "beginner", "mechanic": "isolation", "equipment": "body only", "primaryMuscles": ["calves"], "secondaryMuscles": [], "category": "strength", "origin": "life-portal"},
+{"id": "Half_Squat_Calf_Raise", "name": "Half Squat Calf Raise", "force": "push", "level": "beginner", "mechanic": "isolation", "equipment": "body only", "primaryMuscles": ["calves"], "secondaryMuscles": ["quadriceps"], "category": "strength", "origin": "life-portal"},
+{"id": "EZ_Bar_Preacher_Curl", "name": "EZ Bar Preacher Curl", "force": "pull", "level": "beginner", "mechanic": "isolation", "equipment": "e-z curl bar", "primaryMuscles": ["biceps"], "secondaryMuscles": [], "category": "strength", "origin": "life-portal"},
+{"id": "One_Arm_Machine_Reverse_Fly", "name": "One Arm Machine Reverse Fly", "force": "pull", "level": "beginner", "mechanic": "isolation", "equipment": "machine", "primaryMuscles": ["shoulders"], "secondaryMuscles": ["middle back"], "category": "strength", "origin": "life-portal"}
+]
+}

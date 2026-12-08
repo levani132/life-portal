@@ -47,7 +47,7 @@ re-fills its weights from grams so a kg number is never sent as lb.
 
 | Collection | Purpose (and why it exists) |
 | --- | --- |
-| `exercises` | The catalogue. Shared rows have no `userId` and are written only by the seeder; private rows have one. One catalogue for everyone instead of a copy per account. |
+| `exercises` | The catalogue. Shared rows have no `userId` and are written only by the seeder, except a rename by the developer (`renamedAt`, LP-270); private rows have one. One catalogue for everyone instead of a copy per account. |
 | `training_machines` | **Legacy (#14), read-only.** Specific machines people added before #14. Nothing creates, edits or lists them; rows are kept because past `workout_exercises.machineId` point at them. |
 | `training_profiles` | One row per user: `weightUnit`, `defaultRestSeconds`. Upserted on first read, seeding only fields the caller did not send. |
 | `training_plans` | Workout plans (spec 023). An exercise may carry `superset` (spec 025). One document per plan with `workouts[] → exercises[] → targets[]` embedded, because a plan is read and saved whole. Shared (ready-made) plans have no `userId`, a `seedKey` and `seedVersion`, and are written only by `PlanSeeder`; own plans have a `userId`. Workout and exercise `id`s are stable strings (seed keys like `push-pull-legs:push` for shared plans) because sessions point at them. `archived` marks a shared plan dropped from the seed file. A workout (day) has `revision?` (issue #15), bumped whenever its exercises change; absent reads as 0. |
@@ -407,6 +407,28 @@ aliases *Machine Bench Press*, *Machine Chest Press*, *Chest Press Machine* and 
 Chest Press*. *Leverage Chest Press* keeps its name and gains the alias *Plate-Loaded Chest Press*.
 Same row, `_id` and `seedKey`, so history, ranks and plans stay where they were. Workouts logged
 before v4 still show "Machine Bench Press" (frozen snapshot).
+
+**Liftoff's names, and Life Portal's own rows (catalogue v5, LP-270).** Twenty exercise names
+from a Liftoff export matched nothing. Rows that existed under another name are renamed in
+`CATALOGUE_DISPLAY_NAMES` to Liftoff's name, the dataset name kept as an alias: *Dumbbell Lateral
+Raise* (Side Lateral Raise), *Pull Ups* (Pullups, alias *Assisted Pull Ups*), *Side Plank* (Side
+Bridge), *Machine Chest Fly* (Butterfly, alias *Pec Deck*), *Dumbbell Row* (One-Arm Dumbbell Row),
+*Dumbbell Bulgarian Split Squat* (Split Squat with Dumbbells), *Sled Leg Press* (Leg Press),
+*Machine High Row* (Leverage High Row), *Machine Row* (Leverage Iso Row), *Machine Reverse Fly*
+(Reverse Machine Flyes) and *Barbell Preacher Curl* (Preacher Curl). Exercises the dataset lacks
+are Life Portal's own, in `catalogue/life-portal-exercises.json` (facts only, `origin:
+'life-portal'`, seed key `lp:<id>`): Hanging Knee Raise, Captain's Chair Knee Raise, V Squat,
+Belt Squat, Bulgarian Split Squat, Dumbbell Romanian Deadlift, Single Leg Romanian Deadlift,
+Bodyweight Calf Raise, Half Squat Calf Raise, EZ Bar Preacher Curl, One Arm Machine Reverse Fly.
+`fullCatalogue()` joins both files under the dataset file's `version`.
+`catalogue-liftoff.spec.ts` asserts each Liftoff name finds its row first.
+
+**Renamed by hand (LP-270).** Menu → People and content → Exercise names
+(`/settings/exercise-names`, developer only; `GET /training/catalogue-admin/exercises?q=`,
+`PATCH /training/catalogue-admin/exercises/:id {name, aliases}`, `CatalogueAdminService`) renames
+a shared row. The old name joins the aliases, `searchName` is rebuilt, and `renamedAt` is set: the
+seeder then leaves that row's name, aliases and search text alone on later versions. Own
+exercises cannot be renamed there (404). Past workouts keep their snapshot name.
 
 Mapping (`catalogueMeasure`): cardio → distance and time; stretching or a static hold → time;
 no equipment or "body only" → bodyweight reps; the 16 pulls and dips in
@@ -1229,6 +1251,9 @@ and Hevy exports; the file is read on the device by `parseWorkoutFile()` and nev
   sessions with `imported: {source}`, `requestId` `import:<source>:<start>` (a repeat adds
   nothing), snapshots built by the server, sets fitted to the exercise's measure
   (`fitImportedSet`).
+  An exercise whose name says it was assisted (`isAssistedName`, "Assisted Pull Ups") is sent
+  with `assisted: true`, and a bodyweight exercise's weight is then kept as assistance
+  (`assistGrams`), not as added load (LP-270).
 - **Never compared** (`NOT_IMPORTED`): levels, ranks, badges (`finishedDays`), challenges and the
   portal (`TrainingPortalService`), usage counts; an imported workout cannot be posted. History,
   records and charts include it, marked `importedFrom`.

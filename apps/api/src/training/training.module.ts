@@ -1,4 +1,5 @@
 import { WorkoutImportController, WorkoutImportService } from './workout-import';
+import { CatalogueAdminController, CatalogueAdminService } from './catalogue-admin';
 import {
   BadRequestException,
   Body,
@@ -500,8 +501,8 @@ export class TrainingController {
       { name: ExternalWorkoutRow.name, schema: ExternalWorkoutSchema },
     ]),
   ],
-  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController, ExternalWorkoutsController, LiveWorkoutController, WorkoutImportController],
-  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService, ExternalWorkoutsService, LiveWorkoutKeys, LiveWorkoutKeyGuard, WorkoutImportService],
+  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController, ExternalWorkoutsController, LiveWorkoutController, WorkoutImportController, CatalogueAdminController],
+  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService, ExternalWorkoutsService, LiveWorkoutKeys, LiveWorkoutKeyGuard, WorkoutImportService, CatalogueAdminService],
   exports: [TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService, ProgressService, TrainingLevelService],
 })
 export class TrainingModule {}

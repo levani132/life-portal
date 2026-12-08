@@ -273,17 +273,26 @@ export function guessImportedExercise(name: string, sets: ImportedSet[]): { meas
   return { measure, equipmentType: equipment, primaryMuscles: muscle ? [muscle] : [] };
 }
 
+/** LP-270: a name from another app that says the movement was assisted ("Assisted Pull Ups"). */
+export const isAssistedName = (name: string) => /\bassist(ed)?\b/i.test(name);
+
 /**
  * An imported set as one of `measure`'s sets: only the values that measure records, a missing
  * required weight as 0 (a bodyweight warm-up of a barbell lift), and nothing when what is left is
  * not a valid set (reps logged against a timed exercise). Pure.
  */
-export function fitImportedSet(measure: Measure, set: ImportedSet): SetValues | null {
+export function fitImportedSet(measure: Measure, set: ImportedSet, options: { assisted?: boolean } = {}): SetValues | null {
   const rule = setFieldsFor(measure);
   const values: SetValues = {};
   for (const field of ['reps', 'weightGrams', 'durationSeconds', 'distanceMeters'] as const) {
     const value = set[field];
     if (value !== undefined && rule.allowed.includes(field)) values[field] = value;
+  }
+  // LP-270: an assisted bodyweight exercise's weight is the machine's help, which we keep as
+  // assistance (body weight minus it), never as added load.
+  if (options.assisted && rule.allowed.includes('assistGrams') && values.weightGrams !== undefined) {
+    if (values.weightGrams > 0) values.assistGrams = values.weightGrams;
+    delete values.weightGrams;
   }
   if (rule.required.includes('weightGrams') && values.weightGrams === undefined) values.weightGrams = 0;
   return validateSetValues(measure, values) ? null : values;

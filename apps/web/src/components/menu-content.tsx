@@ -18,7 +18,7 @@ import {
   KanbanSquare,
   BarChart3,
   Database,
-  BadgeCheck, MessageSquareWarning, LibraryBig } from 'lucide-react';
+  BadgeCheck, MessageSquareWarning, LibraryBig, Dumbbell } from 'lucide-react';
 import { MODULES, type MyPlan, type PortalState } from '@life-portal/shared-types';
 import { todayLocal } from '../lib/local-day';
 import { PlusInvite } from './plus-invite';
@@ -122,6 +122,8 @@ export function useMenuSections(): { sections: MenuSection[]; page: boolean; por
               { href: '/settings/growth', label: 'Growth', icon: BarChart3 },
               // LP-256: what members reported (the shake or Menu).
               { href: '/settings/feedback', label: 'Feedback inbox', icon: MessageSquareWarning },
+              // LP-270: shared exercises renamed by hand (e.g. to the names other apps use).
+              { href: '/settings/exercise-names', label: 'Exercise names', icon: Dumbbell },
               ...(data?.access.foodPosts && data.access.social && data.access.nutrition
                 ? [
                     { href: '/settings/reports', label: 'Review queue', icon: Flag },

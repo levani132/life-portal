@@ -11,6 +11,7 @@ import {
 } from '@life-portal/shared-domain';
 import { EXERCISE_LEVELS, MECHANICS } from '@life-portal/shared-types';
 import catalogueFile from './catalogue/free-exercise-db.json';
+import ownFile from './catalogue/life-portal-exercises.json';
 import { PlanSeeder } from './plan.seeder';
 import { Exercise } from './training.schemas';
 
@@ -20,8 +21,24 @@ export interface CatalogueFile {
   exercises: CatalogueEntry[];
 }
 
-/** `fedb:` marks rows from free-exercise-db, so a later second source cannot collide. */
-export const seedKeyFor = (entry: Pick<CatalogueEntry, 'id'>) => `fedb:${entry.id}`;
+/**
+ * `fedb:` marks rows from free-exercise-db and `lp:` the ones Life Portal adds itself (LP-270), so
+ * the two sources cannot collide.
+ */
+export const seedKeyFor = (entry: Pick<CatalogueEntry, 'id' | 'origin'>) =>
+  `${entry.origin === 'life-portal' ? 'lp' : 'fedb'}:${entry.id}`;
+
+/**
+ * The whole shared catalogue: the dataset and Life Portal's own rows, under the dataset file's
+ * version (bump it when either file or a display name changes, so the rows are rewritten).
+ */
+export function fullCatalogue(): CatalogueFile {
+  const dataset = catalogueFile as CatalogueFile;
+  return { ...dataset, exercises: [...dataset.exercises, ...(ownFile.exercises as CatalogueEntry[])] };
+}
+
+/** Fields an admin's rename (LP-270) owns: a later seed leaves them alone. */
+const NAME_FIELDS = ['name', 'aliases', 'searchName'] as const;
 
 /** The shared row a dataset entry becomes. Facts only: no images, no instructions (R1). */
 export function catalogueRow(entry: CatalogueEntry, version: number) {
@@ -66,7 +83,7 @@ export class CatalogueSeeder implements OnModuleInit {
 
   /** Ready-made plans name catalogue exercises, so they are seeded only after it (spec 023). */
   async onModuleInit() {
-    await this.seed(catalogueFile as CatalogueFile);
+    await this.seed(fullCatalogue());
     await this.plans?.seed();
   }
 
@@ -77,12 +94,23 @@ export class CatalogueSeeder implements OnModuleInit {
         seedVersion: file.version,
       });
       if (current >= file.exercises.length) return { upserted: 0, skipped: true };
+      // A row the admin renamed keeps its name (LP-270); everything else follows the file.
+      const renamed = new Set(
+        (await this.exercises.find({ seedKey: { $exists: true }, renamedAt: { $exists: true } }).select('seedKey').lean<{ seedKey: string }[]>()).map(
+          (row) => row.seedKey,
+        ),
+      );
+      const rowFor = (entry: CatalogueEntry) => {
+        const row: Partial<ReturnType<typeof catalogueRow>> = catalogueRow(entry, file.version);
+        if (renamed.has(seedKeyFor(entry))) for (const field of NAME_FIELDS) delete row[field];
+        return row;
+      };
       const result = await this.exercises.bulkWrite(
         file.exercises.map((entry) => ({
           updateOne: {
             filter: { seedKey: seedKeyFor(entry) },
             update: {
-              $set: catalogueRow(entry, file.version),
+              $set: rowFor(entry),
               $setOnInsert: { archived: false },
             },
             upsert: true,

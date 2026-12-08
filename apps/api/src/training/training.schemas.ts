@@ -73,6 +73,11 @@ export class Exercise {
   /** Shared rows: `fedb:<dataset id>`. */
   @Prop() seedKey?: string;
   @Prop() seedVersion?: number;
+  /**
+   * LP-270: set when the developer renamed a shared row from Menu → Exercise names. The seeder
+   * then leaves its name, aliases and search text alone.
+   */
+  @Prop() renamedAt?: Date;
   @Prop({ default: false }) archived!: boolean;
   /**
    * Spec 036: set on an own exercise copied from a post: `<author id>:<their exercise id>`, so a
