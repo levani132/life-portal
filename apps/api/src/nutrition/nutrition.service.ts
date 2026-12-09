@@ -362,11 +362,16 @@ export class NutritionService {
 
     // LP-226: the numbers sent are read in the food's basis; those not sent keep their stored
     // per-100 values (they used to become 0, so an assistant fixing the calories wiped the macros).
+    // LP-306: fibre, sugar, saturated fat or sodium alone is an edit too (it used to be dropped).
     if (
       dto.energyKcal != null ||
       dto.proteinMg != null ||
       dto.fatMg != null ||
-      dto.carbMg != null
+      dto.carbMg != null ||
+      dto.fibreMg != null ||
+      dto.sugarMg != null ||
+      dto.satFatMg != null ||
+      dto.sodiumMg != null
     ) {
       const facts = mergeFactsInput(
         {
@@ -1187,6 +1192,13 @@ export class NutritionService {
       throw now ? staleEdit(this.serializeEntry(now)) : rowDeleted();
     }
     return this.serializeEntry(updated);
+  }
+
+  /** LP-306: one of the person's meals (the coach's cards read it before proposing a change). */
+  async getEntry(userId: string, id: string): Promise<MealEntryDto | null> {
+    if (!isValidObjectId(id)) return null;
+    const row = await this.entries.findOne({ userId, _id: id });
+    return row ? this.serializeEntry(row) : null;
   }
 
   /** Spec 030: deleting a meal already gone (from another device) counts as done. */

@@ -8,9 +8,12 @@ import {
   PROGRAMME_LIMITS,
   RECIPE_LIMITS,
   type AiCard,
+  type AiEntryEditCard,
   type AiExerciseCard,
+  type AiFoodEditCard,
   type AiLogItem,
   type AiMealPlanCard,
+  type AiProfileCard,
   type AiProgrammeCard,
   type AiRecipeCard,
   type AiTargetsCard,
@@ -27,6 +30,7 @@ import { CatalogueService } from '../training/catalogue.service';
 import { PlansService } from '../training/plans.service';
 import { ProgrammesService } from '../programmes/programmes.module';
 import { CoachTrainingTools, TRAINING_TOOLS } from './coach-training';
+import { CoachEdits } from './coach-edits';
 import type { ChatTool } from './chat-providers';
 import type { CreateSavedMealDto, UpdateProfileDto } from '../nutrition/nutrition.dto';
 
@@ -146,6 +150,9 @@ const MAX_CARDS = 3;
 
 @Injectable()
 export class CoachCardTools {
+  /** LP-306: changing their foods, meals and profile, and `get_food`. */
+  readonly edits: CoachEdits;
+
   constructor(
     private readonly training: CoachTrainingTools,
     private readonly nutrition: NutritionService,
@@ -154,7 +161,9 @@ export class CoachCardTools {
     private readonly plans: PlansService,
     private readonly catalogue: CatalogueService,
     private readonly programmes: ProgrammesService,
-  ) {}
+  ) {
+    this.edits = new CoachEdits(nutrition);
+  }
 
   async run(userId: string, today: string, name: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
     if (cards.length >= MAX_CARDS) return 'That is enough cards for one answer.';
@@ -169,6 +178,10 @@ export class CoachCardTools {
         return this.targets(userId, today, args, cards);
       case 'propose_exercise':
         return this.exercise(args, cards);
+      case 'propose_food_change':
+      case 'propose_meal_change':
+      case 'propose_profile':
+        return this.edits.run(userId, today, name, args, cards);
       default:
         return `There is no tool called ${name}.`;
     }
@@ -347,8 +360,17 @@ export class CoachCardTools {
    * The person tapped Save. Returns what Save made, to be kept on the card. `done` holds what an
    * earlier, failed Save already made, so a retry never makes a plan twice.
    */
-  async save(userId: string, today: string, card: AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard, keep: (patch: Record<string, string>) => Promise<void>): Promise<Record<string, string>> {
+  async save(
+    userId: string,
+    today: string,
+    card: AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard | AiFoodEditCard | AiEntryEditCard | AiProfileCard,
+    keep: (patch: Record<string, string>) => Promise<void>,
+  ): Promise<Record<string, string>> {
     switch (card.kind) {
+      case 'foodEdit':
+      case 'entryEdit':
+      case 'profile':
+        return this.edits.save(userId, card, keep);
       case 'programme': {
         let planId = card.planId ?? card.trainingPlanRef?.id;
         if (!planId && card.trainingPlan) {

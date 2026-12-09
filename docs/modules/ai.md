@@ -276,6 +276,22 @@ person's Training screens show them and nothing of anyone else's.
   `propose_exercise` (`CatalogueService.create`, muscles, equipment and measure from the app's
   lists). These kinds are stored in a message row as `{id, kind, status, payload}`
   (`AI_PAYLOAD_CARD_KINDS`). Logging a past workout has no card: the coach sends them to Training.
+- **Changing what is there** (LP-306, `coach-edits.ts`): the coach can do what the personal
+  connector can, still only as cards. Reads: `get_day` gives each meal's `entry:<id>`, its food's
+  `own:<id>` and fibre (the day's fibre counts only foods with fibre filled in); `search_foods`
+  shows fibre; `get_food` gives one of their foods in full (every number per 100, "unknown" when
+  not filled in) and, for a day, its meals there. Cards: `propose_food_change` (`foodEdit`: only
+  the fields that differ, per 100, salt turned into sodium ÷ 2.5, `before` beside them; or
+  `remove`, which is `removeFood`, archiving a logged food). Save converts to the food's own basis
+  (× serving / 100 for a per-serving food) and calls `updateFood`. Logged meals keep their snapshot;
+  with `relogDay` (today back 14 days) the card also lists that day's plain meals of the food (not
+  ones from a recipe, saved meal or the cheat list, which keep their links and are named to the
+  coach), at most 12, and Save logs each again (`createEntry`, a fresh snapshot, same day, slot,
+  amount, note and plan line) and then deletes the old one, keeping `relogged.<old id>` on the card
+  so a retry only finishes the delete. `propose_meal_change` (`entryEdit`: amount, slot or day,
+  through `updateEntry`, which never re-prices; or `remove`), and `propose_profile` (`profile`:
+  sex, height, birth date, activity level, goal, through `updateProfile`). World foods cannot be
+  changed. The connector's `update_food` also takes fibre, sugar, saturated fat and sodium.
 - **Weekly look-back** (LP-123, Plus and its free week): every Monday between 8 and 12 in the
   person's own time zone (`profile.timeZone`), an hourly cron (`weeklyReviews`) asks the coach for
   a look-back on whoever uses the coach (consent given), is not on Free and has not turned it off

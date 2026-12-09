@@ -43,6 +43,7 @@ import { AiCoreService } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
 import { CoachTrainingTools, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 import { CARD_TOOLS, CoachCardTools } from './coach-cards';
+import { EDIT_TOOLS, editCardText } from './coach-edits';
 import { NotificationsService } from '../notifications/notifications.service';
 
 // ---------------------------------------------------------------- collections
@@ -166,6 +167,7 @@ const SYSTEM = [
   'For training, look before you speak: get_training for their workouts and plans, get_workout for one workout\'s sets, get_exercise for one exercise\'s history, records and rank. Weights are in kg in the tools; speak in the unit the person uses.',
   'You never save a plan yourself. To propose a training plan, find all its exercises with ONE search_exercises call (names separated by ";"), then call propose_workout_plan in the next step; do not search exercise by exercise (prefer ones they already do and equipment they have; ask about days a week, equipment and goal if you do not know), then call propose_workout_plan; to propose a meal plan, find foods with search_foods and call propose_meal_plan, aiming each day at their targets. The app shows a card and the person taps Save: say that a card is ready, not that it is saved. Starting weights come from their own history, never guessed high; when there is none, leave the weight at 0.',
   'More cards, all saved only on their tap: propose_programme pairs a training plan and a meal plan under one name (new or theirs; use it when they want both, not two cards); propose_recipe saves a recipe to their recipes; propose_weigh_in records a weight they told you; propose_targets sets their own daily kcal, protein, fat, carbs or target weight (say why first, and only when they ask or agree); propose_exercise adds an exercise of their own when search_exercises finds nothing close. Logging a past workout is not something you can do: tell them to add it in Training.',
+  'You can also change what they could change by hand, each as a card saved only on their tap. propose_food_change edits one of their own foods (any number per 100, fibre, sugar, saturated fat and salt included, its name, brand or serving) or deletes it: read it with get_food first and fill in only what changes. Logged meals keep the numbers they were logged with, so a corrected food counts from then on; when they want a day\'s meals corrected too, give relogDay and say the card also logs those meals again. propose_meal_change corrects a logged meal\'s amount, meal or day, or deletes it (entry refs come from get_day). propose_profile changes their sex, height, birth date, activity level or goal. Foods from the world database cannot be changed: only their own.',
   'A meal plan can carry rules, the same ones the plan editor makes: limits or targets for the day or a meal (at least 1.8 g protein per kg, at most 2,200 kcal a day, about 30% of calories from fat at dinner) or checked on each food (each snack under 10 g sugar per 100 g). Once they follow the plan, Food shows them as targets and notes; they are advice, nothing is refused. A plan may be rules alone, with no days. Add rules when they ask for rules, limits or targets, or one or two that carry the plan\'s point; prefer per kg for protein when you know their weight.',
   'You can change a plan they have: read it (get_plan with the "plan:<id>" from get_training, or get_meal_plans), then propose the whole plan as it should be after the change with its id in replacePlanId / replaceMealPlanId, keeping the ids of the workouts or days you keep and saying what changed in changes. Change only what they asked. Saving that card changes their plan (what you did not touch, such as rotations, supersets, food options and rules, is kept); ready-made plans cannot be changed, only proposed again as a new plan of theirs. Without a replace id a saved plan is a new plan. "Save and start" also starts its first workout; "Save and follow" follows a meal plan from today.',
   'Training safety: progress gradually; for pain, injury, dizziness, a heart condition or anything that worries them, say plainly that a doctor or physiotherapist should advise before they train.',
@@ -291,7 +293,7 @@ const NUTRITION_TOOLS: ChatTool[] = [
 ];
 
 /** LP-119/120/121: the coach also reads training and proposes training and meal plans. */
-const TOOLS: ChatTool[] = [...NUTRITION_TOOLS, ...TRAINING_TOOLS, ...CARD_TOOLS];
+const TOOLS: ChatTool[] = [...NUTRITION_TOOLS, ...TRAINING_TOOLS, ...CARD_TOOLS, ...EDIT_TOOLS];
 
 /** Spec 058: what the coach is told once it has used its lookups for one answer. */
 export const LOOKUP_LIMIT = 'Lookup limit reached for this answer: answer with what you have, and say what you could not check.';
@@ -309,7 +311,7 @@ export function claimsCard(text: string): boolean {
   return /\b(card|tap (log|add|save))\b/i.test(text) && !/\bno card\b/i.test(text);
 }
 const REPAIR_NOTE =
-  '(This note is from the app, not the person.) Your last answer says a card is ready, but no card was shown: propose_log, propose_food, propose_workout_plan or propose_meal_plan was not called, or it refused. Call the right one now, with the details from your answer, and reply in one short line. If it cannot be made, say plainly that no card was made and why. If your answer only spoke of cards from earlier messages, reply with just: OK';
+  '(This note is from the app, not the person.) Your last answer says a card is ready, but no card was shown: the propose_ tool for it was not called, or it refused. Call the right one now, with the details from your answer, and reply in one short line. If it cannot be made, say plainly that no card was made and why. If your answer only spoke of cards from earlier messages, reply with just: OK';
 
 /** About 2,000 tokens of earlier conversation goes with each message. */
 const WINDOW_CHARS = 8000;
@@ -903,8 +905,21 @@ export class AiChatService implements OnModuleInit {
           if (!view.entryCount) return `Nothing logged on ${day}.`;
           const slots = view.slots
             .filter((slot) => slot.entries.length)
-            .map((slot) => `${slot.slot}: ${slot.entries.map((entry) => `${entry.facts.name} ${entry.amount} ${entry.unit} (${Math.round((entry.facts.energyKcalPer100 * entry.amount) / 100)} kcal)`).join('; ')}`);
-          return [`${day}: ${view.totals.energyKcal} kcal, protein ${g(view.totals.proteinMg)}, carbohydrate ${g(view.totals.carbMg)}, fat ${g(view.totals.fatMg)}.`, ...slots].join('\n');
+            .map(
+              (slot) =>
+                `${slot.slot}: ${slot.entries
+                  .map(
+                    (entry) =>
+                      // LP-306: the refs let the coach correct a meal or the food behind it.
+                      `entry:${entry.id} ${entry.facts.name} ${entry.amount} ${entry.unit} (${Math.round((entry.facts.energyKcalPer100 * entry.amount) / 100)} kcal, fibre ${entry.facts.fibreMgPer100 == null ? 'unknown' : g(Math.round((entry.facts.fibreMgPer100 * entry.amount) / 100))}; food own:${entry.foodId})`,
+                  )
+                  .join('; ')}`,
+            );
+          return [
+            `${day}: ${view.totals.energyKcal} kcal, protein ${g(view.totals.proteinMg)}, carbohydrate ${g(view.totals.carbMg)}, fat ${g(view.totals.fatMg)}, fibre ${g(view.totals.fibreMg ?? 0)} (only foods with fibre filled in count).`,
+            'Each meal keeps the numbers it was logged with.',
+            ...slots,
+          ].join('\n');
         }
         case 'get_recent_days': {
           const days = Math.min(14, Math.max(1, Math.round(Number(args['days']) || 7)));
@@ -936,7 +951,7 @@ export class AiChatService implements OnModuleInit {
             query.length >= 3 ? this.world.search(query, { live: false }).catch(() => undefined) : Promise.resolve(undefined),
           ]);
           const lines = [
-            ...own.slice(0, 6).map((food) => `own:${food.id} | ${food.name}${food.brand ? ` (${food.brand})` : ''} | per 100 ${food.unit}: ${food.energyKcalPer100} kcal, protein ${g(food.proteinMgPer100)} | serving ${food.servingSize} ${food.unit}`),
+            ...own.slice(0, 6).map((food) => `own:${food.id} | ${food.name}${food.brand ? ` (${food.brand})` : ''} | per 100 ${food.unit}: ${food.energyKcalPer100} kcal, protein ${g(food.proteinMgPer100)}, fibre ${food.fibreMgPer100 == null ? 'unknown' : g(food.fibreMgPer100)} | serving ${food.servingSize} ${food.unit}`),
             ...(world?.results ?? [])
               .filter((result) => result.worldId && result.energyKcalPer100 != null)
               .slice(0, 6)
@@ -1007,7 +1022,12 @@ export class AiChatService implements OnModuleInit {
         case 'propose_weigh_in':
         case 'propose_targets':
         case 'propose_exercise':
+        case 'propose_food_change':
+        case 'propose_meal_change':
+        case 'propose_profile':
           return await this.cardTools.run(userId, today, name, args, cards);
+        case 'get_food':
+          return await this.cardTools.edits.food(userId, today, args);
         case 'remember': {
           const fact = cleanMemory(args['fact'], AI_MEMORY_MAX_LENGTH);
           if (!fact) return 'Nothing to remember.';
@@ -1338,6 +1358,14 @@ export function stepLabel(name: string, input: unknown): string {
       return 'Working out your targets';
     case 'propose_exercise':
       return text('name') ? `Writing up ${short(text('name'))}` : 'Writing up the exercise';
+    case 'get_food':
+      return 'Reading the food';
+    case 'propose_food_change':
+      return 'Getting the food change ready';
+    case 'propose_meal_change':
+      return 'Getting the correction ready';
+    case 'propose_profile':
+      return 'Getting your profile change ready';
     case 'propose_workout_plan':
     case 'propose_meal_plan':
       return text('replacePlanId') || text('replaceMealPlanId') ? 'Making the changes' : text('name') ? `Building ${short(text('name'))}` : 'Building the plan';
@@ -1360,6 +1388,10 @@ function payloadCardText(card: PayloadCard): string {
       return `[targets card: ${[card.energyKcal && `${card.energyKcal} kcal`, card.proteinG && `protein ${card.proteinG} g`, card.fatG && `fat ${card.fatG} g`, card.carbG && `carbs ${card.carbG} g`, card.targetWeightGrams && `target weight ${card.targetWeightGrams / 1000} kg`].filter(Boolean).join(', ')}; ${state}]`;
     case 'exercise':
       return `[exercise card "${card.exercise.name}"; ${state}${card.exerciseId ? ` as ex:${card.exerciseId}` : ''}]`;
+    case 'foodEdit':
+    case 'entryEdit':
+    case 'profile':
+      return editCardText(card);
   }
 }
 

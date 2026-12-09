@@ -4352,3 +4352,29 @@ already included imports, so "2 Workouts" sat beside "0 Day streak". Explaining 
 honest without dropping the history.
 
 **Cost:** your own streak and the one friends see can differ; the explanation says so.
+
+---
+
+## 2026-12-09 · The coach does what the connector does, still only on the person's tap (LP-306)
+
+The owner found that Claude or ChatGPT, through the connector, could edit foods that the app's own
+coach said it could not touch. The coach now has a card for every personal connector write it
+lacked: changing or deleting one of their foods, correcting or deleting a logged meal, and the
+profile; and it reads fibre and the refs it needs (`get_day`, `search_foods`, `get_food`).
+
+- **Cards, not direct writes.** Spec 054's rule stands: the coach proposes, the person's tap
+  writes, through the module's own service. A card is one tap, so the coach is not slower than a
+  connector, and a wrong guess about which food or meal never changes the diary.
+- **Correcting a day re-logs, it never refreshes.** The snapshot rule (`docs/modules/nutrition.md`)
+  says a different food is a different meal: delete and log again. So the food card, when asked,
+  logs that day's meals again with the corrected food and then deletes the old ones, which is
+  exactly what the person would do by hand; `facts` is still never patched. Logged first, deleted
+  second, the progress kept on the card: a failure can leave a meal twice for a moment, never lose
+  one, and a retry finishes. Meals from a recipe, saved meal or cheat list are left alone, since
+  logging them again would drop their links.
+- **A bug found on the way:** `updateFood` ignored fibre, sugar, saturated fat and sodium unless
+  kcal or a macro came in the same request, and the connector's `update_food` had no fibre at all.
+  Both now take them alone.
+- **Not included:** the page tools (spec 041) stay with page assistants; the coach is about the
+  person's own diary and training.
+

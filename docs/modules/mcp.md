@@ -55,7 +55,7 @@ All under `/api/mcp`.
 | `update_meal` | Edit an existing entry's amount, slot, day, or note. |
 | `delete_meal` | Remove a meal entry. |
 | `create_food` | Add a food to the database. |
-| `update_food` | Edit a food's name, macros, or settings. |
+| `update_food` | Edit a food's name, macros (fibre, sugar, saturated fat and sodium included; any left out keep their values), or settings. Logged meals keep their numbers. |
 | `delete_food` | Delete or archive a food. |
 | `update_profile` | Change goals, activity level, or manual overrides. |
 | `log_weight` | Record a weigh-in. |

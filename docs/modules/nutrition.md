@@ -58,6 +58,10 @@ Consequences to keep in mind:
   history keeps its name.
 - `repeatMeal` and `logSavedMeal` take a **fresh** snapshot: those are new meals, so they get
   today's numbers, falling back to the old snapshot only if the food is gone.
+- The AI coach's food card (LP-306) can correct a day's meals of a food only the way a person
+  would: on their tap it logs each meal again (a fresh snapshot) and deletes the old one. Meals
+  from a recipe, a saved meal or the cheat list are left as logged. `updateFood` takes fibre,
+  sugar, saturated fat or sodium on their own (they were dropped unless a main number came too).
 
 Totals are never stored. Day, week, slot, queue and banked figures are all derived on read.
 

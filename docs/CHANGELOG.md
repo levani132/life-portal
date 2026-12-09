@@ -12,6 +12,12 @@ User-visible changes. Newest first.
   lines on a phone (LP-304).
 - A friend viewing your portal no longer sees imported workouts in this week's workouts and
   minutes or as your last workout, so it no longer says "3 Workouts" beside a "1 Day streak" (LP-303).
+- The AI coach can now change what you could change by hand, each as a card you tap to save: one
+  of your foods (any number, fibre included, its name, brand or serving, or delete it), a logged
+  meal (amount, meal or day, or delete it) and your profile (sex, height, birth date, activity,
+  goal). It sees fibre in your diary and foods. Meals you logged keep their numbers, so a food's
+  card can also log that day's meals of it again with the corrected numbers. Through Claude or
+  ChatGPT, changing a food's fibre, sugar, saturated fat or salt alone now saves too (LP-306).
 - On Free, Menu → AI this month and the coach's menu say "Coach credits come with Plus" instead of
   a "0 of 0, new on January 1" meter that read as if credits were coming (LP-299).
 - Signed out, an address the app has no screen for now says "This page does not exist" under the

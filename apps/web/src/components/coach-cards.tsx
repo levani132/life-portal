@@ -3,7 +3,19 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Check, Scale } from 'lucide-react';
-import type { AiChatMessage, AiExerciseCard, AiProgrammeCard, AiRecipeCard, AiTargetsCard, AiWeighInCard, PlanRuleInput } from '@life-portal/shared-types';
+import type {
+  AiChatMessage,
+  AiEntryEditCard,
+  AiExerciseCard,
+  AiFoodEditCard,
+  AiFoodFields,
+  AiProfileCard,
+  AiProgrammeCard,
+  AiRecipeCard,
+  AiTargetsCard,
+  AiWeighInCard,
+  PlanRuleInput,
+} from '@life-portal/shared-types';
 import { describePlanRule, mgToG } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
 import { revalidate } from '../lib/hooks';
@@ -13,7 +25,7 @@ import { todayLocal } from '../lib/local-day';
  * LP-122, LP-200: the coach's other cards: a programme, a recipe, a weigh-in, new targets and an
  * exercise of their own. Each saves only on the person's tap, like every card.
  */
-export type MoreCard = AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard;
+export type MoreCard = AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard | AiFoodEditCard | AiEntryEditCard | AiProfileCard;
 
 const SLOT_LABEL: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', uncategorized: 'Other' };
 const kg = (grams: number) => `${(Math.round(grams / 100) / 10).toLocaleString('en-GB')} kg`;
@@ -48,14 +60,28 @@ export function PlanRuleList({ rules }: { rules: PlanRuleInput[] }) {
   );
 }
 
-const LABEL: Record<MoreCard['kind'], string> = { programme: 'Programme', recipe: 'Recipe', weighIn: 'Weigh-in', targets: 'Your targets', exercise: 'New exercise' };
+const LABEL: Record<MoreCard['kind'], string> = {
+  programme: 'Programme',
+  recipe: 'Recipe',
+  weighIn: 'Weigh-in',
+  targets: 'Your targets',
+  exercise: 'New exercise',
+  foodEdit: 'Your food',
+  entryEdit: 'Logged meal',
+  profile: 'Your profile',
+};
 const SAVE: Record<MoreCard['kind'], [string, string]> = {
   programme: ['Save only', 'Saved to your programmes'],
   recipe: ['Save recipe', 'Saved to your recipes'],
   weighIn: ['Save weight', 'Weight saved'],
   targets: ['Use these targets', 'Your targets are changed'],
   exercise: ['Add exercise', 'Added to your exercises'],
+  foodEdit: ['Save changes', 'Food changed'],
+  entryEdit: ['Save', 'Meal corrected'],
+  profile: ['Save profile', 'Profile changed'],
 };
+/** The wording when the card deletes instead. */
+const REMOVE: [string, string] = ['Delete', 'Deleted'];
 /** What a saved card touched, refreshed after Save. */
 const TOUCHES: Record<MoreCard['kind'], string[]> = {
   programme: ['/programmes', '/training/plans', '/nutrition/meal-plans'],
@@ -63,6 +89,9 @@ const TOUCHES: Record<MoreCard['kind'], string[]> = {
   weighIn: ['/nutrition/weigh-ins', '/nutrition'],
   targets: ['/nutrition/profile', '/nutrition'],
   exercise: ['/training/exercises'],
+  foodEdit: ['/nutrition/foods', '/nutrition'],
+  entryEdit: ['/nutrition'],
+  profile: ['/nutrition/profile', '/nutrition'],
 };
 
 export function CoachMoreCard({ message, card, onChange }: { message: AiChatMessage; card: MoreCard; onChange: (next: AiChatMessage) => void }) {
@@ -104,6 +133,8 @@ export function CoachMoreCard({ message, card, onChange }: { message: AiChatMess
     })();
   };
   const programmeFollowable = card.kind === 'programme' && Boolean(card.mealPlan || card.mealPlanRef);
+  const removes = (card.kind === 'foodEdit' || card.kind === 'entryEdit') && card.remove === true;
+  const [saveLabel, savedLabel] = removes ? REMOVE : SAVE[card.kind];
   return (
     <div className={clsx('mt-2 w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-sm text-ink', card.status === 'dismissed' && 'opacity-60')}>
       <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">{LABEL[card.kind]}</p>
@@ -117,7 +148,7 @@ export function CoachMoreCard({ message, card, onChange }: { message: AiChatMess
             </button>
           )}
           <button type="button" className={programmeFollowable ? 'btn-ghost' : 'btn-primary'} disabled={pending} onClick={() => act('log')}>
-            {pending && !programmeFollowable ? 'Saving…' : SAVE[card.kind][0]}
+            {pending && !programmeFollowable ? 'Saving…' : saveLabel}
           </button>
           <button type="button" className="btn-ghost" disabled={pending} onClick={() => act('dismiss')}>
             Not now
@@ -127,21 +158,21 @@ export function CoachMoreCard({ message, card, onChange }: { message: AiChatMess
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <p className="flex items-center gap-1 text-xs font-medium text-ink-muted">
             <Check size={14} className="text-success" aria-hidden />
-            {started ? 'Saved, and its meal plan followed from today' : SAVE[card.kind][1]}
+            {started ? 'Saved, and its meal plan followed from today' : savedLabel}
           </p>
           {programmeFollowable && !started && (
             <button type="button" className="btn-ghost" disabled={pending} onClick={start}>
               Start it
             </button>
           )}
-          {(card.kind === 'programme' || card.kind === 'recipe' || card.kind === 'targets' || card.kind === 'weighIn') && (
+          {(card.kind === 'programme' || card.kind === 'recipe' || card.kind === 'targets' || card.kind === 'weighIn' || card.kind === 'foodEdit' || card.kind === 'entryEdit' || card.kind === 'profile') && (
             <Link href="/nutrition" className="btn-ghost">
               Open Food
             </Link>
           )}
         </div>
       ) : (
-        <p className="mt-2 text-xs font-medium text-ink-muted">Not saved</p>
+        <p className="mt-2 text-xs font-medium text-ink-muted">{removes ? 'Not deleted' : 'Not saved'}</p>
       )}
     </div>
   );
@@ -277,6 +308,12 @@ function Body({ card }: { card: MoreCard }) {
         </ul>
       );
     }
+    case 'foodEdit':
+      return <FoodEditBody card={card} />;
+    case 'entryEdit':
+      return <EntryEditBody card={card} />;
+    case 'profile':
+      return <ProfileBody card={card} />;
     case 'exercise':
       return (
         <>
@@ -298,4 +335,115 @@ function Body({ card }: { card: MoreCard }) {
         </>
       );
   }
+}
+
+/** Before → after, the old value struck through, as the targets card shows it. */
+function Change({ label, before, after }: { label: string; before?: string; after: string }) {
+  return (
+    <Row
+      left={label}
+      right={
+        <>
+          {before !== undefined && <span className="text-ink-faint line-through">{before}</span>} <span className="font-semibold text-ink">{after}</span>
+        </>
+      }
+    />
+  );
+}
+
+const FOOD_FIELDS: [keyof AiFoodFields, string][] = [
+  ['name', 'Name'],
+  ['brand', 'Brand'],
+  ['servingSize', 'Serving'],
+  ['energyKcal', 'Calories'],
+  ['proteinMg', 'Protein'],
+  ['carbMg', 'Carbs'],
+  ['fatMg', 'Fat'],
+  ['fibreMg', 'Fibre'],
+  ['sugarMg', 'Sugar'],
+  ['satFatMg', 'Saturated fat'],
+  ['sodiumMg', 'Salt'],
+];
+function foodValue(key: keyof AiFoodFields, value: string | number | undefined, unit: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (key === 'name' || key === 'brand') return String(value) || '—';
+  if (key === 'servingSize') return `${value} ${unit}`;
+  if (key === 'energyKcal') return `${value} kcal`;
+  // Salt is shown, sodium is stored: salt = sodium × 2.5.
+  if (key === 'sodiumMg') return `${mgToG((value as number) * 2.5, 2)} g`;
+  return `${mgToG(value as number, 1)} g`;
+}
+
+function FoodEditBody({ card }: { card: AiFoodEditCard }) {
+  if (card.remove) {
+    return (
+      <>
+        <p className="mt-1 font-semibold">Delete “{card.name}”</p>
+        <p className="mt-0.5 text-xs text-ink-muted">Meals you logged keep it. If you ever logged it, it is archived instead of deleted.</p>
+      </>
+    );
+  }
+  const rows = FOOD_FIELDS.filter(([key]) => card.changes[key] !== undefined);
+  const numbers = rows.some(([key]) => key !== 'name' && key !== 'brand' && key !== 'servingSize');
+  return (
+    <>
+      <p className="mt-1 font-semibold">{card.name}</p>
+      <ul className="mt-1.5 space-y-1">
+        {rows.map(([key, label]) => (
+          <Change key={key} label={numbers && key !== 'name' && key !== 'brand' && key !== 'servingSize' ? `${label} / 100 ${card.unit}` : label} before={foodValue(key, card.before[key], card.unit) ?? 'not set'} after={foodValue(key, card.changes[key], card.unit)!} />
+        ))}
+        {(card.relog || numbers) && (
+          <li className="pt-0.5 text-[11px] text-ink-faint">
+            {card.relog
+              ? `Also logs again your ${card.relog.entryIds.length === 1 ? 'meal' : `${card.relog.entryIds.length} meals`} of it ${dayText(card.relog.day)} with the new numbers.`
+              : 'Meals you already logged keep the numbers they were logged with.'}
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}
+
+function EntryEditBody({ card }: { card: AiEntryEditCard }) {
+  const slot = (value: string) => SLOT_LABEL[value] ?? value;
+  return (
+    <>
+      <p className="mt-1 font-semibold">{card.remove ? `Delete ${card.name}` : card.name}</p>
+      <p className="tabular mt-0.5 text-xs text-ink-muted">
+        {card.amount} {card.unit} · {card.energyKcal} kcal · {slot(card.slot)}, {dayText(card.day)}
+      </p>
+      {!card.remove && (
+        <ul className="mt-1.5 space-y-1">
+          {card.changes.amount !== undefined && <Change label="Amount" before={`${card.amount} ${card.unit}`} after={`${card.changes.amount} ${card.unit}`} />}
+          {card.changes.slot !== undefined && <Change label="Meal" before={slot(card.slot)} after={slot(card.changes.slot)} />}
+          {card.changes.day !== undefined && <Change label="Day" before={dayText(card.day)} after={dayText(card.changes.day)} />}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const PROFILE_FIELDS: [keyof AiProfileCard['changes'], string][] = [
+  ['sex', 'Sex'],
+  ['heightCm', 'Height'],
+  ['birthDate', 'Born'],
+  ['activityLevel', 'Activity'],
+  ['goal', 'Goal'],
+];
+function profileValue(key: keyof AiProfileCard['changes'], value: string | number | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  if (key === 'heightCm') return `${value} cm`;
+  if (key === 'birthDate') return new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return words(String(value));
+}
+
+function ProfileBody({ card }: { card: AiProfileCard }) {
+  return (
+    <ul className="mt-1.5 space-y-1">
+      {PROFILE_FIELDS.filter(([key]) => card.changes[key] !== undefined).map(([key, label]) => (
+        <Change key={key} label={label} before={profileValue(key, card.before[key]) ?? 'not set'} after={profileValue(key, card.changes[key])!} />
+      ))}
+      <li className="pt-0.5 text-[11px] text-ink-faint">Your targets are worked out again from your profile.</li>
+    </ul>
+  );
 }

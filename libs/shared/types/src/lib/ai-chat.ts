@@ -173,9 +173,92 @@ export interface AiExerciseCard {
   exerciseId?: Id;
 }
 
-export type AiCard = AiLogCard | AiFoodCard | AiTrainingPlanCard | AiMealPlanCard | AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard;
+/** LP-306: a food's name, brand, serving and numbers per 100 g or ml, as a food card compares them. */
+export interface AiFoodFields {
+  name?: string;
+  brand?: string;
+  servingSize?: number;
+  energyKcal?: number;
+  proteinMg?: number;
+  carbMg?: number;
+  fatMg?: number;
+  fibreMg?: number;
+  sugarMg?: number;
+  satFatMg?: number;
+  sodiumMg?: number;
+}
+
+/**
+ * LP-306: a change to one of the person's own foods, or its removal (archived when it was logged).
+ * Logged meals keep the numbers they were logged with; `relog` lists that day's meals of this food
+ * to log again with the corrected numbers (each deleted and logged again, as by hand).
+ */
+export interface AiFoodEditCard {
+  id: string;
+  kind: 'foodEdit';
+  foodId: Id;
+  name: string;
+  unit: 'g' | 'ml';
+  remove?: true;
+  /** Only the fields that change. */
+  changes: AiFoodFields;
+  /** The same fields as they are now. */
+  before: AiFoodFields;
+  relog?: { day: IsoDate; entryIds: Id[] };
+  /** Filled while saving: each re-logged meal's new id, so a retry never logs one twice. */
+  relogged?: Record<string, Id>;
+  status: 'proposed' | 'logged' | 'dismissed';
+}
+
+/** LP-306: a correction to a logged meal (amount, meal or day), or deleting it. Its numbers stay as logged. */
+export interface AiEntryEditCard {
+  id: string;
+  kind: 'entryEdit';
+  entryId: Id;
+  name: string;
+  unit: 'g' | 'ml';
+  day: IsoDate;
+  slot: MealSlot;
+  amount: number;
+  energyKcal: number;
+  remove?: true;
+  changes: { day?: IsoDate; slot?: MealSlot; amount?: number };
+  status: 'proposed' | 'logged' | 'dismissed';
+}
+
+/** LP-306: the profile the targets are worked out from. */
+export interface AiProfileFields {
+  sex?: string;
+  heightCm?: number;
+  birthDate?: IsoDate;
+  activityLevel?: string;
+  goal?: string;
+}
+
+/** LP-306: a change to that profile, each field beside what it is now. */
+export interface AiProfileCard {
+  id: string;
+  kind: 'profile';
+  changes: AiProfileFields;
+  before: AiProfileFields;
+  status: 'proposed' | 'logged' | 'dismissed';
+}
+
+export type AiCard =
+  | AiLogCard
+  | AiFoodCard
+  | AiTrainingPlanCard
+  | AiMealPlanCard
+  | AiProgrammeCard
+  | AiRecipeCard
+  | AiWeighInCard
+  | AiTargetsCard
+  | AiExerciseCard
+  | AiFoodEditCard
+  | AiEntryEditCard
+  | AiProfileCard;
 /** The cards kept as one `payload` in a message row (every field but id, kind and status). */
-export const AI_PAYLOAD_CARD_KINDS = ['programme', 'recipe', 'weighIn', 'targets', 'exercise'] as const;
+export const AI_PAYLOAD_CARD_KINDS = ['programme', 'recipe', 'weighIn', 'targets', 'exercise', 'foodEdit', 'entryEdit', 'profile'] as const;
 
 export interface AiChatMessage {
   id: Id;
