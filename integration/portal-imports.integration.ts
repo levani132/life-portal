@@ -1,7 +1,8 @@
 /**
  * LP-303: a portal's Training (the widget and the portal's copy of Home's card) leaves workouts
  * imported from another app out of this week's count, minutes and last workout, as it does the
- * streak. The owner's own summary still counts them (LP-291).
+ * streak, and never lists them among recent workouts (LP-307). The owner's own summary still
+ * counts them (LP-291).
  */
 import { randomUUID } from 'node:crypto';
 import type { PublicPortal, SharedWidget, TrainingSummary } from '@life-portal/shared-types';
@@ -48,6 +49,8 @@ describe('imported workouts on a portal (LP-303)', () => {
     expect(onlyImport?.training?.workouts?.summary.workoutsThisWeek).toBe(0);
     expect(onlyImport?.training?.workouts?.summary.daysSinceLast).toBeUndefined();
     expect(onlyImport?.card?.stats[0]).toMatchObject({ label: 'Workouts', value: '0' });
+    // LP-307: nor is it listed among recent workouts.
+    expect(onlyImport?.training?.workouts?.recent).toEqual([]);
     // The owner's own summary still counts it.
     const ownBefore = (await api.call<TrainingSummary>(ana, 'GET', `/training/summary?today=${today}`)).body;
     expect(ownBefore.workoutsThisWeek).toBe(1);
@@ -63,6 +66,8 @@ describe('imported workouts on a portal (LP-303)', () => {
     expect(both?.training?.workouts?.minutesThisWeek).toBeLessThan(5);
     expect(both?.training?.workouts?.summary).toMatchObject({ workoutsThisWeek: 1, daysSinceLast: 0 });
     expect(both?.card?.stats.slice(0, 2).map((s) => s.value)).toEqual(['1', '1']);
+    expect(both?.training?.workouts?.recent).toHaveLength(1);
+    expect(both?.training?.workouts?.recent[0]).not.toHaveProperty('importedFrom');
     const own = (await api.call<TrainingSummary>(ana, 'GET', `/training/summary?today=${today}`)).body;
     expect(own.workoutsThisWeek).toBe(2);
   });

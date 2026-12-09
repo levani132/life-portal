@@ -4,6 +4,10 @@ User-visible changes. Newest first.
 
 ## 2026-12-09: Fixes
 
+- A portal's Training no longer lists workouts imported from another app among recent workouts,
+  so a visitor no longer sees two workouts today under "1 workout this week" (LP-307).
+- Menu → AI this month shows the year when Plus ends in another year ("until 31 December 2027"),
+  so a yearly plan no longer reads as ending this month (LP-305).
 - Training's top card says "1d ago" for a workout yesterday, instead of breaking "Yesterday" over two
   lines on a phone (LP-304).
 - A friend viewing your portal no longer sees imported workouts in this week's workouts and

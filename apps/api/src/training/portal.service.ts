@@ -101,10 +101,11 @@ export class TrainingPortalService {
         days: portalTrainingWeek(today, timed),
         // As History lists them: finished only, no ids (nothing on a portal opens a workout yet),
         // and never the workout's photo (LP-116): that is the person's own, shared only by posting.
+        // Never a workout imported from another app either (LP-307, spec 060 FR-007).
         recent: history.sessions
-          .filter((row) => row.status === 'finished')
+          .filter((row) => row.status === 'finished' && !row.importedFrom)
           .slice(0, RECENT_WORKOUTS)
-          .map(({ id: _id, startedAt: _start, endedAt: _end, photo: _photo, ...row }) => row),
+          .map(({ id: _id, startedAt: _start, endedAt: _end, photo: _photo, importedFrom: _from, ...row }) => row),
         summary: {
           workoutsThisWeek: week.workoutsThisWeek,
           secondsThisWeek: week.secondsThisWeek,
