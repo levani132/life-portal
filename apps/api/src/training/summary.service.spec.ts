@@ -48,14 +48,26 @@ function fixture() {
     if (!open) await service.finish(ME, session.id, 'now', at(day, 18, 30));
     return session.id;
   };
-  return { summary, workout, profileRows, plans };
+  return { summary, workout, profileRows, plans, sessions };
 }
 
 describe('TrainingSummaryService (spec 020 US4)', () => {
   it('is empty for someone who has never trained', async () => {
     const f = fixture();
-    expect(await f.summary.summary(ME, TODAY)).toEqual({ workoutsThisWeek: 0, secondsThisWeek: 0, weightUnit: 'kg', streak: { weeks: 0, days: 0 } });
+    expect(await f.summary.summary(ME, TODAY)).toEqual({ workoutsThisWeek: 0, secondsThisWeek: 0, weightUnit: 'kg', streak: { weeks: 0, days: 0, imported: { weeks: 0, days: 0 }, withoutImports: { weeks: 0, days: 0 } } });
     expect(f.profileRows.docs).toHaveLength(0); // reading the unit creates no profile
+  });
+
+  it('counts imported workouts in the streak and says how much of it they are (LP-291)', async () => {
+    const f = fixture();
+    await f.workout('2026-11-10', [60_000]);
+    const old = await f.workout('2026-11-04', [60_000]);
+    // An import from a previous app: the week of 2 Nov had nothing logged here.
+    const row = f.sessions.docs.find((doc) => String(doc._id) === old);
+    if (row) row.imported = { source: 'liftoff' };
+    const { streak, workoutsThisWeek } = await f.summary.summary(ME, TODAY);
+    expect(workoutsThisWeek).toBe(1);
+    expect(streak).toEqual({ weeks: 2, days: 2, imported: { weeks: 1, days: 1 }, withoutImports: { weeks: 1, days: 1 } });
   });
 
   it('names the plan’s next workout for Play, only while nothing is open (issue #7)', async () => {

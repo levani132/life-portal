@@ -2,13 +2,14 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { Measure, RecordEntry, TrainingSummary } from '@life-portal/shared-types';
+import type { TrainingStreakWithImports } from '@life-portal/shared-domain';
 import {
   RECENT_RECORD_DAYS,
   addDays,
   mergeExternalWorkouts,
   recordEntryFor,
   sessionDurationSeconds,
-  trainingStreak,
+  trainingStreakWithImports,
   weekSummary,
   weekdayOf,
 } from '@life-portal/shared-domain';
@@ -16,7 +17,7 @@ import { ExternalWorkoutRow } from './external-workouts';
 import { PlansService } from './plans.service';
 import { TrainingProfileService } from './profile.service';
 import { ProgressService } from './progress.service';
-import { NOT_IMPORTED, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
+import { WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
 
 type SessionRow = WorkoutSession & { _id: unknown };
 type ExerciseRow = WorkoutExercise & { _id: unknown };
@@ -45,16 +46,18 @@ export class TrainingSummaryService {
   ) {}
 
   /**
-   * LP-273: the training streak (`trainingStreak`): finished workouts of the last two years, never
-   * imported ones, and other apps' workouts (LP-153). The same figure the portal shows.
+   * The training streak (LP-273, `trainingStreak`): finished workouts of the last two years and
+   * other apps' workouts (LP-153). LP-291 (owner, 2026-12-09): the person's own streak, with workouts imported from a previous app
+   * counted too and the part they make up said apart (`trainingStreakWithImports`).
    */
-  async streak(userId: string, today: string): Promise<{ weeks: number; days: number }> {
+  async ownStreak(userId: string, today: string): Promise<TrainingStreakWithImports> {
     const since = addDays(today, -STREAK_DAYS);
     const [ours, theirs] = await Promise.all([
-      this.sessions.find({ userId, status: 'finished', day: { $gte: since, $lte: today }, ...NOT_IMPORTED }).select('day').lean<{ day: string }[]>(),
+      this.sessions.find({ userId, status: 'finished', day: { $gte: since, $lte: today } }).select('day imported').lean<{ day: string; imported?: unknown }[]>(),
       this.external ? this.external.find({ userId, day: { $gte: since, $lte: today } }).select('day').lean<{ day: string }[]>() : [],
     ]);
-    return trainingStreak([...ours, ...theirs].map((row) => row.day), today);
+    const here = [...ours.filter((row) => !row.imported), ...theirs].map((row) => row.day);
+    return trainingStreakWithImports(here, ours.filter((row) => row.imported).map((row) => row.day), today);
   }
 
   /** LP-153: other apps' workouts this week that are not one of ours (merged ones count as ours). */
@@ -120,7 +123,7 @@ export class TrainingSummaryService {
       this.recentRecords(userId, exerciseRows, since, today),
       open ? undefined : this.plans?.nextUp(userId, today),
     ]);
-    const [other, streak] = await Promise.all([this.otherThisWeek(userId, today, recent), this.streak(userId, today)]);
+    const [other, streak] = await Promise.all([this.otherThisWeek(userId, today, recent), this.ownStreak(userId, today)]);
     return {
       ...weekSummary({ sessions, records, today }),
       ...(other ? { otherWorkoutsThisWeek: other } : {}),

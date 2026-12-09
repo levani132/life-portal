@@ -4,6 +4,10 @@ User-visible changes. Newest first.
 
 ## 2026-12-09: Fixes
 
+- Workouts imported from another app now count toward your training streak, so Home's Training
+  card no longer shows "2 Workouts" beside "0 Day streak". Tap the streak on Training to see how
+  many of its days and weeks were with this app and how many came from your previous app. Friends
+  still see only the part logged here (LP-291).
 - Copying a shared plan that has one workout now opens "Copy this plan", saying its workout goes
   into a plan of yours or a new one, instead of "Copy this workout" (LP-296).
 - Growth's subscription chart draws Renewals in grey, so it no longer matches Free weeks' blue in

@@ -4337,3 +4337,18 @@ before, so a missing name only means finding them by the name they applied with.
 
 **Cost:** a creator who will not use Trybe has no way to be paid; fallbacks (free Plus only,
 direct payouts) are not built.
+
+---
+
+## 2026-12-09 · Imported workouts count in your own streak (LP-291)
+
+Your own training streak (Home's card, Training's hero, the phone widgets) counts workouts imported
+from a previous app; tapping it on Training says how many days and weeks came from this app and how
+many from the previous one. What other people see (a portal and its copy of the card) still leaves
+imports out, and levels, ranks, badges and challenges still never count them.
+
+**Why:** the owner wants a streak brought over from another app to carry on, and the week's count
+already included imports, so "2 Workouts" sat beside "0 Day streak". Explaining the split keeps it
+honest without dropping the history.
+
+**Cost:** your own streak and the one friends see can differ; the explanation says so.
