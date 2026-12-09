@@ -290,7 +290,10 @@ person's Training screens show them and nothing of anyone else's.
   coach), at most 12, and Save logs each again (`createEntry`, a fresh snapshot, same day, slot,
   amount, note and plan line) and then deletes the old one, keeping `relogged.<old id>` on the card
   so a retry only finishes the delete. `propose_meal_change` (`entryEdit`: amount, slot or day,
-  through `updateEntry`, which never re-prices; or `remove`), and `propose_profile` (`profile`:
+  through `updateEntry`, which never re-prices; or `remove`; LP-308: Save follows the
+  conversation's `relogged.<old id>` to the meal a food card logged again in its place, keeps the
+  new `entryId` on the card, says "This meal is no longer in your diary" without an id when the
+  meal is gone, and counts deleting one already gone as done), and `propose_profile` (`profile`:
   sex, height, birth date, activity level, goal, through `updateProfile`). World foods cannot be
   changed. The connector's `update_food` also takes fibre, sugar, saturated fat and sodium.
 - **Weekly look-back** (LP-123, Plus and its free week): every Monday between 8 and 12 in the

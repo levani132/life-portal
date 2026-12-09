@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-09: Fixes
 
+- A meal correction from the AI coach now saves after you saved its food change first: it applies
+  to the meal that change logged again, instead of failing with "Entry … not found" (LP-308).
 - The AI coach answers again on Claude models. Since this morning's food and profile cards every
   message failed with "Anthropic answered 400", because the coach had one tool more than Anthropic
   accepts in strict form (LP-309).

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { NotFoundException } from '@nestjs/common';
 import {
   ACTIVITY_LEVELS,
   MEAL_SLOTS,
@@ -312,8 +313,16 @@ export class CoachEdits {
   /**
    * The person tapped Save. `keep` records progress on the card, so a retry after a failure
    * never logs a meal twice (a meal already deleted counts as deleted).
+   *
+   * `successor` (LP-308) names the meal a food card logged again in place of one it deleted, so a
+   * correction card for the old meal is applied to the new one whichever card is saved first.
    */
-  async save(userId: string, card: AiFoodEditCard | AiEntryEditCard | AiProfileCard, keep: (patch: Record<string, string>) => Promise<void>): Promise<Record<string, string>> {
+  async save(
+    userId: string,
+    card: AiFoodEditCard | AiEntryEditCard | AiProfileCard,
+    keep: (patch: Record<string, string>) => Promise<void>,
+    successor: (entryId: string) => Promise<string | undefined> = async () => undefined,
+  ): Promise<Record<string, string>> {
     switch (card.kind) {
       case 'foodEdit': {
         if (card.remove) {
@@ -353,14 +362,31 @@ export class CoachEdits {
         }
         return {};
       }
-      case 'entryEdit':
-        if (card.remove) await this.nutrition.removeEntry(userId, card.entryId);
-        else await this.nutrition.updateEntry(userId, card.entryId, card.changes);
-        return {};
+      case 'entryEdit': {
+        const entryId = await this.currentEntry(userId, card.entryId, successor);
+        if (!entryId) {
+          // Deleting a meal already gone counts as done (spec 030).
+          if (card.remove) return {};
+          throw new NotFoundException('This meal is no longer in your diary. Ask the coach again.');
+        }
+        if (card.remove) await this.nutrition.removeEntry(userId, entryId);
+        else await this.nutrition.updateEntry(userId, entryId, card.changes);
+        return entryId === card.entryId ? {} : { entryId };
+      }
       case 'profile':
         await this.nutrition.updateProfile(userId, card.changes as UpdateProfileDto);
         return {};
     }
+  }
+
+  /** LP-308: the meal as it is now, following food cards that logged it again (a few steps at most). */
+  private async currentEntry(userId: string, entryId: string, successor: (entryId: string) => Promise<string | undefined>): Promise<string | undefined> {
+    let id: string | undefined = entryId;
+    for (let step = 0; id && step < 5; step++) {
+      if (await this.nutrition.getEntry(userId, id)) return id;
+      id = await successor(id);
+    }
+    return undefined;
   }
 }
 

@@ -771,7 +771,15 @@ export class AiChatService implements OnModuleInit {
     try {
       const full = { id: card.id, kind: card.kind, status: 'proposed', ...card.payload } as PayloadCard;
       const today = full.kind === 'weighIn' ? full.day : new Date().toISOString().slice(0, 10);
-      await keep(await this.cardTools.save(userId, today, full, keep));
+      // LP-308: a food card in this conversation may have logged this meal again under a new id.
+      const successor = async (entryId: string) => {
+        if (!/^[0-9a-f]{24}$/.test(entryId)) return undefined;
+        const field = `cards.payload.relogged.${entryId}`;
+        const row = await this.messages.findOne({ userId, [field]: { $exists: true } }, { cards: 1 }).lean();
+        const id = row?.cards?.map((each) => (each.payload as { relogged?: Record<string, string> } | undefined)?.relogged?.[entryId]).find(Boolean);
+        return typeof id === 'string' ? id : undefined;
+      };
+      await keep(await this.cardTools.save(userId, today, full, keep, successor));
     } catch (error) {
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.status': 'proposed' } });
       throw error;
