@@ -87,7 +87,7 @@ NCMEC, the Canadian Centre (Cybertip.ca) and industry hash sharing (all four sou
   so the unclaimed-upload sweep keeps them as evidence, and `found()` records it (`where:
   'message'`, with the chat's id), suspends the account and tells the reviewer. PhotoDNA not
   answering refuses the send (503 `PHOTO_CHECK_DOWN`); the app keeps the message to retry.
-- **Not yet**: NCMEC's reporting API (LP-269, needs the ESP account) would replace the manual report.
+- **Not yet**: NCMEC's reporting API (LP-269; the ESP account was registered on 2026-12-09, API access still to request) would replace the manual report.
 
 ### What it does not catch
 

@@ -42,7 +42,10 @@ warned before the authorities act.
 
 ## 4. Report it, the same day
 
-1. **NCMEC CyberTipline** (report.cybertip.org). It takes reports from services anywhere and
+1. **NCMEC CyberTipline**, through the registered service's secure reporting form
+   (report.cybertip.org/cybertip/login; registered 2026-12-09). The login is in the
+   password-protected document NCMEC emailed to the owner: it stays with the owner, never in the
+   repository, a chat or the board. NCMEC takes reports from services anywhere and
    passes them to the police of the country concerned. Give what step 2 recorded and the account's
    email, and upload the file as the form asks: open it from the queue item, save it only to
    upload it, and delete it from the device (and its trash) as soon as the report is sent. Keep
