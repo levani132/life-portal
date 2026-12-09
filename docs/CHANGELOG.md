@@ -13,6 +13,8 @@ User-visible changes. Newest first.
   on a desktop (LP-298).
 - Messages, acting as a page with no conversations yet, says that people's messages to the page
   show up there, instead of asking it to add a friend and find people (LP-300).
+- While a screen slides in or out, the tab bar stays a solid capsule instead of turning
+  see-through, so the sliding page's text no longer runs across its icons (LP-301).
 
 ## 2026-12-08: Fixes
 

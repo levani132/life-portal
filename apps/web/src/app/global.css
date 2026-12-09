@@ -1406,6 +1406,11 @@ html[data-sliding] [data-screen]:not(:has([data-kb-frame])) {
 html[data-sliding] .portal-tabbar {
   view-transition-name: portal-tabbar;
 }
+/* LP-301: in its own picture the bar's glass has nothing to blur, so the sliding screens' text
+   would run crisp across its icons. For the slide the capsule is a dense surface instead. */
+html[data-sliding] .portal-tabbar .glass-bar {
+  background-color: rgb(var(--surface-raised) / 0.94);
+}
 ::view-transition-group(portal-tabbar) {
   z-index: 3;
 }
