@@ -33,10 +33,31 @@ const ATTRIBUTION =
   'Source: Open Food Facts, licensed under the Open Database License (ODbL). Check the numbers ' +
   'against the packet — this is crowd-sourced data.';
 
+/**
+ * LP-302: names in other languages, read when `product_name` is empty. Products added on a
+ * country site (ge.openfoodfacts.org) are often named only in that country's language, and
+ * a product without a name used to be dropped: the scan said nothing was found.
+ */
+const NAME_FIELDS = [
+  'product_name',
+  'product_name_en',
+  'product_name_ka',
+  'product_name_ru',
+  'product_name_uk',
+  'product_name_tr',
+  'product_name_de',
+  'product_name_fr',
+  'product_name_es',
+  'product_name_it',
+  'generic_name',
+  'generic_name_en',
+  'abbreviated_product_name',
+] as const;
+
 /** The fields worth asking for. Fetching the whole product document is wasteful. */
 const FIELDS = [
   'code',
-  'product_name',
+  ...NAME_FIELDS,
   'brands',
   'serving_quantity',
   'serving_quantity_unit',
@@ -55,7 +76,8 @@ interface OffNutriments {
 interface OffProduct {
   code?: string | number;
   _id?: string;
-  product_name?: string;
+  product_name?: unknown;
+  [name: string]: unknown;
   /**
    * A string of comma-separated brands from the legacy endpoint, an **array** from
    * Search-a-licious. Assuming the string form crashed a live search — crowd-sourced data from
@@ -223,7 +245,16 @@ export class OpenFoodFactsProvider {
    */
   private toResult(product: OffProduct): FoodLookupResult | undefined {
     const code = product.code ?? product._id;
-    const name = typeof product.product_name === 'string' ? product.product_name.trim() : '';
+    const brandName = Array.isArray(product.brands)
+      ? product.brands.find((entry) => typeof entry === 'string' && entry.trim())?.trim()
+      : typeof product.brands === 'string'
+        ? product.brands.split(',')[0]?.trim()
+        : undefined;
+    // LP-261: Open Food Facts sometimes answers with its own tags ("xx:galicia").
+    const clean = cleanBrand(brandName);
+    // LP-302: a product named only in another language, or only by its brand, is still that
+    // product; the form shows the name and the person can change it.
+    const name = productName(product) || clean || '';
     if (code == null || code === '' || !name) return undefined;
 
     const nutriments = product.nutriments ?? {};
@@ -258,13 +289,6 @@ export class OpenFoodFactsProvider {
       unit,
       attribution: `${ATTRIBUTION} ${PRODUCT_BASE}/product/${code}`,
     };
-    const brand = Array.isArray(product.brands)
-      ? product.brands.find((entry) => typeof entry === 'string' && entry.trim())?.trim()
-      : typeof product.brands === 'string'
-        ? product.brands.split(',')[0]?.trim()
-        : undefined;
-    // LP-261: Open Food Facts sometimes answers with its own tags ("xx:galicia").
-    const clean = cleanBrand(brand);
     if (clean) result.brand = clean;
     if (servingSize != null) result.servingSize = servingSize;
     if (energy != null) result.energyKcalPer100 = Math.round(energy);
@@ -290,4 +314,26 @@ export class OpenFoodFactsProvider {
     if (image) result.imageUrl = image;
     return result;
   }
+}
+
+/** The first name the product has: its main one, then each language, then its generic name. */
+function productName(product: OffProduct): string {
+  for (const field of NAME_FIELDS) {
+    const text = nameText((product as Record<string, unknown>)[field]);
+    if (text) return text;
+  }
+  return '';
+}
+
+/** Search-a-licious may answer a name as `{ en: '…', ka: '…' }` instead of a string. */
+function nameText(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const byLanguage = value as Record<string, unknown>;
+    for (const key of ['main', 'en', ...Object.keys(byLanguage)]) {
+      const text = byLanguage[key];
+      if (typeof text === 'string' && text.trim()) return text.trim();
+    }
+  }
+  return '';
 }

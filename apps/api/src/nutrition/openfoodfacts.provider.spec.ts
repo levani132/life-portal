@@ -33,4 +33,22 @@ describe('OpenFoodFactsProvider.byBarcode', () => {
     const result = await provider().byBarcode('5701234567890');
     expect(result).toMatchObject({ available: true, result: { name: 'Skyr', brand: 'Arla', energyKcalPer100: 63, proteinMgPer100: 11000 } });
   });
+
+  it('finds a product named only in Georgian (LP-302)', async () => {
+    answer(200, { status: 1, product: { code: '4860100000000', product_name: '', product_name_ka: 'ჩიფსი კლასიკური', brands: 'Frixx', nutriments: { 'energy-kcal_100g': 516, fat_100g: 32 } } });
+    const result = await provider().byBarcode('4860100000000');
+    expect(result).toMatchObject({ available: true, result: { name: 'ჩიფსი კლასიკური', brand: 'Frixx', energyKcalPer100: 516, fatMgPer100: 32000 } });
+  });
+
+  it('falls back to the brand when the product has no name at all (LP-302)', async () => {
+    answer(200, { status: 1, product: { code: '4860100000001', brands: 'Frixx', nutriments: { 'energy-kcal_100g': 516 } } });
+    const result = await provider().byBarcode('4860100000001');
+    expect(result).toMatchObject({ available: true, result: { name: 'Frixx', brand: 'Frixx' } });
+  });
+
+  it('reads a name given per language as an object', async () => {
+    answer(200, { status: 1, product: { code: '4860100000002', product_name: { ka: 'ჩიფსი' }, nutriments: { 'energy-kcal_100g': 516 } } });
+    const result = await provider().byBarcode('4860100000002');
+    expect(result.result?.name).toBe('ჩიფსი');
+  });
 });
