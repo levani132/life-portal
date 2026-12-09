@@ -128,7 +128,8 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
     refreshInterval: live ? LIVE_SAFETY_MS : INBOX_MS,
   });
   // Spec 040: a page has followers, not friends, so there is nobody to offer.
-  const friends = useSocialApi<{ people: SocialPerson[] }>(actingPageId() ? null : FRIENDS_KEY);
+  const asPage = !!actingPageId();
+  const friends = useSocialApi<{ people: SocialPerson[] }>(asPage ? null : FRIENDS_KEY);
   const hasFriends = !!friends.data?.people.length;
   // Spec 057: group chats, where the groups switch is on.
   const portal = useApi<PortalState>('/portal');
@@ -144,7 +145,8 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
       {/* The friends row sits on the picture itself; the list starts the glass (owner, 2026-12-02). */}
       <FriendBalloons
         people={friends.data?.people}
-        loading={!friends.data && !friends.error}
+        // LP-295: a page never fetches friends, so "no data yet" must not read as loading.
+        loading={!asPage && !friends.data && !friends.error}
         onNewGroup={groupsOn && hasFriends ? () => setNewGroup(true) : undefined}
       />
       <div className="wallpaper-glass">
