@@ -158,7 +158,11 @@ function ExploreTile({ post, index }: { post: FoodPost; index: number }) {
   const href = `/posts/${post.id}`;
   const picture = post.media[0];
   const name = post.title || post.contentLabel || post.items[0]?.name || '';
-  const shell = 'mb-1.5 block break-inside-avoid overflow-hidden rounded-xl press';
+  // LP-310: `relative` on every tile, not just the photo ones. Over the wallpaper (a `fixed` layer
+  // at z-index -30 on <body>) iOS's WebKit sometimes stopped drawing the tiles that were plain
+  // boxes in the flow: on the Search tab only their avatars were left. A positioned tile is drawn
+  // as its own layer, like the photo tiles, which never vanished.
+  const shell = 'relative mb-1.5 block break-inside-avoid overflow-hidden rounded-xl press';
 
   if (picture) {
     const src = picture.kind === 'video' ? picture.posterUrl : picture.url;
@@ -166,7 +170,7 @@ function ExploreTile({ post, index }: { post: FoodPost; index: number }) {
     const ratio = Math.min(1.25, Math.max(1, picture.height / Math.max(1, picture.width)));
     const label = post.recipe ? 'Recipe' : post.kind ? FOOD[post.kind].label : post.training ? TRAINING_LABEL[post.training.kind] : '';
     return (
-      <Link href={href} className={`${shell} relative bg-ink/10`} style={{ aspectRatio: `1 / ${ratio}` }} aria-label={name || `Post by ${post.author.displayName}`}>
+      <Link href={href} className={`${shell} bg-ink/10`} style={{ aspectRatio: `1 / ${ratio}` }} aria-label={name || `Post by ${post.author.displayName}`}>
         {src && <img src={src} alt="" loading={index < 6 ? 'eager' : 'lazy'} decoding="async" className="h-full w-full object-cover" />}
         {(picture.kind === 'video' || post.media.length > 1) && (
           <span className="absolute right-1.5 top-1.5 flex gap-1 rounded-full bg-surface/70 p-1 text-ink backdrop-blur-sm">
