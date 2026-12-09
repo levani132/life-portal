@@ -117,11 +117,12 @@ export class TrainingPortalService {
     }
     if (profile.shareRecords) {
       const since = addDays(today, -(RECORD_DAYS - 1));
-      const recent = await this.sessions.find({ userId, day: { $gte: since, $lte: today } }).select('_id').lean();
+      // Never a record set in a workout imported from another app (LP-311, spec 060 FR-007).
+      const recent = await this.sessions.find({ userId, day: { $gte: since, $lte: today }, ...NOT_IMPORTED }).select('_id').lean();
       const exercises = recent.length
         ? await this.workoutExercises.find({ userId, sessionId: { $in: recent.map((row) => String(row._id)) } }).select('exerciseId snapshot').lean()
         : [];
-      const records = await this.summary.recentRecords(userId, exercises as never, since, today);
+      const records = await this.summary.recentRecords(userId, exercises as never, since, today, new Set(recent.map((row) => String(row._id))));
       const seen = new Set<string>();
       out.records = records
         // Never a record that rests on a weigh-in: that would show body weight.

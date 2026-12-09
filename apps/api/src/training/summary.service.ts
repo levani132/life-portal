@@ -126,7 +126,7 @@ export class TrainingSummaryService {
     });
     // With a workout open, Play resumes it, so the plan's next workout is not needed.
     const [records, nextPlanWorkout] = await Promise.all([
-      this.recentRecords(userId, exerciseRows, since, today),
+      this.recentRecords(userId, exerciseRows, since, today, options.withoutImports ? new Set(recent.map((row) => String(row._id))) : undefined),
       open ? undefined : this.plans?.nextUp(userId, today),
     ]);
     const [other, streak] = await Promise.all([this.otherThisWeek(userId, today, recent), this.ownStreak(userId, today)]);
@@ -141,13 +141,16 @@ export class TrainingSummaryService {
 
   /**
    * Records **set** (marked) in the window, for exercises done in it. Only those exercises' full
-   * histories are loaded, because a mark depends on every earlier set.
+   * histories are loaded, because a mark depends on every earlier set. With `onlySessions`, only
+   * sets logged in those sessions are reported (LP-311: a portal never shows a record set in a
+   * workout imported from another app, though the import still counts as earlier history).
    */
   async recentRecords(
     userId: string,
     exerciseRows: ExerciseRow[],
     since: string,
     today: string,
+    onlySessions?: ReadonlySet<string>,
   ): Promise<(RecordEntry & { exerciseName: string })[]> {
     const wanted = new Map<string, { exerciseId: string; measure: Measure; name: string }>();
     for (const row of exerciseRows) {
@@ -165,6 +168,7 @@ export class TrainingSummaryService {
       if (!progress) continue;
       for (const set of progress.sets) {
         if (set.day < since || set.day > today) continue;
+        if (onlySessions && !onlySessions.has(set.sessionId)) continue;
         const entries = (progress.marks.get(set.id) ?? []).flatMap((kind) => {
           const entry = recordEntryFor(kind, progress.measure, set);
           return entry ? [{ ...entry, exerciseName: item.name }] : [];

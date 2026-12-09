@@ -1287,7 +1287,9 @@ and Hevy exports; the file is read on the device by `parseWorkoutFile()` and nev
 - **Never compared** (`NOT_IMPORTED`): levels, ranks, badges (`finishedDays`), challenges and the
   portal (`TrainingPortalService`, and the portal's Training card: this week's workouts and
   minutes and the last workout come from `summary(…, { withoutImports: true })`, LP-303; its recent
-  workouts leave imported ones out and never carry `importedFrom`, LP-307), usage counts; an imported workout cannot be posted. Your own
+  workouts leave imported ones out and never carry `importedFrom`, LP-307; its records and latest
+  record are only sets logged in the app's own workouts, though an imported set still counts as
+  earlier history to beat, LP-311), usage counts; an imported workout cannot be posted. Your own
   streak counts it, said apart (LP-291, above). History,
   records and charts include it, marked `importedFrom`.
 - Tests: `integration/workout-import.integration.ts`, `e2e/tests/20-import-workouts.spec.ts`.

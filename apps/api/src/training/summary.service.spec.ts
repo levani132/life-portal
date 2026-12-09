@@ -85,6 +85,21 @@ describe('TrainingSummaryService (spec 020 US4)', () => {
     expect(portal.daysSinceLast).toBe(3);
   });
 
+  it('never shows a portal a record set in an imported workout, though it still counts as history (LP-311)', async () => {
+    const f = fixture();
+    await f.workout('2026-11-01', [60_000]);
+    const imported = await f.workout('2026-11-10', [100_000]);
+    const row = f.sessions.docs.find((doc) => String(doc._id) === imported);
+    if (row) row.imported = { source: 'liftoff' };
+    expect((await f.summary.summary(ME, TODAY)).latestRecord).toMatchObject({ value: 100_000 });
+    expect((await f.summary.summary(ME, TODAY, { withoutImports: true })).latestRecord).toBeUndefined();
+    // An own workout on the same exercise: the imported 100 kg is still the bar to beat.
+    await f.workout('2026-11-11', [80_000]);
+    expect((await f.summary.summary(ME, TODAY, { withoutImports: true })).latestRecord).toBeUndefined();
+    await f.workout('2026-11-12', [110_000]);
+    expect((await f.summary.summary(ME, TODAY, { withoutImports: true })).latestRecord).toMatchObject({ value: 110_000, day: '2026-11-12' });
+  });
+
   it('names the plan’s next workout for Play, only while nothing is open (issue #7)', async () => {
     const f = fixture();
     const next = { planId: 'p1', planName: 'Full body', planWorkoutId: 'fb:b', workoutName: 'Workout B' };

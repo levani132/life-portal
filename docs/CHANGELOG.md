@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-09: Fixes
 
+- A portal's Training no longer shows a record set in a workout imported from another app
+  ("PR · Seated Leg Curl 35 kg"); only records from workouts logged in the app appear there (LP-311).
 - Search no longer loses its tiles without a photo (meal plans, foods' numbers, training, text) on
   an iPhone, where only their author's picture was left over the wallpaper (LP-310).
 - A meal correction from the AI coach now saves after you saved its food change first: it applies
