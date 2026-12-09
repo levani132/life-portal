@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-09: Fixes
 
+- On Free, Menu → AI this month and the coach's menu say "Coach credits come with Plus" instead of
+  a "0 of 0, new on January 1" meter that read as if credits were coming (LP-299).
 - Signed out, an address the app has no screen for now says "This page does not exist" under the
   public header, instead of showing the sign-in page as if nothing were wrong (LP-292).
 - Workouts imported from another app now count toward your training streak, so Home's Training

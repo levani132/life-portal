@@ -26,32 +26,45 @@ export function CreditsSummary({ credits, compact = false }: { credits: AiCredit
   const monthPart = (credits.monthLeft / total) * 100;
   const boughtPart = (credits.boughtLeft / total) * 100;
   const reservePercent = Math.round(Math.min(1, credits.reserve.usedShare) * 100);
+  // LP-299: Free has no monthly credits. With none bought either, a "0 of 0" meter read as if
+  // credits were coming on the 1st, so it says where they come from instead.
+  const noCredits = credits.monthGrant === 0 && credits.boughtLeft === 0;
   return (
     <div className={compact ? 'space-y-2' : 'space-y-3'}>
       <div className="flex items-baseline justify-between gap-2">
         {compact ? <span className="text-sm font-semibold">Coach credits</span> : <h2 className="font-semibold">Coach credits</h2>}
-        <span className="tabular text-sm text-ink-muted">
-          <strong className="text-ink">{credits.left}</strong> left
-        </span>
-      </div>
-      <div className={clsx('flex overflow-hidden rounded-full bg-ink/10', compact ? 'h-2' : 'h-3')} role="progressbar" aria-label="Coach credits left" aria-valuenow={credits.left} aria-valuemin={0} aria-valuemax={total}>
-        <div className="h-full bg-accent-solid" style={{ width: `${monthPart}%` }} />
-        <div className="h-full bg-accent-solid/40" style={{ width: `${boughtPart}%` }} />
-      </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-accent-solid" aria-hidden />
-          This month: {credits.monthLeft} of {credits.monthGrant}, new on {longDate(credits.resetsOn)}
-        </span>
-        {credits.boughtLeft > 0 && (
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-accent-solid/40" aria-hidden />
-            Bought: {credits.boughtLeft}
-            {credits.nextExpiry && !compact ? ` (${credits.nextExpiry.credits} good until ${new Date(`${credits.nextExpiry.on}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })})` : ''}
+        {!noCredits && (
+          <span className="tabular text-sm text-ink-muted">
+            <strong className="text-ink">{credits.left}</strong> left
           </span>
         )}
       </div>
-      {!compact && <p className="text-xs text-ink-faint">Both coaches use credits; the head coach’s longer answers use more. When they run out, the assistant coach keeps answering from its own allowance.</p>}
+      {noCredits ? (
+        <p className="text-sm text-ink-muted">Coach credits come with Plus. Until then, the assistant coach answers from its own monthly allowance.</p>
+      ) : (
+        <>
+          <div className={clsx('flex overflow-hidden rounded-full bg-ink/10', compact ? 'h-2' : 'h-3')} role="progressbar" aria-label="Coach credits left" aria-valuenow={credits.left} aria-valuemin={0} aria-valuemax={total}>
+            <div className="h-full bg-accent-solid" style={{ width: `${monthPart}%` }} />
+            <div className="h-full bg-accent-solid/40" style={{ width: `${boughtPart}%` }} />
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+            {credits.monthGrant > 0 && (
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-accent-solid" aria-hidden />
+                This month: {credits.monthLeft} of {credits.monthGrant}, new on {longDate(credits.resetsOn)}
+              </span>
+            )}
+            {credits.boughtLeft > 0 && (
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-accent-solid/40" aria-hidden />
+                Bought: {credits.boughtLeft}
+                {credits.nextExpiry && !compact ? ` (${credits.nextExpiry.credits} good until ${new Date(`${credits.nextExpiry.on}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })})` : ''}
+              </span>
+            )}
+          </div>
+          {!compact && <p className="text-xs text-ink-faint">Both coaches use credits; the head coach’s longer answers use more. When they run out, the assistant coach keeps answering from its own allowance.</p>}
+        </>
+      )}
       <div>
         <div className="flex justify-between text-xs">
           <span className="text-ink-muted">Assistant coach’s own allowance</span>

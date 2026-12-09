@@ -90,9 +90,11 @@ assistant while its reserve lasts (`headResting.until` = the 1st); neither → 4
 (`resetsOn`, `canBuy` on paid Plus), shown by the chat as the wall (`AiChatView.creditsOut`); on
 Free the plain `AI_MONTH_LIMIT` with the Plus offer. `GET /ai/usage` → `credits: AiCredits`
 (month left of grant, bought left, next expiry, the reserve as a share, `canBuy`); people never
-see money or tokens. Warnings (`aiUsage`) count the month's credits only, and none while bought
-credits remain. `chatTokens` is still recorded (metered tokens, spec 058 phase 1) for the
-developer but limits nothing.
+see money or tokens. With no grant and nothing bought (Free) the card says credits come with Plus
+and shows only the assistant's allowance, never a 0-of-0 meter (LP-299).
+Warnings (`aiUsage`) count the month's credits only, and none while bought credits remain.
+`chatTokens` is still recorded (metered tokens, spec 058 phase 1) for the developer but limits
+nothing.
 
 **Lots** (`coach_credit_lots`, owned): `userId`, `provider` (`paddle` | `apple`), `purchaseId`
 (unique with provider: a purchase grants once), `packId`, `credits`, `boughtOn`, `expiresOn`,
