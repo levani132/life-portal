@@ -161,6 +161,9 @@ export function Inbox({ pane = false }: { pane?: boolean }) {
             <p className="px-1 py-6 text-center text-sm text-ink-muted">
               Tap a friend above to start a conversation.
             </p>
+          ) : asPage ? (
+            // LP-300: a page has no friends to add; people write to it (`canMessage()`, spec 040).
+            <EmptyState message="No messages yet. When someone writes to your page, the conversation shows up here." />
           ) : (
             <EmptyState
               message="No messages yet. Add a friend, then tap them here to start a conversation."

@@ -11,6 +11,8 @@ User-visible changes. Newest first.
 - Home's Debts card shows "—" in a calm colour for "Clear by" when nothing is owed, and "No plan"
   instead of "not scheduled" when a loan has no repayment plan, so the figure is no longer cut off
   on a desktop (LP-298).
+- Messages, acting as a page with no conversations yet, says that people's messages to the page
+  show up there, instead of asking it to add a friend and find people (LP-300).
 
 ## 2026-12-08: Fixes
 
