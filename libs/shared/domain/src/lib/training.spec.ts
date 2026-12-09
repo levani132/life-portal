@@ -3,6 +3,7 @@ import {
   mergeExternalWorkouts,
   portalTrainingWeek,
   trainingStreak,
+  trainingStreakWithImports,
   trainingWeekStreak,
   catalogueName,
   matchesExerciseSearch,
@@ -531,6 +532,25 @@ describe('portal training (spec 046)', () => {
     expect(trainingStreak(['2026-11-17', '2026-11-18', '2026-11-10'], '2026-11-26')).toEqual({ weeks: 2, days: 3 });
     // A week with nothing ends it, however many days came before.
     expect(trainingStreak(['2026-11-03', '2026-11-04', '2026-11-05'], '2026-11-26')).toEqual({ weeks: 0, days: 0 });
+  });
+  it('counts imported workouts in the streak and says how much of it they are (LP-291)', () => {
+    // Today Thu 26 Nov. Own: the 24th and 17th. Imported: the 24th (same day), the 18th, and the weeks of 9 Nov and 2 Nov.
+    const streak = trainingStreakWithImports(['2026-11-24', '2026-11-17'], ['2026-11-24', '2026-11-18', '2026-11-10', '2026-11-12', '2026-11-03'], '2026-11-26');
+    expect(streak).toEqual({
+      weeks: 4,
+      days: 6,
+      imported: { weeks: 2, days: 4 },
+      withoutImports: { weeks: 2, days: 2 },
+    });
+    // Only imports this week: the whole streak is theirs, and without them there is none.
+    expect(trainingStreakWithImports([], ['2026-11-24', '2026-11-25'], '2026-11-26')).toEqual({
+      weeks: 1,
+      days: 2,
+      imported: { weeks: 1, days: 2 },
+      withoutImports: { weeks: 0, days: 0 },
+    });
+    // An import older than the streak is no part of it.
+    expect(trainingStreakWithImports(['2026-11-24'], ['2026-11-03'], '2026-11-26').imported).toEqual({ weeks: 0, days: 0 });
   });
   it('adds up minutes per day over the last seven days', () => {
     const week = portalTrainingWeek('2026-11-26', [

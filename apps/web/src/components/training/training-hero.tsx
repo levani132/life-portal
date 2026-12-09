@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Clock, Flame, Star, Trophy, Zap } from 'lucide-react';
+import { Clock, Flame, Info, Star, Trophy, Zap } from 'lucide-react';
 import type { PortalState, TrainingLevel, TrainingSummary } from '@life-portal/shared-types';
 import { formatRecordValue } from '@life-portal/shared-domain';
 import { useApi } from '../../lib/hooks';
@@ -36,14 +36,24 @@ export function TrainingHero({ hidden = false, action }: { hidden?: boolean; act
   const enabled = !!portal.data?.access.trainingLevels;
   const level = useApi<TrainingLevel>(enabled ? `/training/level?today=${today}` : null);
   const [ranks, setRanks] = useState(false);
+  const [streak, setStreak] = useState(false);
   // On the Workout tab the open workout's own header says all of this; keep it near the top.
   if (hidden) return null;
   return (
     <>
-      <TrainingHeroView summary={data} level={enabled ? level.data : undefined} action={action} onRanks={portal.data?.access.trainingRanks ? () => setRanks(true) : undefined} />
+      <TrainingHeroView
+        summary={data}
+        level={enabled ? level.data : undefined}
+        action={action}
+        onRanks={portal.data?.access.trainingRanks ? () => setRanks(true) : undefined}
+        onStreak={() => setStreak(true)}
+      />
       {/* Outside the hero: its backdrop blur would trap a fixed modal, and its white text would leak in. */}
       <Modal open={ranks} onClose={() => setRanks(false)} title="Strength ranks" wide>
         <RankJourney tournaments={!!portal.data?.access.tournaments} />
+      </Modal>
+      <Modal open={streak} onClose={() => setStreak(false)} title="Your streak">
+        {data?.streak && <StreakExplained streak={data.streak} />}
       </Modal>
     </>
   );
@@ -59,6 +69,7 @@ export function TrainingHeroView({
   level,
   action,
   onRanks,
+  onStreak,
   visitor,
 }: {
   summary?: Pick<TrainingSummary, 'workoutsThisWeek' | 'secondsThisWeek' | 'latestRecord' | 'daysSinceLast' | 'weightUnit' | 'openSessionId'> &
@@ -66,6 +77,8 @@ export function TrainingHeroView({
   level?: Pick<TrainingLevel, 'level' | 'xpIntoLevel' | 'xpForLevel'>;
   action?: React.ReactNode;
   onRanks?: () => void;
+  /** LP-291: your own hero only: the streak opens what it is made of. */
+  onStreak?: () => void;
   visitor?: boolean;
 }) {
   const workouts = data?.workoutsThisWeek ?? 0;
@@ -121,14 +134,27 @@ export function TrainingHeroView({
           )}
         </dl>}
         {/* LP-273: alive while every week has a workout; the number is the days trained in it. */}
-        {data?.streak && (
-          <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold">
-            <Flame className="h-4 w-4 shrink-0" aria-hidden />
-            {data.streak.days > 0
-              ? `${data.streak.days}-day streak · ${data.streak.weeks} ${data.streak.weeks === 1 ? 'week' : 'weeks'} in a row`
-              : 'One workout this week starts a streak'}
-          </p>
-        )}
+        {data?.streak &&
+          (() => {
+            const text =
+              data.streak.days > 0
+                ? `${data.streak.days}-day streak · ${data.streak.weeks} ${data.streak.weeks === 1 ? 'week' : 'weeks'} in a row`
+                : 'One workout this week starts a streak';
+            const content = (
+              <>
+                <Flame className="h-4 w-4 shrink-0" aria-hidden />
+                {text}
+                {onStreak && <Info className="h-3.5 w-3.5 shrink-0 text-white/70" aria-hidden />}
+              </>
+            );
+            return onStreak ? (
+              <button type="button" onClick={onStreak} className="mt-3 flex items-center gap-1.5 text-left text-sm font-semibold">
+                {content}
+              </button>
+            ) : (
+              <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold">{content}</p>
+            );
+          })()}
         {level && <LevelBar data={level} onRanks={onRanks} />}
       </div>
     </section>
@@ -183,6 +209,46 @@ function Stat({ icon, value, label }: { icon: React.ReactNode; value: string; la
         <span className="mt-1 block break-words text-xl font-bold tabular-nums leading-tight">{value}</span>
         <span className="block break-words text-[11px] leading-tight text-white/80">{label}</span>
       </dd>
+    </div>
+  );
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * LP-291 (owner, 2026-12-09): what the streak is, and how much of it came from workouts imported
+ * from the app used before. Friends see only the part logged here (a portal leaves imports out).
+ */
+function StreakExplained({ streak }: { streak: NonNullable<TrainingSummary['streak']> }) {
+  const imported = streak.imported ?? { weeks: 0, days: 0 };
+  return (
+    <div className="space-y-3 text-sm">
+      <p>
+        {streak.days > 0
+          ? `${plural(streak.days, 'day', 'days')} trained, ${plural(streak.weeks, 'week', 'weeks')} in a row.`
+          : 'No streak yet.'}{' '}
+        <span className="text-ink-muted">It keeps going while every week, Monday to Sunday, has a workout; rest days never break it.</span>
+      </p>
+      {imported.days > 0 && (
+        <dl className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl border border-border p-3">
+            <dt className="text-xs text-ink-muted">With this app</dt>
+            <dd className="mt-0.5 font-semibold tabular">{plural(streak.days - imported.days, 'day', 'days')}</dd>
+            <dd className="text-xs text-ink-muted tabular">{plural(streak.weeks - imported.weeks, 'week', 'weeks')}</dd>
+          </div>
+          <div className="rounded-xl border border-border p-3">
+            <dt className="text-xs text-ink-muted">From your previous app</dt>
+            <dd className="mt-0.5 font-semibold tabular">{plural(imported.days, 'day', 'days')}</dd>
+            <dd className="text-xs text-ink-muted tabular">{plural(imported.weeks, 'week', 'weeks')}</dd>
+          </div>
+        </dl>
+      )}
+      {imported.days > 0 && (
+        <p className="text-xs text-ink-muted">
+          Imported workouts count toward your own streak. People who see your training see only the part logged here
+          {streak.withoutImports ? ` (${plural(streak.withoutImports.days, 'day', 'days')})` : ''}.
+        </p>
+      )}
     </div>
   );
 }

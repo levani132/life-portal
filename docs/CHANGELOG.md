@@ -6,6 +6,10 @@ User-visible changes. Newest first.
 
 - Signed out, an address the app has no screen for now says "This page does not exist" under the
   public header, instead of showing the sign-in page as if nothing were wrong (LP-292).
+- Workouts imported from another app now count toward your training streak, so Home's Training
+  card no longer shows "2 Workouts" beside "0 Day streak". Tap the streak on Training to see how
+  many of its days and weeks were with this app and how many came from your previous app. Friends
+  still see only the part logged here (LP-291).
 - Scanning a product that Open Food Facts names only in Georgian (or another language), or only by
   its brand, now finds it instead of saying nothing was found (LP-302).
 - Copying a shared plan that has one workout now opens "Copy this plan", saying its workout goes

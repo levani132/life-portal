@@ -273,8 +273,15 @@ export interface TrainingSummary {
   /**
    * LP-273: the training streak: alive while every week has a workout; `days` is the days trained
    * in it. Home's card shows it; absent only in a portal's copy of the summary.
+   * LP-291: workouts imported from a previous app count too; `imported` is the part of it that only
+   * they trained, and `withoutImports` the streak as it would be without them (what a portal shows).
    */
-  streak?: { weeks: number; days: number };
+  streak?: {
+    weeks: number;
+    days: number;
+    imported?: { weeks: number; days: number };
+    withoutImports?: { weeks: number; days: number };
+  };
 }
 
 export interface NextPlanWorkout {

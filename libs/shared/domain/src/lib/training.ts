@@ -723,6 +723,38 @@ export function trainingStreak(workoutDays: readonly string[], today: string): T
   return streak;
 }
 
+/** LP-291: the streak with imported workouts in it, and which part of it they are. */
+export interface TrainingStreakWithImports extends TrainingStreak {
+  /** The streak's days that only an imported workout trained, and its weeks with nothing else in them. */
+  imported: TrainingStreak;
+  /** The streak as it would be without imports: what a portal shows other people (imports are never compared). */
+  withoutImports: TrainingStreak;
+}
+
+/**
+ * LP-291 (owner, 2026-12-09): the person's own streak counts workouts imported from a previous app
+ * too, and says how much of it they are: a day is "imported" when only imported workouts trained it,
+ * a week when none of its days had a workout from this app. Pure.
+ */
+export function trainingStreakWithImports(ownDays: readonly string[], importedDays: readonly string[], today: string): TrainingStreakWithImports {
+  const all = trainingStreak([...ownDays, ...importedDays], today);
+  const own = new Set(ownDays.filter((day) => day <= today));
+  const imported: TrainingStreak = { weeks: 0, days: 0 };
+  if (all.weeks > 0) {
+    let first = mondayOf(today);
+    const inStreak = new Set([...ownDays, ...importedDays].filter((day) => day <= today));
+    if (![...inStreak].some((day) => mondayOf(day) === first)) first = addDays(first, -7);
+    const oldest = addDays(first, -7 * (all.weeks - 1));
+    const ownWeeks = new Set([...own].map(mondayOf));
+    for (const day of new Set(importedDays)) {
+      if (day > today || own.has(day) || mondayOf(day) < oldest) continue;
+      imported.days++;
+    }
+    for (let i = 0; i < all.weeks; i++) if (!ownWeeks.has(addDays(first, -7 * i))) imported.weeks++;
+  }
+  return { ...all, imported, withoutImports: trainingStreak([...own], today) };
+}
+
 /** The streak's length in weeks (the phone widgets and badges still count weeks). */
 export function trainingWeekStreak(workoutDays: readonly string[], today: string): number {
   return trainingStreak(workoutDays, today).weeks;

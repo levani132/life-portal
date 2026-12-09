@@ -1204,9 +1204,15 @@ and the week `portalTrainingWeek()`.
 week has at least one finished workout (rest days never break it, and a week with nothing yet
 *this* week does not break it until it is over), and its number is the **days trained** in those
 weeks, each day once: `trainingStreak(days, today) → {weeks, days}` (`trainingWeekStreak()` is its
-`weeks`, still used by the phone widgets and the consistency badge). Imported workouts are left
-out (`NOT_IMPORTED`), as everywhere a portal shows; other apps' workouts (LP-153) count. `TrainingSummary.streak`
-(`TrainingSummaryService.streak()`) carries it, so it is on **Home's Training card** (`trainingCard`:
+`weeks`, still used by the phone widgets and the consistency badge). Other apps' workouts (LP-153)
+count. **Imported workouts count in your own streak (LP-291, owner 2026-12-09)** but never where
+other people look: `trainingStreakWithImports(own, imported, today)` gives the streak with them,
+`imported` (the streak's days that only an imported workout trained, and its weeks with no workout
+from this app) and `withoutImports` (the LP-273 figure). `TrainingSummary.streak`
+(`TrainingSummaryService.ownStreak()`) carries all three; a portal's copy of the card uses
+`withoutImports`, and `TrainingPortalService` still filters `NOT_IMPORTED`. Tapping the streak on
+Training's hero opens "Your streak": what keeps it alive and, when imports are in it, the days and
+weeks with this app beside those from the previous app. The streak is on **Home's Training card** (`trainingCard`:
 "Day streak" is the second figure and the week's time moves into the subtitle, "this week · 1 h
 30 min"; the phone widgets show the same card), on a portal's copy of that card, on a visitor's
 Training widget and folder ("12 days trained, 5 weeks in a row") and on Training's own hero.
@@ -1279,7 +1285,8 @@ and Hevy exports; the file is read on the device by `parseWorkoutFile()` and nev
   with `assisted: true`, and a bodyweight exercise's weight is then kept as assistance
   (`assistGrams`), not as added load (LP-270).
 - **Never compared** (`NOT_IMPORTED`): levels, ranks, badges (`finishedDays`), challenges and the
-  portal (`TrainingPortalService`), usage counts; an imported workout cannot be posted. History,
+  portal (`TrainingPortalService`), usage counts; an imported workout cannot be posted. Your own
+  streak counts it, said apart (LP-291, above). History,
   records and charts include it, marked `importedFrom`.
 - Tests: `integration/workout-import.integration.ts`, `e2e/tests/20-import-workouts.spec.ts`.
 
