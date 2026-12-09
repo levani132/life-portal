@@ -91,7 +91,7 @@ export class TrainingPortalService {
         name: row.plan?.workoutName ?? 'Workout',
         durationSeconds: sessionDurationSeconds({ startedAt: row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString(), pauses: pausesOf(row) }),
       }));
-      const [week, history] = await Promise.all([this.summary.summary(userId, today), this.history.list(userId)]);
+      const [week, history] = await Promise.all([this.summary.summary(userId, today, { withoutImports: true }), this.history.list(userId)]);
       out.workouts = {
         thisWeek: week.workoutsThisWeek,
         minutesThisWeek: Math.round(week.secondsThisWeek / 60),

@@ -17,7 +17,7 @@ import { ExternalWorkoutRow } from './external-workouts';
 import { PlansService } from './plans.service';
 import { TrainingProfileService } from './profile.service';
 import { ProgressService } from './progress.service';
-import { WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
+import { NOT_IMPORTED, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
 
 type SessionRow = WorkoutSession & { _id: unknown };
 type ExerciseRow = WorkoutExercise & { _id: unknown };
@@ -79,12 +79,18 @@ export class TrainingSummaryService {
     return mergeExternalWorkouts(sessions, externals).standalone.length;
   }
 
-  async summary(userId: string, today: string): Promise<TrainingSummary> {
+  /**
+   * `withoutImports` (LP-303): what a portal shows other people. Imported workouts are never
+   * compared, so they leave this week's count and minutes and the last workout too, as they
+   * already leave the streak.
+   */
+  async summary(userId: string, today: string, options: { withoutImports?: boolean } = {}): Promise<TrainingSummary> {
     // 14 days covers this week (at most 7) and the record window.
     const since = addDays(today, -(RECENT_RECORD_DAYS - 1));
+    const own = options.withoutImports ? NOT_IMPORTED : {};
     const [recent, last, open, profile] = await Promise.all([
-      this.sessions.find({ userId, day: { $gte: since } }).lean<SessionRow[]>(),
-      this.sessions.findOne({ userId, day: { $lte: today } }).sort({ day: -1, startedAt: -1 }).lean<SessionRow>(),
+      this.sessions.find({ userId, day: { $gte: since }, ...own }).lean<SessionRow[]>(),
+      this.sessions.findOne({ userId, day: { $lte: today }, ...own }).sort({ day: -1, startedAt: -1 }).lean<SessionRow>(),
       this.sessions.findOne({ userId, status: 'open' }).lean<SessionRow>(),
       this.profiles.read(userId),
     ]);

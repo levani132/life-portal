@@ -111,6 +111,13 @@ describe('selected dashboard', () => {
     expect(open?.stats[2]).toMatchObject({ label: 'PR · Bench press', value: '220.46 lb' });
     expect(open?.quickAction?.kind).toBe('resume-workout');
   });
+  it('builds a portal’s Training card from the week without imported workouts (LP-303)', async () => {
+    const f = fixture(['training']);
+    f.access.forUser.mockResolvedValue({ access: { training: true } });
+    const cards = await f.service.portalCards('person', '2026-11-12', ['training'], { workouts: true, records: false });
+    expect(f.training.summary).toHaveBeenCalledWith('person', '2026-11-12', { withoutImports: true });
+    expect(cards.get('training')?.stats[0].value).toBe('2');
+  });
   it('makes Play start the plan’s next workout when there is one (issue #7)', async () => {
     const f = fixture(['training']);
     f.access.forUser.mockResolvedValue({ access: { training: true } });

@@ -70,6 +70,21 @@ describe('TrainingSummaryService (spec 020 US4)', () => {
     expect(streak).toEqual({ weeks: 2, days: 2, imported: { weeks: 1, days: 1 }, withoutImports: { weeks: 1, days: 1 } });
   });
 
+  it('leaves imported workouts out of the week and the last workout for a portal (LP-303)', async () => {
+    const f = fixture();
+    await f.workout('2026-11-09', [60_000]);
+    const imported = await f.workout('2026-11-11', [60_000]);
+    const row = f.sessions.docs.find((doc) => String(doc._id) === imported);
+    if (row) row.imported = { source: 'liftoff' };
+    const own = await f.summary.summary(ME, TODAY);
+    expect(own.workoutsThisWeek).toBe(2);
+    expect(own.daysSinceLast).toBe(1);
+    const portal = await f.summary.summary(ME, TODAY, { withoutImports: true });
+    expect(portal.workoutsThisWeek).toBe(1);
+    expect(portal.secondsThisWeek).toBe(own.secondsThisWeek / 2);
+    expect(portal.daysSinceLast).toBe(3);
+  });
+
   it('names the plan’s next workout for Play, only while nothing is open (issue #7)', async () => {
     const f = fixture();
     const next = { planId: 'p1', planName: 'Full body', planWorkoutId: 'fb:b', workoutName: 'Workout B' };
