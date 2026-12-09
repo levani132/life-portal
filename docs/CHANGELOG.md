@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-09: Fixes
+
+- Scanning a product that Open Food Facts names only in Georgian (or another language), or only by
+  its brand, now finds it instead of saying nothing was found (LP-302).
+
 ## 2026-12-08: Fixes
 
 - Messages, acting as a page, no longer shows a row of grey circles above the chats that never

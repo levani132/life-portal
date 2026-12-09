@@ -253,6 +253,11 @@ gracefully).
 - Data is ODbL; the attribution string travels with every result and is rendered on import.
 - A missing nutriment is imported as **absent**, never as zero, and a product with no calorie
   figure is refused with an explanation rather than stored as 0 kcal.
+- **A product's name** is `product_name`, else the first of its names in other languages
+  (`product_name_en`, `_ka`, `_ru` and a few more), its generic name, and last its brand (LP-302).
+  Products added on a country site are often named only in that language; reading `product_name`
+  alone dropped them, and the scan said nothing was found. A name answered per language as an
+  object (Search-a-licious) is read too.
 
 ## The world food catalogue (spec 050)
 
