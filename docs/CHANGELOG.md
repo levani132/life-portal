@@ -6,6 +6,18 @@ User-visible changes. Newest first.
 
 - Scanning a product that Open Food Facts names only in Georgian (or another language), or only by
   its brand, now finds it instead of saying nothing was found (LP-302).
+- Copying a shared plan that has one workout now opens "Copy this plan", saying its workout goes
+  into a plan of yours or a new one, instead of "Copy this workout" (LP-296).
+- Growth's subscription chart draws Renewals in grey, so it no longer matches Free weeks' blue in
+  dark mode (LP-297).
+- Home's Debts card shows "—" in a calm colour for "Clear by" when nothing is owed, and "No plan"
+  instead of "not scheduled" when a loan has no repayment plan, so the figure is no longer cut off
+  on a desktop (LP-298).
+- Messages, acting as a page with no conversations yet, says that people's messages to the page
+  show up there, instead of asking it to add a friend and find people (LP-300).
+- While a screen slides in or out, the tab bar stays a solid capsule instead of turning
+  see-through, so the sliding page's text no longer runs across its icons; tapping a tab or a
+  link that opens no new screen leaves the bar's glass as it was (LP-301).
 
 ## 2026-12-08: Fixes
 

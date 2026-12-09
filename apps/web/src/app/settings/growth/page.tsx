@@ -296,7 +296,8 @@ function Retention({ rows }: { rows: AnalyticsReport['retention'] }) {
 const EVENT_LINES = [
   { key: 'trial', label: 'Free weeks', color: 'rgb(var(--info-solid))' },
   { key: 'paid', label: 'First payments', color: 'rgb(var(--success-solid))' },
-  { key: 'renewal', label: 'Renewals', color: 'rgb(var(--accent-solid))' },
+  // Not accent: the dark theme gives accent and info the same blue (LP-297).
+  { key: 'renewal', label: 'Renewals', color: 'rgb(var(--ink-muted))' },
   { key: 'cancelled', label: 'Cancelled', color: 'rgb(var(--warning-solid))' },
   { key: 'ended', label: 'Ended', color: 'rgb(var(--danger-solid))' },
   { key: 'refund', label: 'Refunds', color: 'rgb(var(--special-solid))' },
