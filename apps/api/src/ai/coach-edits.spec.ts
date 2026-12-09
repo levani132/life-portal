@@ -104,6 +104,32 @@ describe('the coach\'s change cards (LP-306)', () => {
     expect(nutrition.removeEntry).toHaveBeenCalledWith('u', 'e'.repeat(24));
   });
 
+  it('applies a meal correction to the meal a food card logged again in its place (LP-308)', async () => {
+    const { edits, nutrition } = fixture();
+    const cards: AiCard[] = [];
+    await edits.run('u', TODAY, 'propose_meal_change', { entry: `entry:${'e'.repeat(24)}`, amount: 250 }, cards);
+    const card = cards[0] as AiEntryEditCard;
+    const relogged = 'b'.repeat(24);
+    // The food card has since logged the meal again and deleted the old one.
+    nutrition.getEntry.mockImplementation(async (_user: string, id: string) => (id === relogged ? entry(relogged) : null) as never);
+    const successor = jest.fn(async (id: string) => (id === 'e'.repeat(24) ? relogged : undefined));
+    expect(await edits.save('u', card, async () => undefined, successor)).toEqual({ entryId: relogged });
+    expect(nutrition.updateEntry).toHaveBeenCalledWith('u', relogged, { amount: 250 });
+  });
+
+  it('says plainly that a meal is gone, without its id, and deleting one already gone counts as done', async () => {
+    const { edits, nutrition } = fixture();
+    const cards: AiCard[] = [];
+    await edits.run('u', TODAY, 'propose_meal_change', { entry: `entry:${'e'.repeat(24)}`, amount: 250 }, cards);
+    await edits.run('u', TODAY, 'propose_meal_change', { entry: `entry:${'e'.repeat(24)}`, remove: true }, cards);
+    const [change, remove] = cards as AiEntryEditCard[];
+    nutrition.getEntry.mockResolvedValue(null as never);
+    await expect(edits.save('u', change, async () => undefined)).rejects.toThrow('This meal is no longer in your diary. Ask the coach again.');
+    expect(await edits.save('u', remove, async () => undefined)).toEqual({});
+    expect(nutrition.updateEntry).not.toHaveBeenCalled();
+    expect(nutrition.removeEntry).not.toHaveBeenCalled();
+  });
+
   it('changes only the profile fields that differ', async () => {
     const { edits, nutrition } = fixture();
     const cards: AiCard[] = [];

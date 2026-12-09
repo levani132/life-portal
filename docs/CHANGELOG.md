@@ -6,6 +6,8 @@ User-visible changes. Newest first.
 
 - Search no longer loses its tiles without a photo (meal plans, foods' numbers, training, text) on
   an iPhone, where only their author's picture was left over the wallpaper (LP-310).
+- A meal correction from the AI coach now saves after you saved its food change first: it applies
+  to the meal that change logged again, instead of failing with "Entry … not found" (LP-308).
 - The AI coach answers again on Claude models. Since this morning's food and profile cards every
   message failed with "Anthropic answered 400", because the coach had one tool more than Anthropic
   accepts in strict form (LP-309).

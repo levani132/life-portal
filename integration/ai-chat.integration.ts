@@ -450,5 +450,29 @@ describe('the AI chat', () => {
     expect(refused.status).toBe(403);
     expect(refused.body.code).toBe('AI_MONTH_LIMIT');
   });
+  it('saves a meal correction after the food card that logged that meal again (LP-308)', async () => {
+    const fia = await api.account('fia');
+    const groats = (await api.call<{ id: string }>(fia, 'POST', '/nutrition/foods', { name: 'Coach groats', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 340, proteinMg: 12000, fatMg: 3000, carbMg: 68000 })).body.id;
+    const lunch = (await api.call<{ id: string }>(fia, 'POST', '/nutrition/entries', { day: TODAY, slot: 'lunch', foodId: groats, amount: 300 })).body.id;
+    const view = (await api.call<AiChatView>(fia, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    await api.call(fia, 'POST', '/ai/chat/consent', { provider: view.provider });
+    script = async (execute) => {
+      await execute('propose_food_change', { ref: `own:${groats}`, fibreG: 10, relogDay: TODAY });
+      await execute('propose_meal_change', { entry: `entry:${lunch}`, amount: 250 });
+      return 'Two cards.';
+    };
+    const reply = (await api.call<AiChatSendResult>(fia, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Add fibre to my groats; lunch was 250 g, not 300' })).body.messages[1];
+    const [food, meal] = reply.cards!;
+    expect(food.kind).toBe('foodEdit');
+    expect(meal.kind).toBe('entryEdit');
+    expect((await api.call(fia, 'POST', `/ai/chat/messages/${reply.id}/cards/${food.id}/log`)).status).toBeLessThan(300);
+    const saved = await api.call<AiChatMessage>(fia, 'POST', `/ai/chat/messages/${reply.id}/cards/${meal.id}/log`);
+    expect(saved.status).toBeLessThan(300);
+    expect(saved.body.cards!.find((card) => card.id === meal.id)!.status).toBe('logged');
+    const day = (await api.call<{ id: string; amount: number; facts: { fibreMgPer100?: number } }[]>(fia, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
+    expect(day).toHaveLength(1);
+    expect(day[0].id).not.toBe(lunch);
+    expect(day[0]).toMatchObject({ amount: 250, facts: { fibreMgPer100: 10000 } });
+  });
 });
 

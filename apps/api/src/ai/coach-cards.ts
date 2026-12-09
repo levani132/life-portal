@@ -365,12 +365,13 @@ export class CoachCardTools {
     today: string,
     card: AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard | AiFoodEditCard | AiEntryEditCard | AiProfileCard,
     keep: (patch: Record<string, string>) => Promise<void>,
+    successor?: (entryId: string) => Promise<string | undefined>,
   ): Promise<Record<string, string>> {
     switch (card.kind) {
       case 'foodEdit':
       case 'entryEdit':
       case 'profile':
-        return this.edits.save(userId, card, keep);
+        return this.edits.save(userId, card, keep, successor);
       case 'programme': {
         let planId = card.planId ?? card.trainingPlanRef?.id;
         if (!planId && card.trainingPlan) {
