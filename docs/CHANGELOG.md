@@ -14,7 +14,8 @@ User-visible changes. Newest first.
 - Messages, acting as a page with no conversations yet, says that people's messages to the page
   show up there, instead of asking it to add a friend and find people (LP-300).
 - While a screen slides in or out, the tab bar stays a solid capsule instead of turning
-  see-through, so the sliding page's text no longer runs across its icons (LP-301).
+  see-through, so the sliding page's text no longer runs across its icons; tapping a tab or a
+  link that opens no new screen leaves the bar's glass as it was (LP-301).
 
 ## 2026-12-08: Fixes
 

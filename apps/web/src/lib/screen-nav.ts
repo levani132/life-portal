@@ -66,11 +66,28 @@ export function startScreenNav(): () => void {
   const doc = document as unknown as { startViewTransition?: (...args: unknown[]) => unknown };
   const original = doc.startViewTransition;
   if (original) {
+    let running = 0;
+    const ended = () => {
+      running = Math.max(0, running - 1);
+      if (running === 0) delete root.dataset.transitioning;
+      // LP-271: the screen that slid in gets its glass blur drawn afresh once it is the real page.
+      resetGlass();
+    };
     doc.startViewTransition = function (this: unknown, ...args: unknown[]) {
       clearLeftovers();
-      const transition = original.apply(this, args) as { finished?: Promise<unknown> } | undefined;
-      // LP-271: the screen that slid in gets its glass blur drawn afresh once it is the real page.
-      transition?.finished?.then(resetGlass, resetGlass);
+      // LP-301: set before the old screen is captured, and only for a transition that really
+      // runs, so a tab tap or a link that goes nowhere never changes the tab bar.
+      root.dataset.transitioning = '';
+      running += 1;
+      let transition: { finished?: Promise<unknown> } | undefined;
+      try {
+        transition = original.apply(this, args) as { finished?: Promise<unknown> } | undefined;
+      } catch (error) {
+        ended();
+        throw error;
+      }
+      if (transition?.finished) transition.finished.then(ended, ended);
+      else ended();
       return transition;
     };
   }
