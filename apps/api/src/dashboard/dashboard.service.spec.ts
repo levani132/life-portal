@@ -128,3 +128,21 @@ describe('selected dashboard', () => {
     });
   });
 });
+
+describe('Debts card (LP-298)', () => {
+  const card = (loans: Record<string, unknown>) =>
+    (
+      fixture([]).service as unknown as {
+        loansCard(loans: unknown, currency: string): { stats: { value: string; tone?: string }[] };
+      }
+    ).loansCard(loans, 'GEL').stats[2];
+
+  it('shows a neutral dash, not a warning, when nothing is owed', () => {
+    expect(card({ totalRemainingCents: 0, activeCount: 0 })).toMatchObject({ value: '—', tone: 'neutral' });
+  });
+  it('warns in a few words when a loan has no repayment plan', () => {
+    expect(
+      card({ totalRemainingCents: 5000, activeCount: 1, focus: { lender: 'Bank', remainingCents: 5000, progressRatio: 0 } }),
+    ).toMatchObject({ value: 'No plan', tone: 'warn' });
+  });
+});

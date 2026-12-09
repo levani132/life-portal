@@ -8,6 +8,9 @@ User-visible changes. Newest first.
   into a plan of yours or a new one, instead of "Copy this workout" (LP-296).
 - Growth's subscription chart draws Renewals in grey, so it no longer matches Free weeks' blue in
   dark mode (LP-297).
+- Home's Debts card shows "—" in a calm colour for "Clear by" when nothing is owed, and "No plan"
+  instead of "not scheduled" when a loan has no repayment plan, so the figure is no longer cut off
+  on a desktop (LP-298).
 
 ## 2026-12-08: Fixes
 

@@ -243,14 +243,18 @@ export class DashboardService {
         raw: focus?.progressRatio ?? 0,
         tone: 'good',
       },
-      {
-        label: 'Clear by',
-        value: focus?.worstCasePayoffDate
-          ? formatDay(focus.worstCasePayoffDate)
-          : 'not scheduled',
-        tone: focus?.worstCasePayoffDate ? 'neutral' : 'warn',
-        estimated: true,
-      },
+      // LP-298: nothing owed is not a warning, and the text stays short enough for a third of the
+      // card (figures there never wrap, so "not scheduled" was cut on a desktop).
+      focus?.worstCasePayoffDate
+        ? {
+            label: 'Clear by',
+            value: formatDay(focus.worstCasePayoffDate),
+            tone: 'neutral',
+            estimated: true,
+          }
+        : focus
+          ? { label: 'Clear by', value: 'No plan', tone: 'warn' }
+          : { label: 'Clear by', value: '—', tone: 'neutral' },
     ];
 
     return {
