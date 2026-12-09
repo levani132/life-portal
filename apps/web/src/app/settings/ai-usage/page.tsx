@@ -24,6 +24,11 @@ export default function AiUsagePage() {
 }
 
 const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+/** LP-305: a plan ending in another year says which, or "until December 31" reads as this year. */
+const untilDate = (day: string, today: string) =>
+  day.slice(0, 4) === today.slice(0, 4)
+    ? longDate(day)
+    : new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
 /**
  * Spec 053 (LP-64): what this month's AI has been used, in photos and a percentage, never tokens
@@ -47,7 +52,7 @@ function Usage() {
           {AI_TIER_LABELS[data.tier]}
           {/* LP-279: Plus given to an approved LifePortal creator. */}
           {data.tier === 'plus' && data.plan.source === 'creator' ? ' (creator)' : ''}
-          {data.plan.until ? ` until ${longDate(data.plan.until)}` : ''} · resets on {longDate(data.resetsOn)}
+          {data.plan.until ? ` until ${untilDate(data.plan.until, today)}` : ''} · resets on {longDate(data.resetsOn)}
         </p>
         <div>
           <div className="flex justify-between text-sm">
