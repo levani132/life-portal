@@ -1396,6 +1396,19 @@ html[data-sliding] [data-tab-panel]:not([inert]) {
 html[data-sliding] [data-kb-frame] {
   view-transition-name: chat-screen;
 }
+/* A screen's picture is its box: a short screen (Notifications on a new account) would slide in only
+   as tall as its content, over the screen behind. While sliding, it is at least the viewport tall. */
+html[data-sliding] [data-screen]:not(:has([data-kb-frame])) {
+  min-height: 100dvh;
+}
+/* The tab bar stays above the sliding screens, as the header does; named only while sliding, because
+   a name makes it a backdrop root and its glass would stop blurring the page. */
+html[data-sliding] .portal-tabbar {
+  view-transition-name: portal-tabbar;
+}
+::view-transition-group(portal-tabbar) {
+  z-index: 3;
+}
 ::view-transition-group(*) {
   animation-duration: 380ms;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
