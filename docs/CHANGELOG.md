@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-09: Fixes
 
+- Training's top card says "1d ago" for a workout yesterday, instead of breaking "Yesterday" over two
+  lines on a phone (LP-304).
 - A friend viewing your portal no longer sees imported workouts in this week's workouts and
   minutes or as your last workout, so it no longer says "3 Workouts" beside a "1 Day streak" (LP-303).
 - On Free, Menu → AI this month and the coach's menu say "Coach credits come with Plus" instead of

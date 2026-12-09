@@ -19,7 +19,7 @@ function shortTime(seconds: number): string {
 function lastLabel(days: number | undefined): string {
   if (days === undefined) return '—';
   if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
+  // LP-304: "1d ago", not "Yesterday": a third of a phone's width breaks the word in two.
   return `${days}d ago`;
 }
 
