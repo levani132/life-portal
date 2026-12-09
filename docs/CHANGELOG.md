@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-09: Fixes
 
+- Signed out, an address the app has no screen for now says "This page does not exist" under the
+  public header, instead of showing the sign-in page as if nothing were wrong (LP-292).
 - Scanning a product that Open Food Facts names only in Georgian (or another language), or only by
   its brand, now finds it instead of saying nothing was found (LP-302).
 - Copying a shared plan that has one workout now opens "Copy this plan", saying its workout goes

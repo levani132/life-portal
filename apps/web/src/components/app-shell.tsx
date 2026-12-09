@@ -63,6 +63,8 @@ import { LoadProblem } from './load-problem';
 import { haptic } from '../lib/haptics';
 import { NativeTabBar, TAB_SYMBOLS, useNativeTabBar, type NativeTabItem } from './native-tab-bar';
 import { NativeGlassButton } from './native-glass-button';
+import { PublicHeader } from './landing';
+import { isAppRoute } from '../lib/app-routes';
 
 /** Routes that render without the portal: signing in and creating an account. */
 const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules', '/pricing', '/refunds', '/delete-account', '/support', '/for-trainers', '/join', '/creators'];
@@ -83,6 +85,15 @@ export function PortalShell({ children }: { children: ReactNode }) {
   // Spec 046: a portal's address opens for someone without an account, outside the app.
   // The address is rewritten, so the path the browser reports is still `/@username`.
   if ((pathname.startsWith('/u/') || pathname.startsWith('/@')) && !loading && !user) return <>{children}</>;
+  // LP-292: signed out at an address the app has no screen for, the visitor is told the page does
+  // not exist (the root `not-found`), with the public header, instead of being sent to sign-in.
+  if (!loading && !user && !isAppRoute(pathname))
+    return (
+      <div className="mx-auto min-h-[100dvh] max-w-5xl px-5 pt-[var(--top-chrome)]">
+        <PublicHeader />
+        {children}
+      </div>
+    );
   return <Portal>{children}</Portal>;
 }
 
