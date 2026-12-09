@@ -335,7 +335,9 @@ export function CopyTrainingSheet({ postId, training, onClose, onCopied }: { pos
   const isFull = (count: number) => count >= PLAN_LIMITS.workouts;
   const planId = picked ?? own.find((plan) => !isFull(plan.workoutCount))?.id ?? NEW_PLAN;
   const existing = done ?? preview.data?.existing;
-  const what = training.kind === 'exercise' ? 'exercise' : needsPlan ? 'workout' : 'plan';
+  // Named by what was shared: a plan of one workout is still a plan, though it goes into a plan
+  // the viewer picks (LP-296).
+  const what = training.kind;
 
   const copy = async () => {
     if (needsPlan && planId === NEW_PLAN && !planName.trim()) {
@@ -393,6 +395,9 @@ export function CopyTrainingSheet({ postId, training, onClose, onCopied }: { pos
     >
       {needsPlan && (
         <>
+          {training.kind === 'plan' && (
+            <p className="text-sm text-ink-muted">Add its workout to a plan of yours, or make a new plan.</p>
+          )}
           <Field label="Plan">
             <Select value={planId} onChange={(event) => setPicked(event.target.value)}>
               {own.map((item) => (

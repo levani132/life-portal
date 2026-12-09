@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-09: Fixes
+
+- Copying a shared plan that has one workout now opens "Copy this plan", saying its workout goes
+  into a plan of yours or a new one, instead of "Copy this workout" (LP-296).
+- Growth's subscription chart draws Renewals in grey, so it no longer matches Free weeks' blue in
+  dark mode (LP-297).
+
 ## 2026-12-08: Fixes
 
 - Messages, acting as a page, no longer shows a row of grey circles above the chats that never
