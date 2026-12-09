@@ -204,7 +204,8 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   note above it. Each answer row stores `coach`; `record()` books its cost by that coach.
 - **Providers**: `AnthropicChat` (official SDK, manual tool loop, strict tools, effort `low`) and
   `OpenAiChat` (Responses API, function tools, `store: false`, encrypted reasoning passed back
-  between rounds). On the last round `tool_choice` is `none` (the tools stay defined, as a history with tool calls requires), so the model must answer.
+  between rounds). Anthropic takes at most 20 strict tools in a request (`ANTHROPIC_STRICT_TOOLS`,
+  LP-309): past that, a tool is sent without strict, and the service checks its input either way. On the last round `tool_choice` is `none` (the tools stay defined, as a history with tool calls requires), so the model must answer.
 - **Tools** (`runTool()`, never throws; an error is the answer): `get_day` (the last 120 days
   only), `get_recent_days` (1–14), `get_weight` (10 newest), `search_foods` (own foods, then the
   world catalogue without a live lookup, refs `own:<id>` / `world:<id>`), `propose_log` (checked:

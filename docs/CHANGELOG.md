@@ -4,6 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-09: Fixes
 
+- The AI coach answers again on Claude models. Since this morning's food and profile cards every
+  message failed with "Anthropic answered 400", because the coach had one tool more than Anthropic
+  accepts in strict form (LP-309).
 - A portal's Training no longer lists workouts imported from another app among recent workouts,
   so a visitor no longer sees two workouts today under "1 workout this week" (LP-307).
 - Menu → AI this month shows the year when Plus ends in another year ("until 31 December 2027"),

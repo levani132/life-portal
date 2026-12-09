@@ -59,6 +59,12 @@ export interface ChatTurnResult {
 
 /** Both providers charge $10 per 1,000 searches, on top of the tokens the results add. */
 export const WEB_SEARCH_MICROS = 10_000;
+/**
+ * LP-309: Anthropic refuses a request with more strict tools than this ("Too many strict tools"),
+ * and the coach's 21st (LP-306) failed every turn with a 400. Past it, a tool goes without strict:
+ * every input is checked by the service either way.
+ */
+export const ANTHROPIC_STRICT_TOOLS = 20;
 /** A paused server-side turn is resumed at most this many times. */
 const PAUSE_RESUMES = 3;
 
@@ -127,12 +133,12 @@ export class AnthropicChat implements ChatProvider {
 
   async turn(model: MealGuessModel, turn: ChatTurn, execute: ToolExecutor): Promise<ChatTurnResult> {
     this.client ??= new Anthropic({ ...(this.config.anthropicApiKey ? { apiKey: this.config.anthropicApiKey } : {}), timeout: 60_000, maxRetries: 1 });
-    const tools: Anthropic.ToolUnion[] = turn.tools.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      input_schema: tool.parameters as Anthropic.Tool.InputSchema,
-      strict: tool.strict ?? true,
-    }));
+    let strictLeft = ANTHROPIC_STRICT_TOOLS;
+    const tools: Anthropic.ToolUnion[] = turn.tools.map((tool) => {
+      const strict = (tool.strict ?? true) && strictLeft > 0;
+      if (strict) strictLeft -= 1;
+      return { name: tool.name, description: tool.description, input_schema: tool.parameters as Anthropic.Tool.InputSchema, strict };
+    });
     // Run by Anthropic, not by `execute`; capped per turn.
     if (turn.webSearches) tools.push({ type: 'web_search_20260318', name: 'web_search', max_uses: turn.webSearches });
     const messages: Anthropic.MessageParam[] = turn.history.map((entry) =>

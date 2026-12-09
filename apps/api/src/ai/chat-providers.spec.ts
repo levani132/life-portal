@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { MEAL_GUESS_MODELS } from '@life-portal/shared-types';
 import type { AppConfig } from '../config/configuration';
-import { AnthropicChat, CHAT_TOOL_ROUNDS, chatSources, OpenAiChat, WEB_SEARCH_MICROS, withCacheBreakpoint, type ChatTurn } from './chat-providers';
+import { ANTHROPIC_STRICT_TOOLS, AnthropicChat, CHAT_TOOL_ROUNDS, chatSources, OpenAiChat, WEB_SEARCH_MICROS, withCacheBreakpoint, type ChatTurn } from './chat-providers';
 
 const haiku = MEAL_GUESS_MODELS.find((model) => model.id === 'claude-haiku-5-5')!;
 const luna = MEAL_GUESS_MODELS.find((model) => model.id === 'gpt-6-luna')!;
@@ -48,6 +48,22 @@ describe('the AI coach’s providers (LP-54)', () => {
     // Every input token is counted (2,600), but the 500 read from the cache cost a tenth (LP-126);
     // the meter weighs them the same way, output at five times input (spec 058).
     expect(result.usage).toEqual({ inputTokens: 2600, outputTokens: 60, costMicros: Math.round(0.1 * (2100 + 500 * 0.1) + 0.5 * 60), meteredTokens: 2100 + 50 + 300 });
+  });
+
+  it('Anthropic: sends at most 20 tools as strict, the rest without (LP-309)', async () => {
+    const requests: Anthropic.MessageCreateParams[] = [];
+    jest.spyOn(Anthropic.Messages.prototype, 'create').mockImplementation(((params: Anthropic.MessageCreateParams) => {
+      requests.push(structuredClone(params));
+      return Promise.resolve({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } });
+    }) as never);
+    const many = Array.from({ length: 25 }, (_, index) => ({ ...turn.tools[0], name: `tool_${index}` }));
+    const chat = new AnthropicChat({ anthropicApiKey: 'k', anthropicFederation: false } as AppConfig);
+    await chat.turn(haiku, { ...turn, tools: [turn.tools[1], ...many] }, async () => '');
+    const sent = requests[0].tools as { name: string; strict?: boolean }[];
+    expect(sent.filter((tool) => tool.strict)).toHaveLength(ANTHROPIC_STRICT_TOOLS);
+    expect(sent[0]).toMatchObject({ name: 'propose_workout_plan', strict: false });
+    expect(sent[20]).toMatchObject({ name: 'tool_19', strict: true });
+    expect(sent[21]).toMatchObject({ name: 'tool_20', strict: false });
   });
 
   it('Anthropic: on the last round the tools stay defined but may not be used', async () => {
