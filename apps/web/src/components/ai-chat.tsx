@@ -713,23 +713,34 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
  */
 function ApplyAll({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const open = (message.cards ?? []).filter((card) => card.status === 'proposed');
-  if (open.length < 2) return null;
+  // LP-323: the note stays while the card that failed is still to do, even when fewer than two
+  // cards are left (the last open card failing is the most common case) and the button is gone.
+  const [error, setError] = useState<{ cardId: string; text: string } | null>(null);
+  const cards = message.cards ?? [];
+  const open = cards.filter((card) => card.status === 'proposed');
+  const note = error && open.some((card) => card.id === error.cardId) ? error.text : null;
+  if (open.length < 2 && !note) return null;
   const applyAll = () => {
     setPending(true);
     setError(null);
     void (async () => {
       let done = 0;
+      let current = open[0];
       try {
         for (const card of open) {
+          current = card;
           onChange(await api.post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/log`));
           done += 1;
         }
       } catch (caught) {
         // LP-323: the count and the cause together; errorText alone drops the count for any Error.
+        // The card is named by its place on screen, which counts the cards already done.
         const cause = errorText(caught, 'That could not be saved.');
-        setError(done ? `${done} of ${open.length} saved. Card ${done + 1} could not be: ${cause}` : cause);
+        const place = cards.findIndex((card) => card.id === current.id) + 1;
+        setError({
+          cardId: current.id,
+          text: done ? `${done} of ${open.length} saved. Card ${place} could not be: ${cause}` : cause,
+        });
       } finally {
         setPending(false);
         await Promise.all(['/nutrition', '/training', '/programmes'].map((key) => revalidate(key)));
@@ -738,10 +749,12 @@ function ApplyAll({ message, onChange }: { message: AiChatMessage; onChange: (ne
   };
   return (
     <div className="mt-2 w-full max-w-sm">
-      <button type="button" className="btn-primary w-full" disabled={pending} onClick={applyAll}>
-        {pending ? 'Saving…' : `Apply all ${open.length}`}
-      </button>
-      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+      {open.length >= 2 && (
+        <button type="button" className="btn-primary w-full" disabled={pending} onClick={applyAll}>
+          {pending ? 'Saving…' : `Apply all ${open.length}`}
+        </button>
+      )}
+      {note && <p className="mt-1 text-xs text-danger">{note}</p>}
     </div>
   );
 }
