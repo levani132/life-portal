@@ -610,6 +610,8 @@ function MealPhoto({
                 type="button"
                 className="btn-primary"
                 onClick={() => {
+                  // LP-317: mark it started, or the effect above sees the new consent and sends it again.
+                  started.current = true;
                   giveMealGuessConsent(provider, 'scan');
                   void send();
                 }}

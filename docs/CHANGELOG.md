@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-10: Fixes
 
+- Tapping "Read it" on your first meal photo sends it to the AI once, not twice: it no longer
+  uses two of your photos or leaves a second scan behind (LP-317).
 - A new install of the app gets the current sign-in and sign-up screens as soon as they download,
   instead of the ones its store release was built with, which could no longer create an account (LP-315).
 - The iPhone app no longer signs you out when iOS has started it in the background with the phone
