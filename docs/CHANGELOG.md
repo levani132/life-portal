@@ -8,7 +8,9 @@ User-visible changes. Newest first.
   back to not done after the rest. The app had shown the copy of the workout it kept on the phone
   whenever the server said no workout was open (LP-324).
 - When "Apply all" in the AI coach stops at a card that cannot be saved, the note now says how
-  many were saved, which card failed and why, not only the server's message (LP-323).
+  many were saved, which card failed and why, not only the server's message (LP-323). The note
+  also shows when the card that failed was the last one left, and counts cards as they appear
+  on screen.
 - The AI coach knows which of its cards you used: asked to swap a food you logged from a card, it
   offers the removal and the new food together. An answer can carry up to 5 cards, and "Apply all"
   saves every card still open at once; each card still has its own buttons (LP-322).
