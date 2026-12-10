@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-10: Fixes
 
+- A card the AI coach made no longer offers its Log button again when you come back to the chat
+  after using it, which could log the same food twice (LP-321).
 - When the AI coach searches the web, its answer no longer has a sentence copied from the page
   glued onto its own, and a claim it quotes inside its own sentence, or carries on after, is no
   longer cut out; its lists and headings keep their own lines, and the page stays listed under the

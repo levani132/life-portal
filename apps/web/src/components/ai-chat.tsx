@@ -38,6 +38,7 @@ import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { NativeGlassButton } from './native-glass-button';
 import { CHAT_GLASS_BUTTON } from '../lib/chat-chrome';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
+import { withServerMessages } from '../lib/ai-chat-messages';
 import { ErrorNote, Modal, Spinner } from './ui';
 import { PlusInvite } from './plus-invite';
 import { BuyCreditsButton, CreditsSheet, CreditsSummary } from './coach-credits';
@@ -743,11 +744,14 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const [hasMore, setHasMore] = useState(false);
 
   useEffect(() => {
-    if (view.data && messages === null) {
-      setMessages(view.data.messages);
-      setHasMore(view.data.hasMore);
-    }
-  }, [view.data, messages]);
+    if (!view.data) return;
+    const fresh = view.data;
+    // LP-321: every copy from the server, not just the first (a cached one from the last visit).
+    setMessages((list) => {
+      if (list === null) setHasMore(fresh.hasMore);
+      return withServerMessages(list, fresh.messages);
+    });
+  }, [view.data]);
   // To the newest when it changes (first open, a reply, your own message); never for older pages.
   const lastId = messages?.at(-1)?.id;
   useLayoutEffect(() => {
