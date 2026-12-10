@@ -68,6 +68,38 @@ export const ANTHROPIC_STRICT_TOOLS = 20;
 /** A paused server-side turn is resumed at most this many times. */
 const PAUSE_RESUMES = 3;
 
+/** A cited block shorter than this is never taken for a copied passage ("About 26 g" stays). */
+const COPIED_PASSAGE_MIN = 40;
+const squash = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * LP-319: the answer's text blocks, joined. A cited block whose text is the source's own passage
+ * (it appears verbatim in one of its citations' `cited_text`) is left out: the model sometimes
+ * pastes the passage after its own sentence, which read as one glued-on sentence. The page is
+ * still listed under the answer.
+ */
+export function anthropicAnswerText(content: readonly { type: string; text?: string; citations?: readonly { type: string; cited_text?: string }[] | null }[]): string {
+  const parts: string[] = [];
+  let joinNext = false;
+  for (const block of content) {
+    if (block.type !== 'text' || typeof block.text !== 'string') continue;
+    const own = squash(block.text.replace(/^["“”'‘’\s]+|["“”'‘’\s]+$/g, ''));
+    const copied = own.length >= COPIED_PASSAGE_MIN && (block.citations ?? []).some((citation) => typeof citation.cited_text === 'string' && squash(citation.cited_text).includes(own));
+    const before = parts.length ? parts[parts.length - 1] : undefined;
+    // A passage the coach introduced as a quote ("WHO says:") is kept.
+    if (copied && !(before !== undefined && /[:“"]\s*$/.test(before))) {
+      // Keep the sentence before it ending like one.
+      if (before !== undefined && /[\p{L}\p{N})]\s*$/u.test(before)) parts[parts.length - 1] = `${before.trimEnd()}.`;
+      if (before !== undefined) parts[parts.length - 1] = `${parts[parts.length - 1].trimEnd()} `;
+      joinNext = true;
+      continue;
+    }
+    parts.push(joinNext ? block.text.trimStart() : block.text);
+    joinNext = false;
+  }
+  return parts.join('').trim();
+}
+
 /** Only http(s) links, each once, at most 8, with a title (the host when there is none). */
 export function chatSources(found: { url?: string | null; title?: string | null }[]): ChatSource[] | undefined {
   const out: ChatSource[] = [];
@@ -198,7 +230,7 @@ export class AnthropicChat implements ChatProvider {
           continue;
         }
         const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
-        const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('').trim();
+        const text = anthropicAnswerText(response.content);
         if (response.stop_reason !== 'tool_use' || calls.length === 0) return done(text);
         messages.push({ role: 'assistant', content: response.content });
         const results: Anthropic.ToolResultBlockParam[] = [];

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { MEAL_GUESS_MODELS } from '@life-portal/shared-types';
 import type { AppConfig } from '../config/configuration';
-import { ANTHROPIC_STRICT_TOOLS, AnthropicChat, CHAT_TOOL_ROUNDS, chatSources, OpenAiChat, WEB_SEARCH_MICROS, withCacheBreakpoint, type ChatTurn } from './chat-providers';
+import { ANTHROPIC_STRICT_TOOLS, AnthropicChat, anthropicAnswerText, CHAT_TOOL_ROUNDS, chatSources, OpenAiChat, WEB_SEARCH_MICROS, withCacheBreakpoint, type ChatTurn } from './chat-providers';
 
 const haiku = MEAL_GUESS_MODELS.find((model) => model.id === 'claude-haiku-5-5')!;
 const luna = MEAL_GUESS_MODELS.find((model) => model.id === 'gpt-6-luna')!;
@@ -167,6 +167,24 @@ describe('the AI coach’s providers (LP-54)', () => {
     expect(result.searches).toBe(1);
     expect(result.sources).toEqual([{ url: 'https://example.com/a', title: 'A' }]);
     expect(result.usage.costMicros).toBeGreaterThanOrEqual(WEB_SEARCH_MICROS);
+  });
+
+  it('Anthropic: leaves out a cited block that copies its source passage, keeps short and quoted ones (LP-319)', () => {
+    const who = (cited: string) => [{ type: 'web_search_result_location', cited_text: cited }];
+    const passage = 'A further reduction to below 5% of total energy intake would provide additional health benefits.';
+    expect(
+      anthropicAnswerText([
+        { type: 'text', text: 'WHO says adults should keep free sugars under 10% of energy, and going below 5% would bring further benefit', citations: who(`WHO recommends 10%. ${passage}`) },
+        { type: 'text', text: passage, citations: who(`Free sugars should be under 10%. ${passage} Free sugars include…`) },
+        { type: 'text', text: ' Free sugars are those added to food plus honey and juices.' },
+      ]),
+    ).toBe('WHO says adults should keep free sugars under 10% of energy, and going below 5% would bring further benefit. Free sugars are those added to food plus honey and juices.');
+    // Short claims stay even when the source says the same words.
+    expect(anthropicAnswerText([{ type: 'text', text: 'About 26 g', citations: who('About 26 g') }, { type: 'text', text: ' of protein.' }])).toBe('About 26 g of protein.');
+    // A passage the coach introduced as a quote stays.
+    expect(anthropicAnswerText([{ type: 'text', text: 'The guideline says: ' }, { type: 'text', text: passage, citations: who(passage) }])).toBe(`The guideline says: ${passage}`);
+    // Its own words, cited, stay.
+    expect(anthropicAnswerText([{ type: 'text', text: 'Below 5% of your energy from free sugars brings more benefit.', citations: who(passage) }])).toBe('Below 5% of your energy from free sugars brings more benefit.');
   });
 
   it('keeps only web links, each once, titled by host when untitled', () => {
