@@ -231,7 +231,10 @@ the page's own passage (`anthropicAnswerText()`, LP-319: 40+ characters found ve
 citation's `cited_text`) when it stands as a sentence of its own: after a finished sentence, or
 after one with no end mark when the passage starts with a capital (a full stop is added). A
 passage the coach's sentence leads into ("According to the WHO, …", "says: …", "recommends that
-…") stays, as does one that opens the answer, and the answer is never left empty. So the source's
+…") stays, as does one that opens the answer or that the sentence before announces ("Here is
+what the WHO says."), and the answer is never left empty. The line breaks around a left-out
+passage are kept (up to a blank line), so lists and headings stay on their own lines, and a line
+ended by a break (a heading, a list item) never gets a full stop. So the source's
 sentence is not glued onto the coach's; the brief also asks for its own words. The system brief says when to search
 (only what the diary and tools cannot answer) and that a query never carries the person's name,
 body, intake or health: queries go to the provider's search engine. Summaries never search.

@@ -203,6 +203,24 @@ describe('the AI coach’s providers (LP-54)', () => {
     expect(anthropicAnswerText([{ type: 'text', text: claim, citations: cited }])).toBe(claim);
   });
 
+  it('Anthropic: keeps the line breaks around a left-out passage, and a passage the coach announces (LP-319)', () => {
+    const passage = 'A further reduction to below 5% of total energy intake would provide additional health benefits.';
+    const who = [{ type: 'web_search_result_location', cited_text: passage }];
+    expect(anthropicAnswerText([{ type: 'text', text: 'Keep free sugars under 10% of energy.\n\n' }, { type: 'text', text: passage, citations: who }, { type: 'text', text: '\n\n- **Tip:** read labels.' }])).toBe(
+      'Keep free sugars under 10% of energy.\n\n- **Tip:** read labels.',
+    );
+    // A heading ended by a line break gets no full stop, and the next heading keeps its own line.
+    expect(anthropicAnswerText([{ type: 'text', text: '## WHO guidance\n\n' }, { type: 'text', text: passage, citations: who }, { type: 'text', text: '\n\n## Next' }])).toBe('## WHO guidance\n\n## Next');
+    // One break before and none after still keeps the break.
+    expect(anthropicAnswerText([{ type: 'text', text: '- Under 10% of energy\n' }, { type: 'text', text: passage, citations: who }, { type: 'text', text: '- Less is better' }])).toBe('- Under 10% of energy\n- Less is better');
+    // On the same line it is still one space.
+    expect(anthropicAnswerText([{ type: 'text', text: 'Keep it under 10%. ' }, { type: 'text', text: passage, citations: who }, { type: 'text', text: ' Less is better.' }])).toBe('Keep it under 10%. Less is better.');
+    // The sentence before only announces it: the passage is the fact, so it stays.
+    expect(anthropicAnswerText([{ type: 'text', text: 'Here is what the WHO says. ' }, { type: 'text', text: passage, citations: who }, { type: 'text', text: ' So aim lower.' }])).toBe(
+      `Here is what the WHO says. ${passage} So aim lower.`,
+    );
+  });
+
   it('keeps only web links, each once, titled by host when untitled', () => {
     expect(chatSources([{ url: 'https://www.a.com/x' }, { url: 'https://www.a.com/x', title: 'again' }, { url: 'ftp://b' }, { url: 'nope' }])).toEqual([{ url: 'https://www.a.com/x', title: 'a.com' }]);
     expect(chatSources([])).toBeUndefined();

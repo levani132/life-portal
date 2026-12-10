@@ -70,6 +70,7 @@ const PAUSE_RESUMES = 3;
 
 /** A cited block shorter than this is never taken for a copied passage ("About 26 g" stays). */
 const COPIED_PASSAGE_MIN = 40;
+const newlines = (whitespace: string) => whitespace.split('\n').length - 1;
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Words a sentence leads into a quotation with ("WHO recommends that …"): the block after them is part of it. */
@@ -82,28 +83,40 @@ const LEAD_IN = /\b(?:that|the|a|an|to|of|and|or|but|is|are|was|were|be|as|by|fr
  * sentence, which read as one glued-on sentence. The page is still listed under the answer.
  * A copied block the coach's sentence leads into ("According to the WHO, …", "says: …",
  * "recommends that …") is part of that sentence and stays, and so does a copied block that opens
- * the answer. The answer is never left empty.
+ * the answer, and so does one the sentence before announces ("Here is what the WHO says."). The
+ * line breaks around a left-out block are kept, so lists and headings stay Markdown, and a line
+ * ended by a break (a heading, a list item) never gets a full stop. The answer is never left empty.
  */
 export function anthropicAnswerText(content: readonly { type: string; text?: string; citations?: readonly { type: string; cited_text?: string }[] | null }[]): string {
   const blocks = content.filter((block): block is { type: string; text: string; citations?: readonly { type: string; cited_text?: string }[] | null } => block.type === 'text' && typeof block.text === 'string');
   const parts: string[] = [];
-  let joinNext = false;
+  // The whitespace around blocks left out so far: the break that replaces them.
+  let gap: string | undefined;
   for (const block of blocks) {
     const own = squash(block.text.replace(/^["“”'‘’\s]+|["“”'‘’\s]+$/g, ''));
     const copied = own.length >= COPIED_PASSAGE_MIN && (block.citations ?? []).some((citation) => typeof citation.cited_text === 'string' && squash(citation.cited_text).includes(own));
-    const before = parts.length ? parts[parts.length - 1].trimEnd() : undefined;
-    if (copied && before) {
-      const ended = /[.!?…]["”’)]*$/u.test(before);
-      // No end mark, but the passage starts a new sentence: the reported glued-on case.
-      const unended = /[\p{L}\p{N})]$/u.test(before) && !LEAD_IN.test(before) && /^["“'‘\s]*\p{Lu}/u.test(block.text);
-      if (ended || unended) {
-        parts[parts.length - 1] = `${unended ? `${before}.` : before} `;
-        joinNext = true;
+    const last = parts.length ? parts[parts.length - 1] : undefined;
+    const before = last?.trimEnd();
+    if (copied && last !== undefined && before) {
+      const lineEnded = /\n/.test(gap ?? last.slice(before.length));
+      // "Here is what the WHO says." announces the passage: it is the fact, so it stays.
+      const announced = /\b(?:says|said|states|recommends|advises|suggests|notes|reports|writes)[.:]$/i.test(before);
+      // A heading or a list line ended by a line break counts as finished: never a full stop on it.
+      const ended = lineEnded || /[.!?…]["”’)]*$/u.test(before);
+      // No end mark, but the passage starts a new sentence on the same line: the reported glued-on case.
+      const unended = !ended && /[\p{L}\p{N})]$/u.test(before) && !LEAD_IN.test(before) && /^["“'‘\s]*\p{Lu}/u.test(block.text);
+      if (!announced && (ended || unended)) {
+        parts[parts.length - 1] = unended ? `${before}.` : before;
+        gap = (gap ?? last.slice(before.length)) + (block.text.match(/^\s*/)?.[0] ?? '') + (block.text.match(/\s*$/)?.[0] ?? '');
         continue;
       }
     }
-    parts.push(joinNext ? block.text.trimStart() : block.text);
-    joinNext = false;
+    if (gap !== undefined) {
+      // Keep the widest line break that was around what was left out, else one space.
+      const breaks = Math.max(newlines(gap), newlines(block.text.match(/^\s*/)?.[0] ?? ''));
+      parts.push(`${breaks ? '\n'.repeat(Math.min(breaks, 2)) : ' '}${block.text.trimStart()}`);
+      gap = undefined;
+    } else parts.push(block.text);
   }
   const answer = parts.join('').trim();
   return answer || blocks.map((block) => block.text).join('').trim();
