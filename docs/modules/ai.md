@@ -219,7 +219,8 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   Log and in the diary as `entry:<id>`, not tapped (nothing saved), or Not now. The brief tells it to
   trust that and to swap a logged food with a `propose_meal_change` delete and a `propose_log` in
   the same answer. An answer with two or more cards still to do shows **Apply all N** on the web,
-  which posts each card's own Log in order (stopping at the first failure); each card keeps its
+  which posts each card's own Log in order (stopping at the first failure, with a note saying how
+  many were saved, which card failed and the server's reason, LP-323); each card keeps its
   own buttons.
 - Earlier messages go to the model as text; a card becomes one line with its outcome.
 

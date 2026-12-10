@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-10: Fixes
 
+- When "Apply all" in the AI coach stops at a card that cannot be saved, the note now says how
+  many were saved, which card failed and why, not only the server's message (LP-323).
 - The AI coach knows which of its cards you used: asked to swap a food you logged from a card, it
   offers the removal and the new food together. An answer can carry up to 5 cards, and "Apply all"
   saves every card still open at once; each card still has its own buttons (LP-322).

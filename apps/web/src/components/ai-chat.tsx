@@ -727,7 +727,9 @@ function ApplyAll({ message, onChange }: { message: AiChatMessage; onChange: (ne
           done += 1;
         }
       } catch (caught) {
-        setError(errorText(caught, done ? `${done} of ${open.length} were saved; the next could not be.` : 'That could not be saved.'));
+        // LP-323: the count and the cause together; errorText alone drops the count for any Error.
+        const cause = errorText(caught, 'That could not be saved.');
+        setError(done ? `${done} of ${open.length} saved. Card ${done + 1} could not be: ${cause}` : cause);
       } finally {
         setPending(false);
         await Promise.all(['/nutrition', '/training', '/programmes'].map((key) => revalidate(key)));
