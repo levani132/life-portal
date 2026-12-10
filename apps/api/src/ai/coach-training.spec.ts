@@ -1,4 +1,5 @@
-import { proposedTargets, setText } from './coach-training';
+import type { AiCard } from '@life-portal/shared-types';
+import { addPlanCard, proposedTargets, setText } from './coach-training';
 
 describe('the coach’s training helpers', () => {
   it('builds a proposed exercise’s targets like the plan editor stores them', () => {
@@ -15,5 +16,25 @@ describe('the coach’s training helpers', () => {
     expect(setText({ reps: 12, type: 'warmup' })).toBe('12 reps (warmup)');
     expect(setText({ durationSeconds: 45, type: 'working' })).toBe('45 s');
     expect(setText({ distanceMeters: 2000, durationSeconds: 540, type: 'working' })).toBe('2000 m in 9 min');
+  });
+
+  it('keeps one card per changed plan in an answer (LP-318)', () => {
+    const plan = (id: string, cardId: string, replaces?: string) =>
+      ({ id: cardId, kind: 'trainingPlan', plan: { name: 'Full body', workouts: [] }, ...(replaces ? { replaces: { id: replaces, name: 'Full body' } } : {}), status: 'proposed' }) as AiCard & { kind: 'trainingPlan' };
+    const cards: AiCard[] = [];
+    expect(addPlanCard(cards, plan('p', 'a', 'plan1'))).toBe(true);
+    expect(addPlanCard(cards, plan('p', 'b', 'plan1'))).toBe(true);
+    expect(addPlanCard(cards, plan('p', 'c', 'plan1'))).toBe(true);
+    // The last proposal for the plan is the one shown.
+    expect(cards.map((card) => card.id)).toEqual(['c']);
+    // A meal plan with the same id is another card; new plans are never merged.
+    const meal = { id: 'm', kind: 'mealPlan', plan: { name: 'Cut', days: [] }, replaces: { id: 'plan1', name: 'Cut' }, status: 'proposed' } as unknown as AiCard & { kind: 'mealPlan' };
+    expect(addPlanCard(cards, meal)).toBe(true);
+    expect(addPlanCard(cards, plan('p', 'd'))).toBe(true);
+    expect(cards.map((card) => card.id)).toEqual(['c', 'm', 'd']);
+    // A full answer takes no new card, but still takes a newer version of one it has.
+    expect(addPlanCard(cards, plan('p', 'e'))).toBe(false);
+    expect(addPlanCard(cards, plan('p', 'f', 'plan1'))).toBe(true);
+    expect(cards.map((card) => card.id)).toEqual(['f', 'm', 'd']);
   });
 });

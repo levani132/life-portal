@@ -329,6 +329,8 @@ person's Training screens show them and nothing of anyone else's.
   superset, alternatives and rotation while it stays in its workout, a meal line's id, extra slots
   and options while the same food or recipe stays at that meal, and every rule. `planId` /
   `mealPlanId` is then the existing plan's id.
+  One answer carries one card per changed plan (LP-318): proposing changes to the same plan again
+  in the same turn replaces that card instead of adding another (`addPlanCard`).
 - The instructions: look before speaking, never save, starting weights only from their history
   (else none), ask about days, equipment and goal when unknown, and send pain, injury or a heart
   condition to a doctor or physiotherapist.

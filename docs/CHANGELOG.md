@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-10: Fixes
 
+- Asking the AI coach to change one of your plans shows one card for it, not the same change two
+  or three times (LP-318).
 - Tapping "Read it" on your first meal photo sends it to the AI once, not twice: it no longer
   uses two of your photos or leaves a second scan behind (LP-317).
 - A new install of the app gets the current sign-in and sign-up screens as soon as they download,

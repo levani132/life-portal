@@ -262,6 +262,23 @@ function recordValue(kind: string, value: number): string {
 }
 
 /** A set as the coach reads it: "60 kg × 8", "bodyweight × 12", "45 s", "2,000 m in 9 min". */
+/**
+ * LP-318: adds a plan card to this answer's cards. A card changing a plan that already has a card
+ * in this answer takes that card's place (the model sometimes proposes the same change two or three
+ * times in one turn), so a plan is never saved twice from one answer. False when the answer is full.
+ */
+export function addPlanCard(cards: AiCard[], card: AiCard & { kind: 'trainingPlan' | 'mealPlan' }): boolean {
+  const replacing = card.replaces?.id;
+  const same = replacing ? cards.findIndex((each) => each.kind === card.kind && (each as typeof card).replaces?.id === replacing) : -1;
+  if (same >= 0) {
+    cards[same] = card;
+    return true;
+  }
+  if (cards.length >= 3) return false;
+  cards.push(card);
+  return true;
+}
+
 export function setText(set: Pick<WorkoutSet, 'reps' | 'weightGrams' | 'assistGrams' | 'durationSeconds' | 'distanceMeters' | 'type'>): string {
   const parts: string[] = [];
   if (set.reps != null) parts.push(set.weightGrams != null ? `${kg(set.weightGrams)} × ${set.reps}` : set.assistGrams != null ? `assisted ${kg(set.assistGrams)} × ${set.reps}` : `${set.reps} reps`);
@@ -462,7 +479,6 @@ export class CoachTrainingTools {
   }
 
   private async proposeWorkoutPlan(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
-    if (cards.length >= 3) return 'That is enough cards for one answer.';
     const name = typeof args['name'] === 'string' ? args['name'].replace(/\s+/g, ' ').trim().slice(0, PLAN_LIMITS.name) : '';
     if (name.length < 2) return 'No card was made: give the plan a name.';
     const description = typeof args['description'] === 'string' ? args['description'].trim().slice(0, 300) : '';
@@ -509,19 +525,19 @@ export class CoachTrainingTools {
       if (exercises.length) workouts.push({ ...(keepId ? { id: keepId } : {}), name: workoutName || `Workout ${workouts.length + 1}`, exercises });
     }
     if (!workouts.length) return `No card was made. ${problems.join('; ') || 'Give at least one workout with exercises.'}`;
-    cards.push({
+    const added = addPlanCard(cards, {
       id: randomUUID(),
       kind: 'trainingPlan',
       plan: { name, ...(description ? { description } : {}), workouts },
       ...(replaces ? { replaces: { id: replaces.id, name: replaces.name }, ...(changes ? { changes } : {}) } : {}),
       status: 'proposed',
     });
+    if (!added) return 'That is enough cards for one answer.';
     const dropped = replaces ? [...replaces.workoutIds].filter((id) => !workouts.some((workout) => workout.id === id)).length : 0;
     return `A card is shown ${replaces ? `with changes to their plan "${replaces.name}"${dropped ? ` (${dropped} of its workouts would be removed)` : ''}` : `for the plan "${name}"`}: ${workouts.map((workout) => `${workout.name} (${workout.exercises.length} exercises)`).join(', ')}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
   private async proposeMealPlan(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
-    if (cards.length >= 3) return 'That is enough cards for one answer.';
     const name = typeof args['name'] === 'string' ? args['name'].replace(/\s+/g, ' ').trim().slice(0, MEAL_PLAN_LIMITS.name) : '';
     if (name.length < 2) return 'No card was made: give the plan a name.';
     const description = typeof args['description'] === 'string' ? args['description'].trim().slice(0, 300) : '';
@@ -579,13 +595,14 @@ export class CoachTrainingTools {
     }
     // A plan of rules alone is a plan (its rules apply every day); a change may also touch only the rules.
     if (!days.length && !rules?.length && !(current && rules)) return `No card was made. ${problems.join('; ') || 'Give at least one day with foods, or rules.'}`;
-    cards.push({
+    const added = addPlanCard(cards, {
       id: randomUUID(),
       kind: 'mealPlan',
       plan: { name, ...(description ? { description } : {}), ...(rules ? { rules } : {}), days },
       ...(current ? { replaces: { id: current.id, name: current.name }, ...(changes ? { changes } : {}) } : {}),
       status: 'proposed',
     });
+    if (!added) return 'That is enough cards for one answer.';
     const perDay = days.map((day) => `${day.name} ${day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0)} kcal${day.rules?.length ? ` (rules: ${day.rules.map(describePlanRule).join('; ')})` : ''}`);
     const summary = [...(rules?.length ? [`every day: ${rules.map(describePlanRule).join('; ')}`] : []), ...perDay].join(', ') || 'no days';
     return `A card is shown ${current ? `with changes to their meal plan "${current.name}"` : `for the meal plan "${name}"`}: ${summary}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
