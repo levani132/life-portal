@@ -4,6 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-10: Fixes
 
+- The AI coach knows which of its cards you used: asked to swap a food you logged from a card, it
+  offers the removal and the new food together. An answer can carry up to 5 cards, and "Apply all"
+  saves every card still open at once; each card still has its own buttons (LP-322).
 - A card the AI coach made no longer offers its Log button again when you come back to the chat
   after using it, which could log the same food twice (LP-321).
 - When the AI coach searches the web, its answer no longer has a sentence copied from the page

@@ -209,11 +209,18 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
 - **Tools** (`runTool()`, never throws; an error is the answer): `get_day` (the last 120 days
   only), `get_recent_days` (1–14), `get_weight` (10 newest), `search_foods` (own foods, then the
   world catalogue without a live lookup, refs `own:<id>` / `world:<id>`), `propose_log` (checked:
-  the person's own food or a catalogue row, 1–3000 g, a day in the last 14, at most 3 cards and 12
-  foods an answer), `remember`, `forget`.
+  the person's own food or a catalogue row, 1–3000 g, a day in the last 14, at most 5 cards
+  (`MAX_CARDS_PER_ANSWER`, LP-322) and 12 foods an answer), `remember`, `forget`.
 - **Cards** are stored on the answer. Log claims the card (`proposed` → `logged`) before writing,
   so a double tap logs once, and puts it back if a write fails; world foods are added to the
   person's foods first (`addWorldFood`), then `createEntry` snapshots the facts as always.
+- **What became of a card (LP-322)**: a logged log card, or a food card with a log, keeps the
+  entries it made (`entryIds`). In the history the model reads each card's fate in words: tapped
+  Log and in the diary as `entry:<id>`, not tapped (nothing saved), or Not now. The brief tells it to
+  trust that and to swap a logged food with a `propose_meal_change` delete and a `propose_log` in
+  the same answer. An answer with two or more cards still to do shows **Apply all N** on the web,
+  which posts each card's own Log in order (stopping at the first failure); each card keeps its
+  own buttons.
 - Earlier messages go to the model as text; a card becomes one line with its outcome.
 
 ### Web search in the coach (LP-205)

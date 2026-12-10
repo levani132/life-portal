@@ -29,7 +29,7 @@ import { WorldFoodsService } from '../nutrition/world-foods';
 import { CatalogueService } from '../training/catalogue.service';
 import { PlansService } from '../training/plans.service';
 import { ProgrammesService } from '../programmes/programmes.module';
-import { CoachTrainingTools, TRAINING_TOOLS } from './coach-training';
+import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS } from './coach-training';
 import { CoachEdits } from './coach-edits';
 import type { ChatTool } from './chat-providers';
 import type { CreateSavedMealDto, UpdateProfileDto } from '../nutrition/nutrition.dto';
@@ -146,7 +146,6 @@ export const CARD_TOOLS: ChatTool[] = [
 export const CARD_TOOL_NAMES = new Set(CARD_TOOLS.map((tool) => tool.name));
 
 const kg = (grams: number) => `${Math.round(grams / 100) / 10} kg`;
-const MAX_CARDS = 3;
 
 @Injectable()
 export class CoachCardTools {
@@ -166,7 +165,7 @@ export class CoachCardTools {
   }
 
   async run(userId: string, today: string, name: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
-    if (cards.length >= MAX_CARDS) return 'That is enough cards for one answer.';
+    if (cards.length >= MAX_CARDS_PER_ANSWER) return 'That is enough cards for one answer.';
     switch (name) {
       case 'propose_programme':
         return this.programme(userId, today, args, cards);

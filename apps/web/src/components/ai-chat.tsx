@@ -699,7 +699,47 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
           <LogCard key={card.id} message={message} card={card} onChange={onChange} />
         ),
       )}
+      <ApplyAll message={message} onChange={onChange} />
       {message.sources?.length ? <AnswerSources sources={message.sources} /> : null}
+    </div>
+  );
+}
+
+/**
+ * LP-322: with two or more cards still to do, one tap applies them all, in their order (a swap
+ * removes the old entry before logging the new). Each is the same save as its own button, so the
+ * server's claim still logs a card once; the first failure stops and says which. Each card keeps
+ * its own buttons for doing them one by one.
+ */
+function ApplyAll({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const open = (message.cards ?? []).filter((card) => card.status === 'proposed');
+  if (open.length < 2) return null;
+  const applyAll = () => {
+    setPending(true);
+    setError(null);
+    void (async () => {
+      let done = 0;
+      try {
+        for (const card of open) {
+          onChange(await api.post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/log`));
+          done += 1;
+        }
+      } catch (caught) {
+        setError(errorText(caught, done ? `${done} of ${open.length} were saved; the next could not be.` : 'That could not be saved.'));
+      } finally {
+        setPending(false);
+        await Promise.all(['/nutrition', '/training', '/programmes'].map((key) => revalidate(key)));
+      }
+    })();
+  };
+  return (
+    <div className="mt-2 w-full max-w-sm">
+      <button type="button" className="btn-primary w-full" disabled={pending} onClick={applyAll}>
+        {pending ? 'Saving…' : `Apply all ${open.length}`}
+      </button>
+      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
     </div>
   );
 }

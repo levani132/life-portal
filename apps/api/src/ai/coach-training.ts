@@ -267,6 +267,12 @@ function recordValue(kind: string, value: number): string {
  * in this answer takes that card's place (the model sometimes proposes the same change two or three
  * times in one turn), so a plan is never saved twice from one answer. False when the answer is full.
  */
+/**
+ * LP-322: the most cards one answer may carry (each saved on its own tap, or all with "Apply all").
+ * Enough for a day's meals, or a swap (remove one entry, log another) with room to spare.
+ */
+export const MAX_CARDS_PER_ANSWER = 5;
+
 export function addPlanCard(cards: AiCard[], card: AiCard & { kind: 'trainingPlan' | 'mealPlan' }): boolean {
   const replacing = card.replaces?.id;
   const same = replacing ? cards.findIndex((each) => each.kind === card.kind && (each as typeof card).replaces?.id === replacing) : -1;
@@ -274,7 +280,7 @@ export function addPlanCard(cards: AiCard[], card: AiCard & { kind: 'trainingPla
     cards[same] = card;
     return true;
   }
-  if (cards.length >= 3) return false;
+  if (cards.length >= MAX_CARDS_PER_ANSWER) return false;
   cards.push(card);
   return true;
 }

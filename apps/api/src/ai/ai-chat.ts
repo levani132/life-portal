@@ -41,7 +41,7 @@ import { MealScansService } from '../nutrition/meal-scans';
 import { MealGuessService } from '../nutrition/meal-guess';
 import { AiCoreService } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
-import { CoachTrainingTools, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
+import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 import { CARD_TOOLS, CoachCardTools } from './coach-cards';
 import { EDIT_TOOLS, editCardText } from './coach-edits';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -80,6 +80,8 @@ class AiLogCardRow {
   @Prop({ type: Object }) food?: AiFoodCard['food'];
   @Prop({ type: Object }) log?: AiFoodCard['log'];
   @Prop() foodId?: string;
+  /** LP-322: the diary entries Log made, so the coach can point a correction at them. */
+  @Prop({ type: [String], default: undefined }) entryIds?: string[];
   /** LP-120/121: a proposed training plan or meal plan, and what Save made of it. */
   @Prop({ type: Object }) plan?: AiTrainingPlanCard['plan'] | AiMealPlanCard['plan'];
   @Prop() planId?: string;
@@ -162,6 +164,8 @@ const SYSTEM = [
   'Match the size of what the person wrote. A greeting or small talk gets one short, friendly line back (and at most a one-line offer to help): do not recap their day, targets or training unless they ask, or their message is about it. What you know from the context is for answering, not for volunteering.',
   'Use the tools to look things up instead of guessing: get_day for one day, get_recent_days for a trend, get_weight for weigh-ins, search_foods before proposing anything to log.',
   'Your tools are the ones listed now: if an earlier message of yours said you could not do something, ignore that and use the tools. Say a card is ready only after propose_log or propose_food answered "A card is shown"; if it answered "No card was made", say so.',
+  // LP-322: the coach hedged ("may already be logged") over a card the history said was logged.
+  'Each earlier card in the conversation says what happened to it; trust that. A logged card is in the diary, with its "entry:<id>": to swap it for another food, propose_meal_change deleting that entry AND propose_log the new food, both in this answer, never asking first. A card not tapped saved nothing; do not offer it again unless asked. One answer may carry up to 5 cards (the person can apply them one by one or all at once), so propose everything the message asks for instead of one at a time.',
   'You never log anything yourself. When the person wants something logged, find the foods with search_foods and call propose_log; the app shows a card and the person taps Log. Say that a card is ready, not that it is logged. Prefer the person\'s own foods (refs starting with "own:") over the world database.',
   'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food: the app shows a card and the person taps Add, so say a card is ready. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
   'For training, look before you speak: get_training for their workouts and plans, get_workout for one workout\'s sets, get_exercise for one exercise\'s history, records and rank. Weights are in kg in the tools; speak in the unit the person uses.',
@@ -667,6 +671,7 @@ export class AiChatService implements OnModuleInit {
     if (card.kind === 'food') return this.addFood(userId, messageId, claimed, card);
     if (card.kind === 'trainingPlan' || card.kind === 'mealPlan') return this.savePlan(userId, messageId, claimed, card);
     if (isPayloadKind(card.kind)) return this.savePayload(userId, messageId, claimed, card);
+    const made: string[] = [];
     try {
       const fromScans = new Map<string, { indexes: number[]; entryIds: string[] }>();
       for (const item of card.items) {
@@ -691,6 +696,7 @@ export class AiChatService implements OnModuleInit {
                   } as never)
                 ).id;
         const entry = await this.nutrition.createEntry(userId, { day: card.day!, slot: card.slot!, foodId, amount: Math.round(item.amount), note: ENTRY_NOTE });
+        made.push(entry.id);
         if (item.scan) {
           const group = fromScans.get(item.scan.id) ?? { indexes: [], entryIds: [] };
           group.indexes.push(item.scan.index);
@@ -700,6 +706,7 @@ export class AiChatService implements OnModuleInit {
       }
       // The scans these came from now say which of their items were logged.
       for (const [scanId, group] of fromScans) await this.scans.logged(userId, scanId, group.indexes, group.entryIds).catch(() => undefined);
+      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': cardId }, { $set: { 'cards.$.entryIds': made } });
     } catch (error) {
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': cardId }, { $set: { 'cards.$.status': 'proposed' } });
       throw error;
@@ -731,8 +738,8 @@ export class AiChatService implements OnModuleInit {
         ...(food.per100.sodiumMg != null ? { sodiumMg: food.per100.sodiumMg } : {}),
         notes: food.source === 'label' ? 'Added by the AI coach from a label in a photo. Check it against the pack.' : 'Added by the AI coach: these numbers are the AI\'s estimate, not from a label.',
       } as never);
-      if (card.log) await this.nutrition.createEntry(userId, { day: card.log.day, slot: card.log.slot, foodId: made.id, amount: card.log.amount, note: ENTRY_NOTE });
-      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.foodId': made.id } });
+      const entry = card.log ? await this.nutrition.createEntry(userId, { day: card.log.day, slot: card.log.slot, foodId: made.id, amount: card.log.amount, note: ENTRY_NOTE }) : undefined;
+      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.foodId': made.id, ...(entry ? { 'cards.$.entryIds': [entry.id] } : {}) } });
       card.foodId = made.id;
     } catch (error) {
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.status': 'proposed' } });
@@ -865,10 +872,10 @@ export class AiChatService implements OnModuleInit {
       isPayloadKind(card.kind)
         ? payloadCardText({ id: card.id, kind: card.kind, status: card.status, ...card.payload } as PayloadCard)
         : card.kind === 'trainingPlan' || card.kind === 'mealPlan'
-        ? `[${card.kind === 'trainingPlan' ? 'training plan' : 'meal plan'} card ${card.replaces ? `changing their plan "${card.replaces.name}" (id ${card.replaces.id})${card.changes ? `: ${card.changes}` : ''}` : `"${(card.plan as { name: string }).name}"`}; ${card.status === 'logged' ? 'saved' : card.status}]`
+        ? `[${card.kind === 'trainingPlan' ? 'training plan' : 'meal plan'} card ${card.replaces ? `changing their plan "${card.replaces.name}" (id ${card.replaces.id})${card.changes ? `: ${card.changes}` : ''}` : `"${(card.plan as { name: string }).name}"`}; ${card.status === 'logged' ? 'the person saved it' : cardState(card.status)}]`
         : card.kind === 'food'
-        ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal per 100 ${card.food?.unit}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `added${card.foodId ? ` as own:${card.foodId}` : ''}` : card.status}]`
-        : `[card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status}]`,
+        ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal per 100 ${card.food?.unit}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `the person added it${card.foodId ? ` as own:${card.foodId}` : ''}${card.log ? `, and logged it${entryRefs(card.entryIds)}` : ''}` : cardState(card.status)}]`
+        : `[log card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status === 'logged' ? `the person tapped Log: it is in their diary${entryRefs(card.entryIds)}` : cardState(card.status)}]`,
     );
     // LP-102: a scan brought in; the next message lists what was seen (items numbered from 0 in that order).
     if (row.scanId && row.role === 'user') cards.push(`[the photo of scan ${row.scanId}; refs "scan:${row.scanId}:<item number>" work in propose_log; look_at_scan can look at it]`);
@@ -1062,7 +1069,7 @@ export class AiChatService implements OnModuleInit {
     const day = typeof args['day'] === 'string' && DAY_PATTERN.test(args['day']) && args['day'] <= today && args['day'] >= daysBefore(today, 14) ? args['day'] : today;
     const slot = (MEAL_SLOTS as readonly string[]).includes(String(args['slot'])) ? (args['slot'] as MealSlot) : 'uncategorized';
     const raw = Array.isArray(args['items']) ? args['items'].slice(0, 12) : [];
-    if (cards.length >= 3) return 'That is enough cards for one answer.';
+    if (cards.length >= MAX_CARDS_PER_ANSWER) return 'That is enough cards for one answer.';
     const own = await this.nutrition.listFoods(userId);
     const items: AiLogItem[] = [];
     const problems: string[] = [];
@@ -1119,7 +1126,7 @@ export class AiChatService implements OnModuleInit {
 
   /** LP-100: a new food, checked: a name, sane numbers per 100, no food the person already has. */
   private async proposeFood(userId: string, today: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
-    if (cards.length >= 3) return 'That is enough cards for one answer.';
+    if (cards.length >= MAX_CARDS_PER_ANSWER) return 'That is enough cards for one answer.';
     const text = (key: string, max: number) => (typeof args[key] === 'string' ? (args[key] as string).replace(/\s+/g, ' ').trim().slice(0, max) : '');
     const name = text('name', 100);
     const brand = text('brand', 80);
@@ -1382,9 +1389,22 @@ export function stepLabel(name: string, input: unknown): string {
   }
 }
 
+/**
+ * LP-322: what happened to a card, in words the model reads right: "proposed" read as maybe done.
+ * A logged card says so where it is described.
+ */
+export function cardState(status: string): string {
+  return status === 'dismissed' ? 'the person tapped Not now: nothing was saved' : status === 'proposed' ? 'not tapped (yet): nothing is saved from it' : status;
+}
+
+/** LP-322: the entries a Log made, as get_day's refs, for propose_meal_change. */
+export function entryRefs(ids: string[] | undefined): string {
+  return ids?.length ? ` as ${ids.map((id) => `entry:${id}`).join(', ')}` : '';
+}
+
 /** LP-122/200: how the model sees one of these cards in the history. */
 function payloadCardText(card: PayloadCard): string {
-  const state = card.status === 'logged' ? 'saved' : card.status;
+  const state = card.status === 'logged' ? 'the person saved it' : cardState(card.status);
   switch (card.kind) {
     case 'programme':
       return `[programme card "${card.name}": training ${card.trainingPlan ? `new plan "${card.trainingPlan.name}"` : card.trainingPlanRef ? `their plan "${card.trainingPlanRef.name}"` : 'none'}, meals ${card.mealPlan ? `new plan "${card.mealPlan.name}"` : card.mealPlanRef ? `their plan "${card.mealPlanRef.name}"` : 'none'}; ${state}]`;

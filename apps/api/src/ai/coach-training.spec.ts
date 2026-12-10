@@ -1,5 +1,5 @@
 import type { AiCard } from '@life-portal/shared-types';
-import { addPlanCard, proposedTargets, setText } from './coach-training';
+import { addPlanCard, MAX_CARDS_PER_ANSWER, proposedTargets, setText } from './coach-training';
 
 describe('the coach’s training helpers', () => {
   it('builds a proposed exercise’s targets like the plan editor stores them', () => {
@@ -32,9 +32,12 @@ describe('the coach’s training helpers', () => {
     expect(addPlanCard(cards, meal)).toBe(true);
     expect(addPlanCard(cards, plan('p', 'd'))).toBe(true);
     expect(cards.map((card) => card.id)).toEqual(['c', 'm', 'd']);
-    // A full answer takes no new card, but still takes a newer version of one it has.
+    // A full answer (LP-322: MAX_CARDS_PER_ANSWER) takes no new card, but still takes a newer
+    // version of one it has.
+    for (let at = cards.length; at < MAX_CARDS_PER_ANSWER; at += 1) expect(addPlanCard(cards, plan('p', `n${at}`))).toBe(true);
     expect(addPlanCard(cards, plan('p', 'e'))).toBe(false);
     expect(addPlanCard(cards, plan('p', 'f', 'plan1'))).toBe(true);
-    expect(cards.map((card) => card.id)).toEqual(['f', 'm', 'd']);
+    expect(cards.map((card) => card.id).slice(0, 3)).toEqual(['f', 'm', 'd']);
+    expect(cards).toHaveLength(MAX_CARDS_PER_ANSWER);
   });
 });

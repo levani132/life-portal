@@ -392,7 +392,7 @@ export class CoachEdits {
 
 /** How the model sees one of these cards in the history. */
 export function editCardText(card: AiFoodEditCard | AiEntryEditCard | AiProfileCard): string {
-  const state = card.status === 'logged' ? 'saved' : card.status;
+  const state = card.status === 'logged' ? 'the person saved it' : card.status === 'dismissed' ? 'the person tapped Not now: nothing was saved' : 'not tapped (yet): nothing is saved from it';
   switch (card.kind) {
     case 'foodEdit':
       return card.remove
