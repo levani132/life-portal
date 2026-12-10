@@ -475,6 +475,15 @@ installs on any Android phone with "install unknown apps" allowed), and an unsig
 build on macOS (to catch a broken project; macOS minutes cost ten times Linux ones). The Android
 `versionCode` is `LP_BUILD_NUMBER` (the run number); `versionName` is `LP_APP_VERSION`.
 
+**R8 (LP-316).** The release is shrunk and obfuscated (`minifyEnabled true`,
+`proguard-android-optimize.txt` and `app/proguard-rules.pro`), because Google Play counts the share
+of obfuscated code and warned at 2%. Libraries bring their own rules; ours keep the app's own
+package, Capacitor and Cordova whole (named in the manifest or called from the web view) and the
+line numbers. The push check builds an unsigned `assembleRelease` too, so a rule R8 needs fails
+there first. Each store release uploads `mapping.txt` to Play with the bundle (and Crashlytics
+uploads its own), so crash reports read as the source. A plugin that breaks only in a release
+build usually needs a `-keep` for a class it loads by name.
+
 **Signed Android bundle (Google Play).** The owner made an upload key once
 (`keytool -genkeypair -v -keystore lifeportal-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`)
 and stored it as repository secrets: `ANDROID_UPLOAD_KEYSTORE` (the file, base64),

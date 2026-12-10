@@ -38,8 +38,10 @@ android {
     buildTypes {
         release {
             if (System.getenv("LP_UPLOAD_KEYSTORE_PATH")) signingConfig signingConfigs.upload
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // LP-316: R8 shrinks and obfuscates the release (Google Play's DEX check). Rules for
+            // what is found by name: proguard-rules.pro. CI builds a release on every native push.
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }

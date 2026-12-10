@@ -60,7 +60,8 @@ jobs:
       - run: node apps/web/scripts/build-native-bundle.mjs --mobile
       - run: npx cap sync android
         working-directory: apps/mobile
-      - run: ./gradlew assembleDebug --no-daemon
+      # LP-316: the release too (unsigned here), so an R8 failure shows before a store release.
+      - run: ./gradlew assembleDebug assembleRelease --no-daemon
         working-directory: apps/mobile/android
       - uses: actions/upload-artifact@v4
         with:
@@ -163,7 +164,7 @@ jobs:
           PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
           if [ -z "$PLAY_ACCESS_TOKEN" ]; then echo "Google Play is not connected (PLAY_WIF_PROVIDER, PLAY_SERVICE_ACCOUNT): upload the artifact by hand." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          node apps/mobile/scripts/play-upload.mjs apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "$LP_APP_VERSION" internal | tee -a "$GITHUB_STEP_SUMMARY"
+          node apps/mobile/scripts/play-upload.mjs apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "$LP_APP_VERSION" internal apps/mobile/android/app/build/outputs/mapping/release/mapping.txt | tee -a "$GITHUB_STEP_SUMMARY"
       # A tag made with the workflow's own token never starts another run, so this cannot loop.
       - name: Tag the release
         if: env.LP_TAGGED == '0'
