@@ -94,7 +94,10 @@ owner's decision of 2026-12-03 (`docs/DECISIONS.md`):
 - **Drawn at once, online too.** `useApi` in the app returns the kept copy while the fresh answer
   is on its way (`useKeptCopy` in `lib/hooks.ts`, also kept in memory for the session), so a
   screen seen before opens with its content instead of a spinner, and is replaced when the answer
-  arrives. Sign-out clears the memory copy too.
+  arrives. Sign-out clears the memory copy too. An empty answer (the 204 of
+  `/training/sessions/current` when no workout is open) is stored as `null`, never `undefined`,
+  which reads as "not answered yet" and drew the kept open workout after it was finished; and
+  every fresh answer replaces the memory copy (LP-324).
 - **"Offline · last updated …"** (`components/offline-copy-bar.tsx`) shows above the screen
   while anything on it came from the phone, with the oldest copy's time.
 - **Feeds** (Home's For You and Wall) keep every post loaded since the last refresh, written by

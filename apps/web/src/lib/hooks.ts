@@ -23,7 +23,7 @@ export function useApi<T>(path: string | null, config?: SWRConfiguration<T>) {
   const scope = useContext(RefreshScope);
   useEffect(() => (path ? registerRefreshKey(scope, path) : undefined), [scope, path]);
   // Spec 028: the reads offline screens need are kept on the device (`offline/reads.ts`).
-  const result = useSWR<T>(path, (key: string) => getWithOfflineCopy<T>(key), {
+  const result = useSWR<T>(path, async (key: string) => answerOf(await getWithOfflineCopy<T>(key)), {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
     ...config,
@@ -33,13 +33,34 @@ export function useApi<T>(path: string | null, config?: SWRConfiguration<T>) {
   });
   // LP-137: in the app, a screen seen before draws its kept copy at once while the fresh answer is
   // on its way (and is replaced when it arrives), instead of a spinner.
+  // LP-324: a fresh answer replaces the copy kept in memory, so a screen drawn again before the
+  // next answer starts from this one and not from what was kept when the app opened.
+  useEffect(() => {
+    if (path && result.data !== undefined) rememberKept(path, result.data);
+  }, [path, result.data]);
   const kept = useKeptCopy<T>(result.data === undefined && !result.error ? path : null);
   if (result.data !== undefined || kept === undefined) return result;
   return { ...result, data: kept, isLoading: false };
 }
 
+/**
+ * LP-324: what SWR stores for an answer. An empty answer (204: no open workout) is `null`, never
+ * `undefined`, which SWR and `useApi` read as "not answered yet" and then draw the copy kept on
+ * the device: a finished workout came back as open, and the sets logged since went missing.
+ */
+export function answerOf<T>(data: T | undefined): T {
+  return (data === undefined ? null : data) as T;
+}
+
 /** Kept copies already read this session, so a screen shown again draws them in its first frame. */
 const keptInMemory = new Map<string, unknown>();
+
+function rememberKept(path: string, value: unknown) {
+  const key = nativePlatform() ? (offlineReadKey(path) ?? seenReadKey(path)) : undefined;
+  if (!key) return;
+  if (value === null) keptInMemory.delete(key);
+  else keptInMemory.set(key, value);
+}
 
 function useKeptCopy<T>(path: string | null): T | undefined {
   const key = path && nativePlatform() ? (offlineReadKey(path) ?? seenReadKey(path)) : undefined;
