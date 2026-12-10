@@ -11,3 +11,12 @@ export function withServerMessages<T extends { id: string }>(list: T[] | null, f
   const shown = new Set(list.map((message) => message.id));
   return [...list.map((message) => byId.get(message.id) ?? message), ...fresh.filter((message) => !shown.has(message.id))];
 }
+
+/**
+ * LP-321: a card's new state (a tap on Log, Not now, Apply all) replaces its message wherever it
+ * is held: the screen's own list and the read's cached copy. Without the cache, coming back within
+ * SWR's dedupe window reuses the copy from before the tap and the card offers Log again.
+ */
+export function withMessageReplaced<T extends { id: string }>(list: T[], next: T): T[] {
+  return list.map((message) => (message.id === next.id ? next : message));
+}

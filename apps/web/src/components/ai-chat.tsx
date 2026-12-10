@@ -38,7 +38,7 @@ import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { NativeGlassButton } from './native-glass-button';
 import { CHAT_GLASS_BUTTON } from '../lib/chat-chrome';
 import { OlderMessages, useChatScroll } from '../lib/chat-scroll';
-import { withServerMessages } from '../lib/ai-chat-messages';
+import { withMessageReplaced, withServerMessages } from '../lib/ai-chat-messages';
 import { ErrorNote, Modal, Spinner } from './ui';
 import { PlusInvite } from './plus-invite';
 import { BuyCreditsButton, CreditsSheet, CreditsSummary } from './coach-credits';
@@ -819,7 +819,13 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   if (!view.data || messages === null) return <Spinner />;
   const data = view.data;
 
-  const replace = (next: AiChatMessage) => setMessages((list) => (list ?? []).map((each) => (each.id === next.id ? next : each)));
+  const replace = (next: AiChatMessage) => {
+    setMessages((list) => withMessageReplaced(list ?? [], next));
+    // LP-321: the cached read too, or a quick return (inside SWR's dedupe) shows the card open.
+    // A message the cached copy does not hold yet (just sent) is read again instead.
+    const cached = view.data?.messages.some((each) => each.id === next.id) ?? false;
+    void view.mutate((current) => current && { ...current, messages: withMessageReplaced(current.messages, next) }, { revalidate: !cached });
+  };
   const send = (text: string, withPhoto = attachment) => {
     setPending(text || (withPhoto ? 'Photo' : ''));
     setFailed(null);
