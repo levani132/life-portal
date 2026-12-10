@@ -5,7 +5,8 @@ User-visible changes. Newest first.
 ## 2026-12-10: Fixes
 
 - When the AI coach searches the web, its answer no longer has a sentence copied from the page
-  glued onto its own; the page stays listed under the answer (LP-319).
+  glued onto its own, and a claim it quotes inside its own sentence is no longer cut out; the
+  page stays listed under the answer (LP-319).
 - A meal photo no longer turns a food into a different one that only shares its name, such as
   butter into apple butter: a database match whose calories are far from the AI's estimate is
   skipped, and the estimate is shown as one (LP-320).

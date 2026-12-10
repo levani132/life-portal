@@ -228,7 +228,10 @@ budget like tokens. The answer's citations (`web_search_result_location`, `url_c
 `sources` on the assistant message, up to 8, http(s) only, url and title only
 (`chatSources()`); the web lists them under the answer. The answer's text leaves out a cited Anthropic block that is
 the page's own passage (`anthropicAnswerText()`, LP-319: 40+ characters found verbatim in its
-citation's `cited_text`, unless the coach introduced it as a quote with a colon), so the source's
+citation's `cited_text`) when it stands as a sentence of its own: after a finished sentence, or
+after one with no end mark when the passage starts with a capital (a full stop is added). A
+passage the coach's sentence leads into ("According to the WHO, …", "says: …", "recommends that
+…") stays, as does one that opens the answer, and the answer is never left empty. So the source's
 sentence is not glued onto the coach's; the brief also asks for its own words. The system brief says when to search
 (only what the diary and tools cannot answer) and that a query never carries the person's name,
 body, intake or health: queries go to the provider's search engine. Summaries never search.

@@ -72,32 +72,41 @@ const PAUSE_RESUMES = 3;
 const COPIED_PASSAGE_MIN = 40;
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
+/** Words a sentence leads into a quotation with ("WHO recommends that …"): the block after them is part of it. */
+const LEAD_IN = /\b(?:that|the|a|an|to|of|and|or|but|is|are|was|were|be|as|by|from|with|for|in|on|at|than|says|said|states|recommends|advises|suggests|notes|reports|writes)$/i;
+
 /**
  * LP-319: the answer's text blocks, joined. A cited block whose text is the source's own passage
- * (it appears verbatim in one of its citations' `cited_text`) is left out: the model sometimes
- * pastes the passage after its own sentence, which read as one glued-on sentence. The page is
- * still listed under the answer.
+ * (it appears verbatim in one of its citations' `cited_text`) is left out when it stands as a
+ * sentence of its own after the coach's: the model sometimes pastes the passage after its own
+ * sentence, which read as one glued-on sentence. The page is still listed under the answer.
+ * A copied block the coach's sentence leads into ("According to the WHO, …", "says: …",
+ * "recommends that …") is part of that sentence and stays, and so does a copied block that opens
+ * the answer. The answer is never left empty.
  */
 export function anthropicAnswerText(content: readonly { type: string; text?: string; citations?: readonly { type: string; cited_text?: string }[] | null }[]): string {
+  const blocks = content.filter((block): block is { type: string; text: string; citations?: readonly { type: string; cited_text?: string }[] | null } => block.type === 'text' && typeof block.text === 'string');
   const parts: string[] = [];
   let joinNext = false;
-  for (const block of content) {
-    if (block.type !== 'text' || typeof block.text !== 'string') continue;
+  for (const block of blocks) {
     const own = squash(block.text.replace(/^["“”'‘’\s]+|["“”'‘’\s]+$/g, ''));
     const copied = own.length >= COPIED_PASSAGE_MIN && (block.citations ?? []).some((citation) => typeof citation.cited_text === 'string' && squash(citation.cited_text).includes(own));
-    const before = parts.length ? parts[parts.length - 1] : undefined;
-    // A passage the coach introduced as a quote ("WHO says:") is kept.
-    if (copied && !(before !== undefined && /[:“"]\s*$/.test(before))) {
-      // Keep the sentence before it ending like one.
-      if (before !== undefined && /[\p{L}\p{N})]\s*$/u.test(before)) parts[parts.length - 1] = `${before.trimEnd()}.`;
-      if (before !== undefined) parts[parts.length - 1] = `${parts[parts.length - 1].trimEnd()} `;
-      joinNext = true;
-      continue;
+    const before = parts.length ? parts[parts.length - 1].trimEnd() : undefined;
+    if (copied && before) {
+      const ended = /[.!?…]["”’)]*$/u.test(before);
+      // No end mark, but the passage starts a new sentence: the reported glued-on case.
+      const unended = /[\p{L}\p{N})]$/u.test(before) && !LEAD_IN.test(before) && /^["“'‘\s]*\p{Lu}/u.test(block.text);
+      if (ended || unended) {
+        parts[parts.length - 1] = `${unended ? `${before}.` : before} `;
+        joinNext = true;
+        continue;
+      }
     }
     parts.push(joinNext ? block.text.trimStart() : block.text);
     joinNext = false;
   }
-  return parts.join('').trim();
+  const answer = parts.join('').trim();
+  return answer || blocks.map((block) => block.text).join('').trim();
 }
 
 /** Only http(s) links, each once, at most 8, with a title (the host when there is none). */

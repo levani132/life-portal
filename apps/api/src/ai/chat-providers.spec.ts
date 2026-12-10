@@ -185,6 +185,22 @@ describe('the AI coach’s providers (LP-54)', () => {
     expect(anthropicAnswerText([{ type: 'text', text: 'The guideline says: ' }, { type: 'text', text: passage, citations: who(passage) }])).toBe(`The guideline says: ${passage}`);
     // Its own words, cited, stay.
     expect(anthropicAnswerText([{ type: 'text', text: 'Below 5% of your energy from free sugars brings more benefit.', citations: who(passage) }])).toBe('Below 5% of your energy from free sugars brings more benefit.');
+    // A copied passage after a finished sentence is left out.
+    expect(anthropicAnswerText([{ type: 'text', text: 'Keep free sugars under 10% of energy. ' }, { type: 'text', text: passage, citations: who(passage) }, { type: 'text', text: ' Less is better.' }])).toBe('Keep free sugars under 10% of energy. Less is better.');
+  });
+
+  it('Anthropic: keeps a copied block the coach leads into, and never answers empty (LP-319)', () => {
+    const claim = 'adults and children reduce their daily intake of free sugars to less than 10% of their total energy intake';
+    const cited = [{ type: 'web_search_result_location', cited_text: `WHO recommends that ${claim}.` }];
+    expect(anthropicAnswerText([{ type: 'text', text: 'According to the WHO, ' }, { type: 'text', text: claim, citations: cited }, { type: 'text', text: '. A further cut helps more.' }])).toBe(
+      `According to the WHO, ${claim}. A further cut helps more.`,
+    );
+    expect(anthropicAnswerText([{ type: 'text', text: 'WHO recommends that ' }, { type: 'text', text: claim, citations: cited }, { type: 'text', text: '.' }])).toBe(`WHO recommends that ${claim}.`);
+    // Capitalised after a lead-in word ("that") is still part of the sentence.
+    const capital = 'Adults should limit free sugars to less than 10% of their energy';
+    expect(anthropicAnswerText([{ type: 'text', text: 'The WHO says that ' }, { type: 'text', text: capital, citations: [{ type: 'web_search_result_location', cited_text: capital }] }])).toBe(`The WHO says that ${capital}`);
+    // An answer that is only the copied block keeps it.
+    expect(anthropicAnswerText([{ type: 'text', text: claim, citations: cited }])).toBe(claim);
   });
 
   it('keeps only web links, each once, titled by host when untitled', () => {
