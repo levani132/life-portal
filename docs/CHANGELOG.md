@@ -4,6 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-10: Fixes
 
+- A meal photo no longer turns a food into a different one that only shares its name, such as
+  butter into apple butter: a database match whose calories are far from the AI's estimate is
+  skipped, and the estimate is shown as one (LP-320).
 - Asking the AI coach to change one of your plans shows one card for it, not the same change two
   or three times (LP-318).
 - Tapping "Read it" on your first meal photo sends it to the AI once, not twice: it no longer

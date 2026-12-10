@@ -1,4 +1,4 @@
-import { aiCallCostMicros, meteredTokens, cleanLabelReading, cleanLeftovers, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, leftoversPrompt, mealGuessCostMicros } from './meal-guess';
+import { aiCallCostMicros, catalogueKcalAgrees, meteredTokens, cleanLabelReading, cleanLeftovers, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, leftoversPrompt, mealGuessCostMicros } from './meal-guess';
 
 describe('meal guess (spec 052)', () => {
   it('prices a call in millionths of a dollar from the tokens used', () => {
@@ -160,5 +160,18 @@ describe('meteredTokens (spec 058)', () => {
     const fresh = meteredTokens(haiku, { inputTokens: 30_000, outputTokens: 0 });
     const cached = meteredTokens(haiku, { inputTokens: 2000, cacheReadTokens: 28_000, outputTokens: 0 });
     expect(cached).toBeLessThan(fresh / 4);
+  });
+
+  it('refuses a catalogue hit whose energy is far from the model\'s estimate (LP-320)', () => {
+    // Butter matched to apple butter; fried potatoes to french-fried sweet potatoes.
+    expect(catalogueKcalAgrees(717, 173)).toBe(false);
+    expect(catalogueKcalAgrees(150, 209)).toBe(false);
+    // Ordinary differences between an estimate and the catalogue are kept.
+    expect(catalogueKcalAgrees(165, 195)).toBe(true);
+    expect(catalogueKcalAgrees(158, 131)).toBe(true);
+    // Near zero, a ratio means nothing: within 30 kcal always agrees.
+    expect(catalogueKcalAgrees(0, 20)).toBe(true);
+    expect(catalogueKcalAgrees(15, 40)).toBe(true);
+    expect(catalogueKcalAgrees(0, 80)).toBe(false);
   });
 });

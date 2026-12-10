@@ -408,7 +408,9 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
 - Matching: `estimateOnly` or `fromLabel` first (no lookup at all), then the candidate the model chose, else an own food whose name's words all appear in the
   item's name, search term or `otherTerm` (another name, often the local one: khinkali for
   dumplings; same unit; most words wins), else `WorldFoodsService.search()` by the search term and
-  then `otherTerm`, else estimate. The instructions say the app looks foods up after the answer,
+  then `otherTerm` (the first hit in the same unit whose kcal per 100 agrees with the model's own,
+  `catalogueKcalAgrees()`: within 30 kcal or 1.35 times; LP-320, so butter never becomes apple
+  butter), else estimate. The instructions say the app looks foods up after the answer,
   so the model never claims it cannot reach a database.
 - Logging (web, `MealGuessReview`): own food as is; a world match through `POST /foods/world/:id`;
   an estimate becomes a new food with a note saying its numbers are the AI's. Each entry carries

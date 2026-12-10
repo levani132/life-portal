@@ -216,3 +216,15 @@ export function leftoversPrompt(logged: { name: string; amount: number; unit: st
     'For each index, estimate how much of that food is left on the plate, in the same unit (0 if none is left). Use only the indexes above.',
   ].join('\n');
 }
+
+/**
+ * LP-320: whether a catalogue food found by the model's search words may stand for the item. A hit
+ * whose energy is far from the model's own estimate is another food that shares a word (butter →
+ * apple butter, 717 against 173 kcal), so the estimate is kept instead. Within 30 kcal always
+ * agrees (water, greens); otherwise the larger may be at most 1.35 times the smaller.
+ */
+export function catalogueKcalAgrees(estimateKcalPer100: number, catalogueKcalPer100: number): boolean {
+  const low = Math.min(estimateKcalPer100, catalogueKcalPer100);
+  const high = Math.max(estimateKcalPer100, catalogueKcalPer100);
+  return high - low <= 30 || (low > 0 && high / low <= 1.35);
+}

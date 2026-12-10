@@ -24,7 +24,7 @@ import {
   type LabelReading,
   type MealLeftovers,
 } from '@life-portal/shared-types';
-import { candidateLine, cleanJpeg, cleanLabelReading, meaningfulWords, rankFoodsByWords, cleanLeftovers, leftoversPrompt, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, aiCallCostMicros, mealGuessCostMicros } from '@life-portal/shared-domain';
+import { candidateLine, catalogueKcalAgrees, cleanJpeg, cleanLabelReading, meaningfulWords, rankFoodsByWords, cleanLeftovers, leftoversPrompt, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, aiCallCostMicros, mealGuessCostMicros } from '@life-portal/shared-domain';
 import { AccessService, RequireModule } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -777,7 +777,8 @@ export class MealGuessService {
   /**
    * Each item to a known food: the candidate the model chose (its servings becoming grams), else
    * the person's food whose name's words all appear in the item's names, else the world
-   * catalogue by either search name, else the model's own estimate.
+   * catalogue by either search name, else the model's own estimate (a catalogue hit only when its
+   * energy is near that estimate).
    */
   private async match(items: MealGuessItemRaw[], candidates: Candidates): Promise<MealGuessItem[]> {
     const own = candidates.own.map((food) => ({ food, words: searchWords(food.name, food.brand) }));
@@ -804,7 +805,8 @@ export class MealGuessService {
         if (mine) return { ...item, match: { kind: 'own', food: mine.food } };
         for (const term of [item.searchTerm, item.otherTerm].filter((each): each is string => !!each)) {
           const found = await this.world.search(term, { live: false }).catch(() => undefined);
-          const hit = found?.results.find((result) => result.unit === item.unit && result.energyKcalPer100 != null);
+          // LP-320: the first hit whose energy is near the model's estimate; a far one is another food.
+          const hit = found?.results.find((result) => result.unit === item.unit && result.energyKcalPer100 != null && catalogueKcalAgrees(item.per100.energyKcal, result.energyKcalPer100));
           if (hit) return { ...item, match: { kind: 'world', result: hit } };
         }
         return { ...item, match: { kind: 'estimate' } };
