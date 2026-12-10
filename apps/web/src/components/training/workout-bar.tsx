@@ -36,9 +36,10 @@ import { lockScreenSteps, stepIds } from './lock-screen-steps';
  */
 export function WorkoutBar({ enabled, push = false }: { enabled: boolean; push?: boolean }) {
   // Spec 028: the open workout as this device sees it, including one started offline.
-  const { data } = useCurrentSession(enabled);
+  const { data, none } = useCurrentSession(enabled);
   const onScreen = useWorkoutOnScreen();
   const open = data?.status === 'open' ? data : undefined;
+  if (enabled && none) return <LiveWorkoutClear />;
   if (!enabled || !open) return null;
   return (
     <>
@@ -47,6 +48,18 @@ export function WorkoutBar({ enabled, push = false }: { enabled: boolean; push?:
       {!onScreen && <Bar session={open} />}
     </>
   );
+}
+
+/**
+ * LP-324: the server says no workout is open, so nothing may stay on the home-screen widget or
+ * the lock screen. `LiveWorkoutSync` clears them only when a workout it showed closes; one left
+ * behind (the app closed mid-workout, a workout finished elsewhere) stayed there for good.
+ */
+function LiveWorkoutClear() {
+  useEffect(() => {
+    if (liveWorkoutAvailable()) void LpLiveWorkout.end({}).catch(() => undefined);
+  }, []);
+  return null;
 }
 
 /**

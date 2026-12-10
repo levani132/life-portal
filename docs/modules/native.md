@@ -188,6 +188,10 @@ Settings → This app, and the event `liveWorkoutAction` `{action, sessionId}`.
 - **The web app decides what it says.** `liveWorkoutState()` (pure, tested) builds the exercise,
   "Set 3 of 4", the start time and the rest's end; `LiveWorkoutSync` in `workout-bar.tsx` sends it.
   The phone ticks the clocks itself, so nothing is sent every second.
+- **Cleared when none is open (LP-324).** `LiveWorkoutSync` ends the activity and the widget's
+  workout when the workout it shows closes; `LiveWorkoutClear` also calls `end()` whenever the
+  server answers that no workout is open, so one left behind (app closed mid-workout, finished
+  elsewhere) does not stay on the home screen.
 - **Set done is logged by the phone, not the page.** iOS keeps the page asleep while the phone is
   locked, so a press handed to it did nothing until the app was opened. The page asks
   `POST /training/live-workout/key` for its open workout's key (an HMAC over person, workout and

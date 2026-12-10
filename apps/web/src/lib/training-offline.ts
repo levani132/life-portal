@@ -166,7 +166,9 @@ export function useCurrentSession(enabled = true) {
     [result.data, writes],
   );
   const usable = data !== undefined || result.data !== undefined;
-  return { ...result, data, error: usable ? undefined : result.error, isLoading: result.isLoading && !usable };
+  // LP-324: the server answered that no workout is open, and this device has none waiting.
+  const none = result.data === null && data === undefined;
+  return { ...result, data, none, error: usable ? undefined : result.error, isLoading: result.isLoading && !usable };
 }
 
 /** One workout (History), with this device's writes applied; one made offline exists only here. */
