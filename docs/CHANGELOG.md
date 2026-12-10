@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-10: Fixes
+
+- A new install of the app gets the current sign-in and sign-up screens as soon as they download,
+  instead of the ones its store release was built with, which could no longer create an account (LP-315).
+- The iPhone app no longer signs you out when iOS has started it in the background with the phone
+  locked. Background Health uploads no longer stop when that happens either (LP-314).
+
 ## 2026-12-09: Fixes
 
 - A portal's Training no longer shows a record set in a workout imported from another app

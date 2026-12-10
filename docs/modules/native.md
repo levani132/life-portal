@@ -86,7 +86,9 @@ The app's pages are on the phone; only data comes over the network.
   the one running and that this native build can run (`minNativeBuild`, from
   `apps/mobile/min-native-build.json`, against the store build number) is downloaded, checked
   against its SHA-256 and set for the next start. It is applied at the next start, or on returning
-  after 30 minutes away when nothing is being typed. Raise `minNativeBuild` in the change that makes
+  after 30 minutes away when nothing is being typed; while nobody is signed in, at once (LP-315:
+  `applyNowAllowed()`, not while typing or on `/auth/…`), so a fresh install never signs up on its
+  store release's older screens. Raise `minNativeBuild` in the change that makes
   the web need something new from the native layer.
 - **Links people share** use `publicOrigin()` (the website's address) because the page's own origin
   is the phone.
@@ -289,6 +291,14 @@ the photo size the browser gives; a native capture and Vision / ML Kit barcodes 
   vault (in memory, written through in order). Tokens from an earlier version move in on the first
   start and are deleted from web storage. If the plugin is missing (an older app build running a
   newer bundle), the tokens stay in web storage rather than signing the person out.
+- **Readable while locked (LP-314)**: the tokens are stored `afterFirstUnlockThisDeviceOnly`, not
+  the plugin's default `whenUnlocked`. iOS starts the app in the background (HealthKit deliveries,
+  the outbox's tasks) with the phone locked, and the plugin answers a locked read with *no token*,
+  not an error: the app came up signed out. Tokens saved before are written once more on the first
+  start that reads them (`lp.vault.access` marks it). A vault that still opens empty is read again
+  when the app comes to the foreground signed out (`reopenEmptyVault()`, `AuthProvider`), and if
+  tokens are there the app reloads into the session; while it is empty the Health key is not
+  cleared, since that is not a sign-out.
 - **App lock** (Settings → App lock, only in the app on a phone with a lock):
   `@aparajita/capacitor-biometric-auth`, Face ID / Touch ID / fingerprint with the passcode as
   fallback. Device-only (`lp.appLock` in web storage: `{on, after}`), never sent to the server,
