@@ -85,40 +85,51 @@ const LEAD_IN = /\b(?:that|the|a|an|to|of|and|or|but|is|are|was|were|be|as|by|fr
  * "recommends that …") is part of that sentence and stays, and so does a copied block that opens
  * the answer, and so does one the sentence before announces ("Here is what the WHO says."). The
  * line breaks around a left-out block are kept, so lists and headings stay Markdown, and a line
- * ended by a break (a heading, a list item) never gets a full stop. The answer is never left empty.
+ * ended by a break (a heading, a list item) never gets a full stop. A copied block the coach's next
+ * block carries on (". Aim lower", ", which is …") is the sentence's subject and stays. The answer
+ * is never left empty.
  */
 export function anthropicAnswerText(content: readonly { type: string; text?: string; citations?: readonly { type: string; cited_text?: string }[] | null }[]): string {
   const blocks = content.filter((block): block is { type: string; text: string; citations?: readonly { type: string; cited_text?: string }[] | null } => block.type === 'text' && typeof block.text === 'string');
-  const parts: string[] = [];
+  let out = '';
   // The whitespace around blocks left out so far: the break that replaces them.
   let gap: string | undefined;
-  for (const block of blocks) {
+  blocks.forEach((block, index) => {
     const own = squash(block.text.replace(/^["“”'‘’\s]+|["“”'‘’\s]+$/g, ''));
     const copied = own.length >= COPIED_PASSAGE_MIN && (block.citations ?? []).some((citation) => typeof citation.cited_text === 'string' && squash(citation.cited_text).includes(own));
-    const last = parts.length ? parts[parts.length - 1] : undefined;
-    const before = last?.trimEnd();
-    if (copied && last !== undefined && before) {
-      const lineEnded = /\n/.test(gap ?? last.slice(before.length));
+    const before = out.trimEnd();
+    if (copied && before) {
+      const trailing = gap ?? out.slice(before.length);
+      const lineEnded = /\n/.test(trailing);
       // "Here is what the WHO says." announces the passage: it is the fact, so it stays.
       const announced = /\b(?:says|said|states|recommends|advises|suggests|notes|reports|writes)[.:]$/i.test(before);
+      // The coach's next block carries on this one's sentence on the same line (". Aim lower",
+      // ", which is …", " (about 50 g)"): the passage is its subject, so it stays.
+      const next = blocks.slice(index + 1).find((later) => later.text.trim())?.text ?? '';
+      const continued = /^[ \t]*(?:[.,;:)\]…—–(]|\p{Ll})/u.test(next);
       // A heading or a list line ended by a line break counts as finished: never a full stop on it.
       const ended = lineEnded || /[.!?…]["”’)]*$/u.test(before);
       // No end mark, but the passage starts a new sentence on the same line: the reported glued-on case.
       const unended = !ended && /[\p{L}\p{N})]$/u.test(before) && !LEAD_IN.test(before) && /^["“'‘\s]*\p{Lu}/u.test(block.text);
-      if (!announced && (ended || unended)) {
-        parts[parts.length - 1] = unended ? `${before}.` : before;
-        gap = (gap ?? last.slice(before.length)) + (block.text.match(/^\s*/)?.[0] ?? '') + (block.text.match(/\s*$/)?.[0] ?? '');
-        continue;
+      if (!announced && !continued && (ended || unended)) {
+        out = unended ? `${before}.` : before;
+        gap = trailing + (block.text.match(/^\s*/)?.[0] ?? '') + (block.text.match(/\s*$/)?.[0] ?? '');
+        return;
       }
     }
     if (gap !== undefined) {
+      // A blank block between left-out passages belongs to the gap, so the next one is judged the same way.
+      if (!block.text.trim()) {
+        gap += block.text;
+        return;
+      }
       // Keep the widest line break that was around what was left out, else one space.
       const breaks = Math.max(newlines(gap), newlines(block.text.match(/^\s*/)?.[0] ?? ''));
-      parts.push(`${breaks ? '\n'.repeat(Math.min(breaks, 2)) : ' '}${block.text.trimStart()}`);
+      out += `${breaks ? '\n'.repeat(Math.min(breaks, 2)) : ' '}${block.text.trimStart()}`;
       gap = undefined;
-    } else parts.push(block.text);
-  }
-  const answer = parts.join('').trim();
+    } else out += block.text;
+  });
+  const answer = out.trim();
   return answer || blocks.map((block) => block.text).join('').trim();
 }
 

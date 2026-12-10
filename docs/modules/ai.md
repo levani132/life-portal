@@ -234,7 +234,10 @@ passage the coach's sentence leads into ("According to the WHO, …", "says: …
 …") stays, as does one that opens the answer or that the sentence before announces ("Here is
 what the WHO says."), and the answer is never left empty. The line breaks around a left-out
 passage are kept (up to a blank line), so lists and headings stay on their own lines, and a line
-ended by a break (a heading, a list item) never gets a full stop. So the source's
+ended by a break (a heading, a list item) never gets a full stop. A copied passage the coach's
+next block carries on, on the same line (". Aim lower", ", which is …", " (about 50 g)"), is
+that sentence's subject and stays; a blank block between two left-out passages is part of the
+gap, so both are judged alike. So the source's
 sentence is not glued onto the coach's; the brief also asks for its own words. The system brief says when to search
 (only what the diary and tools cannot answer) and that a query never carries the person's name,
 body, intake or health: queries go to the provider's search engine. Summaries never search.

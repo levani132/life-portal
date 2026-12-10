@@ -221,6 +221,24 @@ describe('the AI coach’s providers (LP-54)', () => {
     );
   });
 
+  it('Anthropic: keeps a copied block the next block carries on, and drops passages in a row alike (LP-319)', () => {
+    const claim = 'The WHO recommends adults limit free sugars to less than 10% of total energy intake';
+    const who = [{ type: 'web_search_result_location', cited_text: `${claim}.` }];
+    expect(anthropicAnswerText([{ type: 'text', text: 'Sugar matters. ' }, { type: 'text', text: claim, citations: who }, { type: 'text', text: '. Aim lower if you can.' }])).toBe(`Sugar matters. ${claim}. Aim lower if you can.`);
+    expect(anthropicAnswerText([{ type: 'text', text: 'Sugar matters for weight. ' }, { type: 'text', text: claim, citations: who }, { type: 'text', text: ', which is about 50 g a day for most adults.' }])).toBe(
+      `Sugar matters for weight. ${claim}, which is about 50 g a day for most adults.`,
+    );
+    expect(anthropicAnswerText([{ type: 'text', text: 'Sugar matters.\n\n' }, { type: 'text', text: claim, citations: who }, { type: 'text', text: ' (about 50 g a day).' }])).toBe(`Sugar matters.\n\n${claim} (about 50 g a day).`);
+    // A list item on the next line is not a continuation.
+    const passage = 'A further reduction to below 5% of total energy intake would provide additional health benefits.';
+    const cited = [{ type: 'web_search_result_location', cited_text: `${passage} ${claim}.` }];
+    expect(anthropicAnswerText([{ type: 'text', text: 'Keep it low.\n\n' }, { type: 'text', text: passage, citations: cited }, { type: 'text', text: '\n\n- Read labels.' }])).toBe('Keep it low.\n\n- Read labels.');
+    // Two copied passages separated by a blank block are both left out.
+    expect(anthropicAnswerText([{ type: 'text', text: 'Keep it low.\n\n' }, { type: 'text', text: passage, citations: cited }, { type: 'text', text: ' ' }, { type: 'text', text: `${claim}.`, citations: cited }, { type: 'text', text: '\n\n- Read labels.' }])).toBe(
+      'Keep it low.\n\n- Read labels.',
+    );
+  });
+
   it('keeps only web links, each once, titled by host when untitled', () => {
     expect(chatSources([{ url: 'https://www.a.com/x' }, { url: 'https://www.a.com/x', title: 'again' }, { url: 'ftp://b' }, { url: 'nope' }])).toEqual([{ url: 'https://www.a.com/x', title: 'a.com' }]);
     expect(chatSources([])).toBeUndefined();
