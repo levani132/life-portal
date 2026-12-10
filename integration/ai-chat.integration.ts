@@ -89,7 +89,9 @@ describe('the AI chat', () => {
     script = async (execute) => execute('get_day', { day: TODAY });
     const second = (await api.call<AiChatSendResult>(ana, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'How am I doing?' })).body;
     expect(second.messages[1].text).toContain('Chat oats 60 g');
-    expect(turns.at(-1)!.history.some((entry) => entry.text.includes('[card for breakfast') && entry.text.includes('logged'))).toBe(true);
+    // LP-322: in words, with the entry the Log made, so a correction can point at it.
+    const [oatsEntry] = (await api.call<{ id: string }[]>(ana, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
+    expect(turns.at(-1)!.history.some((entry) => entry.text.includes('[log card for breakfast') && entry.text.includes(`the person tapped Log: it is in their diary as entry:${oatsEntry.id}]`))).toBe(true);
     expect(turns.at(-1)!.context).toContain('Has oats most mornings');
 
     await settle();
@@ -306,7 +308,7 @@ describe('the AI chat', () => {
     expect(added.cards![0]).toMatchObject({ status: 'logged', foodId: expect.any(String) });
     const foods = (await api.call<{ id: string; name: string; brand?: string; notes?: string; servingSize: number }[]>(eka, 'GET', '/nutrition/foods?q=tsimbiruli')).body;
     expect(foods).toEqual([expect.objectContaining({ name: 'Tsimbiruli pelmeni', brand: 'Nikora', servingSize: 400, notes: expect.stringContaining('from a label') })]);
-    const entries = (await api.call<{ amount: number; slot: string; facts: { name: string } }[]>(eka, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
+    const entries = (await api.call<{ id: string; amount: number; slot: string; facts: { name: string } }[]>(eka, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
     expect(entries).toEqual([expect.objectContaining({ amount: 400, slot: 'dinner', facts: expect.objectContaining({ name: 'Tsimbiruli pelmeni' }) })]);
     // A second tap adds nothing more.
     await api.call(eka, 'POST', `/ai/chat/messages/${sent.messages[1].id}/cards/${card.id}/log`);
@@ -319,7 +321,7 @@ describe('the AI chat', () => {
     };
     await api.call(eka, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Add it again' });
     expect(seen[2]).toContain(`the person already has this food (own:${foods[0].id})`);
-    expect(turns.at(-1)!.history.map((message) => message.text).join('\n')).toContain(`added as own:${foods[0].id}`);
+    expect(turns.at(-1)!.history.map((message) => message.text).join('\n')).toContain(`the person added it as own:${foods[0].id}, and logged it as entry:${entries[0].id}]`);
   });
 
   it('sends back an answer that claims a card it never made, once (LP-104)', async () => {
