@@ -1,4 +1,4 @@
-import { openVault, resetVaultForTests, vaultGet, vaultOpen, vaultRemove, vaultSet, vaultSettled } from './token-vault';
+import { openVault, reopenEmptyVault, resetVaultForTests, vaultGet, vaultOpen, vaultOpenedEmpty, vaultRemove, vaultSet, vaultSettled } from './token-vault';
 
 function fakeStore(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -109,4 +109,44 @@ it('never touches a secure store this app build does not have (it would loop unt
   expect(getItem).not.toHaveBeenCalled();
   expect(vaultOpen()).toBe(false);
   expect(localStorage.getItem('lp.refreshToken')).toBe('r1');
+});
+
+// LP-314: a start with the phone locked read nothing from the Keychain and opened signed out.
+it('re-saves tokens kept before the access change once, so a locked phone can read them', async () => {
+  asNative(true);
+  const store = fakeStore({ 'lp.accessToken': 'a1', 'lp.refreshToken': 'r1' });
+  const writes: string[] = [];
+  resetVaultForTests({ ...store, setItem: async (key, value) => void (writes.push(key), store.data.set(key, value)) });
+  await openVault();
+  expect(writes.sort()).toEqual(['lp.accessToken', 'lp.refreshToken']);
+  expect(vaultGet('lp.refreshToken')).toBe('r1');
+  resetVaultForTests({ ...store, setItem: async (key, value) => void (writes.push(key), store.data.set(key, value)) });
+  await openVault();
+  expect(writes).toHaveLength(2);
+});
+
+it('reads an empty vault again on coming back, and finds a session a locked start missed', async () => {
+  asNative(true);
+  const store = fakeStore();
+  resetVaultForTests(store);
+  await openVault();
+  expect(vaultOpenedEmpty()).toBe(true);
+  expect(await reopenEmptyVault()).toBe(false);
+  store.data.set('lp.accessToken', 'a1');
+  store.data.set('lp.refreshToken', 'r1');
+  expect(await reopenEmptyVault()).toBe(true);
+  expect(vaultGet('lp.refreshToken')).toBe('r1');
+  expect(vaultOpenedEmpty()).toBe(false);
+  expect(await reopenEmptyVault()).toBe(false);
+});
+
+it('never replaces tokens signed in with since the vault opened empty', async () => {
+  asNative(true);
+  const store = fakeStore();
+  resetVaultForTests(store);
+  await openVault();
+  vaultSet('lp.refreshToken', 'fresh');
+  store.data.set('lp.refreshToken', 'stale');
+  expect(await reopenEmptyVault()).toBe(false);
+  expect(vaultGet('lp.refreshToken')).toBe('fresh');
 });

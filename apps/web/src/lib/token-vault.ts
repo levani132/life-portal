@@ -29,7 +29,17 @@ let writes: Promise<unknown> = Promise.resolve();
 
 async function secureStore(): Promise<SecureStore> {
   if (store) return store;
-  const { SecureStorage } = await import('@aparajita/capacitor-secure-storage');
+  const { SecureStorage, KeychainAccess } = await import('@aparajita/capacitor-secure-storage');
+  // LP-314: readable after the first unlock since the phone started, not only while it is
+  // unlocked. iOS starts the app in the background (Health deliveries, the outbox's tasks), often
+  // with the phone locked; with the plugin's default (`whenUnlocked`) the read came back empty and
+  // the app opened signed out, and a refresh there could not save its new token. Never copied to
+  // another phone (`ThisDeviceOnly`). Android ignores it.
+  try {
+    await SecureStorage.setDefaultKeychainAccess(KeychainAccess.afterFirstUnlockThisDeviceOnly);
+  } catch {
+    // The tokens are still stored, with the plugin's default.
+  }
   // Never return the plugin itself from an async function: a Capacitor plugin answers every
   // property, `then` included, so the promise would "resolve" by calling a native `then` that
   // never answers, and the app would wait on it forever (it did, on boot). A plain object instead.
@@ -40,6 +50,16 @@ async function secureStore(): Promise<SecureStore> {
   };
   return store;
 }
+
+/**
+ * LP-314: tokens saved before the access change keep `whenUnlocked` until written again, so the
+ * first start that can read them writes them once more. Counted in web storage (a mark, no token).
+ */
+const ACCESS_MARK_KEY = 'lp.vault.access';
+const ACCESS_MARK = 'afterFirstUnlock';
+
+/** Whether the vault opened with no tokens: maybe signed out, maybe a phone still locked. */
+let openedEmpty = false;
 
 /** The longest the start waits for the secure store before carrying on with web storage. */
 export const VAULT_OPEN_TIMEOUT_MS = 3000;
@@ -94,6 +114,11 @@ export function openVault(): Promise<void> {
         }
         // Too late: the app already started on web storage, which stays the copy in use.
         if (gaveUp) return;
+        if (loaded.size && window.localStorage.getItem(ACCESS_MARK_KEY) !== ACCESS_MARK) {
+          for (const [key, value] of loaded) await secure.setItem(key, value);
+          window.localStorage.setItem(ACCESS_MARK_KEY, ACCESS_MARK);
+        }
+        openedEmpty = loaded.size === 0;
         memory = loaded;
         // Only once the vault holds them: nothing readable stays behind.
         for (const key of VAULT_KEYS) window.localStorage.removeItem(key);
@@ -105,6 +130,34 @@ export function openVault(): Promise<void> {
     () => (gaveUp = true),
   );
   return opening;
+}
+
+/** LP-314: the vault opened with no tokens, so "nobody is signed in" may only mean a locked phone. */
+export function vaultOpenedEmpty(): boolean {
+  return openedEmpty;
+}
+
+/**
+ * LP-314: when the vault opened empty, reads it again (the app comes to the foreground). True when
+ * tokens are there now: the start read a locked phone, and the session was never over. The caller
+ * restarts into it. Nothing in memory is replaced unless the vault is still empty there.
+ */
+export async function reopenEmptyVault(): Promise<boolean> {
+  if (!openedEmpty || !memory || memory.size > 0) return false;
+  try {
+    const secure = await secureStore();
+    const found = new Map<string, string>();
+    for (const key of VAULT_KEYS) {
+      const value = await secure.getItem(key);
+      if (value) found.set(key, value);
+    }
+    if (!found.has('lp.refreshToken') || !memory || memory.size > 0) return false;
+    openedEmpty = false;
+    memory = found;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -128,6 +181,7 @@ function withTimeout(work: Promise<void>, ms: number, onTimeout: () => void): Pr
 export function resetVaultForTests(fake?: SecureStore): void {
   memory = null;
   opening = null;
+  openedEmpty = false;
   store = fake ?? null;
   writes = Promise.resolve();
 }

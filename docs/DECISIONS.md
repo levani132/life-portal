@@ -4378,3 +4378,23 @@ profile; and it reads fibre and the refs it needs (`get_day`, `search_foods`, `g
 - **Not included:** the page tools (spec 041) stay with page assistants; the coach is about the
   person's own diary and training.
 
+
+---
+
+## 2026-12-10 · Session tokens are readable after the first unlock, not only while unlocked (LP-314)
+
+The owner was signed out of the iPhone app about once a day. The tokens sat in the Keychain with
+the plugin's default, `whenUnlocked`. iOS starts the app in the background (Health deliveries are
+`.immediate`, and the outbox has background tasks), often with the phone locked. The web view
+boots there, the Keychain read comes back empty (the plugin drops the error), and the app opened
+signed out. A refresh made there could not save the new refresh token either, so the next start
+presented the old one and the server, rightly, ended the session as a replay.
+
+**`afterFirstUnlockThisDeviceOnly`.** It is Apple's recommended class for items background work
+needs. The tokens stay encrypted until the first unlock after a restart, and never travel to
+another phone in a backup. Anyone holding an unlocked-once phone could already open the app, so
+nothing is exposed that was not before; App lock still covers the screen.
+
+**Empty is not signed out.** An empty vault is read again when the app comes back, and while it is
+empty the Health key is not cleared. The cost is one extra Keychain read per return to the app while
+signed out.

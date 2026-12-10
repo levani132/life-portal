@@ -20,7 +20,7 @@ import { setBadge, unregisterThisDevice } from './push';
 import { forgetShownChats } from './chat-memory';
 import { storeSignOut } from './store-purchases';
 import { endsSession } from './load-error';
-import { openVault } from './token-vault';
+import { openVault, reopenEmptyVault, vaultOpenedEmpty } from './token-vault';
 import { forgetAppLock } from './app-lock';
 import { forgetWallpaper } from './wallpaper-cache';
 import { clearNativeOutbox } from './native-outbox';
@@ -77,7 +77,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // LP-132: the phone's background Health key belongs to one account; anyone else (or nobody)
   // signed in deletes it.
   useEffect(() => {
-    if (!loading) claimHealthPhone(user?.id ?? null);
+    // LP-314: not while the vault opened empty: on a locked phone that is no sign-out, and this
+    // deleted the Health key every time iOS started the app in the background. A real sign-out
+    // deletes it itself (`forget`, a refused session).
+    if (!loading && (user || !vaultOpenedEmpty())) claimHealthPhone(user?.id ?? null);
     // LP-143: a confirmed sign-in (or another account) refreshes the widgets.
     if (!loading && user) void refreshWidgets();
   }, [user, loading]);
@@ -139,6 +142,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  // LP-314: an iPhone app started in the background with the phone locked could not read the
+  // Keychain and came up signed out. Coming to the foreground signed out, it reads the vault
+  // again; if the tokens are there, it restarts into the session instead of asking to sign in.
+  useEffect(() => {
+    if (loading || user) return;
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      void reopenEmptyVault().then((found) => found && window.location.reload());
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, [loading, user]);
 
   const adopt = useCallback(
     async (session: AuthSession, to = '/') => {
