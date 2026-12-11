@@ -1,22 +1,25 @@
 import { Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Post, Put } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { ArrayMaxSize, IsArray, IsInt, IsMongoId, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsMongoId, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { Model } from 'mongoose';
 import {
   CREATOR_BONUS_RATE_DEFAULT_BP,
   type CreatorBonusCreator,
+  type CreatorBonusCrossCheck,
+  type CreatorBonusHold,
   type CreatorBonusList,
   type CreatorBonusMarkInput,
   type CreatorBonusRateInput,
   type CreatorBonusSent,
   type TrybeUnavailable,
+  creatorBonusHoldText,
 } from '@life-portal/shared-types';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { TrybeService } from '../billing/trybe';
 import { Today } from '../common/today';
-import { bonusLines, crossCheckRange, sameLine, type BonusResult } from './creator-bonus-rules';
+import { bonusLines, crossCheckHold, crossCheckRange, expectedCredits, sameLine, type BonusCreatorFacts, type BonusInput, type BonusResult } from './creator-bonus-rules';
 import { TrybeBrandClient, trybeFailed } from './trybe-brand';
 
 /**
@@ -54,6 +57,8 @@ export class CreatorBonusRow {
   @Prop({ required: true }) sentAt!: Date;
   /** The developer who marked it. */
   @Prop({ required: true }) sentBy!: string;
+  /** LP-333: it was held (`CreatorBonusHold.why`) and the developer confirmed it anyway. */
+  @Prop({ type: String }) heldWhy?: CreatorBonusHold['why'];
 }
 export const CreatorBonusSchema = SchemaFactory.createForClass(CreatorBonusRow);
 CreatorBonusSchema.index({ paymentIds: 1 }, { unique: true });
@@ -73,6 +78,7 @@ export class MarkBonusDto implements CreatorBonusMarkInput {
   @Matches(/^[A-Za-z0-9_-]{8,64}$/) requestId!: string;
   @IsArray() @ArrayMaxSize(5000) @IsMongoId({ each: true }) paymentIds!: string[];
   @IsInt() @Min(0) amountCents!: number;
+  @IsOptional() @IsBoolean() acknowledgeMismatch?: boolean;
 }
 export class BonusRateDto implements CreatorBonusRateInput {
   @IsInt() @Min(0) @Max(10_000) rateBp!: number;
@@ -102,7 +108,7 @@ export class CreatorBonusesService {
   }
 
   /** The bonuses as they stand now, and why a creator could not be named. */
-  private async compute(now: Date): Promise<{ result: BonusResult; rateBp: number; codesUnavailable?: TrybeUnavailable; codesPartial?: boolean }> {
+  private async compute(now: Date): Promise<{ result: BonusResult; facts: Omit<BonusInput, 'sent' | 'rateBp' | 'now'>; rateBp: number; codesUnavailable?: TrybeUnavailable; codesPartial?: boolean }> {
     const [facts, sent, rateBp] = await Promise.all([
       this.orders.bonusFacts(),
       this.bonuses.find({}).select('creatorId currency rateBp paymentIds deductions').lean(),
@@ -120,31 +126,44 @@ export class CreatorBonusesService {
         codesPartial = body.partial;
       }
     }
-    const result = bonusLines({ payments: facts.payments, clicks: facts.clicks, creators, sent, rateBp, now });
-    return { result, rateBp, ...(codesUnavailable ? { codesUnavailable } : {}), ...(codesPartial ? { codesPartial } : {}) };
+    const known = { payments: facts.payments, clicks: facts.clicks, later: facts.later, creators };
+    const result = bonusLines({ ...known, sent, rateBp, now });
+    return { result, facts: known, rateBp, ...(codesUnavailable ? { codesUnavailable } : {}), ...(codesPartial ? { codesPartial } : {}) };
+  }
+
+  /**
+   * LP-333: Trybe's creator performance over the days of the creator's listed payments, beside
+   * what we expect it credited (payments within 7 days of a click we know), and whether that holds
+   * the bonus. Nothing to compare when nothing is listed.
+   */
+  private async crossCheck(creator: BonusCreatorFacts, facts: Omit<BonusInput, 'sent' | 'rateBp' | 'now'>, today: string): Promise<{ trybe?: CreatorBonusCrossCheck; held?: CreatorBonusHold }> {
+    const range = crossCheckRange(today, creator.lines.flatMap((line) => line.payments.map((payment) => payment.paidAt)));
+    if (!range) return {};
+    const expected = expectedCredits(facts, creator.creatorId, range.start, range.end);
+    const base = { ...range, expectedConversions: expected.conversions, expectedGmv: expected.gmv };
+    const answer = await this.trybe.performance(creator.creatorId, range.start, range.end);
+    if (trybeFailed(answer)) return { trybe: { ...base, unavailable: answer.reason }, held: { why: 'unavailable' } };
+    const figures = (answer as { body: { figures: { earningsCents: number; trybeConversions: number; trybeGmvCents: number } } }).body.figures;
+    const trybe: CreatorBonusCrossCheck = { ...base, earningsCents: figures.earningsCents, trybeConversions: figures.trybeConversions, trybeGmvCents: figures.trybeGmvCents };
+    const held = crossCheckHold(expected, trybe);
+    return { trybe, ...(held ? { held } : {}) };
   }
 
   async list(developerId: string, today: string, now = new Date()): Promise<CreatorBonusList> {
     this.access.requireDeveloper(developerId);
-    const [{ result, rateBp, codesUnavailable, codesPartial }, history] = await Promise.all([
+    const [{ result, facts, rateBp, codesUnavailable, codesPartial }, history] = await Promise.all([
       this.compute(now),
       this.bonuses.find({}).sort({ sentAt: -1 }).limit(20).lean(),
     ]);
     const creators: CreatorBonusCreator[] = await Promise.all(
       result.creators.map(async (creator) => {
-        const range = crossCheckRange(today, creator.lines.flatMap((line) => line.payments.map((payment) => payment.paidAt)));
-        let trybe: CreatorBonusCreator['trybe'];
-        if (range) {
-          const answer = await this.trybe.performance(creator.creatorId, range.start, range.end);
-          trybe = trybeFailed(answer)
-            ? { ...range, unavailable: answer.reason }
-            : { ...range, earningsCents: (answer as { body: { figures: { earningsCents: number } } }).body.figures.earningsCents, trybeConversions: (answer as { body: { figures: { trybeConversions: number } } }).body.figures.trybeConversions };
-        }
+        const { trybe, held } = await this.crossCheck(creator, facts, today);
         return {
           creatorId: creator.creatorId,
           name: creator.name,
           lines: creator.lines.map(({ foldedRefundIds: _folded, ...line }) => line),
           ...(trybe ? { trybe } : {}),
+          ...(held ? { held } : {}),
         };
       }),
     );
@@ -162,6 +181,8 @@ export class CreatorBonusesService {
   /**
    * One creator's line in one currency, sent in Trybe by the developer. It must still be exactly
    * what the list showed (same payments, same amount), or nothing is recorded (409 LIST_CHANGED).
+   * LP-333: a held line (Trybe credited more than we expected, or could not be read) needs
+   * `acknowledgeMismatch`, or nothing is recorded (409 BONUS_HELD).
    */
   async markSent(developerId: string, input: CreatorBonusMarkInput, today: string, now = new Date()): Promise<CreatorBonusSent> {
     this.access.requireDeveloper(developerId);
@@ -170,11 +191,13 @@ export class CreatorBonusesService {
       if (replay.creatorId !== input.creatorId || replay.currency !== input.currency) throw changed();
       return sentView(replay);
     }
-    const { result, rateBp } = await this.compute(now);
+    const { result, facts, rateBp } = await this.compute(now);
     const creator = result.creators.find((item) => item.creatorId === input.creatorId);
     if (!creator) throw new NotFoundException({ code: 'NO_BONUS', message: 'Nothing is owed to that creator now.' });
     const line = creator.lines.find((item) => item.currency === input.currency);
     if (!sameLine(line, input.paymentIds, input.amountCents) || !line) throw changed();
+    const { held } = await this.crossCheck(creator, facts, today);
+    if (held && input.acknowledgeMismatch !== true) throw new ConflictException({ code: 'BONUS_HELD', message: creatorBonusHoldText(held), held });
     try {
       const row = await this.bonuses.create({
         requestId: input.requestId,
@@ -190,6 +213,7 @@ export class CreatorBonusesService {
         deductions: line.deductions.map(({ id, cents }) => ({ id, cents })),
         sentAt: now,
         sentBy: developerId,
+        ...(held ? { heldWhy: held.why } : {}),
       });
       return sentView(row.toObject());
     } catch (error) {
@@ -212,6 +236,7 @@ function sentView(row: CreatorBonusRow & { _id: unknown }): CreatorBonusSent {
     amountCents: row.amountCents,
     payments: row.paymentCount,
     sentAt: new Date(row.sentAt).toISOString(),
+    ...(row.heldWhy ? { heldWhy: row.heldWhy } : {}),
   };
 }
 

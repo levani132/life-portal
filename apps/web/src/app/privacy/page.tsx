@@ -118,8 +118,10 @@ export default function PrivacyPage() {
           deletes it), and we then keep both on your account. Trybe only credits a creator for payments made within 7
           days of the click, so we use them to work out what we still owe that creator for your Plus payments in your
           first 12 months and pay it to them through Trybe as a bonus. The bonus names no one: Trybe and the creator
-          learn an amount, never your name, email address, account or anything you log. The code and time are never
-          shown to anyone, cannot be changed afterwards, and are deleted with your account. Our record of the bonuses we
+          learn an amount, never your name, email address, account or anything you log. If you open a creator&rsquo;s
+          link again while signed in (with the same choice made), we also keep that code and the time, at most 20 of
+          them and none older than about 13 months, so that a payment Trybe already credits to that creator is not
+          paid again as a bonus. The codes and times are never shown to anyone and are deleted with your account. Our record of the bonuses we
           sent (the creator, the amount and which payments it covered, without your account) is kept so a creator is
           never paid twice.
         </p>

@@ -109,16 +109,50 @@ of accounts with a code (`TrybeService.bonusFacts()`, the billing module's expor
 **The rate** is `creator_settings.bonusRateBp` (one row, key `main`; default
 `CREATOR_BONUS_RATE_DEFAULT_BP` = 2000, 20%), changed only by the developer.
 
-**Cross-check.** Beside each creator, Trybe's creator performance (`earnings_cents`,
-`trybe_conversions`) from the first listed payment to yesterday (at most 365 days, `crossCheckRange`).
-Trybe credits a renewal if the customer clicked again within 7 days, which we cannot see: compare
-before sending so it is not paid twice.
+**Later clicks (LP-333).** Trybe confirmed (support, 2026-12-11) there is no order-level read of
+attribution: the Orders API answers only `orderId`, `eventId`, `queuedAt`; submissions carry no
+order ids; creator performance gives only totals per creator and date range. So we record the
+clicks ourselves. A signed-in browser on any page with `?trybe=<code>`, with marketing consent
+(`onMarketingConsent`, so never in the native apps), sends `POST /creators/click { code, clickedAt }`
+once per page load (`signedInClickToReport()` in `apps/web/src/lib/trybe.ts`, called from
+`TrybePixel`). `TrybeService.recordClick()` checks it with `cleanLaterClick()` (the sign-up code
+rules; the time clamped to the last 24 h) and keeps it on `users.attribution.clicks`
+(`select: false`, never in a response; pages record nothing) as **spans**: clicks of one code whose
+7-day windows touch merge into `{ code, from, to }`, so the covered time stays exact
+(`addLaterClick()`); at most 20 spans, the newest, none whose last click is over 400 days old. The
+route always answers 204. Recorded for any person, with or without a sign-up code, so the
+cross-check below also knows the later clicks of accounts that came before LP-331.
+
+The formula then treats an order as **credited by Trybe** when it falls within 7 × 24 h after the
+sign-up click, or after any later click (`spanCovers`), **of a code of the same creator**
+(`creditedTo()`; codes map to creators through `codeCreators()`, an unmapped code only matches
+itself). A later click of another creator's code does not cancel this creator's bonus: that may
+underpay in the rare case the other creator was clicked last, never pay twice.
+
+**Cross-check and hold (LP-333).** Per creator, over the days from the first listed payment to
+yesterday (`crossCheckRange`, at most 365 days), `expectedCredits()` counts the orders (any account
+we know a click of) paid on those days within 7 days of a known click of that creator, and sums
+their gross per currency. Trybe's creator performance (`trybe_conversions`, `trybe_gmv_cents`, USD)
+for the same days is beside it. `crossCheckHold()` **holds** the creator's bonus when:
+- Trybe counts more conversions than expected (`why: 'conversions'`, `extraConversions`), or
+- every expected payment is in USD and Trybe's GMV is more than ours by over 100 cents of rounding
+  (`why: 'gmv'`, `extraGmvCents`); in other currencies GMV is shown, never compared, since Trybe
+  converts and we do not, or
+- Trybe's figures could not be read (`why: 'unavailable'`).
+
+A held creator shows a warning ("Trybe credited N more payments than we expected"). Mark as sent on
+a held line needs `acknowledgeMismatch: true` (the dialog's "I checked it in Trybe" box), or 409
+`BONUS_HELD` and nothing is recorded; the hold is re-computed at marking, and a confirmed one is
+stored as `heldWhy` on the bonus. Trybe also credits accounts we hold no click for (anyone who
+came before LP-331 with only a visitor ID), so a hold is a prompt to check, not proof of a double
+payment. If Trybe ships an order-level read, replace `creditedTo()`'s later-click rule and the hold
+with an exact per-payment exclusion.
 
 **Mark as sent** records a `creator_bonuses` row: `requestId` (unique; the browser's, one per dialog,
 so a retry answers the same row), `creatorId`, `creatorName`, `period` (YYYY-MM), `currency`,
 `amountCents`, `grossCents`, `rateBp`, `paymentIds` (the orders and the refunds folded into them;
 multikey unique, so no payment is in two bonuses), `paymentCount`, `deductions` (`{ id, cents }`),
-`sentAt`, `sentBy` (the developer). The line must still be exactly what the list showed (same
+`sentAt`, `sentBy` (the developer), `heldWhy?` (LP-333). The line must still be exactly what the list showed (same
 payments, same amount), or 409 `LIST_CHANGED` and nothing is recorded. A line whose refunds take all
 of it (amount 0) can still be marked, which settles its payments. `ACCOUNT_PLAN`: `creator_bonuses`
 and `creator_settings` are kept: they name Trybe's creator and payment rows, never an account, and
@@ -137,6 +171,8 @@ LP-331, developer only, `@AsPerson`:
 - `GET /creators/admin/bonuses?today=` → `CreatorBonusList` (`rateBp`, `creators[]` with `lines[]`
   and `trybe`, `unknownCodes`, `credited`, `codesUnavailable?`, `codesPartial?`, `history` of the 20
   latest sent). No account id in it; payments are named by their `trybe_orders` row.
-- `POST /creators/admin/bonuses/sent?today=` `{ creatorId, currency, requestId, paymentIds, amountCents }`
-  → `CreatorBonusSent`; 409 `LIST_CHANGED`, 404 `NO_BONUS`.
+- `POST /creators/admin/bonuses/sent?today=` `{ creatorId, currency, requestId, paymentIds, amountCents, acknowledgeMismatch? }`
+  → `CreatorBonusSent`; 409 `LIST_CHANGED`, 409 `BONUS_HELD` (with `held`), 404 `NO_BONUS`.
+- LP-333, any signed-in person, `@AsPerson`: `POST /creators/click` `{ code, clickedAt? }` → 204,
+  always (a bad code records nothing).
 - `PUT /creators/admin/bonuses/rate` `{ rateBp }` (integer 0–10000).

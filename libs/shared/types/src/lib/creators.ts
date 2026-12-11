@@ -171,7 +171,25 @@ export interface CreatorBonusCrossCheck {
   end: string;
   earningsCents?: number;
   trybeConversions?: number;
+  /** LP-333: Trybe's GMV for the days (USD cents). */
+  trybeGmvCents?: number;
+  /** LP-333: the payments we expect Trybe credited on those days (within 7 days of a known click). */
+  expectedConversions: number;
+  /** Their gross amounts, per currency, never converted. */
+  expectedGmv: { currency: string; cents: number }[];
   unavailable?: TrybeUnavailable;
+}
+
+/**
+ * LP-333: why a creator's bonus waits for the developer's explicit confirm: Trybe credited more
+ * than the clicks we know explain (a payment listed here may be Trybe's already), or its figures
+ * could not be read.
+ */
+export interface CreatorBonusHold {
+  why: 'conversions' | 'gmv' | 'unavailable';
+  extraConversions?: number;
+  /** USD cents. */
+  extraGmvCents?: number;
 }
 
 export interface CreatorBonusCreator {
@@ -180,6 +198,18 @@ export interface CreatorBonusCreator {
   name: string;
   lines: CreatorBonusLine[];
   trybe?: CreatorBonusCrossCheck;
+  /** LP-333: Mark as sent needs `acknowledgeMismatch`. */
+  held?: CreatorBonusHold;
+}
+
+/** LP-333: the warning a held bonus shows. */
+export function creatorBonusHoldText(hold: CreatorBonusHold): string {
+  if (hold.why === 'conversions') {
+    const n = hold.extraConversions ?? 0;
+    return `Trybe credited ${n} more payment${n === 1 ? '' : 's'} than we expected. One listed here may already be paid by Trybe: check before sending, or send less.`;
+  }
+  if (hold.why === 'gmv') return `Trybe credited ${((hold.extraGmvCents ?? 0) / 100).toFixed(2)} USD more in sales than we expected. Check before sending, or send less.`;
+  return "Trybe's own figures could not be read, so this bonus could not be checked against them.";
 }
 
 /** A bonus marked as sent. */
@@ -193,6 +223,8 @@ export interface CreatorBonusSent {
   amountCents: number;
   payments: number;
   sentAt: string;
+  /** LP-333: it was held, and the developer confirmed it anyway. */
+  heldWhy?: CreatorBonusHold['why'];
 }
 
 /** Menu → Creators → Bonuses to send (developer only). */
@@ -219,6 +251,8 @@ export interface CreatorBonusMarkInput {
   /** The payments the list showed; it must still be exactly these. */
   paymentIds: string[];
   amountCents: number;
+  /** LP-333: the developer confirmed sending a held bonus. */
+  acknowledgeMismatch?: boolean;
 }
 
 export interface CreatorBonusRateInput {

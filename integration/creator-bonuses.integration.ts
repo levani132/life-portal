@@ -3,6 +3,10 @@
  * shown); the developer's list owes the payments Trybe's 7-day window did not credit, settled for
  * 14 days, at the commission rate; marking a line as sent is idempotent and never pays a payment
  * twice; a later refund comes off the next list. Trybe's Brand API is stubbed.
+ *
+ * LP-333: a click the signed-in person makes later is kept (never shown) and a payment within 7
+ * days of it is Trybe's, not a bonus; when Trybe credits more than the known clicks explain, the
+ * creator's bonus is held until the developer confirms.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { CreatorBonusList, CreatorBonusSent } from '@life-portal/shared-types';
@@ -11,11 +15,14 @@ import { TrybeBrandClient } from '../apps/api/src/creators/trybe-brand';
 import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
+/** What the stubbed creator performance answers; `undefined` is Trybe being unreachable. */
+let figures: { trybeConversions: number; trybeGmvCents: number } | undefined = { trybeConversions: 0, trybeGmvCents: 0 };
 beforeAll(async () => {
   api = await startApi();
   const trybe = api.app.get(TrybeBrandClient);
-  trybe.codeCreators = async () => ({ ok: true, body: { codes: { AnaVid01: { id: 'creator_ana', name: 'Ana' } }, partial: false } });
-  trybe.performance = async (creatorId, start, end) => ({ ok: true, body: { figures: { startDate: start, endDate: end, earningsCents: 240, trybeConversions: 1, trybeGmvCents: 1199, newSubmissions: 0 } } });
+  trybe.codeCreators = async () => ({ ok: true, body: { codes: { AnaVid01: { id: 'creator_ana', name: 'Ana' }, AnaVid02: { id: 'creator_ana', name: 'Ana' } }, partial: false } });
+  trybe.performance = async (_creatorId, start, end) =>
+    figures ? { ok: true, body: { figures: { startDate: start, endDate: end, earningsCents: 240, newSubmissions: 0, ...figures } } } : { ok: false, reason: 'error' };
 });
 afterAll(() => api?.close());
 
@@ -65,7 +72,8 @@ describe('creator bonuses', () => {
     expect(list.body).toMatchObject({ rateBp: 2000, credited: 1, unknownCodes: [], history: [] });
     expect(JSON.stringify(list.body)).not.toContain(cy.id);
     const [ana] = list.body.creators;
-    expect(ana).toMatchObject({ creatorId: 'creator_ana', name: 'Ana', trybe: { earningsCents: 240 } });
+    expect(ana).toMatchObject({ creatorId: 'creator_ana', name: 'Ana', trybe: { earningsCents: 240, expectedConversions: 0 } });
+    expect(ana.held).toBeUndefined();
     expect(ana.lines[0]).toMatchObject({ currency: 'USD', grossCents: 240, amountCents: 240, waiting: { count: 1, commissionCents: 240 } });
     expect(ana.lines[0].payments.map((item) => item.id)).toEqual([owed.id]);
 
@@ -93,5 +101,55 @@ describe('creator bonuses', () => {
     expect(withRefund.body.rateBp).toBe(1000);
     expect(withRefund.body.creators[0].lines[0]).toMatchObject({ grossCents: 500, deductedCents: 240, amountCents: 260, carryCents: 0 });
     expect(withRefund.body.creators[0].lines[0].payments.map((item) => item.id)).toEqual([next.id]);
+  });
+
+  it('keeps later clicks, leaves what they credit to Trybe, and holds a bonus Trybe credited more of', async () => {
+    const owner = await api.account('owner');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    figures = { trybeConversions: 0, trybeGmvCents: 0 };
+
+    const eve = await signedUp('eve', { trybeVid: 'vid-1234567890', trybeCode: 'AnaVid01', trybeClickedAt: new Date(Date.now() - 90 * DAY).toISOString() });
+    // Eve opens another of Ana's videos while signed in; a bad code records nothing.
+    expect((await api.call(eve, 'POST', '/creators/click', { code: 'AnaVid02', clickedAt: new Date().toISOString() })).status).toBe(204);
+    expect((await api.call(eve, 'POST', '/creators/click', { code: '<bad>' })).status).toBe(204);
+    const row = await api.db.collection('users').findOne({ email: eve.email });
+    const clicks = (row?.['attribution'] as { clicks?: { code: string }[] }).clicks ?? [];
+    expect(clicks.map((click) => click.code)).toEqual(['AnaVid02']);
+    expect(JSON.stringify((await api.call(eve, 'GET', '/auth/me')).body)).not.toContain('AnaVid02');
+    // Move the click back in time, so payments around it are settled.
+    const clickAt = new Date(Date.now() - 40 * DAY);
+    await api.db.collection('users').updateOne({ _id: row!._id }, { $set: { 'attribution.clicks': [{ code: 'AnaVid02', from: clickAt, to: clickAt }] } });
+
+    const covered = await payment(eve.id, 'order', iso(37 * DAY), 1199); // 3 days after the later click: Trybe's
+    const owed = await payment(eve.id, 'order', iso(45 * DAY), 1199); // before it, long after the sign-up click: owed
+    const list = await api.call<CreatorBonusList>(owner, 'GET', '/creators/admin/bonuses');
+    const ana = list.body.creators.find((item) => item.creatorId === 'creator_ana')!;
+    const ids = ana.lines[0].payments.map((item) => item.id);
+    expect(ids).toContain(owed.id);
+    expect(ids).not.toContain(covered.id);
+    expect(ana.trybe?.expectedConversions).toBe(1);
+    expect(ana.held).toBeUndefined();
+
+    // Trybe shows more than the clicks explain: held, and marking needs the confirm.
+    figures = { trybeConversions: 3, trybeGmvCents: 3597 };
+    const held = await api.call<CreatorBonusList>(owner, 'GET', '/creators/admin/bonuses');
+    const heldAna = held.body.creators.find((item) => item.creatorId === 'creator_ana')!;
+    expect(heldAna.held).toEqual({ why: 'conversions', extraConversions: 2 });
+    const line = heldAna.lines[0];
+    const mark = { creatorId: 'creator_ana', currency: 'USD', requestId: randomUUID(), paymentIds: line.payments.map((item) => item.id), amountCents: line.amountCents };
+    const refused = await api.call<{ code: string }>(owner, 'POST', '/creators/admin/bonuses/sent', mark);
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('BONUS_HELD');
+
+    // Trybe unreachable: held too.
+    figures = undefined;
+    const down = await api.call<CreatorBonusList>(owner, 'GET', '/creators/admin/bonuses');
+    expect(down.body.creators.find((item) => item.creatorId === 'creator_ana')!.held).toEqual({ why: 'unavailable' });
+    expect((await api.call(owner, 'POST', '/creators/admin/bonuses/sent', mark)).status).toBe(409);
+
+    const sent = await api.call<CreatorBonusSent>(owner, 'POST', '/creators/admin/bonuses/sent', { ...mark, acknowledgeMismatch: true });
+    expect(sent.status).toBe(200);
+    expect(sent.body.heldWhy).toBe('unavailable');
+    figures = { trybeConversions: 0, trybeGmvCents: 0 };
   });
 });

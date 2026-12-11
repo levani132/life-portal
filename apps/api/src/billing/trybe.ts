@@ -4,7 +4,7 @@ import { Cron } from '@nestjs/schedule';
 import { isValidObjectId, type Model } from 'mongoose';
 import { User } from '../auth/schemas/user.schema';
 import { CONFIG, type AppConfig } from '../config/configuration';
-import { fromMinor, orderDecision, sendOutcome, type PaymentFact, type RefundFact } from './trybe-rules';
+import { addLaterClick, cleanLaterClick, fromMinor, orderDecision, sendOutcome, type PaymentFact, type RefundFact, type TrybeClickSpan } from './trybe-rules';
 
 /**
  * LP-287 (spec 062): payments reported to Trybe so the creator who sent a person is paid.
@@ -108,29 +108,49 @@ export class TrybeService implements OnModuleInit {
 
   /**
    * LP-331: what the creators' Manual Bonuses are worked out from (`creator-bonus-rules.ts`): every
-   * reported payment and refund of the accounts that came through a creator link, and each such
-   * account's click. Read only for the developer's bonus list; account ids never leave the API.
+   * reported payment and refund of the accounts that came through a creator link or opened one
+   * later (LP-333), each such account's sign-up click, and its later clicks. Read only for the
+   * developer's bonus list; account ids never leave the API.
    */
   async bonusFacts(): Promise<{
     payments: { id: string; userId: string; kind: 'order' | 'refund'; orderId: string; amountCents: number; currency: string; orderTime: string }[];
     clicks: Record<string, { code: string; clickedAt: string }>;
+    later: Record<string, TrybeClickSpan[]>;
   }> {
     const users = await this.users
-      .find({ 'attribution.trybeCode': { $exists: true }, kind: { $ne: 'page' } })
+      .find({ $or: [{ 'attribution.trybeCode': { $exists: true } }, { 'attribution.clicks.0': { $exists: true } }], kind: { $ne: 'page' } })
       .select('attribution')
-      .lean<{ _id: unknown; attribution?: { trybeCode?: string; clickedAt?: Date } }[]>();
+      .lean<{ _id: unknown; attribution?: { trybeCode?: string; clickedAt?: Date; clicks?: { code: string; from: Date; to: Date }[] } }[]>();
     const clicks: Record<string, { code: string; clickedAt: string }> = {};
+    const later: Record<string, TrybeClickSpan[]> = {};
     for (const user of users) {
-      const { trybeCode, clickedAt } = user.attribution ?? {};
+      const { trybeCode, clickedAt, clicks: spans } = user.attribution ?? {};
       if (trybeCode && clickedAt) clicks[String(user._id)] = { code: trybeCode, clickedAt: new Date(clickedAt).toISOString() };
+      if (spans?.length) later[String(user._id)] = spans.map(spanOut);
     }
-    const ids = Object.keys(clicks);
-    if (!ids.length) return { payments: [], clicks };
+    const ids = [...new Set([...Object.keys(clicks), ...Object.keys(later)])];
+    if (!ids.length) return { payments: [], clicks, later };
     const rows = await this.rows.find({ userId: { $in: ids } }).select('userId kind orderId amountCents currency orderTime').lean();
     return {
       payments: rows.map((row) => ({ id: String(row._id), userId: row.userId, kind: row.kind, orderId: row.orderId, amountCents: row.amountCents, currency: row.currency, orderTime: row.orderTime })),
       clicks,
+      later,
     };
+  }
+
+  /**
+   * LP-333: a creator link (`?trybe=<code>`) the signed-in person opened, with marketing consent.
+   * Kept on the account's attribution (`select: false`, never in a response) as spans of clicks
+   * (`addLaterClick()`), so a payment Trybe credits after this click is never a bonus too. A code
+   * that does not look like one, or a page, records nothing. Answers nothing either way.
+   */
+  async recordClick(userId: string, code: unknown, clickedAt: unknown, now = new Date()): Promise<void> {
+    const click = cleanLaterClick(code, clickedAt, now);
+    if (!click || !isValidObjectId(userId)) return;
+    const user = await this.users.findById(userId).select('attribution kind').lean<{ attribution?: { clicks?: { code: string; from: Date; to: Date }[] }; kind?: string }>();
+    if (!user || user.kind === 'page') return;
+    const spans = addLaterClick((user.attribution?.clicks ?? []).map(spanOut), click, now);
+    await this.users.updateOne({ _id: userId }, { $set: { 'attribution.clicks': spans.map((span) => ({ code: span.code, from: new Date(span.from), to: new Date(span.to) })) } });
   }
 
   /** The order already queued for a charge, if any (a refund is reported only for one of ours). */
@@ -211,4 +231,8 @@ export class TrybeService implements OnModuleInit {
     }
     return sent;
   }
+}
+
+function spanOut(span: { code: string; from: Date | string; to: Date | string }): TrybeClickSpan {
+  return { code: span.code, from: new Date(span.from).toISOString(), to: new Date(span.to).toISOString() };
 }

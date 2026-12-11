@@ -1,5 +1,5 @@
 import { setConsent } from './consent';
-import { clearTrybe, cookieDomains, forgetHeldTrybeVid, holdTrybeVid, laterClick, loadTrybePixel, readCookie, rememberTrybeClick, TRYBE, trybeClickFrom, trybeLoaded, trybePixelPath, trybeSignupFields, trybeVidForSignup } from './trybe';
+import { clearTrybe, cookieDomains, forgetHeldTrybeVid, holdTrybeVid, laterClick, loadTrybePixel, readCookie, rememberTrybeClick, signedInClickFrom, signedInClickToReport, TRYBE, trybeClickFrom, trybeLoaded, trybePixelPath, trybeSignupFields, trybeVidForSignup } from './trybe';
 
 const vid = '3f1c2a9e-7b4d-4c1e-9a2b-5d6e7f8a9b0c';
 
@@ -108,5 +108,24 @@ describe('the creator link click (LP-331)', () => {
     rememberTrybeClick();
     clearTrybe();
     expect(localStorage.getItem('lp.trybe.click')).toBeNull();
+  });
+});
+
+describe('a creator link opened signed in (LP-333)', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('reads the code on any page, only when it looks like one', () => {
+    const at = '2026-12-10T09:00:00.000Z';
+    expect(signedInClickFrom('?trybe=AbCd1234', at)).toEqual({ code: 'AbCd1234', at });
+    expect(signedInClickFrom('?trybe=%3Cb%3E', at)).toBeUndefined();
+    expect(signedInClickFrom('', at)).toBeUndefined();
+  });
+
+  it('is reported only with marketing consent, and once per page load', () => {
+    window.history.replaceState(null, '', '/nutrition?trybe=AbCd1234');
+    expect(signedInClickToReport()).toBeUndefined();
+    setConsent(true);
+    expect(signedInClickToReport()).toMatchObject({ code: 'AbCd1234' });
+    expect(signedInClickToReport()).toBeUndefined();
   });
 });

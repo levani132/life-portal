@@ -4,7 +4,8 @@ import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { useAuth } from '../lib/auth-context';
 import { consentApplies, marketingAllowed, onConsentChange, onMarketingConsent } from '../lib/consent';
-import { clearTrybe, loadTrybePixel, rememberTrybeClick, trybeLoaded, trybePixelPath } from '../lib/trybe';
+import { api } from '../lib/api';
+import { clearTrybe, loadTrybePixel, rememberTrybeClick, signedInClickToReport, trybeLoaded, trybePixelPath } from '../lib/trybe';
 
 /**
  * LP-287 (spec 062): loads Trybe's pixel on the public pages, signed out, with marketing consent,
@@ -13,6 +14,8 @@ import { clearTrybe, loadTrybePixel, rememberTrybeClick, trybeLoaded, trybePixel
  * A script cannot be unloaded, so the page is reloaded when it must stop: consent withdrawn, or
  * the visitor moved on to a screen of the signed-in app (after `/join`'s own welcome). The reload
  * waits a moment so the sign-in's own requests finish first.
+ *
+ * LP-333: signed in, it also reports a creator link's click to the API (no pixel is loaded).
  */
 export function TrybePixel() {
   const pathname = usePathname() ?? '/';
@@ -37,6 +40,16 @@ export function TrybePixel() {
     return onMarketingConsent(() => {
       loadTrybePixel();
       rememberTrybeClick();
+    });
+  }, [loading, user, pathname]);
+
+  // LP-333: signed in, a page opened from a creator link (`?trybe=<code>`) is reported once, with
+  // marketing consent, so the creator's Manual Bonus never pays what Trybe credits after it.
+  useEffect(() => {
+    if (loading || !user) return undefined;
+    return onMarketingConsent(() => {
+      const click = signedInClickToReport();
+      if (click) void api.post('/creators/click', { code: click.code, clickedAt: click.at }).catch(() => undefined);
     });
   }, [loading, user, pathname]);
 

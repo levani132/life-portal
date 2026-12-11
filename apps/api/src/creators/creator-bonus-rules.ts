@@ -2,10 +2,11 @@ import {
   CREATOR_BONUS_SETTLE_DAYS,
   TRYBE_CREDIT_DAYS,
   type CreatorBonusDeduction,
+  type CreatorBonusHold,
   type CreatorBonusLine,
   type CreatorBonusPayment,
 } from '@life-portal/shared-types';
-import { windowEnd, type TrybeClick } from '../billing/trybe-rules';
+import { spanCovers, windowEnd, type TrybeClick, type TrybeClickSpan } from '../billing/trybe-rules';
 
 /**
  * LP-331: what each creator is owed as a Manual Bonus, sent by hand in Trybe for the payments
@@ -21,6 +22,10 @@ import { windowEnd, type TrybeClick } from '../billing/trybe-rules';
  *   zero; what does not fit waits for the list after.
  * - Payments and refunds a sent bonus covered are never listed again.
  * - Money stays in the payment's currency: one line per creator and currency, never converted.
+ * - LP-333: a payment within 7 × 24 h after a later click (one the person made signed in) of a
+ *   code of the same creator is Trybe's too, and never a bonus. Trybe cannot tell us which orders
+ *   it credited, so `expectedCredits()` and `crossCheckHold()` compare what we expect it credited
+ *   with its own creator performance, and hold the creator's bonus when Trybe shows more.
  */
 
 /** A `trybe_orders` row as the rules read it. */
@@ -50,6 +55,8 @@ export interface BonusInput {
   payments: BonusPaymentRow[];
   /** The click each account came with, by account. */
   clicks: Record<string, TrybeClick>;
+  /** LP-333: later clicks, as spans, by account. */
+  later?: Record<string, TrybeClickSpan[]>;
   /** The creator behind each link code. */
   creators: Record<string, { id: string; name: string }>;
   sent: SentBonusFacts[];
@@ -108,6 +115,26 @@ type Bucket = {
   waiting: { count: number; commissionCents: number; settlesOn?: string };
 };
 
+/** Who a code pays: its creator's id, or the code itself when Trybe's map does not know it. */
+function creatorKey(code: string, creators: Record<string, { id: string }>): string {
+  return creators[code]?.id ?? `code:${code}`;
+}
+
+/**
+ * LP-333: whether Trybe credits this payment to the creator `key`: within 7 × 24 h after the
+ * sign-up click, or after any later click, of a code of that creator.
+ */
+export function creditedTo(
+  key: string,
+  userId: string,
+  paidAt: string,
+  facts: { clicks: Record<string, TrybeClick>; later?: Record<string, TrybeClickSpan[]>; creators: Record<string, { id: string }> },
+): boolean {
+  const click = facts.clicks[userId];
+  if (click && creatorKey(click.code, facts.creators) === key && trybeCredits(click.clickedAt, paidAt)) return true;
+  return (facts.later?.[userId] ?? []).some((span) => creatorKey(span.code, facts.creators) === key && spanCovers(span, paidAt));
+}
+
 const byTime = <T extends { orderTime: string }>(a: T, b: T) => a.orderTime.localeCompare(b.orderTime);
 
 export function bonusLines(input: BonusInput): BonusResult {
@@ -144,7 +171,7 @@ export function bonusLines(input: BonusInput): BonusResult {
     if (!click) continue;
     const first = firstPaid.get(order.userId) ?? order.orderTime;
     if (order.orderTime >= windowEnd(first)) continue;
-    if (trybeCredits(click.clickedAt, order.orderTime)) {
+    if (creditedTo(creatorKey(click.code, input.creators), order.userId, order.orderTime, input)) {
       credited += 1;
       continue;
     }
@@ -240,4 +267,54 @@ export function sameLine(line: BonusLineFacts | undefined, paymentIds: string[],
   const shown = [...paymentIds].sort();
   const now = line.payments.map((payment) => payment.id).sort();
   return line.amountCents === amountCents && shown.length === now.length && shown.every((id, index) => id === now[index]);
+}
+
+/** What we expect Trybe credited a creator over some days: payments within 7 days of a known click. */
+export interface ExpectedCredits {
+  conversions: number;
+  /** Gross, per currency, never converted. */
+  gmv: { currency: string; cents: number }[];
+}
+
+/**
+ * LP-333: the payments (orders, any account we know a click of) paid on `start`..`end` (UTC days,
+ * inclusive) within 7 × 24 h after a click of one of the creator's codes, counted as Trybe would.
+ */
+export function expectedCredits(
+  facts: { payments: BonusPaymentRow[]; clicks: Record<string, TrybeClick>; later?: Record<string, TrybeClickSpan[]>; creators: Record<string, { id: string }> },
+  creatorId: string,
+  start: string,
+  end: string,
+): ExpectedCredits {
+  let conversions = 0;
+  const gmv = new Map<string, number>();
+  for (const row of facts.payments) {
+    if (row.kind !== 'order') continue;
+    const day = row.orderTime.slice(0, 10);
+    if (day < start || day > end) continue;
+    if (!creditedTo(creatorId, row.userId, row.orderTime, facts)) continue;
+    conversions += 1;
+    gmv.set(row.currency, (gmv.get(row.currency) ?? 0) + row.amountCents);
+  }
+  return { conversions, gmv: [...gmv.entries()].map(([currency, cents]) => ({ currency, cents })).sort((a, b) => a.currency.localeCompare(b.currency)) };
+}
+
+/** Trybe's GMV may differ from ours by rounding; more than this (USD cents) is a mismatch. */
+export const GMV_TOLERANCE_CENTS = 100;
+
+/**
+ * LP-333: whether a creator's bonus is held for the developer to check before sending: Trybe's
+ * figures could not be read, Trybe counts more conversions than we expect, or (when every expected
+ * payment is in USD, Trybe's currency) more GMV. Undefined when they agree.
+ */
+export function crossCheckHold(
+  expected: ExpectedCredits,
+  trybe: { unavailable?: string; trybeConversions?: number; trybeGmvCents?: number },
+): CreatorBonusHold | undefined {
+  if (trybe.unavailable || trybe.trybeConversions === undefined) return { why: 'unavailable' };
+  if (trybe.trybeConversions > expected.conversions) return { why: 'conversions', extraConversions: trybe.trybeConversions - expected.conversions };
+  const onlyUsd = expected.gmv.every((item) => item.currency === 'USD');
+  const usd = expected.gmv.find((item) => item.currency === 'USD')?.cents ?? 0;
+  if (onlyUsd && trybe.trybeGmvCents !== undefined && trybe.trybeGmvCents > usd + GMV_TOLERANCE_CENTS) return { why: 'gmv', extraGmvCents: trybe.trybeGmvCents - usd };
+  return undefined;
 }

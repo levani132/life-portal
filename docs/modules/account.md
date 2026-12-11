@@ -105,3 +105,9 @@ sign-up, and the API keeps the later of the click sent with the form and the one
 code. Either part may be on the account without the other. Same rules: set at creation only,
 never in a response or the export, deleted with the account. Used for creators' Manual Bonuses:
 `docs/modules/creators.md`.
+
+**LP-333: later clicks.** The one part that changes after creation: `users.attribution.clicks`, the
+creator links a signed-in person opened since (`POST /creators/click`, marketing consent only), as at
+most 20 spans `{ code, from, to }`, none over 400 days old. Set on any person's account (a page records
+nothing), with or without the sign-up fields; `at` is then absent. Same rules otherwise: never in a
+response or the export, deleted with the account. See `docs/modules/creators.md` ("Later clicks").

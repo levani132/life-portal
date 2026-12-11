@@ -264,3 +264,61 @@ export function revenueCatRefund(event: RevenueCatPurchaseEvent, order: { amount
   const amountCents = typeof price === 'number' && Number.isFinite(price) && price !== 0 && currency === order.currency ? Math.min(toMinor(price, currency), order.amountCents) : order.amountCents;
   return { orderId: String(event.transaction_id), refundId: String(event.id), amountCents, currency: order.currency };
 }
+
+// ---- LP-333: later clicks of a signed-in person ---------------------------------------------
+
+/**
+ * Clicks on creator links after sign-up, kept as spans: clicks of one code close enough that
+ * their 7-day windows touch are one span (`from` the first, `to` the last), so the windows they
+ * cover stay exact while the list stays short.
+ */
+export interface TrybeClickSpan {
+  code: string;
+  /** ISO 8601. */
+  from: string;
+  /** ISO 8601. */
+  to: string;
+}
+
+/** At most this many spans per account, the newest kept. */
+export const TRYBE_LATER_CLICKS_MAX = 20;
+/** A span is kept this long after its last click: 12 months of payments, plus time to settle. */
+export const TRYBE_LATER_CLICK_KEEP_DAYS = 400;
+
+const CREDIT_MS = 7 * 86_400_000;
+
+/**
+ * A click a signed-in browser reported, as kept. The time is the browser's (when the page was
+ * opened); it is never later than `now` and never more than a day before it. No code, no click.
+ */
+export function cleanLaterClick(code: unknown, clickedAt: unknown, now: Date): TrybeClick | undefined {
+  const click = cleanTrybeClick(code, clickedAt, now);
+  if (!click) return undefined;
+  const earliest = now.getTime() - 86_400_000;
+  return Date.parse(click.clickedAt) < earliest ? { code: click.code, clickedAt: new Date(earliest).toISOString() } : click;
+}
+
+/** The spans with one more click: merged into a span of its code it touches, old ones dropped, at most 20. */
+export function addLaterClick(spans: TrybeClickSpan[], click: TrybeClick, now: Date): TrybeClickSpan[] {
+  const all = [...spans, { code: click.code, from: click.clickedAt, to: click.clickedAt }].sort((a, b) => a.code.localeCompare(b.code) || a.from.localeCompare(b.from));
+  const merged: TrybeClickSpan[] = [];
+  for (const span of all) {
+    const last = merged[merged.length - 1];
+    if (last && last.code === span.code && Date.parse(span.from) <= Date.parse(last.to) + CREDIT_MS) {
+      if (span.to > last.to) last.to = span.to;
+      continue;
+    }
+    merged.push({ ...span });
+  }
+  const oldest = now.getTime() - TRYBE_LATER_CLICK_KEEP_DAYS * 86_400_000;
+  return merged
+    .filter((span) => Date.parse(span.to) >= oldest)
+    .sort((a, b) => b.to.localeCompare(a.to))
+    .slice(0, TRYBE_LATER_CLICKS_MAX);
+}
+
+/** Whether a payment at `paidAt` falls within 7 × 24 h after any click of the span. */
+export function spanCovers(span: { from: string; to: string }, paidAt: string): boolean {
+  const at = Date.parse(paidAt);
+  return at >= Date.parse(span.from) && at <= Date.parse(span.to) + CREDIT_MS;
+}

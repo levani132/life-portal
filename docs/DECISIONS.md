@@ -4455,3 +4455,15 @@ and `requestId` makes a retried press answer the same row.
 is called as `GET /submissions` with `limit`/`after` paging like `/creators`. If codes start showing
 as unknown, check it against Trybe's "Endpoints: List submissions" page.
 
+## 2026-12-11: Creator bonuses hold rather than guess when Trybe credited more (LP-333)
+
+Trybe cannot tell us which orders it credited (support, 2026-12-11), so a payment made within 7
+days of a click we never saw could be paid twice: once by Trybe, once as our Manual Bonus. We now
+keep the clicks a signed-in person makes on creator links (marketing consent only, at most 20 spans,
+about 13 months, never shown) and leave payments within 7 days of them to Trybe. What we still
+cannot see is caught by comparing, per creator and the days listed, the payments we expect Trybe
+credited with its own creator performance: when Trybe shows more, or cannot be read, the bonus is
+held and sending it needs an explicit confirm. We chose holding over subtracting the difference
+automatically because we cannot tell which payment Trybe counted, and the difference also includes
+accounts we hold no click for. Replace with an exact exclusion if Trybe ships an order-level read.
+

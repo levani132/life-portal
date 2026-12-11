@@ -6,10 +6,16 @@ import { baseSchemaOptions } from '../../common/mongoose';
 /** LP-287 / LP-331: where a new account came from. Either part may be missing, never both. */
 export interface UserAttribution {
   trybeVid?: string;
-  /** When the account was made with it. */
-  at: Date;
+  /** When the account was made with it (absent when only later clicks were recorded). */
+  at?: Date;
   trybeCode?: string;
   clickedAt?: Date;
+  /**
+   * LP-333: creator links opened while signed in, with marketing consent, as spans of clicks of
+   * one code (`addLaterClick()`): at most 20, none older than 400 days. Used only so a creator's
+   * bonus never pays for a payment Trybe credited after a later click.
+   */
+  clicks?: { code: string; from: Date; to: Date }[];
 }
 
 @Schema({
@@ -84,6 +90,9 @@ export class User {
    * LP-331: with it, the creator link's code (`?trybe=<code>`, one approved video) and when it was
    * last clicked before sign-up, so a creator is paid a Manual Bonus for the payments Trybe does
    * not credit (`docs/modules/creators.md`). Same rules: at creation only, never in a response.
+   *
+   * LP-333: the one later change is `clicks`, the creator links the signed-in person opened since
+   * (`TrybeService.recordClick()`); the sign-up fields above never change.
    */
   @Prop({ type: Object, select: false }) attribution?: UserAttribution;
 

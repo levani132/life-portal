@@ -249,3 +249,34 @@ export function trybeSignupFields(): { trybeVid?: string; trybeCode?: string; tr
   const click = storedClick();
   return { ...(vid ? { trybeVid: vid } : {}), ...(click ? { trybeCode: click.code, trybeClickedAt: click.at } : {}) };
 }
+
+// ---- LP-333: a creator link opened while signed in ------------------------------------------
+
+/** This tab's record of the clicks already reported (code and time), so a re-render sends nothing. */
+const REPORTED = 'lp.trybe.reported';
+
+/** The click any address with `?trybe=<code>` records, on any page. */
+export function signedInClickFrom(search: string, at: string): TrybeClickRecord | undefined {
+  const code = new URLSearchParams(search).get('trybe')?.trim();
+  return code && CODE.test(code) && Number.isFinite(Date.parse(at)) ? { code, at } : undefined;
+}
+
+/**
+ * Signed in, with marketing consent: the click this page's address records, once per page load,
+ * for `POST /creators/click`. The server keeps it on the account (never shown) so a creator's
+ * Manual Bonus never pays for a payment Trybe credited after this click. Undefined when there is
+ * nothing to send.
+ */
+export function signedInClickToReport(): TrybeClickRecord | undefined {
+  if (typeof window === 'undefined' || !marketingAllowed()) return undefined;
+  const click = signedInClickFrom(window.location.search, openedAt());
+  if (!click) return undefined;
+  const key = `${click.code}@${click.at}`;
+  try {
+    if (window.sessionStorage.getItem(REPORTED) === key) return undefined;
+    window.sessionStorage.setItem(REPORTED, key);
+  } catch {
+    /* sent anyway: the server merges repeats */
+  }
+  return click;
+}

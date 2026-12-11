@@ -1,5 +1,9 @@
 import {
+  addLaterClick,
   backoffMs,
+  cleanLaterClick,
+  spanCovers,
+  TRYBE_LATER_CLICKS_MAX,
   cleanTrybeClick,
   cleanTrybeCode,
   cleanTrybeVid,
@@ -166,5 +170,41 @@ describe('creator link codes and clicks (LP-331)', () => {
     expect(latestClick(undefined, early)).toBe(early);
     expect(latestClick(early, undefined)).toBe(early);
     expect(latestClick(undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe('later clicks (LP-333)', () => {
+  const now = new Date('2026-12-11T12:00:00.000Z');
+  const at = (iso: string) => ({ code: 'AnaVid01', clickedAt: iso });
+
+  it('keeps a later click only when its code looks like one, never in the future or over a day back', () => {
+    expect(cleanLaterClick('<x>', now.toISOString(), now)).toBeUndefined();
+    expect(cleanLaterClick('AnaVid01', '2027-01-01T00:00:00Z', now)).toEqual(at(now.toISOString()));
+    expect(cleanLaterClick('AnaVid01', '2026-12-01T00:00:00Z', now)).toEqual(at('2026-12-10T12:00:00.000Z'));
+    expect(cleanLaterClick('AnaVid01', 'nonsense', now)).toEqual(at(now.toISOString()));
+    expect(cleanLaterClick('AnaVid01', '2026-12-11T11:00:00.000Z', now)).toEqual(at('2026-12-11T11:00:00.000Z'));
+  });
+
+  it('merges clicks of one code whose 7-day windows touch, so the covered time stays exact', () => {
+    let spans = addLaterClick([], at('2026-11-01T00:00:00.000Z'), now);
+    spans = addLaterClick(spans, at('2026-11-08T00:00:00.000Z'), now);
+    expect(spans).toEqual([{ code: 'AnaVid01', from: '2026-11-01T00:00:00.000Z', to: '2026-11-08T00:00:00.000Z' }]);
+    spans = addLaterClick(spans, at('2026-11-15T00:00:00.001Z'), now);
+    expect(spans).toHaveLength(2);
+    spans = addLaterClick(spans, { code: 'BenVid01', clickedAt: '2026-11-02T00:00:00.000Z' }, now);
+    expect(spans).toHaveLength(3);
+    expect(spanCovers(spans.find((span) => span.from === '2026-11-01T00:00:00.000Z')!, '2026-11-15T00:00:00.000Z')).toBe(true);
+    expect(spanCovers(spans.find((span) => span.from === '2026-11-01T00:00:00.000Z')!, '2026-11-15T00:00:00.001Z')).toBe(false);
+    expect(spanCovers(spans[0], '2026-10-31T23:59:59.999Z')).toBe(false);
+  });
+
+  it('keeps at most 20 spans, the newest, none over 400 days old', () => {
+    let spans = addLaterClick([], at('2025-10-01T00:00:00.000Z'), now);
+    expect(addLaterClick(spans, at('2026-12-11T00:00:00.000Z'), now)).toEqual([{ code: 'AnaVid01', from: '2026-12-11T00:00:00.000Z', to: '2026-12-11T00:00:00.000Z' }]);
+    spans = [];
+    for (let i = 0; i < 30; i += 1) spans = addLaterClick(spans, { code: `Code${String(i).padStart(4, '0')}`, clickedAt: new Date(now.getTime() - i * 60_000).toISOString() }, now);
+    expect(spans).toHaveLength(TRYBE_LATER_CLICKS_MAX);
+    expect(spans[0].code).toBe('Code0000');
+    expect(spans.some((span) => span.code === 'Code0025')).toBe(false);
   });
 });

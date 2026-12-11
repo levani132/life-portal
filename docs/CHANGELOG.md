@@ -4,6 +4,14 @@ User-visible changes. Newest first.
 
 ## 2026-12-11: Creator bonuses
 
+- Creator bonuses never pay twice for a payment Trybe credited after a **later click**: when a
+  signed-in person opens a creator's link again (with the marketing cookie accepted), the click is
+  kept, and payments within 7 days of it are left to Trybe. Each creator's bonus is also compared
+  with Trybe's own figures for the same days; when Trybe credited more payments (or more sales)
+  than the clicks we know explain, or its figures cannot be read, the bonus is **held** with a
+  warning and Mark as sent needs an explicit confirm (LP-333).
+- Privacy: the policy says that a creator link opened again while signed in is kept on the
+  account (at most 20, about 13 months) for that purpose (in force from 2026-12-31) (LP-333).
 - Menu → Creators has a **Bonuses to send** list for the developer: for each creator, what is
   still owed for the Plus payments of the people their links brought that Trybe did not credit
   (Trybe only credits payments within 7 days of a click), once a payment is 14 days old, at the

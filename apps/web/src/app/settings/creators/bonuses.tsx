@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { TRYBE_UNAVAILABLE_TEXT, type CreatorBonusCreator, type CreatorBonusLine, type CreatorBonusList } from '@life-portal/shared-types';
+import { TRYBE_UNAVAILABLE_TEXT, creatorBonusHoldText, type CreatorBonusCreator, type CreatorBonusLine, type CreatorBonusList } from '@life-portal/shared-types';
 import { ErrorNote, Field, Input, Modal, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAction, useApi } from '../../../lib/hooks';
@@ -143,11 +143,17 @@ function CreatorBonus({ creator, onMark }: { creator: CreatorBonusCreator; onMar
           )}
         </div>
       ))}
+      {creator.held && (
+        <p role="status" className="rounded-xl border border-warning-solid/40 bg-warning-solid/10 px-3 py-2 text-sm text-warning">
+          <span className="font-semibold">Held. </span>
+          {creatorBonusHoldText(creator.held)}
+        </p>
+      )}
       {creator.trybe && (
         <p className="text-xs text-ink-faint">
           {creator.trybe.unavailable
             ? `Trybe's own figures unavailable: ${TRYBE_UNAVAILABLE_TEXT[creator.trybe.unavailable]}`
-            : `Trybe already credits ${money(creator.trybe.earningsCents ?? 0, 'USD')} in earnings (${creator.trybe.trybeConversions ?? 0} conversion${creator.trybe.trybeConversions === 1 ? '' : 's'}) from ${shortDate(creator.trybe.start)} to ${shortDate(creator.trybe.end)}. A customer who clicked again just before paying is credited there: check it does not cover a payment listed here.`}
+            : `From ${shortDate(creator.trybe.start)} to ${shortDate(creator.trybe.end)} Trybe credits ${creator.trybe.trybeConversions ?? 0} payment${creator.trybe.trybeConversions === 1 ? '' : 's'} (${money(creator.trybe.trybeGmvCents ?? 0, 'USD')} in sales, ${money(creator.trybe.earningsCents ?? 0, 'USD')} earned); the clicks we know explain ${creator.trybe.expectedConversions}${creator.trybe.expectedGmv.length ? ` (${creator.trybe.expectedGmv.map((item) => money(item.cents, item.currency)).join(' + ')})` : ''}.`}
         </p>
       )}
     </li>
@@ -158,9 +164,12 @@ function MarkDialog({ marking, onClose, onDone }: { marking: Marking; onClose: (
   const { creator, line } = marking;
   // One id per press of this dialog: a retried request records the same bonus.
   const [requestId] = useState(() => crypto.randomUUID());
+  // LP-333: a held bonus is sent only after the developer says they checked it.
+  const [checked, setChecked] = useState(false);
   const action = useAction();
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (creator.held && !checked) return;
     void action
       .run(
         () =>
@@ -170,6 +179,7 @@ function MarkDialog({ marking, onClose, onDone }: { marking: Marking; onClose: (
             requestId,
             paymentIds: line.payments.map((payment) => payment.id),
             amountCents: line.amountCents,
+            ...(creator.held ? { acknowledgeMismatch: true } : {}),
           }),
         { revalidate: false },
       )
@@ -181,8 +191,25 @@ function MarkDialog({ marking, onClose, onDone }: { marking: Marking; onClose: (
   };
   const nothing = line.amountCents === 0;
   return (
-    <Modal open onClose={onClose} title={`Bonus for ${creator.name}`} onSubmit={submit} submitLabel={nothing ? 'Mark as settled' : 'I sent it: mark as sent'} pending={action.pending} error={action.error ?? undefined}>
+    <Modal
+      open
+      onClose={onClose}
+      title={`Bonus for ${creator.name}`}
+      onSubmit={submit}
+      submitLabel={nothing ? 'Mark as settled' : 'I sent it: mark as sent'}
+      pending={action.pending}
+      error={action.error ?? (creator.held && !checked ? 'This bonus is held: confirm you checked it first.' : undefined)}
+    >
       <p className="tabular text-2xl font-semibold">{money(line.amountCents, line.currency)}</p>
+      {creator.held && (
+        <div className="space-y-2 rounded-xl border border-warning-solid/40 bg-warning-solid/10 p-3 text-sm">
+          <p className="text-warning">{creatorBonusHoldText(creator.held)}</p>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-warning-solid" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+            <span>I checked it in Trybe; this amount is still owed.</span>
+          </label>
+        </div>
+      )}
       <p className="text-sm text-ink-muted">
         {nothing
           ? 'Refunds take all of this list: there is nothing to send. Marking it settles these payments so they are not listed again.'

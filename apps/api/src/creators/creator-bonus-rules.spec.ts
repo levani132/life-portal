@@ -1,4 +1,4 @@
-import { bonusLines, commissionCents, crossCheckRange, sameLine, settled, settlesOn, trybeCredits, type BonusInput, type BonusPaymentRow, type SentBonusFacts } from './creator-bonus-rules';
+import { bonusLines, commissionCents, creditedTo, crossCheckHold, crossCheckRange, expectedCredits, sameLine, settled, settlesOn, trybeCredits, type BonusInput, type BonusPaymentRow, type SentBonusFacts } from './creator-bonus-rules';
 
 const ANA = { id: 'creator_ana', name: 'Ana' };
 const BEN = { id: 'creator_ben', name: 'Ben' };
@@ -157,5 +157,84 @@ describe('Manual Bonus rules (LP-331)', () => {
     expect(sameLine(line, [a.id], 200)).toBe(false);
     expect(sameLine(line, [a.id, b.id], 399)).toBe(false);
     expect(sameLine(undefined, [], 0)).toBe(false);
+  });
+
+  describe('later clicks (LP-333)', () => {
+    const later = { u1: [{ code: 'AbCd1234', from: '2026-11-05T10:00:00.000Z', to: '2026-11-06T10:00:00.000Z' }] };
+
+    it('leaves to Trybe a payment within 7 days after a later click of the same code', () => {
+      const covered = order({ orderTime: '2026-11-13T10:00:00.000Z' });
+      const after = order({ orderTime: '2026-11-13T10:00:00.001Z' });
+      const before = order({ orderTime: '2026-11-05T09:59:59.999Z' });
+      const result = bonusLines(input([covered, after, before], { later }));
+      expect(result.credited).toBe(1);
+      expect(result.creators[0].lines[0].payments.map((payment) => payment.id).sort()).toEqual([after.id, before.id].sort());
+    });
+
+    it('counts a later click on another video of the same creator, but not another creator', () => {
+      const paid = order({ orderTime: '2026-11-08T10:00:00.000Z' });
+      const sameCreator = { AbCd1234: ANA, AnaVid02: ANA, BenVid01: BEN };
+      const other = bonusLines(input([paid], { creators: sameCreator, later: { u1: [{ code: 'AnaVid02', from: '2026-11-05T10:00:00.000Z', to: '2026-11-05T10:00:00.000Z' }] } }));
+      expect(other.credited).toBe(1);
+      expect(other.creators).toEqual([]);
+      const ben = bonusLines(input([paid], { creators: sameCreator, later: { u1: [{ code: 'BenVid01', from: '2026-11-05T10:00:00.000Z', to: '2026-11-05T10:00:00.000Z' }] } }));
+      expect(ben.credited).toBe(0);
+      expect(ben.creators[0].lines[0].payments.map((payment) => payment.id)).toEqual([paid.id]);
+    });
+
+    it('knows an unmapped code only by itself', () => {
+      const facts = { clicks: {}, creators: {}, later: { u1: [{ code: 'Unknown1', from: '2026-11-05T10:00:00.000Z', to: '2026-11-05T10:00:00.000Z' }] } };
+      expect(creditedTo('code:Unknown1', 'u1', '2026-11-06T10:00:00.000Z', facts)).toBe(true);
+      expect(creditedTo(ANA.id, 'u1', '2026-11-06T10:00:00.000Z', facts)).toBe(false);
+    });
+  });
+
+  describe('cross-check with Trybe (LP-333)', () => {
+    const facts = (payments: BonusPaymentRow[]) => ({
+      payments,
+      clicks: { u1: { code: 'AbCd1234', clickedAt: click }, u2: { code: 'BenVid01', clickedAt: click } },
+      later: { u3: [{ code: 'AbCd1234', from: '2026-11-01T00:00:00.000Z', to: '2026-11-01T00:00:00.000Z' }] },
+      creators: { AbCd1234: ANA, BenVid01: BEN },
+    });
+
+    it('expects the payments within 7 days of a known click, in the days asked, per currency', () => {
+      const rows = [
+        order({ orderTime: '2026-10-02T10:00:00.000Z', amountCents: 1199 }), // sign-up click
+        order({ orderTime: '2026-10-20T10:00:00.000Z' }), // too late: a bonus, not Trybe's
+        order({ userId: 'u3', orderTime: '2026-11-03T10:00:00.000Z', currency: 'EUR', amountCents: 999 }), // later click
+        order({ userId: 'u2', orderTime: '2026-10-02T10:00:00.000Z' }), // Ben's
+        order({ orderTime: '2026-09-30T10:00:00.000Z' }), // before the days asked
+      ];
+      expect(expectedCredits(facts(rows), ANA.id, '2026-10-01', '2026-12-10')).toEqual({
+        conversions: 2,
+        gmv: [
+          { currency: 'EUR', cents: 999 },
+          { currency: 'USD', cents: 1199 },
+        ],
+      });
+      expect(expectedCredits(facts(rows), ANA.id, '2026-10-03', '2026-12-10').conversions).toBe(1);
+      const refunded = refund(rows[0]);
+      expect(expectedCredits(facts([...rows, refunded]), ANA.id, '2026-10-01', '2026-12-10').conversions).toBe(2);
+    });
+
+    it('holds a creator when Trybe counts more conversions than expected', () => {
+      const expected = { conversions: 2, gmv: [{ currency: 'USD', cents: 2000 }] };
+      expect(crossCheckHold(expected, { trybeConversions: 2, trybeGmvCents: 2000 })).toBeUndefined();
+      expect(crossCheckHold(expected, { trybeConversions: 1, trybeGmvCents: 1000 })).toBeUndefined();
+      expect(crossCheckHold(expected, { trybeConversions: 3, trybeGmvCents: 2000 })).toEqual({ why: 'conversions', extraConversions: 1 });
+    });
+
+    it('holds on more GMV only when every expected payment is in USD, beyond rounding', () => {
+      const usd = { conversions: 1, gmv: [{ currency: 'USD', cents: 1000 }] };
+      expect(crossCheckHold(usd, { trybeConversions: 1, trybeGmvCents: 1100 })).toBeUndefined();
+      expect(crossCheckHold(usd, { trybeConversions: 1, trybeGmvCents: 1101 })).toEqual({ why: 'gmv', extraGmvCents: 101 });
+      expect(crossCheckHold({ conversions: 1, gmv: [{ currency: 'EUR', cents: 1000 }] }, { trybeConversions: 1, trybeGmvCents: 5000 })).toBeUndefined();
+      expect(crossCheckHold({ conversions: 0, gmv: [] }, { trybeConversions: 0, trybeGmvCents: 500 })).toEqual({ why: 'gmv', extraGmvCents: 500 });
+    });
+
+    it('holds when Trybe could not be read', () => {
+      expect(crossCheckHold({ conversions: 0, gmv: [] }, { unavailable: 'error' })).toEqual({ why: 'unavailable' });
+      expect(crossCheckHold({ conversions: 0, gmv: [] }, {})).toEqual({ why: 'unavailable' });
+    });
   });
 });

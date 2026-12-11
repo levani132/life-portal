@@ -27,6 +27,7 @@ import { Today } from '../common/today';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SocialModule, SocialService } from '../social/social.module';
 import { BillingModule } from '../billing/billing';
+import { TrybeService } from '../billing/trybe';
 import { CreatorBonusesController, CreatorBonusesService, CreatorBonusRow, CreatorBonusSchema, CreatorSettingsRow, CreatorSettingsSchema } from './creator-bonuses';
 import { TrybeBrandClient, trybeFailed, trybeRanges } from './trybe-brand';
 
@@ -75,6 +76,11 @@ export class ApplyDto implements CreatorApplicationInput {
   @IsObject() @ValidateNested() @Type(() => HandlesDto) handles!: HandlesDto;
   @IsOptional() @IsString() @MaxLength(CREATOR_TRYBE_NAME_MAX) trybeName?: string;
   @IsOptional() @IsString() @MaxLength(CREATOR_NOTE_MAX) note?: string;
+}
+/** LP-333: a creator link the signed-in person opened. Checked again by `cleanLaterClick()`. */
+export class ClickDto {
+  @IsString() @MaxLength(40) code!: string;
+  @IsOptional() @IsString() @MaxLength(40) clickedAt?: string;
 }
 class ApproveDto {
   @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) plusUntil?: string;
@@ -274,8 +280,18 @@ export class CreatorsService implements OnModuleInit {
 @AsPerson()
 @Controller('creators')
 export class CreatorsController {
-  constructor(private readonly creators: CreatorsService) {}
+  constructor(
+    private readonly creators: CreatorsService,
+    private readonly trybeOrders: TrybeService,
+  ) {}
 
+  /**
+   * LP-333: the browser reports a `?trybe=<code>` page opened signed in, with marketing consent.
+   * Kept on the account (`select: false`), never answered back: always 204.
+   */
+  @Post('click') @HttpCode(204) async click(@CurrentUser('userId') userId: string, @Body() dto: ClickDto): Promise<void> {
+    await this.trybeOrders.recordClick(userId, dto.code, dto.clickedAt);
+  }
   @Get('me') mine(@CurrentUser('userId') userId: string) {
     return this.creators.mine(userId);
   }
