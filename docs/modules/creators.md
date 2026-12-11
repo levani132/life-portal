@@ -71,7 +71,72 @@ What Trybe support confirmed, and what LP-331 builds on:
   returns `trybe_id` with the `creator` object (`creator.id`, `creator.name`); there is no lookup
   from the code alone, so the trybe_id → creator map is built by paging through List submissions.
 
+## Manual Bonuses (LP-331)
+
+Menu → Creators → **Bonuses to send** (`apps/web/src/app/settings/creators/bonuses.tsx`), developer
+only. Code: `apps/api/src/creators/creator-bonuses.ts` (service, schemas, routes) and
+`creator-bonus-rules.ts` (pure, tested; "now" is an argument).
+
+**The click.** A visitor on `/join?trybe=<code>` who accepts the marketing cookie keeps the code and
+the time the page was opened on the device (`lp.trybe.click`, the later click wins); it goes with the
+sign-up and the account keeps `users.attribution.trybeCode` and `clickedAt` (see
+`docs/modules/account.md`: checked, never refused, at creation only, never in a response).
+
+**Code → creator.** `TrybeBrandClient.codeCreators()` pages through List submissions
+(`GET /submissions?limit=100&after=<cursor>`, at most 20 pages, `has_more` / `next_cursor` like
+`/creators`) and maps each `trybe_id` to its `creator` (`id`, `name`). Same key, errors and five-minute
+cache as the rest of the client. A first-page failure is `codesUnavailable` (nothing can be named); a
+later page's failure leaves the map `codesPartial`. Codes it does not name are listed as unknown and
+nothing is owed for them. **The path and paging are assumed from the docs** (the sandbox could not
+reach Trybe): verify them against Trybe's "Endpoints: List submissions" page.
+
+**The formula** (`bonusLines`), over every `trybe_orders` row (orders and refunds, any send status)
+of accounts with a code (`TrybeService.bonusFacts()`, the billing module's exported read):
+
+- An order paid within 7 × 24 h after `clickedAt` (inclusive) is **credited by Trybe**: counted, never owed.
+- An order at or after `windowEnd(first payment)` (12 months) is not owed, like reporting.
+- An order covered by a sent bonus is never listed again.
+- Otherwise it is owed `round((amount − refunds so far) × rateBp / 10000)` in its own currency; 0 is
+  not listed. It **waits** until 14 days after it was paid (`settled`), shown as a count, an amount and
+  the first day one joins the list.
+- A refund of an order a sent bonus covered is a **deduction** on that creator's line in that currency:
+  `round(refund × the bonus's rateBp / 10000)`, never more in total than that bonus paid on the order,
+  less what earlier bonuses already took off it. Deductions apply oldest first up to the line's gross,
+  so the amount never goes below zero; the rest is `carryCents` for a later list.
+- A line: `grossCents` (settled commission), `deductedCents`, `amountCents` (to send), `carryCents`,
+  `waiting`. One line per creator and currency; nothing is converted.
+
+**The rate** is `creator_settings.bonusRateBp` (one row, key `main`; default
+`CREATOR_BONUS_RATE_DEFAULT_BP` = 2000, 20%), changed only by the developer.
+
+**Cross-check.** Beside each creator, Trybe's creator performance (`earnings_cents`,
+`trybe_conversions`) from the first listed payment to yesterday (at most 365 days, `crossCheckRange`).
+Trybe credits a renewal if the customer clicked again within 7 days, which we cannot see: compare
+before sending so it is not paid twice.
+
+**Mark as sent** records a `creator_bonuses` row: `requestId` (unique; the browser's, one per dialog,
+so a retry answers the same row), `creatorId`, `creatorName`, `period` (YYYY-MM), `currency`,
+`amountCents`, `grossCents`, `rateBp`, `paymentIds` (the orders and the refunds folded into them;
+multikey unique, so no payment is in two bonuses), `paymentCount`, `deductions` (`{ id, cents }`),
+`sentAt`, `sentBy` (the developer). The line must still be exactly what the list showed (same
+payments, same amount), or 409 `LIST_CHANGED` and nothing is recorded. A line whose refunds take all
+of it (amount 0) can still be marked, which settles its payments. `ACCOUNT_PLAN`: `creator_bonuses`
+and `creator_settings` are kept: they name Trybe's creator and payment rows, never an account, and
+the bonus record is what stops a payment being paid twice after a customer deletes their account.
+
+How to send: in Trybe, Creators → Programs → Manage → open the program → ⋯ next to the creator →
+Send Bonus (1.5% platform fee on the creator's side), then Mark as sent here.
+
 ## Endpoints
 
 See the spec. All `@AsPerson` (a page is not a creator); everything under `admin` calls
 `requireDeveloper` first.
+
+LP-331, developer only, `@AsPerson`:
+
+- `GET /creators/admin/bonuses?today=` → `CreatorBonusList` (`rateBp`, `creators[]` with `lines[]`
+  and `trybe`, `unknownCodes`, `credited`, `codesUnavailable?`, `codesPartial?`, `history` of the 20
+  latest sent). No account id in it; payments are named by their `trybe_orders` row.
+- `POST /creators/admin/bonuses/sent?today=` `{ creatorId, currency, requestId, paymentIds, amountCents }`
+  → `CreatorBonusSent`; 409 `LIST_CHANGED`, 404 `NO_BONUS`.
+- `PUT /creators/admin/bonuses/rate` `{ rateBp }` (integer 0–10000).

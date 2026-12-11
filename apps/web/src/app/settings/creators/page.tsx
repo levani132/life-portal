@@ -17,6 +17,7 @@ import { EmptyState, ErrorNote, Field, Input, Modal, Spinner, Textarea } from '.
 import { api } from '../../../lib/api';
 import { useAction, useApi } from '../../../lib/hooks';
 import { todayLocal } from '../../../lib/local-day';
+import { BonusesSection } from './bonuses';
 
 export default function CreatorsAdminPage() {
   return (
@@ -89,6 +90,7 @@ function Creators() {
         </ul>
       )}
       {dialog && <DecisionDialog dialog={dialog} onClose={() => setDialog(null)} onDone={() => void list.mutate()} />}
+      <BonusesSection />
     </div>
   );
 }

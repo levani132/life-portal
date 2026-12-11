@@ -255,6 +255,13 @@ once the key is set.
 `status` (`pending`/`sent`/`rejected`/`failed`), `attempts`, `nextAt` (ISO), `lastStatus`. Owned
 machinery: deleted with the account, not exported.
 
+**Manual Bonuses (LP-331).** Trybe credits a reported order only within 7 days of the customer's last
+click, so most of what is reported earns the creator nothing there. `TrybeService.bonusFacts()` (exported
+read) hands the same rows, with each account's link click (`users.attribution.trybeCode` /
+`clickedAt`), to the creators module, which works out what is still owed and the developer sends it
+by hand in Trybe: `docs/modules/creators.md` ("Manual Bonuses"). Nothing here changes what is sent to
+Trybe.
+
 **The pixel** is the web's (`apps/web/src/lib/trybe.ts`, `components/trybe-pixel.tsx`): only
 through `onMarketingConsent()`, only on `/`, `/login`, `/register`, `/pricing` and `/join`, only
 signed out, never in the native apps; withdrawal deletes `ugc_vid` / `ugc_vid_<storeId>`, and a
@@ -263,7 +270,8 @@ code and store id are public (`NEXT_PUBLIC_TRYBE_PIXEL_CODE`, `NEXT_PUBLIC_TRYBE
 values as defaults). The CSP lists `track.lifeportal.one` (script, image, connect) and
 `prod-trybe-platform-6mi3j.ondigitalocean.app` (connect). `/join` is the creators' page: sign-up
 first, the App Store link (`APP_STORE_URL`, `NEXT_PUBLIC_APP_STORE_URL`; a placeholder until the
-App Store page is live) only after.
+App Store page is live) only after. With the same consent, `/join` also keeps the link's code and the visit's
+time on the device for sign-up (LP-331, `rememberTrybeClick()`); withdrawal deletes it with the cookies.
 
 ### Setting it up (owner)
 

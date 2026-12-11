@@ -2,6 +2,19 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: Creator bonuses
+
+- Menu → Creators has a **Bonuses to send** list for the developer: for each creator, what is
+  still owed for the Plus payments of the people their links brought that Trybe did not credit
+  (Trybe only credits payments within 7 days of a click), once a payment is 14 days old, at the
+  commission rate (20% unless changed), with refunds taken off, per currency. It says how to send
+  a Manual Bonus in Trybe, and **Mark as sent** records it so no payment is paid twice. Trybe's own
+  earnings for the same days are shown beside it to compare (LP-331).
+- Privacy: with the marketing cookie accepted, arriving through a creator's link now also keeps
+  which link (its video code) and when, on the device until sign-up and then on the account, so
+  that creator can be paid through Trybe for later payments. The privacy policy says so (in force
+  from 2026-12-30) (LP-331).
+
 ## 2026-12-11: Fixes
 
 - In chats and the AI coach, the messages stay put when the message box grows a line, shrinks

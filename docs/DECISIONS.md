@@ -4422,3 +4422,36 @@ days and paying a large share of the first payment only; both are unnecessary wi
 the second risked a month without income while retention is unproven. Paying creators directly is
 not allowed by Trybe, so every payment goes through Trybe; bonuses are sent by hand after the
 owner checks the list, never automatically. The details are in docs/modules/creators.md.
+
+## 2026-12-11: How the Manual Bonus list is worked out (LP-331)
+
+**From what was reported to Trybe, plus the click.** The list reads `trybe_orders` (so only accounts
+that also have a visitor ID, and only payments `orderDecision` accepted: real Plus payments in the
+first 12 months) and `users.attribution.trybeCode` / `clickedAt`. One source of payments for both
+Trybe and the bonuses means the two can never disagree about which payments exist. An account with
+a code but no visitor ID (the pixel never ran) has no reported payments and so no bonus; we accept
+that rather than build a second payment ledger.
+
+**Credited by Trybe = paid within 7 × 24 h after the click we kept.** We only see the click before
+sign-up. A customer who clicks the link again later can make Trybe credit a renewal we list too,
+which is why the list shows Trybe's own earnings for the same days beside each creator: the owner
+checks before sending. Bonuses are sent by hand and marked by hand, never automatically.
+
+**14 days before a payment counts**, so a refund in the first two weeks never has to be clawed back;
+a later refund comes off the creator's next list, never below zero, and what does not fit waits.
+Refunds are tracked per refund in the bonus row (`deductions`), so a carried remainder is derived,
+not stored.
+
+**The rate is basis points** (`creator_settings.bonusRateBp`, default 2000), not the constitution's
+decimal, because the commission is integer arithmetic on cents and a bonus row keeps the rate it was
+worked out at. **Nothing is ever converted**: one line per creator and currency.
+
+**`creator_bonuses` is kept on account deletion**: it names Trybe's creator and the `trybe_orders`
+row ids it covered, never an account, and it is the only thing that stops a payment being paid
+twice. A multikey unique index on `paymentIds` makes two presses for the same payment impossible,
+and `requestId` makes a retried press answer the same row.
+
+**The Brand API path is assumed.** We could not reach Trybe from the build sandbox; List submissions
+is called as `GET /submissions` with `limit`/`after` paging like `/creators`. If codes start showing
+as unknown, check it against Trybe's "Endpoints: List submissions" page.
+
