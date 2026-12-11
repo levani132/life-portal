@@ -4584,3 +4584,29 @@ videos' counts (visits, sign-ups, trials, paying), their bonuses and Trybe's cre
 - **The menu asks `/creators/me`** rather than widening `/portal`: the portal stays free of the
   creators module, and the call is one indexed read.
 - **No page-assistant tool**: a page is never a creator, and this is the person's own earnings.
+
+## 2026-12-11: A creator links their own Trybe account straight away, with no confirmation (LP-344)
+
+Linking was the developer's job, from Trybe's creator list, which is empty until the creator joins
+the program, so new creators waited and did not know what to do next. Now the creator pastes the
+link of one of their approved videos (or its code) on /creators or Menu → Creator, and
+`POST /creators/me/trybe` links them to the Trybe creator List submissions names for that code.
+
+- **No confirmation step** (owner, 2026-12-11; a first draft kept mismatches as suggestions for the
+  developer). A link code is public, so anyone can paste someone else's. But the money always goes
+  to the real Trybe creator through Trybe; a wrong link only shows the pasting person that
+  creator's counts and bonus amounts, never a customer. The developer sees every self-made link in
+  Menu → Creators with a hint (`nameMatches`: Trybe's name or a handle equals the applicant's Trybe
+  name or a handle, lower case without `@`, spaces or punctuation, exact, at least 3 characters)
+  and can unlink it; the creator can then paste again. No blocklist.
+- **One Trybe creator, one application** for self-links: a creator id linked to another application
+  is refused (`TRYBE_TAKEN`). The developer's own link stays an override and is not checked.
+- **Limits.** 10 tries per UTC day per person (`linkTries` on the application), so codes cannot be
+  probed; pending or approved applications only; allowed while pending because
+  `GET /creators/me/stats` already answers only approved creators.
+- **The server never opens the pasted address.** It reads a code or a `trybe=` parameter; a Trybe
+  short link without one is refused with how to get the code, rather than fetched (it could point
+  anywhere).
+- **Handles from Trybe are read only when present** (`trybeCreatorHandles()`): Trybe documents a
+  creator's `id` and `name` only, so the name is what normally matches.
+

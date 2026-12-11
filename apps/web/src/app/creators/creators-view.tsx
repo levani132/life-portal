@@ -12,6 +12,7 @@ import {
   type MyCreatorApplication,
 } from '@life-portal/shared-types';
 import { LandingFooter, PublicHeader } from '../../components/landing';
+import { CreatorChecklist } from '../../components/creator-checklist';
 import { SignupForm } from '../../components/signup-form';
 import { ErrorNote, Field, Input, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -56,7 +57,8 @@ const STEPS: { title: string; text: ReactNode }[] = [
       </>
     ),
   },
-  { title: 'Post and share your link', text: 'Link people to lifeportal.one/join with your Trybe link, so each sign-up counts for you.' },
+  { title: 'Submit a video in Trybe', text: 'It doesn’t have to be posted publicly. Once Trybe approves it, you get your link.' },
+  { title: 'Paste your link here, then share it', text: 'Pasting it links your account, so your results show here. Each sign-up through your link counts for you.' },
 ];
 
 const NETWORKS: { key: keyof CreatorHandles; label: string }[] = [
@@ -156,7 +158,7 @@ function Application({ defaultName }: { defaultName: string }) {
   if (mine.error) return <ErrorNote message="Your application could not be loaded." />;
   if (!mine.data) return <div className="card h-64 p-5" aria-busy="true" />;
   if (mine.data.status === 'none') return <ApplyForm defaultName={defaultName} onSent={(next) => void mine.mutate(next, false)} />;
-  return <Status application={mine.data} />;
+  return <Status application={mine.data} onChange={(next) => void mine.mutate(next, false)} />;
 }
 
 function ApplyForm({ defaultName, onSent }: { defaultName: string; onSent: (next: MyCreatorApplication) => void }) {
@@ -212,7 +214,7 @@ function ApplyForm({ defaultName, onSent }: { defaultName: string; onSent: (next
   );
 }
 
-function Status({ application }: { application: MyCreatorApplication }) {
+function Status({ application, onChange }: { application: MyCreatorApplication; onChange: (next: MyCreatorApplication) => void }) {
   const handles = NETWORKS.flatMap(({ key, label }) => (application.handles?.[key] ? [`${label} @${application.handles[key]}`] : []));
   return (
     <div className="card space-y-3 p-5" role="status">
@@ -220,6 +222,7 @@ function Status({ application }: { application: MyCreatorApplication }) {
         <>
           <h2 className="text-lg font-semibold tracking-tight">Your application is waiting</h2>
           <p className="text-sm text-ink-muted">We read every application ourselves and will let you know here and with a notification.</p>
+          <CreatorChecklist application={application} onChange={onChange} />
         </>
       )}
       {application.status === 'approved' && (
@@ -229,9 +232,7 @@ function Status({ application }: { application: MyCreatorApplication }) {
             Plus is on{application.plusUntil ? ` until ${longDate(application.plusUntil)}` : ' while you are a creator'}. Link people to lifeportal.one/join with your
             Trybe link so each sign-up counts for you.
           </p>
-          <a href="/settings/creator" className="btn-primary w-full">
-            See your results
-          </a>
+          <CreatorChecklist application={application} onChange={onChange} />
           <a href="/settings/ai-usage" className="btn w-full">
             See your Plus
           </a>

@@ -92,7 +92,7 @@ function Creators() {
       ) : (
         <ul className="space-y-3">
           {rows.map((review) => (
-            <ReviewCard key={review.userId} review={review} onAction={(kind) => setDialog({ kind, review })} />
+            <ReviewCard key={review.userId} review={review} onAction={(kind) => setDialog({ kind, review })} onUnlinked={() => void list.mutate()} />
           ))}
         </ul>
       )}
@@ -102,7 +102,7 @@ function Creators() {
   );
 }
 
-function ReviewCard({ review, onAction }: { review: CreatorReview; onAction: (kind: Dialog['kind']) => void }) {
+function ReviewCard({ review, onAction, onUnlinked }: { review: CreatorReview; onAction: (kind: Dialog['kind']) => void; onUnlinked: () => void }) {
   const handles = (['instagram', 'tiktok', 'youtube'] as const).flatMap((key) => {
     const handle = review.handles[key];
     return handle ? [[key, handle] as const] : [];
@@ -136,7 +136,7 @@ function ReviewCard({ review, onAction }: { review: CreatorReview; onAction: (ki
           </span>
         </p>
       )}
-      {(review.status === 'approved' || review.status === 'revoked') && <TrybeSection review={review} onLink={() => onAction('link')} />}
+      {(review.status === 'approved' || review.status === 'revoked' || review.trybeCreatorId) && <TrybeSection review={review} onLink={() => onAction('link')} onUnlinked={onUnlinked} />}
       <div className="flex flex-wrap gap-2">
         {review.status === 'pending' && (
           <>
@@ -158,20 +158,45 @@ function ReviewCard({ review, onAction }: { review: CreatorReview; onAction: (ki
   );
 }
 
-function TrybeSection({ review, onLink }: { review: CreatorReview; onLink: () => void }) {
+function TrybeSection({ review, onLink, onUnlinked }: { review: CreatorReview; onLink: () => void; onUnlinked: () => void }) {
   const performance = useApi<CreatorPerformance>(review.trybeCreatorId ? `/creators/admin/${review.userId}/trybe?today=${todayLocal()}` : null);
   const linked = review.trybeCreatorId;
+  const self = linked ? review.trybeSelfLink : undefined;
+  const unlink = useAction();
   return (
     <div className="space-y-2 rounded-xl border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-sm">
           <span className="font-medium">Trybe</span>{' '}
-          <span className="text-ink-muted">{linked ? `· ${performance.data?.creator?.name ?? 'linked'}` : '· not linked'}</span>
+          <span className="text-ink-muted">{linked ? `· ${performance.data?.creator?.name ?? self?.creatorName ?? 'linked'}` : '· not linked'}</span>
         </p>
-        <button type="button" className="btn-ghost" onClick={onLink}>
-          {linked ? 'Change' : 'Link to a Trybe creator'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {linked && (
+            <button
+              type="button"
+              className="btn-ghost text-danger"
+              disabled={unlink.pending}
+              onClick={() => void unlink.run(() => api.put(`/creators/admin/${review.userId}/trybe`, { trybeCreatorId: null }), { revalidate: false }).then((ok) => ok && onUnlinked())}
+            >
+              Unlink
+            </button>
+          )}
+          {review.status !== 'pending' && (
+            <button type="button" className="btn-ghost" onClick={onLink}>
+              {linked ? 'Change' : 'Link to a Trybe creator'}
+            </button>
+          )}
+        </div>
       </div>
+      {self && (
+        <p className="text-xs text-ink-muted">
+          Linked by the creator on {longDate(self.at)}: Trybe creator <span className="font-medium text-ink">{self.creatorName}</span> (code {self.code}) ·{' '}
+          <span className={`rounded-full px-1.5 py-0.5 font-semibold ${self.nameMatches ? 'bg-success-solid/15 text-success' : 'bg-warning-solid/15 text-warning'}`}>
+            {self.nameMatches ? 'name matches' : 'name differs from the application'}
+          </span>
+        </p>
+      )}
+      {unlink.error && <ErrorNote message={unlink.error} />}
       {!linked ? (
         <p className="text-xs text-ink-faint">{TRYBE_UNAVAILABLE_TEXT.not_linked}</p>
       ) : performance.error ? (

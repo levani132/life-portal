@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { TrybeCreatorOption, TrybeFigures, TrybeUnavailable } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
+import { trybeCreatorHandles } from './creator-link-rules';
 
 /**
  * LP-279 (spec 063): Trybe's read-only Brand API, for the creators' commission figures in
@@ -78,18 +79,21 @@ export function trybeFigures(row: unknown): TrybeFigures | undefined {
 }
 
 /** A `creator` object (or a performance row's `creator`) as an option to link. */
-export function trybeCreatorOption(value: unknown): (TrybeCreatorOption & { joinedAt?: string }) | undefined {
+export function trybeCreatorOption(value: unknown): (TrybeCreatorOption & { joinedAt?: string; handles?: string[] }) | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const creator = value as Record<string, unknown>;
   const id = text(creator['id']);
   if (!id) return undefined;
   const avatarUrl = text(creator['avatar_url']);
   const joinedAt = text(creator['joined_at']);
+  // LP-344: handles, only when Trybe sends them, for matching a creator who links themselves; never returned.
+  const handles = trybeCreatorHandles(creator);
   return {
     id,
     name: text(creator['name']) ?? id,
     ...(avatarUrl && /^https:\/\//.test(avatarUrl) ? { avatarUrl } : {}),
     ...(joinedAt ? { joinedAt } : {}),
+    ...(handles.length ? { handles } : {}),
   };
 }
 
@@ -97,6 +101,8 @@ export function trybeCreatorOption(value: unknown): (TrybeCreatorOption & { join
 export interface TrybeCodeCreator {
   id: string;
   name: string;
+  /** LP-344: handles, when the submission's creator object carries any. */
+  handles?: string[];
 }
 
 /**
@@ -110,7 +116,7 @@ export function trybeSubmission(value: unknown): { code: string; creator: TrybeC
   const code = text(item['trybe_id']);
   const creator = trybeCreatorOption(item['creator']);
   if (!code || !creator) return undefined;
-  return { code, creator: { id: creator.id, name: creator.name } };
+  return { code, creator: { id: creator.id, name: creator.name, ...(creator.handles ? { handles: creator.handles } : {}) } };
 }
 
 /**
@@ -309,7 +315,8 @@ export class TrybeBrandClient {
     const row = ((answer as { body: TrybeList }).body.data ?? []).find((item) => trybeCreatorOption((item as { creator?: unknown })?.creator)?.id === creatorId);
     const figures = trybeFigures(row);
     if (!row || !figures) return { ok: false, reason: 'not_found' };
-    const creator = trybeCreatorOption((row as { creator?: unknown }).creator);
+    const option = trybeCreatorOption((row as { creator?: unknown }).creator);
+    const creator = option ? { id: option.id, name: option.name, ...(option.avatarUrl ? { avatarUrl: option.avatarUrl } : {}), ...(option.joinedAt ? { joinedAt: option.joinedAt } : {}) } : undefined;
     return { ok: true, body: { ...(creator ? { creator } : {}), figures } };
   }
 }

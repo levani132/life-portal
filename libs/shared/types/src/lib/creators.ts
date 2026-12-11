@@ -44,7 +44,27 @@ export interface MyCreatorApplication {
   decidedAt?: string;
   /** The last day of creator Plus (YYYY-MM-DD), when the approval set one. */
   plusUntil?: string;
+  /**
+   * LP-344: whether their application is linked to their Trybe creator (by them or the developer).
+   * Only for a pending or approved application.
+   */
+  trybeLink?: CreatorTrybeLinkState;
 }
+
+export const CREATOR_TRYBE_LINK_STATES = ['none', 'linked'] as const;
+export type CreatorTrybeLinkState = (typeof CREATOR_TRYBE_LINK_STATES)[number];
+
+/** LP-344: `POST /creators/me/trybe`: the Trybe link (or its code) the creator pasted. */
+export interface CreatorSelfLinkInput {
+  link: string;
+}
+export const CREATOR_SELF_LINK_MAX = 500;
+/** Link attempts a person may make per UTC day. */
+export const CREATOR_SELF_LINK_PER_DAY = 10;
+/** Error codes `POST /creators/me/trybe` answers with. */
+export const CREATOR_SELF_LINK_CODES = ['UNREADABLE_LINK', 'UNKNOWN_CODE', 'TRYBE_UNAVAILABLE', 'TRYBE_TAKEN', 'ALREADY_LINKED', 'WRONG_STATUS', 'TOO_MANY_TRIES'] as const;
+/** Where the creator program is reached by email. */
+export const CREATOR_CONTACT = 'creators@lifeportal.one';
 
 /** One application in Menu → Creators (developer only). */
 export interface CreatorReview {
@@ -63,6 +83,11 @@ export interface CreatorReview {
   /** Creator Plus as the entitlement holds it now; only for an approved creator. */
   plus?: { active: boolean; since?: string; until?: string };
   trybeCreatorId?: string;
+  /**
+   * LP-344: present when the creator linked themselves by pasting a link: Trybe's name for the
+   * creator, the code, when, and whether that name or a handle matched their application (a hint).
+   */
+  trybeSelfLink?: { creatorName: string; code: string; at: string; nameMatches: boolean };
 }
 
 export interface CreatorApproveInput {

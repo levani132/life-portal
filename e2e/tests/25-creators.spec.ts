@@ -30,5 +30,14 @@ test('explains the program, takes an application and shows it waiting', async ({
   await page.getByRole('button', { name: 'Send my application' }).click();
   await expect(page.getByRole('heading', { name: 'Your application is waiting' })).toBeVisible();
   await expect(page.getByText('TikTok @ana.eats')).toBeVisible();
-  await snap(page, '25-creators-pending');
+  // LP-344: the next steps, with progress, a big button to the program on Trybe and the link field.
+  await expect(page.getByText('1 of 5 done')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Join on Trybe' })).toHaveAttribute('href', process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com/auth/program-invite/cmxegj61g00050wlh5g67rmmo');
+  await page.getByLabel('Your Trybe link').fill('https://jointrybe.com/r/abc');
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(page.getByText(/We can’t read that link/)).toBeVisible();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await snap(page, colorScheme === 'light' ? '25-creators-pending' : '25-creators-pending-dark');
+  }
 });

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Put, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, HttpException, Injectable, Module, NotFoundException, Param, Post, Put, ServiceUnavailableException, type OnModuleInit } from '@nestjs/common';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
 import { IsObject, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf, ValidateNested } from 'class-validator';
@@ -7,13 +7,17 @@ import {
   CREATOR_HANDLE_MAX,
   CREATOR_NAME_MAX,
   CREATOR_NOTE_MAX,
+  CREATOR_CONTACT,
   CREATOR_REASON_MAX,
+  CREATOR_SELF_LINK_MAX,
+  CREATOR_SELF_LINK_PER_DAY,
   CREATOR_TRYBE_NAME_MAX,
   type CreatorApplicationInput,
   type CreatorHandles,
   type CreatorPerformance,
   type CreatorReview,
   type CreatorStatus,
+  type CreatorTrybeLinkState,
   type MyCreatorApplication,
   type TrybeCreatorList,
   type TrybeFigures,
@@ -29,7 +33,8 @@ import { SocialModule, SocialService } from '../social/social.module';
 import { BillingModule } from '../billing/billing';
 import { TrybeService } from '../billing/trybe';
 import { CreatorBonusesController, CreatorBonusesService, CreatorBonusRow, CreatorBonusSchema, CreatorSettingsRow, CreatorSettingsSchema } from './creator-bonuses';
-import { TrybeBrandClient, trybeFailed, trybeRanges } from './trybe-brand';
+import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeCodeCreator } from './trybe-brand';
+import { trybeCodeFromPaste, trybeCreatorMatches } from './creator-link-rules';
 import { CreatorStatsController, CreatorStatsService, MyCreatorStatsController } from './creator-stats';
 import { UsageModule } from '../usage/usage.module';
 
@@ -63,8 +68,16 @@ export class CreatorApplicationRow {
   @Prop() reason?: string;
   /** The last day of creator Plus (YYYY-MM-DD), when the approval set one. */
   @Prop() plusUntil?: string;
-  /** Trybe's `creator_<uuid>`, linked by the developer. */
+  /** Trybe's `creator_<uuid>`, linked by the developer, or by the creator on a match (LP-344). */
   @Prop() trybeCreatorId?: string;
+  /**
+   * LP-344: set when the creator linked themselves (`trybeCreatorId` above): Trybe's name for that
+   * creator, the code they pasted, when, and whether the name matched their application (a hint for
+   * the developer). Cleared when the developer links or unlinks.
+   */
+  @Prop({ type: Object }) trybeSelfLink?: { creatorName: string; code: string; at: Date; nameMatches: boolean };
+  /** LP-344: link attempts on one UTC day (YYYY-MM-DD), at most `CREATOR_SELF_LINK_PER_DAY`. */
+  @Prop({ type: Object }) linkTries?: { day: string; count: number };
 }
 export const CreatorApplicationSchema = SchemaFactory.createForClass(CreatorApplicationRow);
 
@@ -90,6 +103,10 @@ class ApproveDto {
 class ReasonDto {
   @IsOptional() @IsString() @MaxLength(CREATOR_REASON_MAX) reason?: string;
 }
+/** LP-344: what the creator pasted; read by `trybeCodeFromPaste()`. */
+export class SelfLinkDto {
+  @IsString() @MaxLength(CREATOR_SELF_LINK_MAX) link!: string;
+}
 class LinkDto {
   @ValidateIf((dto: LinkDto) => dto.trybeCreatorId !== null)
   @Matches(/^creator_[0-9a-f-]{36}$/i, { message: 'Pick a creator from Trybe’s list.' })
@@ -101,6 +118,13 @@ export function cleanHandle(value: string | undefined): string | undefined {
   const handle = value?.trim().replace(/^@+/, '').trim();
   return handle ? handle.slice(0, CREATOR_HANDLE_MAX) : undefined;
 }
+
+/** LP-344: where an application's own link to Trybe stands. */
+function trybeLinkState(row: Pick<CreatorApplicationRow, 'trybeCreatorId'>): CreatorTrybeLinkState {
+  return row.trybeCreatorId ? 'linked' : 'none';
+}
+
+const SELF_LINK_STATUSES: CreatorStatus[] = ['pending', 'approved'];
 
 const STATUS_ORDER: Record<CreatorStatus, number> = { pending: 0, approved: 1, declined: 2, revoked: 3 };
 
@@ -122,7 +146,8 @@ export class CreatorsService implements OnModuleInit {
       windowMs: 0,
       personal: true,
       collapseKey: () => 'creatorProgram',
-      url: (event) => (event.targetId === 'approved' ? '/settings/ai-usage' : '/creators'),
+      // LP-344: approval opens `/creators` too, where the next steps (Trybe, the first video, the link) are.
+      url: () => '/creators',
     });
   }
 
@@ -139,7 +164,62 @@ export class CreatorsService implements OnModuleInit {
       appliedAt: row.appliedAt.toISOString(),
       ...(row.decidedAt ? { decidedAt: row.decidedAt.toISOString() } : {}),
       ...(row.status === 'approved' && row.plusUntil ? { plusUntil: row.plusUntil } : {}),
+      ...(SELF_LINK_STATUSES.includes(row.status) ? { trybeLink: trybeLinkState(row) } : {}),
     };
+  }
+
+  /**
+   * LP-344: the creator links their own application to their Trybe creator by pasting a link of
+   * one of their approved videos (or its code). The code names a Trybe creator through List
+   * submissions (`codeCreators()`); never by opening the pasted address. It links right away
+   * (owner, 2026-12-11): the money always goes to the real Trybe creator, so a wrong link shows
+   * only counts and amounts, and the developer sees every self-made link, with whether the name
+   * matched (`trybeCreatorMatches`, a hint only), and can unlink it. Allowed while pending: the
+   * numbers stay approved-only (`GET /creators/me/stats`). One Trybe creator is never linked to two
+   * applications this way.
+   */
+  async selfLink(userId: string, link: string, now = new Date()): Promise<MyCreatorApplication> {
+    const row = await this.rows.findOne({ userId }).lean();
+    if (!row || !SELF_LINK_STATUSES.includes(row.status)) throw new ConflictException({ code: 'WRONG_STATUS', message: 'Only a creator who has applied, or been approved, links to Trybe.' });
+    if (row.trybeCreatorId) throw new ConflictException({ code: 'ALREADY_LINKED', message: 'Your account is already linked to Trybe.' });
+    const pasted = trybeCodeFromPaste(link);
+    if (!('code' in pasted)) {
+      throw new BadRequestException({
+        code: 'UNREADABLE_LINK',
+        message: 'We can’t read that link. Open it, then paste the lifeportal.one address it takes you to (it has “trybe=” in it), or just the code after “trybe=”.',
+      });
+    }
+    await this.countTry(userId, now);
+    const answer = await this.trybe.codeCreators();
+    if (trybeFailed(answer)) throw new ServiceUnavailableException({ code: 'TRYBE_UNAVAILABLE', message: 'Couldn’t reach Trybe, try again later.' });
+    const creator = (answer as { body: { codes: Record<string, TrybeCodeCreator> } }).body.codes[pasted.code];
+    if (!creator) throw new NotFoundException({ code: 'UNKNOWN_CODE', message: 'Trybe hasn’t approved this video yet. Try again once it has.' });
+    await this.refuseTaken(userId, creator.id);
+    const listed = await this.trybe.creators();
+    const handles = [...(creator.handles ?? []), ...((!trybeFailed(listed) && (listed as { body: { id: string; handles?: string[] }[] }).body.find((item) => item.id === creator.id)?.handles) || [])];
+    const nameMatches = trybeCreatorMatches(row, { name: creator.name, handles });
+    const done = await this.rows.updateOne(
+      { userId, status: { $in: SELF_LINK_STATUSES }, trybeCreatorId: { $exists: false } },
+      { $set: { trybeCreatorId: creator.id, trybeSelfLink: { creatorName: creator.name.slice(0, 200), code: pasted.code, at: now, nameMatches } } },
+    );
+    if (!done.matchedCount) throw new ConflictException({ code: 'ALREADY_LINKED', message: 'Your account is already linked to Trybe.' });
+    return this.mine(userId);
+  }
+
+  /** At most `CREATOR_SELF_LINK_PER_DAY` link attempts per UTC day, so codes cannot be probed. */
+  private async countTry(userId: string, now: Date): Promise<void> {
+    const day = now.toISOString().slice(0, 10);
+    const counted = await this.rows.updateOne({ userId, 'linkTries.day': day, 'linkTries.count': { $lt: CREATOR_SELF_LINK_PER_DAY } }, { $inc: { 'linkTries.count': 1 } });
+    if (counted.matchedCount) return;
+    const fresh = await this.rows.updateOne({ userId, 'linkTries.day': { $ne: day } }, { $set: { linkTries: { day, count: 1 } } });
+    if (!fresh.matchedCount) throw new HttpException({ code: 'TOO_MANY_TRIES', message: 'That’s a lot of tries for one day. Try again tomorrow.' }, 429);
+  }
+
+  /** A Trybe creator already linked to another application is refused. */
+  private async refuseTaken(userId: string, creatorId: string): Promise<void> {
+    if (await this.rows.exists({ userId: { $ne: userId }, trybeCreatorId: creatorId })) {
+      throw new ConflictException({ code: 'TRYBE_TAKEN', message: `This Trybe creator is already linked to another account; contact ${CREATOR_CONTACT}.` });
+    }
   }
 
   /** One application per account. It only asks: nothing is granted until the developer approves. */
@@ -198,6 +278,9 @@ export class CreatorsService implements OnModuleInit {
             }
           : {}),
         ...(row.trybeCreatorId ? { trybeCreatorId: row.trybeCreatorId } : {}),
+        ...(row.trybeCreatorId && row.trybeSelfLink
+          ? { trybeSelfLink: { creatorName: row.trybeSelfLink.creatorName, code: row.trybeSelfLink.code, at: new Date(row.trybeSelfLink.at).toISOString(), nameMatches: row.trybeSelfLink.nameMatches } }
+          : {}),
       };
     });
   }
@@ -245,8 +328,10 @@ export class CreatorsService implements OnModuleInit {
     this.access.requireDeveloper(developerId);
     const row = isValidObjectId(userId) ? await this.rows.findOne({ userId }).lean() : null;
     if (!row) throw new NotFoundException({ code: 'NO_APPLICATION', message: 'That account has not applied.' });
-    if (row.status !== 'approved' && row.status !== 'revoked') throw new ConflictException({ code: 'WRONG_STATUS', message: 'Only an approved creator is linked to Trybe.' });
-    await this.rows.updateOne({ userId }, trybeCreatorId ? { $set: { trybeCreatorId } } : { $unset: { trybeCreatorId: '' } });
+    // LP-344: unlinking works at any status (a pending creator may have linked themselves); linking
+    // is for an approved or revoked creator. Either way the developer's choice replaces a self-made link.
+    if (trybeCreatorId && row.status !== 'approved' && row.status !== 'revoked') throw new ConflictException({ code: 'WRONG_STATUS', message: 'Only an approved creator is linked to Trybe.' });
+    await this.rows.updateOne({ userId }, trybeCreatorId ? { $set: { trybeCreatorId }, $unset: { trybeSelfLink: '' } } : { $unset: { trybeCreatorId: '', trybeSelfLink: '' } });
     return trybeCreatorId ? { trybeCreatorId } : {};
   }
 
@@ -299,6 +384,9 @@ export class CreatorsController {
   }
   @Post('me') @HttpCode(200) apply(@CurrentUser('userId') userId: string, @Body() dto: ApplyDto) {
     return this.creators.apply(userId, dto);
+  }
+  @Post('me/trybe') @HttpCode(200) selfLink(@CurrentUser('userId') userId: string, @Body() dto: SelfLinkDto) {
+    return this.creators.selfLink(userId, dto.link);
   }
   @Get('admin') list(@CurrentUser('userId') userId: string, @Today() today: string) {
     return this.creators.list(userId, today);

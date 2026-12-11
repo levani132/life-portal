@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
+import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorApplication, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
+import { CreatorChecklist } from '../../../components/creator-checklist';
 import { PageHeader } from '../../../components/page-header';
-import { ErrorNote, Spinner } from '../../../components/ui';
+import { Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
 import { todayLocal } from '../../../lib/local-day';
 
@@ -52,9 +53,7 @@ function Creator() {
       ) : !data ? (
         <Spinner label="Counting…" />
       ) : !data.linked ? (
-        <div className="card p-5 text-sm">
-          <p>We&rsquo;re linking your Trybe account; your numbers appear here once that&rsquo;s done.</p>
-        </div>
+        <NotLinked onLinked={() => void stats.mutate()} />
       ) : (
         <Linked data={data} />
       )}
@@ -66,6 +65,27 @@ function Creator() {
         </a>
         .
       </p>
+    </div>
+  );
+}
+
+/** LP-344: until their Trybe creator is linked, the steps to get there, with the link field. */
+function NotLinked({ onLinked }: { onLinked: () => void }) {
+  const mine = useApi<MyCreatorApplication>('/creators/me');
+  return (
+    <div className="card space-y-3 p-5 text-sm">
+      <p>Your numbers appear here once your account is linked to your Trybe creator.</p>
+      {mine.data ? (
+        <CreatorChecklist
+          application={mine.data}
+          onChange={(next) => {
+            void mine.mutate(next, false);
+            if (next.trybeLink === 'linked') onLinked();
+          }}
+        />
+      ) : (
+        !mine.error && <Spinner />
+      )}
     </div>
   );
 }

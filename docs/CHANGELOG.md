@@ -2,6 +2,20 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: Creators see their next steps and link their own Trybe account
+
+- After applying, /creators shows a checklist with progress: application sent (approved), join our
+  program on Trybe (a big button; free for creators), submit a first video in Trybe, paste your
+  Trybe link, linked. Menu → Creator shows the same steps until the account is linked (LP-344).
+- Pasting a video's link (lifeportal.one/join?trybe=…, or just its code) links the account to that
+  video's Trybe creator straight away, while waiting for approval too; the numbers still appear
+  only once approved. A short link Trybe gives is not opened: paste the address it leads to. At most
+  10 tries a day; a Trybe creator already linked to another account is refused.
+- The approval notification says the next step and opens /creators.
+- Developer: Menu → Creators shows "Linked by the creator on …: Trybe creator …" with whether the
+  name matches the application, and Unlink (pending creators too).
+- The privacy policy says what linking keeps (in force from 2027-01-06).
+
 ## 2026-12-11: Creators see their own results in Menu → Creator
 
 - An approved creator has a Creator item in Menu: each of their videos from link visit to sign-up,
