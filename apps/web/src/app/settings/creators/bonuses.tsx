@@ -110,7 +110,14 @@ function CreatorBonus({ creator, onMark }: { creator: CreatorBonusCreator; onMar
         <p className="font-semibold">{creator.name}</p>
         <p className="break-all text-xs text-ink-faint">{creator.creatorId}</p>
       </div>
-      {creator.lines.map((line) => (
+      {creator.lines.map((line) =>
+        // LP-334: nothing to send yet (only payments under 14 days old): one quiet line, no $0.00.
+        !line.payments.length && !line.carryCents ? (
+          <p key={line.currency} className="rounded-xl border border-border px-3 py-2 text-sm text-ink-muted">
+            Nothing to send yet. {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'} ({money(line.waiting.commissionCents, line.currency)})
+            {line.waiting.settlesOn ? ` can be listed from ${shortDate(line.waiting.settlesOn)}` : ' not yet 14 days old'}.
+          </p>
+        ) : (
         <div key={line.currency} className="space-y-2 rounded-xl border border-border p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="tabular text-2xl font-semibold">{money(line.amountCents, line.currency)}</p>
@@ -142,7 +149,8 @@ function CreatorBonus({ creator, onMark }: { creator: CreatorBonusCreator; onMar
             </p>
           )}
         </div>
-      ))}
+        ),
+      )}
       {creator.held && (
         <p role="status" className="rounded-xl border border-warning-solid/40 bg-warning-solid/10 px-3 py-2 text-sm text-warning">
           <span className="font-semibold">Held. </span>
