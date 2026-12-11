@@ -144,8 +144,8 @@ function CreatorBonus({ creator, onMark }: { creator: CreatorBonusCreator; onMar
           {line.carryCents > 0 && <p className="text-xs text-warning">{money(line.carryCents, line.currency)} of refunds is still to come off a later bonus.</p>}
           {line.waiting.count > 0 && (
             <p className="text-xs text-ink-faint">
-              Not yet 14 days old: {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'}, {money(line.waiting.commissionCents, line.currency)}
-              {line.waiting.settlesOn ? `, the first from ${shortDate(line.waiting.settlesOn)}` : ''}.
+              Not yet 14 days old: {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'}, {money(line.waiting.commissionCents, line.currency)}.
+              {line.waiting.settlesOn ? ` The first can be listed from ${shortDate(line.waiting.settlesOn)}.` : ''}
             </p>
           )}
         </div>
