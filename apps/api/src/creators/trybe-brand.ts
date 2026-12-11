@@ -93,6 +93,35 @@ export function trybeCreatorOption(value: unknown): (TrybeCreatorOption & { join
   };
 }
 
+/** LP-331: the creator behind one link code, from a submission. */
+export interface TrybeCodeCreator {
+  id: string;
+  name: string;
+}
+
+/**
+ * LP-331: one submission (an approved video) as its link code and its creator. Trybe documents
+ * `trybe_id` (the code in `?trybe=`) and a `creator` object (`id`, `name`); anything without both
+ * is skipped.
+ */
+export function trybeSubmission(value: unknown): { code: string; creator: TrybeCodeCreator } | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const item = value as Record<string, unknown>;
+  const code = text(item['trybe_id']);
+  const creator = trybeCreatorOption(item['creator']);
+  if (!code || !creator) return undefined;
+  return { code, creator: { id: creator.id, name: creator.name } };
+}
+
+/**
+ * LP-331: Trybe's "List submissions". The path and its paging are written from Trybe's docs
+ * ("Endpoints: List submissions") to match `/creators` (`limit`, `after`, `has_more`,
+ * `next_cursor`); check them against that page if codes stop matching.
+ */
+export const TRYBE_SUBMISSIONS_PATH = '/submissions';
+/** At most this many pages of 100 are read (2,000 submissions). */
+export const TRYBE_SUBMISSION_PAGES = 20;
+
 export interface TrybeList {
   data?: unknown[];
   has_more?: boolean;
@@ -155,6 +184,34 @@ export class TrybeBrandClient {
       after = list.next_cursor;
     }
     return { ok: true, body: creators.sort((a, b) => a.name.localeCompare(b.name)) };
+  }
+
+  /**
+   * LP-331: every link code we know of and its creator, from every page of List submissions.
+   * There is no lookup from a code alone. A page that fails after the first leaves the map
+   * `partial`: codes it would have held show as unknown, and nothing is paid for them.
+   */
+  async codeCreators(): Promise<TrybeAnswer<{ codes: Record<string, TrybeCodeCreator>; partial: boolean }>> {
+    const codes: Record<string, TrybeCodeCreator> = {};
+    let after: string | undefined;
+    let partial = false;
+    for (let page = 0; page < TRYBE_SUBMISSION_PAGES; page++) {
+      const answer = await this.get<TrybeList>(TRYBE_SUBMISSIONS_PATH, { limit: '100', after });
+      if (trybeFailed(answer)) {
+        if (page === 0) return answer;
+        partial = true;
+        break;
+      }
+      const list = (answer as { body: TrybeList }).body;
+      for (const item of list.data ?? []) {
+        const submission = trybeSubmission(item);
+        if (submission) codes[submission.code] = submission.creator;
+      }
+      if (!list.has_more || !list.next_cursor) break;
+      if (page === TRYBE_SUBMISSION_PAGES - 1) partial = true;
+      after = list.next_cursor;
+    }
+    return { ok: true, body: { codes, partial } };
   }
 
   /** One creator's row for a range: the row, or `not_found` when Trybe does not list them. */

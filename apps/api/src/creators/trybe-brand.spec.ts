@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { TRYBE_BRAND_API, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges } from './trybe-brand';
+import { TRYBE_BRAND_API, TRYBE_SUBMISSION_PAGES, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges, trybeSubmission } from './trybe-brand';
 
 const KEY = 'tk_live_secret_value_for_test';
 const CREATOR = 'creator_0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -106,5 +106,53 @@ describe('Trybe Brand API client (LP-279)', () => {
     expect(trybeRanges('2026-12-08', '2026-10-01T12:00:00Z').sinceJoined).toEqual({ start: '2026-10-01', end: '2026-12-07' });
     expect(trybeRanges('2026-12-08', '2024-01-01T00:00:00Z').sinceJoined).toEqual({ start: '2025-12-08', end: '2026-12-07' });
     expect(trybeRanges('2026-12-08', '2026-12-08T09:00:00Z').sinceJoined).toBeUndefined();
+  });
+
+  describe('List submissions (LP-331)', () => {
+    const submission = (code: string, id: string, name: string) => ({ object: 'submission', id: `sub_${code}`, trybe_id: code, status: 'approved', creator: { id, name } });
+
+    it('reads a submission as its code and creator, and skips anything without both', () => {
+      expect(trybeSubmission(submission('AbCd1234', 'creator_a', 'Ana'))).toEqual({ code: 'AbCd1234', creator: { id: 'creator_a', name: 'Ana' } });
+      expect(trybeSubmission({ trybe_id: 'AbCd1234' })).toBeUndefined();
+      expect(trybeSubmission({ creator: { id: 'creator_a' } })).toBeUndefined();
+      expect(trybeSubmission(null)).toBeUndefined();
+    });
+
+    it('maps every code on every page to its creator', async () => {
+      const { trybe, calls } = client((url) =>
+        url.includes('after=p2')
+          ? json(200, { data: [submission('Third003', 'creator_a', 'Ana')], has_more: false, next_cursor: null })
+          : json(200, { data: [submission('First001', 'creator_a', 'Ana'), submission('Other002', 'creator_b', 'Ben'), { trybe_id: 'NoCreator' }], has_more: true, next_cursor: 'p2' }),
+      );
+      expect(await trybe.codeCreators()).toEqual({
+        ok: true,
+        body: { codes: { First001: { id: 'creator_a', name: 'Ana' }, Other002: { id: 'creator_b', name: 'Ben' }, Third003: { id: 'creator_a', name: 'Ana' } }, partial: false },
+      });
+      expect(calls.map((call) => call.url)).toEqual([`${TRYBE_BRAND_API}/submissions?limit=100`, `${TRYBE_BRAND_API}/submissions?limit=100&after=p2`]);
+      expect((calls[0].init?.headers as Record<string, string>)['authorization']).toBe(`Bearer ${KEY}`);
+    });
+
+    it('fails as a whole only when the first page fails; a later failure leaves the map partial', async () => {
+      expect(await client(() => json(401, {})).trybe.codeCreators()).toEqual({ ok: false, reason: 'invalid_key' });
+      expect(await client(() => json(200, {}), null).trybe.codeCreators()).toEqual({ ok: false, reason: 'key_missing' });
+      const { trybe } = client((url) => (url.includes('after=') ? json(503, {}) : json(200, { data: [submission('First001', 'creator_a', 'Ana')], has_more: true, next_cursor: 'p2' })));
+      expect(await trybe.codeCreators()).toEqual({ ok: true, body: { codes: { First001: { id: 'creator_a', name: 'Ana' } }, partial: true } });
+    });
+
+    it('stops after the last page it may read, and says so', async () => {
+      let page = 0;
+      const { trybe, calls } = client(() => json(200, { data: [submission(`Code${String(page++).padStart(4, '0')}`, 'creator_a', 'Ana')], has_more: true, next_cursor: `c${page}` }));
+      const answer = await trybe.codeCreators();
+      expect(calls).toHaveLength(TRYBE_SUBMISSION_PAGES);
+      expect(answer.ok && (answer as { body: { partial: boolean } }).body.partial).toBe(true);
+    });
+
+    it('asks Trybe again only after five minutes', async () => {
+      const { trybe, calls, advance } = client(() => json(200, { data: [], has_more: false }));
+      await trybe.codeCreators();
+      advance(60_000);
+      await trybe.codeCreators();
+      expect(calls).toHaveLength(1);
+    });
   });
 });

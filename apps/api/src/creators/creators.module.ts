@@ -26,6 +26,8 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SocialModule, SocialService } from '../social/social.module';
+import { BillingModule } from '../billing/billing';
+import { CreatorBonusesController, CreatorBonusesService, CreatorBonusRow, CreatorBonusSchema, CreatorSettingsRow, CreatorSettingsSchema } from './creator-bonuses';
 import { TrybeBrandClient, trybeFailed, trybeRanges } from './trybe-brand';
 
 /**
@@ -304,8 +306,18 @@ export class CreatorsController {
 }
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: CreatorApplicationRow.name, schema: CreatorApplicationSchema }]), SocialModule, AiCoreModule],
-  controllers: [CreatorsController],
-  providers: [CreatorsService, TrybeBrandClient],
+  imports: [
+    MongooseModule.forFeature([
+      { name: CreatorApplicationRow.name, schema: CreatorApplicationSchema },
+      { name: CreatorBonusRow.name, schema: CreatorBonusSchema },
+      { name: CreatorSettingsRow.name, schema: CreatorSettingsSchema },
+    ]),
+    SocialModule,
+    AiCoreModule,
+    BillingModule,
+  ],
+  // LP-331: the bonus routes come first, so `admin/bonuses` is never read as `admin/:userId`.
+  controllers: [CreatorBonusesController, CreatorsController],
+  providers: [CreatorsService, CreatorBonusesService, TrybeBrandClient],
 })
 export class CreatorsModule {}

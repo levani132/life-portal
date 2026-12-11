@@ -853,6 +853,6 @@ export class BillingController {
   ],
   controllers: [BillingController],
   providers: [BillingService, StripeGateway, PaddleGateway, RevenueCatGateway, StoreBillingService, SubscriptionEventsService, TrybeService, TrybeGateway],
-  exports: [BillingService, SubscriptionEventsService],
+  exports: [BillingService, SubscriptionEventsService, TrybeService],
 })
 export class BillingModule {}

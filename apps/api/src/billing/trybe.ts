@@ -106,6 +106,33 @@ export class TrybeService implements OnModuleInit {
     }
   }
 
+  /**
+   * LP-331: what the creators' Manual Bonuses are worked out from (`creator-bonus-rules.ts`): every
+   * reported payment and refund of the accounts that came through a creator link, and each such
+   * account's click. Read only for the developer's bonus list; account ids never leave the API.
+   */
+  async bonusFacts(): Promise<{
+    payments: { id: string; userId: string; kind: 'order' | 'refund'; orderId: string; amountCents: number; currency: string; orderTime: string }[];
+    clicks: Record<string, { code: string; clickedAt: string }>;
+  }> {
+    const users = await this.users
+      .find({ 'attribution.trybeCode': { $exists: true }, kind: { $ne: 'page' } })
+      .select('attribution')
+      .lean<{ _id: unknown; attribution?: { trybeCode?: string; clickedAt?: Date } }[]>();
+    const clicks: Record<string, { code: string; clickedAt: string }> = {};
+    for (const user of users) {
+      const { trybeCode, clickedAt } = user.attribution ?? {};
+      if (trybeCode && clickedAt) clicks[String(user._id)] = { code: trybeCode, clickedAt: new Date(clickedAt).toISOString() };
+    }
+    const ids = Object.keys(clicks);
+    if (!ids.length) return { payments: [], clicks };
+    const rows = await this.rows.find({ userId: { $in: ids } }).select('userId kind orderId amountCents currency orderTime').lean();
+    return {
+      payments: rows.map((row) => ({ id: String(row._id), userId: row.userId, kind: row.kind, orderId: row.orderId, amountCents: row.amountCents, currency: row.currency, orderTime: row.orderTime })),
+      clicks,
+    };
+  }
+
   /** The order already queued for a charge, if any (a refund is reported only for one of ours). */
   order(orderId: string) {
     return this.rows.findOne({ kind: 'order', orderId, refundId: '' }).select('userId provider amountCents currency vid').lean();

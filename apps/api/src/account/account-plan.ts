@@ -25,7 +25,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   users: { kind: 'custom', how: 'The account itself: deleted last, so an interrupted deletion can be run again.' },
   auth_sessions: machinery,
   auth_email_tokens: machinery,
-  signup_codes: noPerson('A sign-up not yet confirmed: no account exists (and, with marketing consent, the Trybe visitor ID it will carry). Deleted when its code is used or after 30 minutes.'),
+  signup_codes: noPerson('A sign-up not yet confirmed: no account exists (and, with marketing consent, the Trybe visitor ID and creator link click it will carry). Deleted when its code is used or after 30 minutes.'),
   oauth_flows: machinery,
   user_identities: owned,
   security_events: owned,
@@ -133,6 +133,11 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   feedback: owned,
   // LP-279: a creator application (name, handles, Trybe name); the grant itself is in entitlements.
   creator_applications: owned,
+  // LP-331: Manual Bonuses sent to creators through Trybe. About creators (Trybe's creator id and
+  // name) and payments (their trybe_orders row ids), never an account: kept, so a payment whose
+  // customer deleted their account is still never paid twice.
+  creator_bonuses: noPerson('Manual Bonuses sent to creators through Trybe: Trybe\'s creator id and name, amounts, and the reported payments they covered (row ids, no account); who marked them (the developer).'),
+  creator_settings: noPerson('One row: the commission rate for creators\' Manual Bonuses.'),
   // Spec 059: what happened to subscriptions (trial, paid, renewal, ended…), with no person.
   subscription_events: noPerson('Counted subscription events: a day, what happened, the plan, an estimated amount and the account\'s arrival campaign and sign-up week; no id.'),
   sync_health_daily: noPerson('Daily counters with no account.'),

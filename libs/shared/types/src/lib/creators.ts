@@ -121,3 +121,106 @@ export interface CreatorPerformance {
   sinceJoined?: TrybeFigures;
   unavailable?: TrybeUnavailable;
 }
+
+// ---- LP-331: Manual Bonuses ---------------------------------------------------------------
+
+/** The commission paid on a creator's customers' Plus payments, in basis points (2000 = 20%). */
+export const CREATOR_BONUS_RATE_DEFAULT_BP = 2000;
+/** A payment counts in a list only once it is this many days old (refund time). */
+export const CREATOR_BONUS_SETTLE_DAYS = 14;
+/** Trybe credits a payment itself only within this many days of the customer's last click. */
+export const TRYBE_CREDIT_DAYS = 7;
+
+/** One payment owed as a bonus: a reported Plus payment Trybe did not credit. */
+export interface CreatorBonusPayment {
+  /** The payment's row (never an account). */
+  id: string;
+  paidAt: string;
+  amountCents: number;
+  /** Refunded before any bonus covered it: taken off before the commission. */
+  refundedCents: number;
+  commissionCents: number;
+}
+
+/** A refund of a payment a sent bonus already covered, taken off this list. */
+export interface CreatorBonusDeduction {
+  id: string;
+  refundedAt: string;
+  cents: number;
+}
+
+/** One creator's bonus in one currency. Money stays in the payments' currency. */
+export interface CreatorBonusLine {
+  currency: string;
+  /** Settled for 14 days, not credited by Trybe, not in a sent bonus. */
+  payments: CreatorBonusPayment[];
+  grossCents: number;
+  deductions: CreatorBonusDeduction[];
+  deductedCents: number;
+  /** What to send: gross less deductions, never below zero. */
+  amountCents: number;
+  /** Refunds still to take off a later list (deductions were more than this list's gross). */
+  carryCents: number;
+  /** Owed but not settled yet: they join a later list. */
+  waiting: { count: number; commissionCents: number; settlesOn?: string };
+}
+
+/** What Trybe's creator performance says the creator earned over the same days, to compare. */
+export interface CreatorBonusCrossCheck {
+  start: string;
+  end: string;
+  earningsCents?: number;
+  trybeConversions?: number;
+  unavailable?: TrybeUnavailable;
+}
+
+export interface CreatorBonusCreator {
+  /** Trybe's `creator_<uuid>`. */
+  creatorId: string;
+  name: string;
+  lines: CreatorBonusLine[];
+  trybe?: CreatorBonusCrossCheck;
+}
+
+/** A bonus marked as sent. */
+export interface CreatorBonusSent {
+  id: string;
+  creatorId: string;
+  creatorName: string;
+  /** YYYY-MM it was sent in. */
+  period: string;
+  currency: string;
+  amountCents: number;
+  payments: number;
+  sentAt: string;
+}
+
+/** Menu → Creators → Bonuses to send (developer only). */
+export interface CreatorBonusList {
+  rateBp: number;
+  creators: CreatorBonusCreator[];
+  /** Codes on accounts that Trybe's submissions do not name: nothing is listed for them. */
+  unknownCodes: { code: string; payments: number }[];
+  /** Payments Trybe credited itself (within 7 days of the click): not bonuses. */
+  credited: number;
+  /** Trybe's submissions could not be read; no creator can be named. */
+  codesUnavailable?: TrybeUnavailable;
+  /** Some pages of Trybe's submissions could not be read. */
+  codesPartial?: boolean;
+  /** The most recent bonuses marked as sent. */
+  history: CreatorBonusSent[];
+}
+
+export interface CreatorBonusMarkInput {
+  creatorId: string;
+  currency: string;
+  /** Chosen by the browser, once per press: a repeat answers the same bonus. */
+  requestId: string;
+  /** The payments the list showed; it must still be exactly these. */
+  paymentIds: string[];
+  amountCents: number;
+}
+
+export interface CreatorBonusRateInput {
+  rateBp: number;
+}

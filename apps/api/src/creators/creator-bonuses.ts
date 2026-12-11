@@ -1,0 +1,233 @@
+import { Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Post, Put } from '@nestjs/common';
+import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { ArrayMaxSize, IsArray, IsInt, IsMongoId, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import type { Model } from 'mongoose';
+import {
+  CREATOR_BONUS_RATE_DEFAULT_BP,
+  type CreatorBonusCreator,
+  type CreatorBonusList,
+  type CreatorBonusMarkInput,
+  type CreatorBonusRateInput,
+  type CreatorBonusSent,
+  type TrybeUnavailable,
+} from '@life-portal/shared-types';
+import { AccessService } from '../access/access.module';
+import { AsPerson } from '../auth/acting';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { TrybeService } from '../billing/trybe';
+import { Today } from '../common/today';
+import { bonusLines, crossCheckRange, sameLine, type BonusResult } from './creator-bonus-rules';
+import { TrybeBrandClient, trybeFailed } from './trybe-brand';
+
+/**
+ * LP-331: Manual Bonuses. Trybe credits a payment only within 7 days of the customer's last click,
+ * so most renewals (and the first payment after the 7-day trial) earn the creator nothing there.
+ * The developer pays the rest by hand in Trybe (Send Bonus) from the list worked out here, then
+ * marks it as sent, so nothing is paid twice. Paying a creator outside Trybe is not allowed.
+ *
+ * `creator_bonuses` records what was sent: about creators, not about a customer (no account id;
+ * the payments are named by their `trybe_orders` row). Kept when an account is deleted
+ * (ACCOUNT_PLAN). A payment's row id is unique across bonuses, so two presses cannot both pay it.
+ */
+@Schema({ collection: 'creator_bonuses', timestamps: true, versionKey: false })
+export class CreatorBonusRow {
+  /** The browser's id for the press that sent it: a repeat answers the same row. */
+  @Prop({ required: true, unique: true }) requestId!: string;
+  /** Trybe's creator id. */
+  @Prop({ required: true, index: true }) creatorId!: string;
+  @Prop({ required: true }) creatorName!: string;
+  /** YYYY-MM it was sent in. */
+  @Prop({ required: true }) period!: string;
+  @Prop({ required: true }) currency!: string;
+  /** What was sent, in minor units of `currency`. */
+  @Prop({ required: true }) amountCents!: number;
+  /** The commission before refunds were taken off. */
+  @Prop({ required: true }) grossCents!: number;
+  /** The commission rate it was worked out at (basis points). */
+  @Prop({ required: true }) rateBp!: number;
+  /** The `trybe_orders` rows it covered: payments, and refunds of them made before it was sent. */
+  @Prop({ type: [String], required: true }) paymentIds!: string[];
+  /** How many of `paymentIds` are payments (the rest are refunds folded into them). */
+  @Prop({ required: true }) paymentCount!: number;
+  /** Refunds of payments an earlier bonus covered, taken off this one. */
+  @Prop({ type: [Object], default: [] }) deductions!: { id: string; cents: number }[];
+  @Prop({ required: true }) sentAt!: Date;
+  /** The developer who marked it. */
+  @Prop({ required: true }) sentBy!: string;
+}
+export const CreatorBonusSchema = SchemaFactory.createForClass(CreatorBonusRow);
+CreatorBonusSchema.index({ paymentIds: 1 }, { unique: true });
+
+/** One row: the commission rate for bonuses, developer only. */
+@Schema({ collection: 'creator_settings', timestamps: true, versionKey: false })
+export class CreatorSettingsRow {
+  @Prop({ required: true, unique: true }) key!: string;
+  @Prop({ required: true }) bonusRateBp!: number;
+  @Prop() updatedBy?: string;
+}
+export const CreatorSettingsSchema = SchemaFactory.createForClass(CreatorSettingsRow);
+
+export class MarkBonusDto implements CreatorBonusMarkInput {
+  @IsString() @MaxLength(100) creatorId!: string;
+  @Matches(/^[A-Z]{3}$/) currency!: string;
+  @Matches(/^[A-Za-z0-9_-]{8,64}$/) requestId!: string;
+  @IsArray() @ArrayMaxSize(5000) @IsMongoId({ each: true }) paymentIds!: string[];
+  @IsInt() @Min(0) amountCents!: number;
+}
+export class BonusRateDto implements CreatorBonusRateInput {
+  @IsInt() @Min(0) @Max(10_000) rateBp!: number;
+}
+
+const changed = () => new ConflictException({ code: 'LIST_CHANGED', message: 'The list changed since it was loaded. Reload it and check the amount again.' });
+
+@Injectable()
+export class CreatorBonusesService {
+  constructor(
+    @InjectModel(CreatorBonusRow.name) private readonly bonuses: Model<CreatorBonusRow>,
+    @InjectModel(CreatorSettingsRow.name) private readonly settings: Model<CreatorSettingsRow>,
+    private readonly access: AccessService,
+    private readonly orders: TrybeService,
+    private readonly trybe: TrybeBrandClient,
+  ) {}
+
+  async rateBp(): Promise<number> {
+    const row = await this.settings.findOne({ key: 'main' }).lean();
+    return row?.bonusRateBp ?? CREATOR_BONUS_RATE_DEFAULT_BP;
+  }
+
+  async setRate(developerId: string, rateBp: number): Promise<{ rateBp: number }> {
+    this.access.requireDeveloper(developerId);
+    await this.settings.updateOne({ key: 'main' }, { $set: { bonusRateBp: rateBp, updatedBy: developerId } }, { upsert: true });
+    return { rateBp };
+  }
+
+  /** The bonuses as they stand now, and why a creator could not be named. */
+  private async compute(now: Date): Promise<{ result: BonusResult; rateBp: number; codesUnavailable?: TrybeUnavailable; codesPartial?: boolean }> {
+    const [facts, sent, rateBp] = await Promise.all([
+      this.orders.bonusFacts(),
+      this.bonuses.find({}).select('creatorId currency rateBp paymentIds deductions').lean(),
+      this.rateBp(),
+    ]);
+    let creators: Record<string, { id: string; name: string }> = {};
+    let codesUnavailable: TrybeUnavailable | undefined;
+    let codesPartial = false;
+    if (facts.payments.length) {
+      const answer = await this.trybe.codeCreators();
+      if (trybeFailed(answer)) codesUnavailable = answer.reason;
+      else {
+        const body = (answer as { body: { codes: Record<string, { id: string; name: string }>; partial: boolean } }).body;
+        creators = body.codes;
+        codesPartial = body.partial;
+      }
+    }
+    const result = bonusLines({ payments: facts.payments, clicks: facts.clicks, creators, sent, rateBp, now });
+    return { result, rateBp, ...(codesUnavailable ? { codesUnavailable } : {}), ...(codesPartial ? { codesPartial } : {}) };
+  }
+
+  async list(developerId: string, today: string, now = new Date()): Promise<CreatorBonusList> {
+    this.access.requireDeveloper(developerId);
+    const [{ result, rateBp, codesUnavailable, codesPartial }, history] = await Promise.all([
+      this.compute(now),
+      this.bonuses.find({}).sort({ sentAt: -1 }).limit(20).lean(),
+    ]);
+    const creators: CreatorBonusCreator[] = await Promise.all(
+      result.creators.map(async (creator) => {
+        const range = crossCheckRange(today, creator.lines.flatMap((line) => line.payments.map((payment) => payment.paidAt)));
+        let trybe: CreatorBonusCreator['trybe'];
+        if (range) {
+          const answer = await this.trybe.performance(creator.creatorId, range.start, range.end);
+          trybe = trybeFailed(answer)
+            ? { ...range, unavailable: answer.reason }
+            : { ...range, earningsCents: (answer as { body: { figures: { earningsCents: number } } }).body.figures.earningsCents, trybeConversions: (answer as { body: { figures: { trybeConversions: number } } }).body.figures.trybeConversions };
+        }
+        return {
+          creatorId: creator.creatorId,
+          name: creator.name,
+          lines: creator.lines.map(({ foldedRefundIds: _folded, ...line }) => line),
+          ...(trybe ? { trybe } : {}),
+        };
+      }),
+    );
+    return {
+      rateBp,
+      creators,
+      unknownCodes: result.unknownCodes,
+      credited: result.credited,
+      ...(codesUnavailable ? { codesUnavailable } : {}),
+      ...(codesPartial ? { codesPartial } : {}),
+      history: history.map(sentView),
+    };
+  }
+
+  /**
+   * One creator's line in one currency, sent in Trybe by the developer. It must still be exactly
+   * what the list showed (same payments, same amount), or nothing is recorded (409 LIST_CHANGED).
+   */
+  async markSent(developerId: string, input: CreatorBonusMarkInput, today: string, now = new Date()): Promise<CreatorBonusSent> {
+    this.access.requireDeveloper(developerId);
+    const replay = await this.bonuses.findOne({ requestId: input.requestId }).lean();
+    if (replay) {
+      if (replay.creatorId !== input.creatorId || replay.currency !== input.currency) throw changed();
+      return sentView(replay);
+    }
+    const { result, rateBp } = await this.compute(now);
+    const creator = result.creators.find((item) => item.creatorId === input.creatorId);
+    if (!creator) throw new NotFoundException({ code: 'NO_BONUS', message: 'Nothing is owed to that creator now.' });
+    const line = creator.lines.find((item) => item.currency === input.currency);
+    if (!sameLine(line, input.paymentIds, input.amountCents) || !line) throw changed();
+    try {
+      const row = await this.bonuses.create({
+        requestId: input.requestId,
+        creatorId: creator.creatorId,
+        creatorName: creator.name,
+        period: today.slice(0, 7),
+        currency: line.currency,
+        amountCents: line.amountCents,
+        grossCents: line.grossCents,
+        rateBp,
+        paymentIds: [...line.payments.map((payment) => payment.id), ...line.foldedRefundIds],
+        paymentCount: line.payments.length,
+        deductions: line.deductions.map(({ id, cents }) => ({ id, cents })),
+        sentAt: now,
+        sentBy: developerId,
+      });
+      return sentView(row.toObject());
+    } catch (error) {
+      if ((error as { code?: number })?.code !== 11000) throw error;
+      const again = await this.bonuses.findOne({ requestId: input.requestId }).lean();
+      if (again) return sentView(again);
+      // Another press recorded one of these payments first.
+      throw changed();
+    }
+  }
+}
+
+function sentView(row: CreatorBonusRow & { _id: unknown }): CreatorBonusSent {
+  return {
+    id: String(row._id),
+    creatorId: row.creatorId,
+    creatorName: row.creatorName,
+    period: row.period,
+    currency: row.currency,
+    amountCents: row.amountCents,
+    payments: row.paymentCount,
+    sentAt: new Date(row.sentAt).toISOString(),
+  };
+}
+
+/** Developer only; closed to pages like the rest of Menu → Creators. */
+@AsPerson()
+@Controller('creators/admin/bonuses')
+export class CreatorBonusesController {
+  constructor(private readonly bonuses: CreatorBonusesService) {}
+
+  @Get() list(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.bonuses.list(userId, today);
+  }
+  @Post('sent') @HttpCode(200) markSent(@CurrentUser('userId') userId: string, @Body() dto: MarkBonusDto, @Today() today: string) {
+    return this.bonuses.markSent(userId, dto, today);
+  }
+  @Put('rate') setRate(@CurrentUser('userId') userId: string, @Body() dto: BonusRateDto) {
+    return this.bonuses.setRate(userId, dto.rateBp);
+  }
+}
