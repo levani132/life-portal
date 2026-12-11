@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, request } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth-context';
-import { forgetHeldTrybeVid, trybeVidForSignup } from '../../../lib/trybe';
+import { forgetHeldTrybeVid, trybeSignupFields } from '../../../lib/trybe';
 import {
   forgetGoogleBinding,
   googleBinding,
@@ -184,7 +184,7 @@ function CompleteSignup(props: { email: string; ticket: string; binding: string;
         await request<GoogleExchangeResult>('/auth/google/complete-signup', {
           method: 'POST',
           // LP-287: the creator's visitor ID, held in this tab before leaving (marketing consent only).
-          body: { ticket: props.ticket, binding: props.binding, agreed, adult, ...(props.inviteRequired ? { inviteCode } : {}), ...(trybeVidForSignup() ? { trybeVid: trybeVidForSignup() } : {}) },
+          body: { ticket: props.ticket, binding: props.binding, agreed, adult, ...(props.inviteRequired ? { inviteCode } : {}), ...trybeSignupFields() },
           anonymous: true,
         }),
       );

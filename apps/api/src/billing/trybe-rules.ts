@@ -20,6 +20,46 @@ export function cleanTrybeVid(value: unknown): string | undefined {
   return TRYBE_VID_PATTERN.test(vid) ? vid : undefined;
 }
 
+/**
+ * LP-331: what a creator link's code may look like. `?trybe=<code>` names one approved submission
+ * (a video); Trybe's are 8 characters. A little room either side, plain characters only.
+ */
+export const TRYBE_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{3,31}$/;
+
+/** The link's code as kept, or undefined for anything that is not one. */
+export function cleanTrybeCode(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const code = value.trim();
+  return TRYBE_CODE_PATTERN.test(code) ? code : undefined;
+}
+
+/** A remembered click on a creator link: the code and when (ISO 8601). */
+export interface TrybeClick {
+  code: string;
+  clickedAt: string;
+}
+
+/**
+ * LP-331: the click a browser sent with a sign-up, as kept. The time is the browser's, so it is
+ * never later than `now` (the account's creation) and never more than a year before it; a time
+ * that cannot be read is `now`. No code, no click.
+ */
+export function cleanTrybeClick(code: unknown, clickedAt: unknown, now: Date): TrybeClick | undefined {
+  const clean = cleanTrybeCode(code);
+  if (!clean) return undefined;
+  const parsed = typeof clickedAt === 'string' && clickedAt.length <= 40 ? Date.parse(clickedAt) : NaN;
+  const earliest = now.getTime() - 366 * 86_400_000;
+  const at = Number.isFinite(parsed) ? Math.min(Math.max(parsed, earliest), now.getTime()) : now.getTime();
+  return { code: clean, clickedAt: new Date(at).toISOString() };
+}
+
+/** Of two clicks, the later one: Trybe credits the last click, and so do we. */
+export function latestClick(a: TrybeClick | undefined, b: TrybeClick | undefined): TrybeClick | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return Date.parse(b.clickedAt) > Date.parse(a.clickedAt) ? b : a;
+}
+
 /** How long after the first Plus payment payments are still reported (the creator's commission). */
 export const TRYBE_WINDOW_MONTHS = 12;
 

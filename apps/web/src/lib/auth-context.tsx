@@ -1,7 +1,7 @@
 'use client';
 
 import { takeArrival } from '../components/visit-counter';
-import { forgetHeldTrybeVid, trybeVidForSignup } from './trybe';
+import { forgetHeldTrybeVid, trybeSignupFields } from './trybe';
 import { mutate } from 'swr';
 
 import { useRouter } from 'next/navigation';
@@ -183,9 +183,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(
     async (body: { email: string; password: string; name: string; inviteCode?: string; agreed?: boolean; adult?: boolean }, to?: string) => {
-      // LP-287: the creator's visitor ID goes with the sign-up, only with marketing consent.
-      const trybeVid = trybeVidForSignup();
-      const result = await api.register({ ...body, ...(trybeVid ? { trybeVid } : {}) });
+      // LP-287 / LP-331: the creator's visitor ID and link click go with the sign-up, only with marketing consent.
+      const result = await api.register({ ...body, ...trybeSignupFields() });
       if ('pending' in result) return result;
       forgetHeldTrybeVid();
       await adopt(result, to);
@@ -196,7 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const confirmSignup = useCallback(
     async (email: string, code: string, to?: string) => {
-      const session = await api.confirmSignup(email, code, trybeVidForSignup());
+      const session = await api.confirmSignup(email, code, trybeSignupFields());
       forgetHeldTrybeVid();
       await adopt(session, to);
     },

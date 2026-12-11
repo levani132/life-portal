@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { useAuth } from '../lib/auth-context';
 import { consentApplies, marketingAllowed, onConsentChange, onMarketingConsent } from '../lib/consent';
-import { clearTrybe, loadTrybePixel, trybeLoaded, trybePixelPath } from '../lib/trybe';
+import { clearTrybe, loadTrybePixel, rememberTrybeClick, trybeLoaded, trybePixelPath } from '../lib/trybe';
 
 /**
  * LP-287 (spec 062): loads Trybe's pixel on the public pages, signed out, with marketing consent,
@@ -33,7 +33,11 @@ export function TrybePixel() {
   // Load on a public page, signed out (a signed-in visitor on `/join` is not tracked either).
   useEffect(() => {
     if (loading || user || !trybePixelPath(pathname)) return undefined;
-    return onMarketingConsent(loadTrybePixel);
+    // LP-331: on `/join?trybe=<code>`, the link's code and the visit's time are kept for sign-up.
+    return onMarketingConsent(() => {
+      loadTrybePixel();
+      rememberTrybeClick();
+    });
   }, [loading, user, pathname]);
 
   // Left the public pages (or signed in) with the pixel loaded: reload, which leaves it behind.

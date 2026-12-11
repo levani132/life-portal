@@ -1,4 +1,4 @@
-import { cleanTrybeVid } from '../billing/trybe-rules';
+import { cleanTrybeClick, cleanTrybeVid, latestClick, type TrybeClick } from '../billing/trybe-rules';
 import { cleanTag } from '@life-portal/shared-domain';
 import type { VisitSource } from '@life-portal/shared-types';
 import {
@@ -20,7 +20,7 @@ import * as bcrypt from 'bcryptjs';
 import { pageHasNoActiveManager } from '@life-portal/shared-domain';
 import { LEGAL_VERSION, SIGNUP_CODE_MINUTES, type RegisterResult, type SignupPending, type SuspendedAccount, type AuthSession, type AuthTokens, type JwtPayload, type RefreshRefusal, type User as UserDto } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
-import { User, type UserDocument } from './schemas/user.schema';
+import { User, type UserAttribution, type UserDocument } from './schemas/user.schema';
 import { SessionsService } from './sessions.service';
 import { EmailVerificationService } from './email-verification.service';
 import { tokenHash } from './session-rules';
@@ -58,11 +58,19 @@ export function assertPasswordPolicy(password: string, email?: string): void {
 
 /**
  * LP-287 (spec 062): the creator attribution a new account is made with: the Trybe visitor ID the
- * browser sent, if it looks like one, and when. Only ever at creation; never changed later.
+ * browser sent, if it looks like one, and when. LP-331: also the creator link's code and when it
+ * was clicked (already checked, `cleanTrybeClick`), so a creator can be paid a Manual Bonus for
+ * what Trybe does not credit. Only ever at creation; never changed later.
  */
-export function attribution(vid: string | undefined): { attribution?: { trybeVid: string; at: Date } } {
+export function attribution(vid: string | undefined, click?: TrybeClick, now = new Date()): { attribution?: UserAttribution } {
   const trybeVid = cleanTrybeVid(vid);
-  return trybeVid ? { attribution: { trybeVid, at: new Date() } } : {};
+  if (!trybeVid && !click) return {};
+  return { attribution: { ...(trybeVid ? { trybeVid } : {}), at: now, ...(click ? { trybeCode: click.code, clickedAt: new Date(click.clickedAt) } : {}) } };
+}
+
+/** LP-331: the click a sign-up form sent, checked; a wrong one is dropped, never a refusal. */
+export function signupClick(dto: { trybeCode?: string; trybeClickedAt?: string }, now = new Date()): TrybeClick | undefined {
+  return cleanTrybeClick(dto.trybeCode, dto.trybeClickedAt, now);
 }
 
 @Injectable()
@@ -110,7 +118,7 @@ export class AuthService {
       cohort: 'production',
       ...(dto.agreed ? { agreedAt: new Date(), agreedVersion: LEGAL_VERSION } : {}),
       adultConfirmedAt: new Date(),
-      ...attribution(dto.trybeVid),
+      ...attribution(dto.trybeVid, signupClick(dto)),
     });
 
     await this.security.record('register', ctx, String(created._id));
@@ -143,6 +151,7 @@ export class AuthService {
       const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
       const now = new Date();
       const vid = cleanTrybeVid(dto.trybeVid);
+      const click = signupClick(dto, now);
       await this.signupCodes.updateOne(
         { email },
         {
@@ -156,8 +165,11 @@ export class AuthService {
             ...(dto.agreed ? { agreedVersion: LEGAL_VERSION } : {}),
             adult: true,
             ...(vid ? { trybeVid: vid } : {}),
+            ...(click ? { trybeCode: click.code, trybeClickedAt: new Date(click.clickedAt) } : {}),
           },
-          ...(dto.agreed && vid ? {} : { $unset: { ...(dto.agreed ? {} : { agreedVersion: 1 }), ...(vid ? {} : { trybeVid: 1 }) } }),
+          ...(dto.agreed && vid && click
+            ? {}
+            : { $unset: { ...(dto.agreed ? {} : { agreedVersion: 1 }), ...(vid ? {} : { trybeVid: 1 }), ...(click ? {} : { trybeCode: 1, trybeClickedAt: 1 }) } }),
         },
         { upsert: true },
       );
@@ -201,7 +213,11 @@ export class AuthService {
         ...(spent.agreedVersion ? { agreedAt: spent.createdAt, agreedVersion: spent.agreedVersion } : {}),
         ...(spent.adult ? { adultConfirmedAt: spent.createdAt } : {}),
         // LP-287: the visitor ID from this page if it has one now, else the one sent with the form.
-        ...attribution(dto.trybeVid ?? spent.trybeVid),
+        // LP-331: of the click sent now and the one sent with the form, the later.
+        ...attribution(
+          dto.trybeVid ?? spent.trybeVid,
+          latestClick(spent.trybeCode && spent.trybeClickedAt ? { code: spent.trybeCode, clickedAt: spent.trybeClickedAt.toISOString() } : undefined, signupClick(dto)),
+        ),
       });
     } catch {
       // The address got an account meanwhile (Google sign-in): nothing to make.
@@ -444,7 +460,7 @@ export class AuthService {
   }
 
   /** A new account without a password, for Continue with Google (#28). The caller checked the invite. */
-  async createPasswordless(input: { email: string; name: string; emailVerifiedAt: Date; trybeVid?: string }, ctx: RequestContext): Promise<UserDocument> {
+  async createPasswordless(input: { email: string; name: string; emailVerifiedAt: Date; trybeVid?: string; trybeCode?: string; trybeClickedAt?: string }, ctx: RequestContext): Promise<UserDocument> {
     const created = await this.userModel.create({
       email: input.email.toLowerCase().trim(),
       name: input.name.trim().slice(0, 120) || input.email.split('@')[0],
@@ -455,7 +471,7 @@ export class AuthService {
       agreedAt: new Date(),
       agreedVersion: LEGAL_VERSION,
       adultConfirmedAt: new Date(),
-      ...attribution(input.trybeVid),
+      ...attribution(input.trybeVid, signupClick(input)),
     });
     await this.security.record('register', ctx, String(created._id), 'google');
     return created;

@@ -1,5 +1,5 @@
 import { setConsent } from './consent';
-import { clearTrybe, cookieDomains, holdTrybeVid, loadTrybePixel, readCookie, TRYBE, trybeLoaded, trybePixelPath, trybeVidForSignup } from './trybe';
+import { clearTrybe, cookieDomains, forgetHeldTrybeVid, holdTrybeVid, laterClick, loadTrybePixel, readCookie, rememberTrybeClick, TRYBE, trybeClickFrom, trybeLoaded, trybePixelPath, trybeSignupFields, trybeVidForSignup } from './trybe';
 
 const vid = '3f1c2a9e-7b4d-4c1e-9a2b-5d6e7f8a9b0c';
 
@@ -55,5 +55,58 @@ describe('Trybe pixel (LP-287)', () => {
     expect(cookieDomains('lifeportal.one')).toEqual(['', 'lifeportal.one']);
     expect(cookieDomains('www.lifeportal.one')).toEqual(['', 'www.lifeportal.one', 'lifeportal.one']);
     expect(readCookie('a=1; ugc_vid=abc; b=2', 'ugc_vid')).toBe('abc');
+  });
+});
+
+describe('the creator link click (LP-331)', () => {
+  const at = '2026-12-10T09:00:00.000Z';
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('reads the code from a /join address only, and only when it looks like one', () => {
+    expect(trybeClickFrom('/join', '?trybe=AbCd1234', at)).toEqual({ code: 'AbCd1234', at });
+    expect(trybeClickFrom('/join/', '?utm_source=x&trybe=x9_Y-z00', at)).toEqual({ code: 'x9_Y-z00', at });
+    expect(trybeClickFrom('/register', '?trybe=AbCd1234', at)).toBeUndefined();
+    for (const bad of ['', '?trybe=', '?trybe=ab', '?trybe=%3Cb%3E', `?trybe=${'a'.repeat(33)}`]) expect(trybeClickFrom('/join', bad, at)).toBeUndefined();
+    expect(trybeClickFrom('/join', '?trybe=AbCd1234', 'not a time')).toBeUndefined();
+  });
+
+  it('keeps the later of two clicks', () => {
+    const early = { code: 'AbCd1234', at: '2026-12-01T00:00:00.000Z' };
+    const late = { code: 'ZyXw9876', at };
+    expect(laterClick(early, late)).toBe(late);
+    expect(laterClick(late, early)).toBe(late);
+    expect(laterClick(undefined, early)).toBe(early);
+  });
+
+  it('is kept only with marketing consent, goes with the sign-up, and is forgotten after', () => {
+    window.history.replaceState(null, '', '/join?trybe=AbCd1234');
+    rememberTrybeClick();
+    expect(localStorage.getItem('lp.trybe.click')).toBeNull();
+    expect(trybeSignupFields()).toEqual({});
+    setConsent(true);
+    rememberTrybeClick();
+    expect(trybeSignupFields()).toMatchObject({ trybeCode: 'AbCd1234' });
+    expect(Number.isFinite(Date.parse(trybeSignupFields().trybeClickedAt ?? ''))).toBe(true);
+    forgetHeldTrybeVid();
+    expect(trybeSignupFields()).toEqual({});
+  });
+
+  it('replaces an earlier click with a later one, never the other way round', () => {
+    setConsent(true);
+    localStorage.setItem('lp.trybe.click', JSON.stringify({ code: 'OldCode1', at: '2000-01-01T00:00:00.000Z' }));
+    window.history.replaceState(null, '', '/join?trybe=NewCode2');
+    rememberTrybeClick();
+    expect(trybeSignupFields().trybeCode).toBe('NewCode2');
+    localStorage.setItem('lp.trybe.click', JSON.stringify({ code: 'Future01', at: '2999-01-01T00:00:00.000Z' }));
+    rememberTrybeClick();
+    expect(trybeSignupFields().trybeCode).toBe('Future01');
+  });
+
+  it('goes when consent is withdrawn', () => {
+    setConsent(true);
+    window.history.replaceState(null, '', '/join?trybe=AbCd1234');
+    rememberTrybeClick();
+    clearTrybe();
+    expect(localStorage.getItem('lp.trybe.click')).toBeNull();
   });
 });

@@ -1,6 +1,9 @@
 import {
   backoffMs,
+  cleanTrybeClick,
+  cleanTrybeCode,
   cleanTrybeVid,
+  latestClick,
   fromMinor,
   orderDecision,
   paddlePayment,
@@ -134,5 +137,34 @@ describe('what the providers say (LP-287)', () => {
     expect(revenueCatRefund({ ...event, price_in_purchased_currency: null }, order)?.amountCents).toBe(1199);
     expect(revenueCatRefund({ ...event, cancel_reason: 'UNSUBSCRIBE' }, order)).toBeUndefined();
     expect(revenueCatRefund(event, undefined)).toBeUndefined();
+  });
+});
+
+describe('creator link codes and clicks (LP-331)', () => {
+  it('keeps a link code and drops anything else', () => {
+    expect(cleanTrybeCode('AbCd1234')).toBe('AbCd1234');
+    expect(cleanTrybeCode(' x9_Y-z00 ')).toBe('x9_Y-z00');
+    for (const bad of [undefined, null, 12345678, '', 'abc', 'a'.repeat(33), 'has space', '<b>code</b>', '-AbCd123', 'ünicode1', 'a/b/c/d']) {
+      expect(cleanTrybeCode(bad)).toBeUndefined();
+    }
+  });
+
+  it('keeps the click time, never after the account was made and never more than a year before', () => {
+    expect(cleanTrybeClick('AbCd1234', '2026-12-09T08:00:00.000Z', now)).toEqual({ code: 'AbCd1234', clickedAt: '2026-12-09T08:00:00.000Z' });
+    expect(cleanTrybeClick('AbCd1234', '2027-01-01T00:00:00.000Z', now)?.clickedAt).toBe(now.toISOString());
+    expect(cleanTrybeClick('AbCd1234', '2020-01-01T00:00:00.000Z', now)?.clickedAt).toBe(new Date(now.getTime() - 366 * 86_400_000).toISOString());
+    for (const bad of [undefined, 'yesterday', 42, 'x'.repeat(41)]) expect(cleanTrybeClick('AbCd1234', bad, now)?.clickedAt).toBe(now.toISOString());
+    expect(cleanTrybeClick('no', '2026-12-09T08:00:00.000Z', now)).toBeUndefined();
+    expect(cleanTrybeClick(undefined, '2026-12-09T08:00:00.000Z', now)).toBeUndefined();
+  });
+
+  it('keeps the latest click', () => {
+    const early = { code: 'AbCd1234', clickedAt: '2026-12-01T00:00:00.000Z' };
+    const late = { code: 'ZyXw9876', clickedAt: '2026-12-05T00:00:00.000Z' };
+    expect(latestClick(early, late)).toBe(late);
+    expect(latestClick(late, early)).toBe(late);
+    expect(latestClick(undefined, early)).toBe(early);
+    expect(latestClick(early, undefined)).toBe(early);
+    expect(latestClick(undefined, undefined)).toBeUndefined();
   });
 });

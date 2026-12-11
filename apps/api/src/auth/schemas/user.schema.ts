@@ -3,6 +3,15 @@ import type { FeatureAccess } from '@life-portal/shared-types';
 import { HydratedDocument } from 'mongoose';
 import { baseSchemaOptions } from '../../common/mongoose';
 
+/** LP-287 / LP-331: where a new account came from. Either part may be missing, never both. */
+export interface UserAttribution {
+  trybeVid?: string;
+  /** When the account was made with it. */
+  at: Date;
+  trybeCode?: string;
+  clickedAt?: Date;
+}
+
 @Schema({
   ...baseSchemaOptions,
   collection: 'users',
@@ -71,8 +80,12 @@ export class User {
    * creator who sent the person is credited for their Plus payments. Set only at creation, never
    * changed; never shown to anyone and never in a response (`select: false`, and `toJSON` drops
    * it). Deleted with the account row.
+   *
+   * LP-331: with it, the creator link's code (`?trybe=<code>`, one approved video) and when it was
+   * last clicked before sign-up, so a creator is paid a Manual Bonus for the payments Trybe does
+   * not credit (`docs/modules/creators.md`). Same rules: at creation only, never in a response.
    */
-  @Prop({ type: Object, select: false }) attribution?: { trybeVid: string; at: Date };
+  @Prop({ type: Object, select: false }) attribution?: UserAttribution;
 
   @Prop({ type: String, enum: ['production', 'internal', 'team'] })
   cohort?: 'production' | 'internal' | 'team';

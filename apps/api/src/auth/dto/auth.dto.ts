@@ -39,6 +39,20 @@ export class RegisterDto {
   @IsString()
   @MaxLength(200)
   trybeVid?: string;
+
+  /**
+   * LP-331: the creator link's code (`?trybe=<code>`) and when it was clicked, sent with the visitor
+   * ID under the same consent. Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  trybeCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  trybeClickedAt?: string;
 }
 
 /** LP-48: the code emailed by sign-up. */
@@ -58,6 +72,20 @@ export class ConfirmSignupDto {
   @IsString()
   @MaxLength(200)
   trybeVid?: string;
+
+  /**
+   * LP-331: the creator link's code (`?trybe=<code>`) and when it was clicked, sent with the visitor
+   * ID under the same consent. Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  trybeCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  trybeClickedAt?: string;
 }
 
 export class LoginDto {
@@ -165,6 +193,20 @@ export class GoogleSignupDto {
   @IsString()
   @MaxLength(200)
   trybeVid?: string;
+
+  /**
+   * LP-331: the creator link's code (`?trybe=<code>`) and when it was clicked, sent with the visitor
+   * ID under the same consent. Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  trybeCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  trybeClickedAt?: string;
 }
 
 /** Spec 039: why an account is suspended, for the reviewer's own record. */

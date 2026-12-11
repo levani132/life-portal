@@ -11,6 +11,10 @@ import { consentApplies, marketingAllowed } from './consent';
  * - Withdrawing consent deletes Trybe's first-party cookies (`clearTrybe()`).
  * - At sign-up the visitor ID goes with the form (`trybeVidForSignup()`), so the account carries
  *   it and the server can report its Plus payments to Trybe. Never shown to anyone.
+ * - LP-331: on `/join`, under the same consent, the link's code and the time of the visit are kept
+ *   on this device (`rememberTrybeClick()`; a later click replaces an earlier one) and go with the
+ *   sign-up too (`trybeSignupFields()`), so the creator is paid a Manual Bonus for what Trybe's
+ *   7-day window does not credit. Withdrawing consent deletes it.
  */
 export const TRYBE = {
   pixelCode: process.env.NEXT_PUBLIC_TRYBE_PIXEL_CODE || 'px_2c5c33754dd2',
@@ -41,6 +45,9 @@ interface TrybeWindow {
 const SCRIPT_MARK = 'data-lp-trybe';
 /** The visitor ID kept in this tab while it leaves for Google or Apple to sign up. */
 const HELD = 'lp.trybe.vid';
+
+/** LP-331: the last creator link clicked on this device, kept until sign-up (marketing consent only). */
+const CLICK = 'lp.trybe.click';
 
 /** Whether the pixel was loaded on this page (it cannot be unloaded: a reload drops it). */
 export function trybeLoaded(): boolean {
@@ -112,6 +119,7 @@ export function clearTrybe(): void {
   } catch {
     /* nothing held */
   }
+  forgetTrybeClick();
 }
 
 /** What a visitor ID may look like (the API checks the same, `TRYBE_VID_PATTERN`). */
@@ -159,11 +167,85 @@ export function trybeVidForSignup(): string | undefined {
   }
 }
 
-/** The account is made: the held copy is no longer needed. */
+/** The account is made: the held copy (and the remembered click) are no longer needed. */
 export function forgetHeldTrybeVid(): void {
   try {
     window.sessionStorage.removeItem(HELD);
   } catch {
     /* nothing held */
   }
+  forgetTrybeClick();
+}
+
+// ---- LP-331: the creator link's code and when it was clicked --------------------------------
+
+/** What a link code may look like (the API checks the same, `TRYBE_CODE_PATTERN`). */
+const CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{3,31}$/;
+
+export interface TrybeClickRecord {
+  code: string;
+  /** ISO 8601. */
+  at: string;
+}
+
+/** The click a `/join` address records: its `trybe` code, if it looks like one. */
+export function trybeClickFrom(pathname: string, search: string, at: string): TrybeClickRecord | undefined {
+  const path = pathname.replace(/\/+$/, '');
+  if (path !== '/join' && !path.startsWith('/join/')) return undefined;
+  const code = new URLSearchParams(search).get('trybe')?.trim();
+  return code && CODE.test(code) && Number.isFinite(Date.parse(at)) ? { code, at } : undefined;
+}
+
+/** Of two clicks, the later one. */
+export function laterClick(a: TrybeClickRecord | undefined, b: TrybeClickRecord | undefined): TrybeClickRecord | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return Date.parse(b.at) > Date.parse(a.at) ? b : a;
+}
+
+function storedClick(): TrybeClickRecord | undefined {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(CLICK) ?? 'null') as Partial<TrybeClickRecord> | null;
+    return value && typeof value.code === 'string' && CODE.test(value.code) && typeof value.at === 'string' && Number.isFinite(Date.parse(value.at)) ? { code: value.code, at: value.at } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** When this page was opened: the click, even when the cookie choice came a little later. */
+function openedAt(): string {
+  const origin = typeof performance !== 'undefined' ? performance.timeOrigin : NaN;
+  return new Date(Number.isFinite(origin) && origin > 0 ? origin : Date.now()).toISOString();
+}
+
+/**
+ * On `/join?trybe=<code>`, with marketing consent: keeps the code and the time of the visit on
+ * this device until sign-up. A later click replaces an earlier one (Trybe credits the last).
+ */
+export function rememberTrybeClick(): void {
+  if (typeof window === 'undefined' || !marketingAllowed()) return;
+  const click = trybeClickFrom(window.location.pathname, window.location.search, openedAt());
+  if (!click) return;
+  const kept = laterClick(storedClick(), click);
+  try {
+    window.localStorage.setItem(CLICK, JSON.stringify(kept));
+  } catch {
+    /* not kept: the account is just not attributed */
+  }
+}
+
+export function forgetTrybeClick(): void {
+  try {
+    window.localStorage.removeItem(CLICK);
+  } catch {
+    /* nothing kept */
+  }
+}
+
+/** What goes with a sign-up, only with marketing consent: the visitor ID and the last link click. */
+export function trybeSignupFields(): { trybeVid?: string; trybeCode?: string; trybeClickedAt?: string } {
+  if (typeof window === 'undefined' || !marketingAllowed()) return {};
+  const vid = trybeVidForSignup();
+  const click = storedClick();
+  return { ...(vid ? { trybeVid: vid } : {}), ...(click ? { trybeCode: click.code, trybeClickedAt: click.at } : {}) };
 }

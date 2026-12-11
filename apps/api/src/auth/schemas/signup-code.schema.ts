@@ -34,6 +34,13 @@ export class SignupCode {
   @Prop()
   trybeVid?: string;
 
+  /** LP-331: the creator link's code and when it was clicked, kept on the account when it is made. */
+  @Prop()
+  trybeCode?: string;
+
+  @Prop()
+  trybeClickedAt?: Date;
+
   @Prop({ required: true })
   createdAt!: Date;
 
