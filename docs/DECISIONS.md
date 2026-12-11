@@ -4522,3 +4522,20 @@ the old 100: a value the owner chose is left alone, and every save marks the cha
 never overwrites a later save. A stored 100 that the owner saved on purpose between the two deploys
 cannot be told apart from the old default and becomes 300; the history says so.
 
+## 2026-12-11: The free week gets a quarter of Plus's month (LP-336)
+
+The free week lasts 7 days but used to get most of a month's AI: 150 coach credits, Plus's
+assistant reserve and Plus's $1 photo budget. A new account every week (trial farming) would then
+cost almost what a paying month does. The owner's rule: a week is a quarter of a month, so the
+trial's monthly amounts are a quarter of Plus's (100 credits, 75 reserve, $0.25 budget), and its
+hidden daily photo stop is half (50, not 25, so a real first week of logging every meal never meets
+it). Daily and hourly rates (chat messages, follow-ups, the 10-an-hour guard) stay Plus's: a trial
+should feel like Plus day to day. Worst case is about $2.30 a trial account.
+
+The daily stop therefore became **per tier** (`AiTierSettings.photosHiddenPerDay`) rather than a
+trial override: every other amount the admin page edits per tier already lives there, and the page
+shows it on each tier's tab. Free's stop is 100 and never matters (Free is capped at 3 a day). The
+global value it replaces existed for a few hours; a stored or sent global value fills tiers that
+have none. Production moves once (`lp336-trial-quarter`), each field only where it still holds a
+previous default, with the same never-override-a-later-save rule as the other LP-336 changes.
+

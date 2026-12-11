@@ -9,6 +9,7 @@ import {
   MEAL_GUESS_MODELS,
   PHOTO_RATE_MESSAGE,
   PHOTOS_HIDDEN_PER_DAY_DEFAULT,
+  PHOTOS_HIDDEN_PER_DAY_TRIAL,
   PHOTOS_PER_HOUR_DEFAULT,
   PLUS_PRICE_DEFAULT,
   type AiCredits,
@@ -210,7 +211,22 @@ const PLUS: AiTierSettings = {
   webSearchesPerMessage: 3,
   lookupsPerAnswer: 10,
   budgetMicros: 1_000_000,
+  photosHiddenPerDay: PHOTOS_HIDDEN_PER_DAY_DEFAULT,
   features: { mealGuess: true, questions: true, chat: true, labels: true },
+};
+
+/**
+ * LP-336 (owner, 2026-12-11): the free week is a quarter of a month, so its monthly amounts are a
+ * quarter of Plus's (against trial farming), and its hidden daily photo stop half. Its daily and
+ * hourly rates are Plus's.
+ */
+const TRIAL_QUARTER = { creditsPerMonth: 100, assistantReserveCredits: 75, budgetMicros: 250_000, photosHiddenPerDay: PHOTOS_HIDDEN_PER_DAY_TRIAL } as const;
+/** What the trial had before, per field: a stored value still at one of these is moved, once. */
+const TRIAL_BEFORE: Record<keyof typeof TRIAL_QUARTER, readonly number[]> = {
+  creditsPerMonth: [150],
+  assistantReserveCredits: [300, 100],
+  budgetMicros: [1_000_000],
+  photosHiddenPerDay: [PHOTOS_HIDDEN_PER_DAY_DEFAULT],
 };
 
 /**
@@ -223,8 +239,8 @@ export function defaultAiSettings(photoModel?: string): AiSettings {
   const plus = { ...PLUS, photoModel: strong };
   return {
     tiers: {
-      // The free week: a taste of the head coach, not a month of it.
-      trial: { ...plus, creditsPerMonth: 150 },
+      // The free week: a quarter of Plus's month (LP-336; the credits were 150).
+      trial: { ...plus, ...TRIAL_QUARTER },
       plus,
       free: {
         ...plus,
@@ -244,7 +260,6 @@ export function defaultAiSettings(photoModel?: string): AiSettings {
     providers: { anthropic: { enabled: true, monthlyCapMicros: 50_000_000 }, openai: { enabled: true, monthlyCapMicros: 50_000_000 } },
     trialDays: 7,
     photosPerHour: PHOTOS_PER_HOUR_DEFAULT,
-    photosHiddenPerDay: PHOTOS_HIDDEN_PER_DAY_DEFAULT,
     plusPriceCents: { ...PLUS_PRICE_DEFAULT.month },
     plusYearPriceCents: { ...PLUS_PRICE_DEFAULT.year },
     creditMicros: CREDIT_MICROS_DEFAULT,
@@ -271,7 +286,9 @@ export const PHOTO_LIMITS_MIGRATION = 'lp336-no-photo-limits';
 /** LP-336 follow-up: Plus's and the trial's assistant reserve from 100 to 300 credits. */
 export const ASSISTANT_RESERVE_MIGRATION = 'lp336-assistant-reserve-300';
 /** Every one-time change to the stored settings. A save marks them all: none ever overrides a later save. */
-export const SETTINGS_MIGRATIONS = [PHOTO_LIMITS_MIGRATION, ASSISTANT_RESERVE_MIGRATION];
+/** LP-336 follow-up: the trial's monthly amounts a quarter of Plus's, its daily stop half. */
+export const TRIAL_QUARTER_MIGRATION = 'lp336-trial-quarter';
+export const SETTINGS_MIGRATIONS = [PHOTO_LIMITS_MIGRATION, ASSISTANT_RESERVE_MIGRATION, TRIAL_QUARTER_MIGRATION];
 
 /** Plain-language differences between two settings, for the history. `null` reads as "no limit". */
 export function describeChange(before: AiSettings, after: AiSettings): string {
@@ -289,7 +306,6 @@ export function describeChange(before: AiSettings, after: AiSettings): string {
   }
   if (before.trialDays !== after.trialDays) changes.push(`trialDays: ${before.trialDays} → ${after.trialDays}`);
   if (before.photosPerHour !== after.photosPerHour) changes.push(`photosPerHour: ${before.photosPerHour} → ${after.photosPerHour}`);
-  if (before.photosHiddenPerDay !== after.photosHiddenPerDay) changes.push(`photosHiddenPerDay: ${before.photosHiddenPerDay} → ${after.photosHiddenPerDay}`);
   if (JSON.stringify(before.plusYearPriceCents) !== JSON.stringify(after.plusYearPriceCents)) changes.push(`plusYearPriceCents: ${JSON.stringify(after.plusYearPriceCents)}`);
   if (JSON.stringify(before.plusPriceCents) !== JSON.stringify(after.plusPriceCents)) changes.push(`plusPriceCents: ${JSON.stringify(after.plusPriceCents)}`);
   if (before.creditMicros !== after.creditMicros) changes.push(`creditMicros: ${before.creditMicros} → ${after.creditMicros}`);
@@ -306,6 +322,9 @@ export function checkAiSettings(input: AiSettings): AiSettings {
   };
   // LP-336: a photo allowance may be `null`, no limit.
   const allowance = (value: unknown, max: number, field: string) => (value === null ? null : int(value, 0, max, field));
+  const defaults = defaultAiSettings();
+  // The hidden daily stop was one global value before it was per tier (an older page may send it).
+  const legacyStop = (input as { photosHiddenPerDay?: number }).photosHiddenPerDay;
   // Absent is the default (an older page saving); anything else must be a known level.
   const effort = (value: unknown, field: string): AiEffort => {
     if (value === undefined) return 'low';
@@ -328,6 +347,8 @@ export function checkAiSettings(input: AiSettings): AiSettings {
       photosPerDay: allowance(row.photosPerDay, 500, `${tier}.photosPerDay`),
       followUpsPerDay: int(row.followUpsPerDay, 0, 500, `${tier}.followUpsPerDay`),
       chatMessagesPerDay: int(row.chatMessagesPerDay, 0, 1000, `${tier}.chatMessagesPerDay`),
+      // Absent (an older page): its old global value, else the tier's default.
+      photosHiddenPerDay: int(row.photosHiddenPerDay ?? legacyStop ?? defaults.tiers[tier].photosHiddenPerDay, 1, 10_000, `${tier}.photosHiddenPerDay`),
       creditsPerMonth: int(row.creditsPerMonth ?? 0, 0, 1_000_000, `${tier}.creditsPerMonth`),
       assistantReserveCredits: int(row.assistantReserveCredits ?? 0, 0, 1_000_000, `${tier}.assistantReserveCredits`),
       maxReplyTokens: int(row.maxReplyTokens, 100, 8000, `${tier}.maxReplyTokens`),
@@ -354,7 +375,6 @@ export function checkAiSettings(input: AiSettings): AiSettings {
     trialDays: int(input.trialDays, 1, 60, 'trialDays'),
     // Absent is the default (an older page saving).
     photosPerHour: int(input.photosPerHour ?? PHOTOS_PER_HOUR_DEFAULT, 1, 1000, 'photosPerHour'),
-    photosHiddenPerDay: int(input.photosHiddenPerDay ?? PHOTOS_HIDDEN_PER_DAY_DEFAULT, 1, 10_000, 'photosHiddenPerDay'),
     plusPriceCents: { usd: int(input.plusPriceCents?.usd, 0, 100_000, 'plusPriceCents.usd'), eur: int(input.plusPriceCents?.eur, 0, 100_000, 'plusPriceCents.eur') },
     // Absent is the default (an older page saving).
     plusYearPriceCents: input.plusYearPriceCents
@@ -445,6 +465,41 @@ export class AiCoreService implements OnModuleInit {
   private async migrateSettings(): Promise<void> {
     await this.migratePhotoLimits();
     await this.migrateAssistantReserve();
+    await this.migrateTrialQuarter();
+  }
+
+  /**
+   * LP-336 follow-up, once: the trial's credits, assistant reserve, photo budget and hidden daily
+   * stop moved to a quarter (the stop to half) of Plus's. Each field only where the stored value is
+   * still a previous default (or missing): anything the owner chose stays. Marked, and every save
+   * marks it, so it never overwrites a later save. Never throws.
+   */
+  private async migrateTrialQuarter(): Promise<void> {
+    try {
+      const row = await this.settingsRows.findOne({ key: 'main', migrations: { $ne: TRIAL_QUARTER_MIGRATION } }).lean();
+      const trial = row?.value?.tiers?.trial;
+      if (!row || !trial) return;
+      const set: Record<string, number> = {};
+      const moved: string[] = [];
+      for (const key of Object.keys(TRIAL_QUARTER) as (keyof typeof TRIAL_QUARTER)[]) {
+        const stored = (trial as Partial<AiTierSettings>)[key];
+        const before = key === 'photosHiddenPerDay' ? (stored ?? (row.value as { photosHiddenPerDay?: number }).photosHiddenPerDay) : stored;
+        if (before === undefined || TRIAL_BEFORE[key].includes(before)) {
+          set[`value.tiers.trial.${key}`] = TRIAL_QUARTER[key];
+          moved.push(`${key}: ${before ?? '–'} → ${TRIAL_QUARTER[key]}`);
+        }
+      }
+      const done = await this.settingsRows.updateOne(
+        { key: 'main', migrations: { $ne: TRIAL_QUARTER_MIGRATION } },
+        { ...(moved.length ? { $set: set } : {}), $addToSet: { migrations: TRIAL_QUARTER_MIGRATION } },
+      );
+      if (!done.modifiedCount || !moved.length) return;
+      this.cache = undefined;
+      await this.log.create({ by: 'Update (LP-336)', summary: `The free week at a quarter of Plus's month: trial.${moved.join('; trial.')}.` });
+      this.logger.log('AI settings: the trial set to a quarter of Plus (LP-336).');
+    } catch (error) {
+      this.logger.warn(`Could not update the trial: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /**
@@ -662,7 +717,6 @@ export class AiCoreService implements OnModuleInit {
       creditMicros: value.creditMicros ?? CREDIT_MICROS_DEFAULT,
       topUpPacks: value.topUpPacks ?? fresh.topUpPacks,
       photosPerHour: value.photosPerHour ?? PHOTOS_PER_HOUR_DEFAULT,
-      photosHiddenPerDay: value.photosHiddenPerDay ?? PHOTOS_HIDDEN_PER_DAY_DEFAULT,
       tiers: Object.fromEntries(
         AI_TIERS.map((tier) => [
           tier,
@@ -673,6 +727,8 @@ export class AiCoreService implements OnModuleInit {
             lookupsPerAnswer: PLUS.lookupsPerAnswer,
             creditsPerMonth: fresh.tiers[tier].creditsPerMonth,
             assistantReserveCredits: fresh.tiers[tier].assistantReserveCredits,
+            // Before it was per tier, the stop was one global value.
+            photosHiddenPerDay: (value as { photosHiddenPerDay?: number }).photosHiddenPerDay ?? fresh.tiers[tier].photosHiddenPerDay,
             ...value!.tiers[tier],
           },
         ]),
@@ -868,7 +924,7 @@ export class AiCoreService implements OnModuleInit {
     }
     if (PHOTO_FEATURES.includes(feature)) {
       // LP-336 follow-up: the hidden daily stop, counted from the photos read on the person's day.
-      const stop = photoDayStop(day?.photos ?? 0, settings.photosHiddenPerDay, today);
+      const stop = photoDayStop(day?.photos ?? 0, tierSettings.photosHiddenPerDay, today);
       if ('retryAt' in stop) throw new HttpException({ code: 'AI_RATE_LIMIT', message: PHOTO_RATE_MESSAGE, retryAt: stop.retryAt }, HttpStatus.TOO_MANY_REQUESTS);
       await this.checkPhotoRate(userId, settings.photosPerHour);
     }
@@ -1030,7 +1086,7 @@ export class AiCoreService implements OnModuleInit {
         { $group: { _id: '$model', guesses: { $sum: '$guesses' }, itemsShown: { $sum: '$itemsShown' }, itemsRemoved: { $sum: '$itemsRemoved' }, amountsChanged: { $sum: '$amountsChanged' } } },
       ]),
       // LP-336: days that reached the hidden daily stop, the last 30 days.
-      this.dayCounts.find({ day: { $gte: since }, photos: { $gte: settings.photosHiddenPerDay } }).select('userId day photos').sort({ day: -1 }).limit(200).lean(),
+      this.dayCounts.find({ day: { $gte: since }, photos: { $gte: Math.min(...AI_TIERS.map((tier) => settings.tiers[tier].photosHiddenPerDay)) } }).select('userId day photos').sort({ day: -1 }).limit(500).lean(),
     ]);
     const tierOfUser = new Map(entitlements.map((row) => [row.userId, effectiveTier(row, today)]));
     const countIn = (tier: AiTier) => (tier === 'free' ? people - [...tierOfUser.values()].filter((value) => value !== 'free').length : [...tierOfUser.values()].filter((value) => value === tier).length);
@@ -1052,6 +1108,10 @@ export class AiCoreService implements OnModuleInit {
         worst5CostMicros: costs.length ? costs[Math.min(costs.length - 1, Math.floor(costs.length * 0.05))] : 0,
       };
     });
+    // Each flagged day is measured against the stop of the tier the account had that month.
+    const heavyMonths = heavyDays.length ? await this.usage.find({ $or: heavyDays.map((row) => ({ userId: row.userId, month: monthOf(row.day) })) }).select('userId month tier').lean() : [];
+    const tierOnDay = (row: { userId: string; day: string }): AiTier =>
+      heavyMonths.find((each) => each.userId === row.userId && each.month === monthOf(row.day))?.tier ?? tierOfUser.get(row.userId) ?? 'free';
     const named = [...new Set([...usage.map((row) => row.userId), ...heavyDays.map((row) => row.userId)])].filter((id) => isValidObjectId(id));
     const names = new Map((await this.users.find({ _id: { $in: named } }).select('name').lean()).map((user) => [String(user._id), user.name]));
     const flagged = usage
@@ -1073,10 +1133,10 @@ export class AiCoreService implements OnModuleInit {
       providers: spend,
       quality: quality.map(({ _id, ...rest }) => ({ model: _id, ...rest })).sort((a, b) => b.guesses - a.guesses),
       people: flagged,
-      photoStopPerDay: settings.photosHiddenPerDay,
-      photoFlags: flaggedPhotoDays(heavyDays, since, settings.photosHiddenPerDay)
+      photoStopPerDay: Object.fromEntries(AI_TIERS.map((tier) => [tier, settings.tiers[tier].photosHiddenPerDay])) as Record<AiTier, number>,
+      photoFlags: flaggedPhotoDays(heavyDays, since, (row) => settings.tiers[tierOnDay(row)].photosHiddenPerDay)
         .slice(0, 50)
-        .map((row) => ({ userId: row.userId, name: names.get(row.userId) ?? 'Unknown', day: row.day, photos: row.photos })),
+        .map((row) => ({ userId: row.userId, name: names.get(row.userId) ?? 'Unknown', tier: tierOnDay(row), day: row.day, photos: row.photos })),
     };
   }
 }

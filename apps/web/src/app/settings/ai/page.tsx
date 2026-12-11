@@ -13,7 +13,6 @@ import {
   type AiTier,
   type AiTierSettings,
   type PortalState,
-  PHOTOS_HIDDEN_PER_DAY_DEFAULT,
   PHOTOS_PER_HOUR_DEFAULT,
   PLUS_PRICE_DEFAULT,
 } from '@life-portal/shared-types';
@@ -39,7 +38,6 @@ const editable = (view: AiSettings): AiSettings => ({
   providers: view.providers,
   trialDays: view.trialDays,
   photosPerHour: view.photosPerHour,
-  photosHiddenPerDay: view.photosHiddenPerDay,
   plusPriceCents: view.plusPriceCents,
   plusYearPriceCents: view.plusYearPriceCents,
   creditMicros: view.creditMicros,
@@ -136,6 +134,7 @@ function Settings() {
           {model('chatFallbackModel', 'Assistant coach model', 'When picked, and once credits are gone (from its reserve).')}
           {allowance('photosPerMonth', 'Photos a month', 'Empty: no limit (the hourly guard and the budget still apply).')}
           {allowance('photosPerDay', 'Photos a day', 'Empty: no limit. 0: none.')}
+          {number('photosHiddenPerDay', 'Photos a day (hidden stop)', 'Then photos wait until tomorrow with “Too many photos in a short time”. Never shown. Accounts that reach it are listed on AI economics.')}
           {number('followUpsPerDay', 'Free follow-ups a day', 'After answering questions; never counted as photos.')}
           {number('chatMessagesPerDay', 'Chat messages a day')}
           {number('creditsPerMonth', 'Coach credits a month', `Reset on the 1st. Worth ${dollars(current.creditsPerMonth * draft.creditMicros)} of AI at the credit value below. 0: no head coach.`)}
@@ -198,9 +197,6 @@ function Settings() {
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Photos an hour (hidden guard)" hint={`Every tier, any rolling hour. Never shown to people; they see “Too many photos in a short time”. Default ${PHOTOS_PER_HOUR_DEFAULT}.`}>
             <Input inputMode="numeric" value={String(draft.photosPerHour)} onChange={(event) => setDraft({ ...draft, photosPerHour: Math.max(1, Math.round(Number(event.target.value) || 1)) })} />
-          </Field>
-          <Field label="Photos a day (hidden stop)" hint={`Every tier, the person's day; then photos wait until tomorrow with the same message. Never shown. Accounts that reach it are listed on AI economics. Default ${PHOTOS_HIDDEN_PER_DAY_DEFAULT}.`}>
-            <Input inputMode="numeric" value={String(draft.photosHiddenPerDay)} onChange={(event) => setDraft({ ...draft, photosHiddenPerDay: Math.max(1, Math.round(Number(event.target.value) || 1)) })} />
           </Field>
           <Field label="Trial days">
             <Input inputMode="numeric" value={String(draft.trialDays)} onChange={(event) => setDraft({ ...draft, trialDays: Math.max(1, Math.round(Number(event.target.value) || 1)) })} />

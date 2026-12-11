@@ -8,24 +8,39 @@ describe('AI settings: photo allowances with no limit (LP-336)', () => {
     expect(settings.tiers.trial).toMatchObject({ photosPerMonth: null, photosPerDay: null });
     expect(settings.tiers.free).toMatchObject({ photosPerMonth: 3, photosPerDay: 3 });
     expect(settings.photosPerHour).toBe(10);
-    expect(settings.photosHiddenPerDay).toBe(100);
+    expect(settings.tiers.plus.photosHiddenPerDay).toBe(100);
   });
 
-  it('gives Plus and the trial an assistant reserve of 300 credits, Free 20', () => {
+  it('gives the free week a quarter of Plus’s month, half its daily stop, and Plus’s daily and hourly rates', () => {
+    const { tiers, photosPerHour } = defaultAiSettings();
+    expect(tiers.trial).toMatchObject({ creditsPerMonth: 100, assistantReserveCredits: 75, budgetMicros: 250_000, photosHiddenPerDay: 50 });
+    expect(tiers.plus).toMatchObject({ creditsPerMonth: 400, assistantReserveCredits: 300, budgetMicros: 1_000_000, photosHiddenPerDay: 100 });
+    expect(tiers.trial).toMatchObject({ chatMessagesPerDay: tiers.plus.chatMessagesPerDay, followUpsPerDay: tiers.plus.followUpsPerDay, photosPerMonth: null, photosPerDay: null });
+    // Free's stop never matters: it is capped at 3 photos a day.
+    expect(tiers.free.photosHiddenPerDay).toBeGreaterThan(tiers.free.photosPerDay ?? 0);
+    expect(photosPerHour).toBe(10);
+  });
+
+  it('gives Plus an assistant reserve of 300 credits, the free week 75, Free 20', () => {
     const settings = defaultAiSettings();
     expect(settings.tiers.plus.assistantReserveCredits).toBe(300);
-    expect(settings.tiers.trial.assistantReserveCredits).toBe(300);
+    expect(settings.tiers.trial.assistantReserveCredits).toBe(75);
     expect(settings.tiers.free.assistantReserveCredits).toBe(20);
   });
 
-  it('checks the hidden daily stop from 1 to 10,000, defaulting an older page to 100', () => {
-    const input = defaultAiSettings();
-    expect(checkAiSettings({ ...input, photosHiddenPerDay: 10_000 }).photosHiddenPerDay).toBe(10_000);
-    expect(() => checkAiSettings({ ...input, photosHiddenPerDay: 0 })).toThrow('photosHiddenPerDay');
-    expect(() => checkAiSettings({ ...input, photosHiddenPerDay: 10_001 })).toThrow('photosHiddenPerDay');
-    const { photosHiddenPerDay: _omitted, ...older } = input;
-    expect(checkAiSettings(older as typeof input).photosHiddenPerDay).toBe(100);
-    expect(describeChange(input, { ...input, photosHiddenPerDay: 80 })).toContain('photosHiddenPerDay: 100 → 80');
+  it('checks each tier’s hidden daily stop from 1 to 10,000; an older page gets its global value or the default', () => {
+    const withStop = (stop: number | undefined) => {
+      const input = defaultAiSettings();
+      (input.tiers.trial as { photosHiddenPerDay?: number }).photosHiddenPerDay = stop;
+      return input;
+    };
+    expect(checkAiSettings(withStop(10_000)).tiers.trial.photosHiddenPerDay).toBe(10_000);
+    expect(() => checkAiSettings(withStop(0))).toThrow('trial.photosHiddenPerDay');
+    expect(() => checkAiSettings(withStop(10_001))).toThrow('trial.photosHiddenPerDay');
+    expect(checkAiSettings(withStop(undefined)).tiers.trial.photosHiddenPerDay).toBe(50);
+    expect(checkAiSettings({ ...withStop(undefined), photosHiddenPerDay: 80 } as never).tiers.trial.photosHiddenPerDay).toBe(80);
+    const before = defaultAiSettings();
+    expect(describeChange(before, withStop(40))).toContain('trial.photosHiddenPerDay: 50 → 40');
   });
 
   it('accepts null as no limit and keeps 0 as none; anything else must be a whole number', () => {

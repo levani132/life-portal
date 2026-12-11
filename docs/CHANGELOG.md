@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: The free week is a quarter of Plus's month
+
+- The free week's coach credits are 100 (were 150), its assistant coach reserve 75 and its photos
+  on the strongest reader up to a quarter of Plus's monthly budget; very heavy photo use pauses for
+  the day sooner than on Plus. Daily and hourly amounts are Plus's (LP-336).
+- Developer: "Photos a day (hidden stop)" is now set per tier in Menu → AI settings (Plus 100,
+  free week 50); AI economics shows each flagged account's tier (LP-336).
+
 ## 2026-12-11: A daily stop on photos, and a bigger assistant coach reserve
 
 - An unusually large number of meal photos in one day (100 by default) pauses photos until the

@@ -155,9 +155,11 @@ export function photoDayStop(photosToday: number, perDay: number, today: string)
 }
 
 /**
- * LP-336: days on which an account reached the daily stop (`threshold` photos read or more), on
- * or after `since`, newest first (the developer's abuse list).
+ * LP-336: days on which an account reached the daily stop (`threshold` photos read or more; per
+ * row when the stop depends on the account's tier), on or after `since`, newest first (the
+ * developer's abuse list).
  */
-export function flaggedPhotoDays<T extends { day: string; photos: number }>(rows: T[], since: string, threshold: number): T[] {
-  return rows.filter((row) => row.day >= since && row.photos >= threshold).sort((a, b) => (a.day === b.day ? b.photos - a.photos : a.day < b.day ? 1 : -1));
+export function flaggedPhotoDays<T extends { day: string; photos: number }>(rows: T[], since: string, threshold: number | ((row: T) => number)): T[] {
+  const stopOf = typeof threshold === 'number' ? () => threshold : threshold;
+  return rows.filter((row) => row.day >= since && row.photos >= stopOf(row)).sort((a, b) => (a.day === b.day ? b.photos - a.photos : a.day < b.day ? 1 : -1));
 }

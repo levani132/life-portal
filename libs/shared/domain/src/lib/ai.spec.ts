@@ -135,6 +135,12 @@ describe('Meal photos with no allowance, a hidden hourly limit and a daily flag 
     expect(flaggedPhotoDays(rows, '2026-11-11', 100).map((row) => row.userId)).toEqual(['e', 'b', 'd']);
     // Measured against the setting, whatever it is.
     expect(flaggedPhotoDays(rows, '2026-11-11', 120).map((row) => row.userId)).toEqual(['d']);
+    // Per row, when the stop depends on the account's tier (the trial's is 50).
+    const tiered = [
+      { userId: 't', tier: 'trial', day: '2026-12-10', photos: 50 },
+      { userId: 'p', tier: 'plus', day: '2026-12-10', photos: 60 },
+    ];
+    expect(flaggedPhotoDays(tiered, '2026-11-11', (row) => (row.tier === 'trial' ? 50 : 100)).map((row) => row.userId)).toEqual(['t']);
   });
 
   it('stops photos for the day at the hidden stop: the 100th is read, the 101st waits for tomorrow', () => {

@@ -64,6 +64,13 @@ export interface AiTierSettings {
   webSearchesPerMessage: number;
   /** Spec 058: the most database lookups (tool calls) the coach may make for one answer. */
   lookupsPerAnswer: number;
+  /**
+   * LP-336 follow-up: the hidden daily stop. Past this many photos read on the person's day, photos
+   * pause until their next day, with the same neutral message as the hourly guard. Never shown,
+   * never on the usage page. Accounts that reach it are listed for the developer. Per tier since
+   * the trial's is lower (absent in settings saved before: the old global value, else the default).
+   */
+  photosHiddenPerDay: number;
   /** The month's photo budget in millionths of a dollar: past it, the photo fallback model (the chat runs on credits). */
   budgetMicros: number;
   features: { mealGuess: boolean; questions: boolean; chat: boolean; labels: boolean };
@@ -79,12 +86,6 @@ export interface AiSettings {
    * against abuse, never an allowance: no screen shows it, counts it down or names the number.
    */
   photosPerHour: number;
-  /**
-   * LP-336 follow-up: the hidden daily stop. Past this many photos read on the person's day, photos
-   * pause until their next day, with the same neutral message as the hourly guard. Every tier;
-   * never shown, never on the usage page. Accounts that reach it are listed for the developer.
-   */
-  photosHiddenPerDay: number;
   /** Plus's monthly price in cents, shown to buyers and used by the economics page (the provider holds the price charged: keep them equal). */
   plusPriceCents: { usd: number; eur: number };
   /** Plus's yearly price in cents, shown to buyers (LP-91). Absent in settings saved before it existed. */
@@ -181,15 +182,17 @@ export interface AiEconomics {
    * LP-336: accounts that reached the hidden daily stop (`photoStopPerDay` photos read on one day)
    * in the last 30 days, newest first, for a look.
    */
-  photoFlags: { userId: string; name: string; day: string; photos: number }[];
-  /** The hidden daily stop the list is measured against (the settings' `photosHiddenPerDay`). */
-  photoStopPerDay: number;
+  photoFlags: { userId: string; name: string; tier: AiTier; day: string; photos: number }[];
+  /** The hidden daily stop each tier's accounts are measured against (`photosHiddenPerDay`). */
+  photoStopPerDay: Record<AiTier, number>;
 }
 
 /** LP-336: the hidden rate limit's default: photos in any rolling hour, per account. */
 export const PHOTOS_PER_HOUR_DEFAULT = 10;
-/** LP-336: the hidden daily stop's default: photos read on one of the person's days. */
+/** LP-336: the hidden daily stop's default (Plus and Free): photos read on one of the person's days. */
 export const PHOTOS_HIDDEN_PER_DAY_DEFAULT = 100;
+/** LP-336: the trial's hidden daily stop: half of Plus's, against trial farming. */
+export const PHOTOS_HIDDEN_PER_DAY_TRIAL = 50;
 /** LP-336: what a person sees at the hidden rate limit. Never a number. */
 export const PHOTO_RATE_MESSAGE = 'Too many photos in a short time. Try again in a few minutes.';
 
