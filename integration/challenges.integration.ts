@@ -19,6 +19,19 @@ async function befriend(a: Account, b: Account) {
   await api.call(a, 'PUT', `/social/connections/${b.id}`, { action: 'request' });
   await api.call(b, 'PUT', `/social/connections/${a.id}`, { action: 'accept' });
 }
+/**
+ * The view as text for "no private figure leaks" checks, without ids, usernames, photo links and
+ * timestamps: those carry random hex or a time's milliseconds and can contain any digits
+ * ("…2112408…" holds 1240), which failed the check at random (LP-346). Keys and every other value
+ * stay in.
+ */
+function leakText(view: unknown): string {
+  return JSON.stringify(view, (key, value: unknown) => {
+    if (key === 'username' || key === 'avatarUrl') return undefined;
+    if (typeof value === 'string' && (/^[0-9a-f]{24}$/i.test(value) || /^\d{4}-\d{2}-\d{2}T/.test(value))) return undefined;
+    return value;
+  });
+}
 async function food(who: Account) {
   return (await api.call<{ id: string }>(who, 'POST', '/nutrition/foods', { name: 'Shake', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 400, proteinMg: 40_000, fatMg: 5_000, carbMg: 40_000 })).body.id;
 }
@@ -89,7 +102,7 @@ it('scores protein against each person’s own target', async () => {
     [ana.id, 1, 'hit'],
     [beka.id, 0, 'open'],
   ]);
-  expect(JSON.stringify(view)).not.toMatch(/120|proteinG|target/);
+  expect(leakText(view)).not.toMatch(/120|proteinG|target/);
 });
 
 it('duels two friends in their direct chat', async () => {
@@ -127,7 +140,7 @@ it('runs a calorie deficit with the creator’s deficit and floor, against each 
     [ana.id, 1],
     [beka.id, 0],
   ]);
-  expect(JSON.stringify(view)).not.toMatch(/1600|1240|maintenance|eatenKcal/);
+  expect(leakText(view)).not.toMatch(/1600|1240|maintenance|eatenKcal/);
 });
 
 describe('formats and moments (spec 057, slice 3)', () => {
