@@ -15,6 +15,12 @@ import { consentApplies, marketingAllowed } from './consent';
  *   on this device (`rememberTrybeClick()`; a later click replaces an earlier one) and go with the
  *   sign-up too (`trybeSignupFields()`), so the creator is paid a Manual Bonus for what Trybe's
  *   7-day window does not credit. Withdrawing consent deletes it.
+ * - LP-341: without any consent, a sign-up made on a page whose address carries `?trybe=<code>`
+ *   sends that code and the time the page was opened (`trybeUrlClick()`), like a referral code
+ *   typed in. It is read from the address at the moment of sign-up and kept nowhere on the device:
+ *   the emailed-code step stays on the same page, and Google and Apple carry it in the API's own
+ *   round-trip state (`trybe`/`trybeAt` on their start address). The pixel and its cookies still
+ *   need consent, so such an account has a code but no visitor ID.
  */
 export const TRYBE = {
   pixelCode: process.env.NEXT_PUBLIC_TRYBE_PIXEL_CODE || 'px_2c5c33754dd2',
@@ -242,11 +248,33 @@ export function forgetTrybeClick(): void {
   }
 }
 
-/** What goes with a sign-up, only with marketing consent: the visitor ID and the last link click. */
+/**
+ * LP-341: the creator link's click in this page's own address (`?trybe=<code>`, on any page a
+ * sign-up form is on), timed when the page was opened. Needs no consent: nothing is stored.
+ */
+export function trybeUrlClick(): TrybeClickRecord | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return signedInClickFrom(window.location.search, openedAt());
+}
+
+/** LP-341: the same click as `trybe` and `trybeAt` for Google's and Apple's start address. */
+export function trybeStartParams(query: URLSearchParams): void {
+  const click = trybeUrlClick();
+  if (!click) return;
+  query.set('trybe', click.code);
+  query.set('trybeAt', click.at);
+}
+
+/**
+ * What goes with a sign-up. Always: the link click in this page's address (LP-341). With marketing
+ * consent also the visitor ID and the click kept on the device; of the two clicks, the later.
+ */
 export function trybeSignupFields(): { trybeVid?: string; trybeCode?: string; trybeClickedAt?: string } {
-  if (typeof window === 'undefined' || !marketingAllowed()) return {};
+  if (typeof window === 'undefined') return {};
+  const fromUrl = trybeUrlClick();
+  if (!marketingAllowed()) return fromUrl ? { trybeCode: fromUrl.code, trybeClickedAt: fromUrl.at } : {};
   const vid = trybeVidForSignup();
-  const click = storedClick();
+  const click = laterClick(storedClick(), fromUrl);
   return { ...(vid ? { trybeVid: vid } : {}), ...(click ? { trybeCode: click.code, trybeClickedAt: click.at } : {}) };
 }
 

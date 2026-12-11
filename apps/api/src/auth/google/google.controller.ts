@@ -37,7 +37,8 @@ export class GoogleController {
   ): Promise<void> {
     const target = await this.google.start(
       // LP-139: `app=1` from the native app sends the result back to the app, not the website.
-      { binding: query['binding'], intent: query['intent'], ticket: query['ticket'], returnTo: query['returnTo'], app: query['app'] },
+      // LP-341: `trybe` and `trybeAt`, the creator link's code on the starting page, ride along.
+      { binding: query['binding'], intent: query['intent'], ticket: query['ticket'], returnTo: query['returnTo'], app: query['app'], trybe: query['trybe'], trybeAt: query['trybeAt'] },
       { ip },
     );
     redirect(res, target);

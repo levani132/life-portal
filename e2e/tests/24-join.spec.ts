@@ -61,3 +61,33 @@ test('signs up first, keeps the creator’s visitor ID, then offers the app', as
   const user = await (await db()).collection('users').findOne({ email });
   expect(user?.['attribution']).toMatchObject({ trybeVid: vid });
 });
+
+test('LP-341: without cookie consent, keeps the link’s code with the account and nothing on the device', async ({ page }) => {
+  let pixelLoads = 0;
+  await page.route('https://track.lifeportal.one/pixel.js', (route) => {
+    pixelLoads += 1;
+    return route.fulfill({ contentType: 'application/javascript', body: '' });
+  });
+  await page.goto('/join?trybe=creator456');
+  await expect(page.getByRole('heading', { name: 'Create your free account' })).toBeVisible();
+  await page.getByRole('region', { name: 'Cookie choice' }).getByRole('button', { name: 'Only necessary' }).click();
+
+  const email = `join-${randomUUID().slice(0, 8)}@e2e.test`;
+  await page.getByRole('checkbox').nth(0).check();
+  await page.getByRole('checkbox').nth(1).check();
+  await page.getByLabel('Name').fill('Noor');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(`pw-${randomUUID()}`);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Code').fill(await signupCode(email));
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('link', { name: 'Continue on the web' })).toBeVisible();
+
+  expect(pixelLoads).toBe(0);
+  const stored = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('lp.trybe')));
+  expect(stored).toEqual([]);
+  expect((await page.context().cookies()).filter((cookie) => cookie.name.startsWith('ugc_vid'))).toEqual([]);
+  const user = await (await db()).collection('users').findOne({ email });
+  expect(user?.['attribution']).toMatchObject({ trybeCode: 'creator456' });
+  expect(user?.['attribution']?.['trybeVid']).toBeUndefined();
+});

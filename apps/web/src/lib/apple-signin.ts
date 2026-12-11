@@ -4,6 +4,7 @@ import { API_URL, request } from './api';
 import { nativePlatform } from './native';
 import { inAppReturnPath, LpAuth, openAuthSession } from './native-auth';
 import { newBinding } from './google-signin';
+import { trybeStartParams } from './trybe';
 
 /**
  * Sign in with Apple (LP-139). Everything after Apple is Google's path (issue #28): a one-time
@@ -30,6 +31,8 @@ export async function startApple(options: { returnTo?: string } = {}): Promise<v
   }
   const query = new URLSearchParams({ binding });
   if (options.returnTo) query.set('returnTo', options.returnTo);
+  // LP-341: a new account keeps the creator link's code in this page's address, without consent.
+  trybeStartParams(query);
   if (platform === 'android') {
     query.set('app', '1');
     window.location.assign(inAppReturnPath(await openAuthSession(`${API_URL}/auth/apple/start?${query}`)));

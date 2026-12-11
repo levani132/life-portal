@@ -1,6 +1,9 @@
 import {
   addLaterClick,
   backoffMs,
+  BONUS_PAYMENT_ID_PATTERN,
+  codePaymentDecision,
+  codePaymentId,
   cleanLaterClick,
   spanCovers,
   TRYBE_LATER_CLICKS_MAX,
@@ -206,5 +209,30 @@ describe('later clicks (LP-333)', () => {
     expect(spans).toHaveLength(TRYBE_LATER_CLICKS_MAX);
     expect(spans[0].code).toBe('Code0000');
     expect(spans.some((span) => span.code === 'Code0025')).toBe(false);
+  });
+});
+
+describe('payments kept for accounts with a code but no visitor ID (LP-341)', () => {
+  const fact = { provider: 'paddle' as const, orderId: 'txn_1', amountCents: 1199, currency: 'USD', orderTime: '2026-10-01T10:00:00.000Z', sandbox: false, plus: true };
+
+  it('keeps a real Plus payment without a visitor ID, inside 12 months of the first', () => {
+    expect(codePaymentDecision(fact, undefined)).toEqual({ send: true });
+    expect(orderDecision(fact, undefined, undefined)).toEqual({ send: false, why: 'no-vid' });
+    expect(codePaymentDecision({ ...fact, sandbox: true }, undefined)).toEqual({ send: false, why: 'sandbox' });
+    expect(codePaymentDecision({ ...fact, plus: false }, undefined)).toEqual({ send: false, why: 'not-plus' });
+    expect(codePaymentDecision({ ...fact, amountCents: 0 }, undefined)).toEqual({ send: false, why: 'nothing-paid' });
+    expect(codePaymentDecision({ ...fact, orderTime: '2027-10-01T10:00:00.000Z' }, '2026-10-01T10:00:00.000Z')).toEqual({ send: false, why: 'window-closed' });
+  });
+
+  it('names a payment by a stable id that is never a trybe_orders row id', () => {
+    const id = codePaymentId('paddle', 'txn_1');
+    expect(id).toBe(codePaymentId('paddle', 'txn_1'));
+    expect(id).toMatch(/^nv_[a-f0-9]{32}$/);
+    expect(id).not.toBe(codePaymentId('apple', 'txn_1'));
+    expect(id).not.toBe(codePaymentId('paddle', 'txn_1', 'adj_1'));
+    expect(id).not.toContain('txn_1');
+    expect(BONUS_PAYMENT_ID_PATTERN.test(id)).toBe(true);
+    expect(BONUS_PAYMENT_ID_PATTERN.test('65f0c0ffee0000000000abcd')).toBe(true);
+    expect(BONUS_PAYMENT_ID_PATTERN.test('txn_1')).toBe(false);
   });
 });

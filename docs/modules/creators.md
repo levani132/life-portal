@@ -77,10 +77,20 @@ Menu → Creators → **Bonuses to send** (`apps/web/src/app/settings/creators/b
 only. Code: `apps/api/src/creators/creator-bonuses.ts` (service, schemas, routes) and
 `creator-bonus-rules.ts` (pure, tested; "now" is an argument).
 
-**The click.** A visitor on `/join?trybe=<code>` who accepts the marketing cookie keeps the code and
-the time the page was opened on the device (`lp.trybe.click`, the later click wins); it goes with the
-sign-up and the account keeps `users.attribution.trybeCode` and `clickedAt` (see
-`docs/modules/account.md`: checked, never refused, at creation only, never in a response).
+**The click.** A sign-up made on a page whose address has `?trybe=<code>` (`/join`, or any page with
+`SignupForm`: `/register`, `/creators`) sends the code and the time the page was opened
+(`trybeUrlClick()`, `performance.timeOrigin`) **with or without marketing consent** (LP-341): it is
+read from the address at that moment and stored nowhere on the device. The emailed-code step stays
+on the same page (and the `signup_codes` row keeps the code from the first request); Google and
+Apple carry it in their own server-side round-trip state (`trybe` / `trybeAt` on
+`/auth/google/start` and `/auth/apple/start`, kept on the `oauth_flows` start and result rows,
+`flowClick()` / `signupFlowClick()` in `google-rules.ts`; not on the iPhone app's native Apple
+sheet, whose pages never carry a creator link). With consent, `/join` also keeps the code on the
+device (`lp.trybe.click`), so a sign-up after leaving the page still counts; of the address's click
+and the stored one, the later wins. The account keeps `users.attribution.trybeCode` and `clickedAt`
+(see `docs/modules/account.md`: checked by `cleanTrybeClick()`, never refused, at creation only,
+never in a response). Without consent there is no visitor ID (the pixel needs consent), so Trybe
+hears nothing of that account's payments: see "Accounts with a code and no visitor ID" below.
 
 **Code → creator.** `TrybeBrandClient.codeCreators()` pages through List submissions
 (`GET /submissions?limit=100&after=<cursor>`, at most 20 pages, `has_more` / `next_cursor` like
@@ -91,9 +101,11 @@ nothing is owed for them. **The path and paging are assumed from the docs** (the
 reach Trybe): verify them against Trybe's "Endpoints: List submissions" page.
 
 **The formula** (`bonusLines`), over every `trybe_orders` row (orders and refunds, any send status)
-of accounts with a code (`TrybeService.bonusFacts()`, the billing module's exported read):
+and every `code_payments` row (LP-341) of accounts with a code (`TrybeService.bonusFacts()`, the
+billing module's exported read):
 
-- An order paid within 7 × 24 h after `clickedAt` (inclusive) is **credited by Trybe**: counted, never owed.
+- An order paid within 7 × 24 h after `clickedAt` (inclusive) is **credited by Trybe**: counted, never
+  owed. Never for a `code_payments` order (`notReported`): Trybe was not sent it.
 - An order at or after `windowEnd(first payment)` (12 months) is not owed, like reporting.
 - An order covered by a sent bonus is never listed again.
 - Otherwise it is owed `round((amount − refunds so far) × rateBp / 10000)` in its own currency; 0 is
@@ -105,6 +117,20 @@ of accounts with a code (`TrybeService.bonusFacts()`, the billing module's expor
   so the amount never goes below zero; the rest is `carryCents` for a later list.
 - A line: `grossCents` (settled commission), `deductedCents`, `amountCents` (to send), `carryCents`,
   `waiting`. One line per creator and currency; nothing is converted.
+
+**Accounts with a code and no visitor ID (LP-341).** Most visitors never accept the marketing
+cookie, so their account has `trybeCode` but no `trybeVid`. `orderDecision` sends Trybe nothing for
+it (an order needs the visitor ID), so Trybe credits none of its payments, and the creator is paid
+**all** of them by Manual Bonus: the first week's too, any later click or not, inside the same 12
+months from the first payment, at the commission rate, settled 14 days, refunds as above, per
+currency. Billing keeps those payments for this in `code_payments` (`TrybeService.queueOrder` /
+`queueRefund` decide with `codePaymentDecision()`: a real Plus payment, not the sandbox or a top-up,
+in the 12 months; never sent anywhere). Each row's bonus id is `codePaymentId(provider, orderId,
+refundId)`: `nv_` and 32 hex characters of a SHA-256, stable for the same charge, never a Mongo id
+(so it cannot collide with a `trybe_orders` row id) and naming no provider id; `paymentIds` accepts
+both (`BONUS_PAYMENT_ID_PATTERN`). The cross-check expects no Trybe credit for these
+(`expectedCredits()` skips `notReported`). Payments made before LP-341 by such an account were not
+kept anywhere and are not listed.
 
 **The rate** is `creator_settings.bonusRateBp` (one row, key `main`; default
 `CREATOR_BONUS_RATE_DEFAULT_BP` = 2000, 20%), changed only by the developer.
@@ -179,10 +205,9 @@ Each creator's codes come from List submissions (`TrybeBrandClient.submissions()
 - **Sign-ups**: accounts with `attribution.trybeCode` = the code, pages left out
   (`TrybeService.codeAccounts()`, billing's exported read; ids never leave the API).
 - **Trials**: of those, the ones with `entitlements.trialStartedOn` (`AiCoreService.trialStartedAmong()`).
-- **Paying**: of those, the ones with at least one reported Plus payment (`trybe_orders`) not refunded
-  in full. `trybe_orders` holds only accounts that also came with a visitor ID (Trybe's cookie, same
-  consent as the code), so an account with a code and no visitor ID counts as a sign-up and never as
-  paying; and only the first 12 months of payments, as reported.
+- **Paying**: of those, the ones with at least one Plus payment not refunded in full: reported to
+  Trybe (`trybe_orders`, accounts with a visitor ID) or, for an account with a code and no visitor
+  ID, kept in `code_payments` (LP-341); only the first 12 months of payments either way.
 - **Revenue**: those payments less their refunds, gross of tax as reported, per currency, never
   converted.
 - **Retention, month N** (2, 3): of the paying accounts whose month-N payment was due
@@ -220,7 +245,8 @@ LP-331, developer only, `@AsPerson`:
 
 - `GET /creators/admin/bonuses?today=` → `CreatorBonusList` (`rateBp`, `creators[]` with `lines[]`
   and `trybe`, `unknownCodes`, `credited`, `codesUnavailable?`, `codesPartial?`, `history` of the 20
-  latest sent). No account id in it; payments are named by their `trybe_orders` row.
+  latest sent). No account id in it; payments are named by their `trybe_orders` row id or their
+  `code_payments` id (`nv_…`, LP-341).
 - `POST /creators/admin/bonuses/sent?today=` `{ creatorId, currency, requestId, paymentIds, amountCents, acknowledgeMismatch? }`
   → `CreatorBonusSent`; 409 `LIST_CHANGED`, 409 `BONUS_HELD` (with `held`), 404 `NO_BONUS`.
 - LP-332, developer only, `@AsPerson`: `GET /creators/admin/performance?today=` → `CreatorStatsList`;

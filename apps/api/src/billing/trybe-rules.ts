@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * LP-287 (spec 062): the rules for crediting creators through Trybe, pure so they are tested on
  * their own. The service (`trybe.ts`) only reads, writes and sends what these decide.
@@ -113,15 +115,48 @@ export type OrderDecision = { send: true } | { send: false; why: 'sandbox' | 'no
  * already queued, if any; a payment earlier than it (a late webhook) starts the window itself.
  */
 export function orderDecision(fact: PaymentFact, vid: string | undefined, firstPaidAt: string | undefined): OrderDecision {
+  const kind = paymentKind(fact);
+  if (kind) return kind;
+  if (!cleanTrybeVid(vid)) return { send: false, why: 'no-vid' };
+  return inWindow(fact, firstPaidAt);
+}
+
+/** A real, paid Plus payment in a currency we can read, or why not. */
+function paymentKind(fact: PaymentFact): OrderDecision | undefined {
   if (fact.sandbox) return { send: false, why: 'sandbox' };
   if (!fact.plus) return { send: false, why: 'not-plus' };
   if (!Number.isInteger(fact.amountCents) || fact.amountCents <= 0) return { send: false, why: 'nothing-paid' };
   if (!/^[A-Z]{3}$/.test(fact.currency)) return { send: false, why: 'bad-currency' };
-  if (!cleanTrybeVid(vid)) return { send: false, why: 'no-vid' };
+  return undefined;
+}
+
+function inWindow(fact: PaymentFact, firstPaidAt: string | undefined): OrderDecision {
   const first = firstPaidAt && firstPaidAt < fact.orderTime ? firstPaidAt : fact.orderTime;
   if (fact.orderTime >= windowEnd(first)) return { send: false, why: 'window-closed' };
   return { send: true };
 }
+
+/**
+ * LP-341: whether a payment of an account that came through a creator link but has no visitor ID
+ * (marketing cookies declined) is kept for the creator's Manual Bonus (`code_payments`). The same
+ * rules as an order for Trybe, without the visitor ID: Trybe never hears of it. `send` here means
+ * "keep", never "send to Trybe".
+ */
+export function codePaymentDecision(fact: PaymentFact, firstPaidAt: string | undefined): OrderDecision {
+  return paymentKind(fact) ?? inWindow(fact, firstPaidAt);
+}
+
+/**
+ * LP-341: the id a `code_payments` payment or refund has in a Manual Bonus (`paymentIds`): stable
+ * (the same charge is always the same id), never a Mongo id, so it can never collide with a
+ * `trybe_orders` row id, and it names no provider id or account.
+ */
+export function codePaymentId(provider: string, orderId: string, refundId = ''): string {
+  return `nv_${createHash('sha256').update(`${provider}\u0000${orderId}\u0000${refundId}`).digest('hex').slice(0, 32)}`;
+}
+
+/** A payment id a bonus may cover: a `trybe_orders` row id, or a `code_payments` id (LP-341). */
+export const BONUS_PAYMENT_ID_PATTERN = /^(?:[a-f0-9]{24}|nv_[a-f0-9]{32})$/;
 
 /** What a send's answer means for the row. */
 export type SendOutcome =

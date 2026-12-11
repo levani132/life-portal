@@ -64,8 +64,8 @@ export function ConsentBanner() {
         className="fixed inset-x-0 bottom-0 z-[55] border-t border-border bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 desk:left-auto desk:bottom-4 desk:right-4 desk:max-w-md desk:rounded-xl desk:border desk:p-4"
       >
         <p className="text-sm leading-relaxed text-ink-muted">
-          We use necessary storage to run the site. With your permission we also set a marketing cookie that credits
-          the creator who sent you here.{' '}
+          We use necessary storage to run the site. With your permission we also set a marketing cookie for our
+          partner Trybe, which helps credit the creator who sent you here.{' '}
           <Link href="/privacy#cookies" className="text-accent underline underline-offset-2">
             Privacy policy
           </Link>

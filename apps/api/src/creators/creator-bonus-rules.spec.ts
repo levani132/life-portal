@@ -237,4 +237,60 @@ describe('Manual Bonus rules (LP-331)', () => {
       expect(crossCheckHold({ conversions: 0, gmv: [] }, {})).toEqual({ why: 'unavailable' });
     });
   });
+
+  describe('accounts with a link code but no visitor ID (LP-341)', () => {
+    // Trybe was never sent these payments (no visitor ID), so it credits none of them.
+    const kept = (over: Partial<BonusPaymentRow> = {}) => order({ notReported: true, ...over });
+
+    it('owes the first-week payment and every renewal', () => {
+      const firstWeek = kept({ orderTime: '2026-10-01T12:00:00.000Z', amountCents: 1199 });
+      const renewal = kept({ orderTime: '2026-11-01T12:00:00.000Z', amountCents: 1199 });
+      const result = bonusLines(input([firstWeek, renewal]));
+      expect(result.credited).toBe(0);
+      expect(result.creators[0].lines[0].payments.map((payment) => payment.id)).toEqual([firstWeek.id, renewal.id]);
+      expect(result.creators[0].lines[0].amountCents).toBe(480);
+    });
+
+    it('owes nothing for a payment within the week after a later click either', () => {
+      const paid = kept({ orderTime: '2026-11-02T10:00:00.000Z' });
+      const result = bonusLines(input([paid], { later: { u1: [{ code: 'AbCd1234', from: '2026-11-01T10:00:00.000Z', to: '2026-11-01T10:00:00.000Z' }] } }));
+      expect(result.creators[0].lines[0].payments.map((payment) => payment.id)).toEqual([paid.id]);
+    });
+
+    it('stops at 12 months from the first payment', () => {
+      const first = kept({ orderTime: '2025-10-01T12:00:00.000Z' });
+      const last = kept({ orderTime: '2026-09-30T12:00:00.000Z' });
+      const after = kept({ orderTime: '2026-10-01T12:00:00.000Z' });
+      const ids = bonusLines(input([first, last, after])).creators[0].lines[0].payments.map((payment) => payment.id);
+      expect(ids).toEqual([first.id, last.id]);
+    });
+
+    it('waits 14 days, and owes only what was kept after a refund', () => {
+      const fresh = kept({ orderTime: '2026-12-01T12:00:00.000Z' });
+      const halfBack = kept({ orderTime: '2026-10-02T12:00:00.000Z', amountCents: 1000 });
+      const back = refund(halfBack, { amountCents: 500, notReported: true });
+      const line = bonusLines(input([fresh, halfBack, back])).creators[0].lines[0];
+      expect(line.waiting).toMatchObject({ count: 1, commissionCents: 200 });
+      expect(line.payments).toEqual([expect.objectContaining({ id: halfBack.id, refundedCents: 500, commissionCents: 100 })]);
+      expect(line.foldedRefundIds).toEqual([back.id]);
+    });
+
+    it('takes a later refund of a paid payment off the next list', () => {
+      const paid = kept({ orderTime: '2026-10-02T12:00:00.000Z' });
+      const next = kept({ orderTime: '2026-11-02T12:00:00.000Z' });
+      const back = refund(paid, { orderTime: '2026-11-20T10:00:00.000Z', notReported: true });
+      const line = bonusLines(input([paid, next, back], { sent: [sentFor([paid.id])] })).creators[0].lines[0];
+      expect(line.payments.map((payment) => payment.id)).toEqual([next.id]);
+      expect(line).toMatchObject({ grossCents: 200, deductedCents: 200, amountCents: 0 });
+    });
+
+    it('expects Trybe to have credited none of them', () => {
+      const facts = { payments: [kept({ orderTime: '2026-10-02T10:00:00.000Z' }), order({ orderTime: '2026-10-03T10:00:00.000Z', amountCents: 700 })], clicks: input([]).clicks, creators: input([]).creators };
+      expect(expectedCredits(facts, ANA.id, '2026-10-01', '2026-10-31')).toEqual({ conversions: 1, gmv: [{ currency: 'USD', cents: 700 }] });
+      const onlyKept = { ...facts, payments: [facts.payments[0]] };
+      expect(expectedCredits(onlyKept, ANA.id, '2026-10-01', '2026-10-31')).toEqual({ conversions: 0, gmv: [] });
+      expect(crossCheckHold(expectedCredits(onlyKept, ANA.id, '2026-10-01', '2026-10-31'), { trybeConversions: 0, trybeGmvCents: 0 })).toBeUndefined();
+      expect(crossCheckHold(expectedCredits(onlyKept, ANA.id, '2026-10-01', '2026-10-31'), { trybeConversions: 1, trybeGmvCents: 1000 })).toEqual({ why: 'conversions', extraConversions: 1 });
+    });
+  });
 });

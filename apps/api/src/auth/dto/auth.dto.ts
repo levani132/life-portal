@@ -41,8 +41,9 @@ export class RegisterDto {
   trybeVid?: string;
 
   /**
-   * LP-331: the creator link's code (`?trybe=<code>`) and when it was clicked, sent with the visitor
-   * ID under the same consent. Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
+   * LP-331 / LP-341: the creator link's code (`?trybe=<code>`) and when it was clicked: from the
+   * page's address with or without consent, or kept on the device under marketing consent.
+   * Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
    */
   @IsOptional()
   @IsString()
@@ -74,8 +75,9 @@ export class ConfirmSignupDto {
   trybeVid?: string;
 
   /**
-   * LP-331: the creator link's code (`?trybe=<code>`) and when it was clicked, sent with the visitor
-   * ID under the same consent. Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
+   * LP-331 / LP-341: the creator link's code (`?trybe=<code>`) and when it was clicked: from the
+   * page's address with or without consent, or kept on the device under marketing consent.
+   * Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
    */
   @IsOptional()
   @IsString()
@@ -195,8 +197,9 @@ export class GoogleSignupDto {
   trybeVid?: string;
 
   /**
-   * LP-331: the creator link's code (`?trybe=<code>`) and when it was clicked, sent with the visitor
-   * ID under the same consent. Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
+   * LP-331 / LP-341: the creator link's code (`?trybe=<code>`) and when it was clicked: from the
+   * page's address with or without consent, or kept on the device under marketing consent.
+   * Checked by `cleanTrybeClick()`; a wrong one is dropped, never a refusal.
    */
   @IsOptional()
   @IsString()

@@ -149,4 +149,44 @@ describe('Trybe attribution', () => {
     expect((await api.call(fay, 'POST', '/account/delete', { password: fay.password })).status).toBe(200);
     expect(await api.db.collection('trybe_orders').countDocuments({ userId: fay.id })).toBe(0);
   });
+
+  it('LP-341: keeps a link code sent without consent, keeps its payments for the creator and sends Trybe nothing', async () => {
+    // A sign-up from /join?trybe=… with marketing cookies declined: a code and a time, no visitor ID.
+    const email = `gus-${randomUUID().slice(0, 8)}@int.test`;
+    const password = `pw-${randomUUID()}`;
+    const from = { 'X-Forwarded-For': `10.${randomBytes(3).join('.')}` };
+    const clickedAt = new Date(Date.now() - 60_000).toISOString();
+    expect((await api.signUp({ email, password, name: 'Gus', trybeCode: 'GusVid01', trybeClickedAt: clickedAt } as never, from)).status).toBeLessThan(300);
+    const user = await api.db.collection('users').findOne({ email });
+    expect(user?.['attribution']).toEqual({ at: expect.any(Date), trybeCode: 'GusVid01', clickedAt: new Date(clickedAt) });
+    const gus = { id: String(user!._id), email, password, ...(await api.call<{ accessToken: string; refreshToken: string }>(null, 'POST', '/auth/login', { email, password }, from)).body };
+    expect(JSON.stringify((await api.call(gus, 'GET', '/auth/me')).body)).not.toContain('GusVid01');
+
+    subscription = { ...subscription, id: 'sub_gus', customer_id: 'ctm_gus', custom_data: { userId: gus.id, sig: accountTag(api.app.get(CONFIG).jwtSecret, gus.id) } };
+    const paid = { id: 'txn_gus_1', status: 'completed', subscription_id: 'sub_gus', currency_code: 'EUR', billed_at: '2026-12-10T10:00:00Z', details: { totals: { total: '1199', grand_total: '1199' } } };
+    expect((await paddleHook({ event_type: 'transaction.paid', data: { ...paid, status: 'paid' } })).status).toBe(200);
+    expect((await paddleHook({ event_type: 'transaction.completed', data: paid })).status).toBe(200);
+    await paddleHook({ event_type: 'adjustment.created', data: { id: 'adj_gus_1', action: 'refund', status: 'approved', transaction_id: 'txn_gus_1', subscription_id: 'sub_gus', currency_code: 'EUR', totals: { total: '500' } } });
+    // A store renewal, and a top-up that is never Plus.
+    const base = { app_user_id: gus.id, store: 'PLAY_STORE', environment: 'PRODUCTION', currency: 'EUR', entitlement_ids: ['plus'] };
+    await rcHook({ ...base, id: 'rc_g1', type: 'RENEWAL', transaction_id: 'GPA.1234-5678', price_in_purchased_currency: 11.99, purchased_at_ms: Date.parse('2026-12-11T10:00:00Z') });
+    await rcHook({ ...base, id: 'rc_g2', type: 'NON_RENEWING_PURCHASE', entitlement_ids: null, transaction_id: 'GPA.9999', price_in_purchased_currency: 4.99, purchased_at_ms: Date.now() });
+
+    expect(await api.db.collection('trybe_orders').countDocuments({ userId: gus.id })).toBe(0);
+    const kept = await api.db.collection('code_payments').find({ userId: gus.id }).sort({ kind: 1, orderTime: 1 }).toArray();
+    expect(kept.map((row) => [row['kind'], row['provider'], row['orderId'], row['amountCents'], row['currency']])).toEqual([
+      ['order', 'paddle', 'txn_gus_1', 1199, 'EUR'],
+      ['order', 'google', 'GPA.1234-5678', 1199, 'EUR'],
+      ['refund', 'paddle', 'txn_gus_1', 500, 'EUR'],
+    ]);
+    expect(kept.every((row) => /^nv_[a-f0-9]{32}$/.test(row['paymentId']))).toBe(true);
+    sent.length = 0;
+    await drain();
+    expect(sent).toHaveLength(0);
+
+    // The stubbed Paddle cannot cancel; the subscription is over already for this test.
+    await api.db.collection('billing_customers').updateOne({ userId: gus.id }, { $set: { status: 'canceled' } });
+    expect((await api.call(gus, 'POST', '/account/delete', { password })).status).toBe(200);
+    expect(await api.db.collection('code_payments').countDocuments({ userId: gus.id })).toBe(0);
+  });
 });

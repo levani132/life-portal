@@ -31,7 +31,7 @@ export class AppleController {
   @Public()
   @Get('start')
   async start(@Query() query: Record<string, unknown>, @Ip() ip: string, @Res() res: Response): Promise<void> {
-    redirect(res, await this.apple.start({ binding: query['binding'], returnTo: query['returnTo'], app: query['app'] }, { ip }), 302);
+    redirect(res, await this.apple.start({ binding: query['binding'], returnTo: query['returnTo'], app: query['app'], trybe: query['trybe'], trybeAt: query['trybeAt'] }, { ip }), 302);
   }
 
   /** Apple's `form_post` return. Always answers with a redirect. */

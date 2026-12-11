@@ -2,6 +2,19 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: Creators are credited for sign-ups through their link without the marketing cookie
+
+- Signing up from a creator's link (lifeportal.one/join?trybe=…) keeps that link's video code and
+  when it was opened with the account whether or not the marketing cookie is accepted, including
+  after the emailed code and after signing up with Google or Apple. Nothing is stored on the device
+  and no cookie is set for it without consent (LP-341).
+- Developer: Menu → Creators → Bonuses to send owes every Plus payment (the first week too) of an
+  account that came with a code but no visitor ID, since Trybe credits none of them, and the
+  cross-check expects no Trybe credit for them; Performance counts their payments as paying and
+  revenue (LP-341).
+- The privacy policy says so (in force from 2027-01-04), and the cookie banner says the marketing
+  cookie is for our partner Trybe.
+
 ## 2026-12-11: The join page offers the app for your phone
 
 - After signing up on /join, an iPhone or iPad shows the App Store button, an Android phone Google

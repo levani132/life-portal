@@ -1,6 +1,6 @@
 import { Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Post, Put } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsMongoId, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { Model } from 'mongoose';
 import {
   CREATOR_BONUS_RATE_DEFAULT_BP,
@@ -19,6 +19,7 @@ import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { TrybeService } from '../billing/trybe';
+import { BONUS_PAYMENT_ID_PATTERN } from '../billing/trybe-rules';
 import { Today } from '../common/today';
 import { bonusLines, crossCheckHold, crossCheckRange, expectedCredits, sameLine, type BonusCreatorFacts, type BonusInput, type BonusResult } from './creator-bonus-rules';
 import { TrybeBrandClient, trybeFailed } from './trybe-brand';
@@ -30,7 +31,8 @@ import { TrybeBrandClient, trybeFailed } from './trybe-brand';
  * marks it as sent, so nothing is paid twice. Paying a creator outside Trybe is not allowed.
  *
  * `creator_bonuses` records what was sent: about creators, not about a customer (no account id;
- * the payments are named by their `trybe_orders` row). Kept when an account is deleted
+ * the payments are named by their `trybe_orders` row id or, LP-341, their `code_payments` id
+ * `nv_…`, never a provider id). Kept when an account is deleted
  * (ACCOUNT_PLAN). A payment's row id is unique across bonuses, so two presses cannot both pay it.
  */
 @Schema({ collection: 'creator_bonuses', timestamps: true, versionKey: false })
@@ -49,7 +51,7 @@ export class CreatorBonusRow {
   @Prop({ required: true }) grossCents!: number;
   /** The commission rate it was worked out at (basis points). */
   @Prop({ required: true }) rateBp!: number;
-  /** The `trybe_orders` rows it covered: payments, and refunds of them made before it was sent. */
+  /** The rows it covered (`trybe_orders` ids, `code_payments` ids): payments, and refunds of them made before it was sent. */
   @Prop({ type: [String], required: true }) paymentIds!: string[];
   /** How many of `paymentIds` are payments (the rest are refunds folded into them). */
   @Prop({ required: true }) paymentCount!: number;
@@ -77,7 +79,8 @@ export class MarkBonusDto implements CreatorBonusMarkInput {
   @IsString() @MaxLength(100) creatorId!: string;
   @Matches(/^[A-Z]{3}$/) currency!: string;
   @Matches(/^[A-Za-z0-9_-]{8,64}$/) requestId!: string;
-  @IsArray() @ArrayMaxSize(5000) @IsMongoId({ each: true }) paymentIds!: string[];
+  /** `trybe_orders` row ids, or `code_payments` ids (`nv_…`, LP-341). */
+  @IsArray() @ArrayMaxSize(5000) @Matches(BONUS_PAYMENT_ID_PATTERN, { each: true }) paymentIds!: string[];
   @IsInt() @Min(0) amountCents!: number;
   @IsOptional() @IsBoolean() acknowledgeMismatch?: boolean;
 }

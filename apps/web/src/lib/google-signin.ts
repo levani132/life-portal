@@ -3,6 +3,7 @@ import type { GoogleErrorCode } from '@life-portal/shared-types';
 import { API_URL } from './api';
 import { isNativeApp } from './native';
 import { inAppReturnPath, openAuthSession } from './native-auth';
+import { trybeStartParams } from './trybe';
 
 /**
  * Continue with Google (issue #28). The browser keeps a random binding secret and the API only
@@ -47,6 +48,8 @@ export async function googleStartUrl(options: GoogleStart = {}, storage: Storage
   if (options.returnTo) query.set('returnTo', options.returnTo);
   if (options.intent) query.set('intent', options.intent);
   if (options.ticket) query.set('ticket', options.ticket);
+  // LP-341: a new account keeps the creator link's code in this page's address, without consent.
+  else if (options.intent !== 'link') trybeStartParams(query);
   // LP-139: from the app, the API sends the result to the app's own address.
   if (app) query.set('app', '1');
   return `${API_URL}/auth/google/start?${query}`;

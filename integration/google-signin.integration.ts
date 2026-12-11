@@ -124,10 +124,14 @@ async function location(path: string): Promise<URL> {
  */
 async function roundTrip(
   person: Person,
-  options: { intent?: 'link'; ticket?: string; returnTo?: string; tamper?: Tamper; error?: string; app?: boolean } = {},
+  options: { intent?: 'link'; ticket?: string; returnTo?: string; tamper?: Tamper; error?: string; app?: boolean; trybe?: { code: string; at: string } } = {},
 ) {
   const binding = randomBytes(32).toString('base64url');
   const query = new URLSearchParams({ binding: sha(binding), returnTo: options.returnTo ?? '/training' });
+  if (options.trybe) {
+    query.set('trybe', options.trybe.code);
+    query.set('trybeAt', options.trybe.at);
+  }
   if (options.intent) query.set('intent', options.intent);
   if (options.ticket) query.set('ticket', options.ticket);
   if (options.app) query.set('app', '1');
@@ -219,6 +223,22 @@ describe('signing up and in', () => {
     // Two Google sign-ins are two ordinary sessions (#27): one ends without the other.
     expect((await api.call(me, 'POST', '/auth/logout')).status).toBe(200);
     if (again.result.kind === 'session') expect((await api.call(asAccount(again.result.session), 'GET', '/auth/me')).status).toBe(200);
+  });
+
+  it('LP-341: keeps the creator link code of the page the sign-up started on, without consent', async () => {
+    const person = googler();
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const first = await signInWithGoogle(person, { returnTo: '/join', trybe: { code: 'JoinVid1', at } });
+    expect(first.result.kind).toBe('session');
+    const user = await api.db.collection('users').findOne({ email: person.email });
+    expect(user?.['attribution']).toEqual({ at: expect.any(Date), trybeCode: 'JoinVid1', clickedAt: new Date(at) });
+    if (first.result.kind === 'session') expect(JSON.stringify((await api.call(asAccount(first.result.session), 'GET', '/auth/me')).body)).not.toContain('JoinVid1');
+    // A code that is not one is dropped, and an existing account's sign-in changes nothing.
+    const other = googler();
+    await signInWithGoogle(other, { trybe: { code: '<b>', at } });
+    expect((await api.db.collection('users').findOne({ email: other.email }))?.['attribution']).toBeUndefined();
+    await signInWithGoogle(person, { trybe: { code: 'Later001', at: new Date().toISOString() } });
+    expect((await api.db.collection('users').findOne({ email: person.email }))?.['attribution']).toMatchObject({ trybeCode: 'JoinVid1' });
   });
 
   it('cannot sign a Google-only account in with a password, and explains change-password', async () => {

@@ -98,6 +98,13 @@ export class OAuthFlow {
   @Prop({ enum: ['apple'] }) provider?: 'apple';
   /** LP-139: started from the native app, so the result goes back to it, not to the website. */
   @Prop() app?: boolean;
+  /**
+   * LP-341: the creator link's code (`?trybe=`) on the page the round trip started from, and when
+   * that page was opened, checked by `cleanTrybeClick()`. Carried from `start` to `result` so a new
+   * account made after Google or Apple keeps it, with or without marketing consent. Never shown.
+   */
+  @Prop() trybeCode?: string;
+  @Prop() trybeClickedAt?: string;
 
   @Prop({ required: true, expires: 0 })
   expiresAt!: Date;

@@ -169,6 +169,9 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   // LP-287: payments and refunds queued for Trybe (creator attribution). Deleted with the account;
   // not exported: the visitor ID is never shown to anyone (spec 062).
   trybe_orders: machinery,
+  // LP-341: Plus payments and refunds of an account that came through a creator link with no
+  // visitor ID, kept for the creator's Manual Bonus and never sent anywhere. Deleted with the account.
+  code_payments: machinery,
   verification_requests: owned,
   ai_chat_messages: owned,
   ai_memories: owned,

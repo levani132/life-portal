@@ -26,9 +26,12 @@ import { spanCovers, windowEnd, type TrybeClick, type TrybeClickSpan } from '../
  *   code of the same creator is Trybe's too, and never a bonus. Trybe cannot tell us which orders
  *   it credited, so `expectedCredits()` and `crossCheckHold()` compare what we expect it credited
  *   with its own creator performance, and hold the creator's bonus when Trybe shows more.
+ * - LP-341: a payment of an account with a link code but no visitor ID (`notReported`, from
+ *   `code_payments`) was never reported to Trybe, so Trybe credits none of them: every one is owed,
+ *   the first week's too, inside the same 12 months, and the cross-check expects no credit for it.
  */
 
-/** A `trybe_orders` row as the rules read it. */
+/** A `trybe_orders` (or, LP-341, `code_payments`) row as the rules read it. */
 export interface BonusPaymentRow {
   id: string;
   userId: string;
@@ -38,6 +41,8 @@ export interface BonusPaymentRow {
   currency: string;
   /** When it was paid or refunded (ISO 8601). */
   orderTime: string;
+  /** LP-341: never reported to Trybe (the account has no visitor ID), so Trybe credits none of it. */
+  notReported?: true;
 }
 
 /** A bonus already marked as sent. */
@@ -171,7 +176,7 @@ export function bonusLines(input: BonusInput): BonusResult {
     if (!click) continue;
     const first = firstPaid.get(order.userId) ?? order.orderTime;
     if (order.orderTime >= windowEnd(first)) continue;
-    if (creditedTo(creatorKey(click.code, input.creators), order.userId, order.orderTime, input)) {
+    if (!order.notReported && creditedTo(creatorKey(click.code, input.creators), order.userId, order.orderTime, input)) {
       credited += 1;
       continue;
     }
@@ -289,7 +294,8 @@ export function expectedCredits(
   let conversions = 0;
   const gmv = new Map<string, number>();
   for (const row of facts.payments) {
-    if (row.kind !== 'order') continue;
+    // LP-341: Trybe never heard of a payment it was not sent.
+    if (row.kind !== 'order' || row.notReported) continue;
     const day = row.orderTime.slice(0, 10);
     if (day < start || day > end) continue;
     if (!creditedTo(creatorId, row.userId, row.orderTime, facts)) continue;

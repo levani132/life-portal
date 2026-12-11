@@ -4539,3 +4539,30 @@ global value it replaces existed for a few hours; a stored or sent global value 
 have none. Production moves once (`lp336-trial-quarter`), each field only where it still holds a
 previous default, with the same never-override-a-later-save rule as the other LP-336 changes.
 
+## 2026-12-11: The creator link's code is kept without cookie consent; such sign-ups are paid in full by bonus (LP-341)
+
+Until now a creator was credited only if the visitor accepted the marketing cookie before signing
+up: the code was kept on the device under consent and Trybe's pixel needs consent for its visitor
+ID. Most people dismiss or decline the banner, so creators lost most of the sign-ups they brought.
+
+- **The code travels in the link, not on the device.** A `?trybe=<code>` in the address of the page
+  a sign-up is made on is sent with it whatever the cookie choice, like a referral code typed into
+  the form. Nothing is written to the device for it without consent: the emailed-code step is the
+  same page (and the server's `signup_codes` row already holds it), and Google and Apple carry it in
+  the API's own round-trip state (`oauth_flows`), next to `returnTo`. ePrivacy consent is about
+  storing or reading information on the device; reading our own page's address and sending it with
+  a form the person submits is neither. The legal basis for keeping it with the account is
+  legitimate interest (paying the creator whose link the person chose to use), and the privacy
+  policy says so. The pixel and its cookies still load only through `onMarketingConsent()`.
+- **No visitor ID means Trybe credits nothing,** because an order is reported only with one. So for
+  an account with a code and no visitor ID every Plus payment in the 12 months, the first week's
+  included, is owed by Manual Bonus, and the cross-check expects zero Trybe credit for it. There was
+  no record of payments in billing other than the Trybe queue, so billing now keeps these payments
+  in `code_payments` (its own collection, read through `TrybeService`, never sent anywhere). A
+  separate collection rather than unsent `trybe_orders` rows keeps "queued for Trybe" and "Trybe
+  never heard of it" from being one flag away from each other.
+- **Stable bonus ids:** `nv_` + 32 hex of a SHA-256 of provider, order and refund id. Not a Mongo id,
+  so the `paymentIds` unique index can never confuse it with a `trybe_orders` row; stable across
+  retried webhooks; and it does not put a provider's transaction id into the bonus record.
+- **Not covered:** payments such accounts made before this change (nothing kept them), and a
+  sign-up in the iPhone app's native Apple sheet (no page there carries a creator link).

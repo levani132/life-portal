@@ -255,6 +255,19 @@ once the key is set.
 `status` (`pending`/`sent`/`rejected`/`failed`), `attempts`, `nextAt` (ISO), `lastStatus`. Owned
 machinery: deleted with the account, not exported.
 
+**Accounts with a link code and no visitor ID (LP-341).** A sign-up from a creator link keeps the
+link's code (`users.attribution.trybeCode`) whatever the cookie choice, but the visitor ID only with
+consent. Trybe hears nothing of such an account's payments, so `queueOrder` / `queueRefund` keep them
+for the creator's Manual Bonus instead, in `code_payments`: `userId`, `kind`, `provider`, `orderId`,
+`refundId` (`''` for an order), `paymentId` (`codePaymentId()`, unique: the id a bonus records),
+`amountCents`, `currency`, `orderTime`; unique `kind + orderId + refundId`. Same rules as an order
+without the visitor ID (`codePaymentDecision`: real Plus payments, not the sandbox or top-ups, 12
+months from the first); a refund is kept only for a kept order, in its currency, at most its amount.
+Never sent anywhere, never in a response; read only by `TrybeService.bonusFacts()` and
+`codeAccounts()` (marked `notReported`). `TrybeService.order()` finds an order in either collection,
+so a RevenueCat refund of a kept payment is priced from it. Owned machinery: deleted with the account,
+not exported.
+
 **Manual Bonuses (LP-331).** Trybe credits a reported order only within 7 days of the customer's last
 click, so most of what is reported earns the creator nothing there. `TrybeService.bonusFacts()` (exported
 read) hands the same rows, with each account's link click (`users.attribution.trybeCode` /
@@ -274,6 +287,9 @@ first, the store links only after (LP-342): the App Store (`APP_STORE_URL`,
 Google Play (`PLAY_STORE_URL`, `NEXT_PUBLIC_PLAY_STORE_URL`) on Android, both on a computer; each
 only once its link is set, none in the native apps (`lib/store-buttons.ts`, decided after mount). With the same consent, `/join` also keeps the link's code and the visit's
 time on the device for sign-up (LP-331, `rememberTrybeClick()`); withdrawal deletes it with the cookies.
+Without consent the code still goes with a sign-up from the page's own address (LP-341,
+`trybeUrlClick()`), carried through Google and Apple in `oauth_flows` (`trybe` / `trybeAt` on their
+start address); no cookie or device storage.
 
 ### Setting it up (owner)
 

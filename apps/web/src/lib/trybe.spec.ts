@@ -1,5 +1,5 @@
 import { setConsent } from './consent';
-import { clearTrybe, cookieDomains, forgetHeldTrybeVid, holdTrybeVid, laterClick, loadTrybePixel, readCookie, rememberTrybeClick, signedInClickFrom, signedInClickToReport, TRYBE, trybeClickFrom, trybeLoaded, trybePixelPath, trybeSignupFields, trybeVidForSignup } from './trybe';
+import { clearTrybe, cookieDomains, forgetHeldTrybeVid, holdTrybeVid, laterClick, loadTrybePixel, readCookie, rememberTrybeClick, signedInClickFrom, signedInClickToReport, TRYBE, trybeClickFrom, trybeLoaded, trybePixelPath, trybeSignupFields, trybeStartParams, trybeUrlClick, trybeVidForSignup } from './trybe';
 
 const vid = '3f1c2a9e-7b4d-4c1e-9a2b-5d6e7f8a9b0c';
 
@@ -82,12 +82,36 @@ describe('the creator link click (LP-331)', () => {
     window.history.replaceState(null, '', '/join?trybe=AbCd1234');
     rememberTrybeClick();
     expect(localStorage.getItem('lp.trybe.click')).toBeNull();
-    expect(trybeSignupFields()).toEqual({});
     setConsent(true);
     rememberTrybeClick();
+    expect(localStorage.getItem('lp.trybe.click')).not.toBeNull();
+    window.history.replaceState(null, '', '/join');
     expect(trybeSignupFields()).toMatchObject({ trybeCode: 'AbCd1234' });
     expect(Number.isFinite(Date.parse(trybeSignupFields().trybeClickedAt ?? ''))).toBe(true);
     forgetHeldTrybeVid();
+    expect(trybeSignupFields()).toEqual({});
+  });
+
+  it('LP-341: goes with a sign-up from the address without consent, and is stored nowhere', () => {
+    window.history.replaceState(null, '', '/join?trybe=AbCd1234');
+    rememberTrybeClick();
+    const fields = trybeSignupFields();
+    expect(fields).toMatchObject({ trybeCode: 'AbCd1234' });
+    expect(fields.trybeVid).toBeUndefined();
+    expect(Number.isFinite(Date.parse(fields.trybeClickedAt ?? ''))).toBe(true);
+    expect(trybeUrlClick()).toMatchObject({ code: 'AbCd1234' });
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(document.cookie).toBe('');
+    // Google's and Apple's start address carries it for the round trip.
+    const query = new URLSearchParams();
+    trybeStartParams(query);
+    expect(query.get('trybe')).toBe('AbCd1234');
+    expect(query.get('trybeAt')).toBe(fields.trybeClickedAt);
+    // A code that does not look like one is not sent.
+    window.history.replaceState(null, '', '/join?trybe=%3Cb%3E');
+    expect(trybeSignupFields()).toEqual({});
+    window.history.replaceState(null, '', '/join');
     expect(trybeSignupFields()).toEqual({});
   });
 

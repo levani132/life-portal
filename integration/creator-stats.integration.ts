@@ -7,6 +7,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { CreatorStatsDetail, CreatorStatsList } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
+import { codePaymentId } from '../apps/api/src/billing/trybe-rules';
 import { TrybeBrandClient } from '../apps/api/src/creators/trybe-brand';
 import { startApi, type TestApi } from './harness';
 
@@ -110,4 +111,21 @@ it('counts each code from link visit to money, sums them per creator, and names 
   expect(byCode['StatVid1'].views).toBeUndefined();
   expect(byCode['StatVid2']).toMatchObject({ views: 321, funnel: { visits: 1, signups: 1, paying: 0 } });
   expect((await api.call(owner, 'GET', '/creators/admin/performance/creator_nobody')).status).toBe(404);
+});
+
+it('LP-341: counts the payments of an account with a link code but no visitor ID as paying and revenue', async () => {
+  const owner = await api.account('owner');
+  api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+  const email = `nia-${randomUUID().slice(0, 8)}@int.test`;
+  const from = { 'X-Forwarded-For': `10.${randomBytes(3).join('.')}` };
+  // Cookies declined: the code from the link, no visitor ID; Trybe never hears of the payment.
+  expect((await api.signUp({ email, password: `pw-${randomUUID()}`, name: 'Nia', trybeCode: 'StatVid2', trybeClickedAt: new Date().toISOString() } as never, from)).status).toBeLessThan(300);
+  const nia = String((await api.db.collection('users').findOne({ email }))!._id);
+  const at = new Date(Date.now() - 5 * DAY).toISOString();
+  await api.db.collection('code_payments').insertOne({ userId: nia, kind: 'order', provider: 'paddle', orderId: 'stat_nia_1', refundId: '', paymentId: codePaymentId('paddle', 'stat_nia_1'), amountCents: 999, currency: 'USD', orderTime: at });
+
+  const detail = await api.call<CreatorStatsDetail>(owner, 'GET', '/creators/admin/performance/creator_ana');
+  const vid2 = detail.body.submissions.find((item) => item.code === 'StatVid2')!;
+  expect(vid2.funnel).toMatchObject({ signups: 2, paying: 1, revenue: [{ currency: 'USD', cents: 999 }] });
+  expect(JSON.stringify(detail.body)).not.toContain(nia);
 });

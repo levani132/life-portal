@@ -92,12 +92,16 @@ characters) and drops anything else without refusing the sign-up; it is set when
 made and never later, so an existing account is never re-attributed. `select: false` and removed
 by `User.toJSON`: it is in no response and not in the export. It goes with the user row on
 deletion; `trybe_orders` (the payments waiting to be reported to Trybe) is owned machinery in
-`ACCOUNT_PLAN`, deleted and not exported. What it is used for: `docs/modules/billing.md`
+`ACCOUNT_PLAN`, deleted and not exported, and so is `code_payments` (LP-341: the Plus payments of an
+account with a link code and no visitor ID, kept for the creator's bonus). What it is used for: `docs/modules/billing.md`
 ("Creator attribution: Trybe").
 
 **LP-331: the link click.** `users.attribution` may also hold `trybeCode` (the `?trybe=<code>` of the
 creator link, one approved video) and `clickedAt` (when it was opened), sent as `trybeCode` and
-`trybeClickedAt` on the same three routes, under the same consent. `cleanTrybeClick()` keeps a code
+`trybeClickedAt` on the same three routes: from the page's own address with or without consent
+(LP-341; through Google and Apple the click rides in `oauth_flows`, `trybeCode` / `trybeClickedAt`
+on the start and result rows, and the later of it and the one sent to `complete-signup` is kept),
+or kept on the device under marketing consent. `cleanTrybeClick()` keeps a code
 of 4–32 plain characters (Trybe's are 8) and clamps the time to at most a year before the account
 and never after it (an unreadable time is the account's creation); anything else is dropped,
 never a refusal. The web keeps the last `/join?trybe=` click on the device (`lp.trybe.click`) until

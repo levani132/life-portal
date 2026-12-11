@@ -12,7 +12,7 @@ import { AsPerson } from '../auth/acting';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { User, UserSchema } from '../auth/schemas/user.schema';
 import { SubscriptionEventRow, SubscriptionEventSchema, SubscriptionEventsService } from './subscription-events';
-import { TrybeGateway, TrybeOrderRow, TrybeOrderSchema, TrybeService } from './trybe';
+import { CodePaymentRow, CodePaymentSchema, TrybeGateway, TrybeOrderRow, TrybeOrderSchema, TrybeService } from './trybe';
 import { paddlePayment, paddleRefund, revenueCatPayment, revenueCatRefund, type PaddleAdjustmentData, type PaddleTransactionData, type RevenueCatPurchaseEvent } from './trybe-rules';
 import type { PaidNow, SubscriptionSnapshot } from '@life-portal/shared-domain';
 
@@ -867,6 +867,7 @@ export class BillingController {
       { name: User.name, schema: UserSchema },
       { name: SubscriptionEventRow.name, schema: SubscriptionEventSchema },
       { name: TrybeOrderRow.name, schema: TrybeOrderSchema },
+      { name: CodePaymentRow.name, schema: CodePaymentSchema },
     ]),
     AiCoreModule,
   ],

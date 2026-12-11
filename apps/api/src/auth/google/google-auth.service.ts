@@ -17,7 +17,7 @@ import { User } from '../schemas/user.schema';
 import { RATE_RULES } from '../security/rate-limit-rules';
 import { SecurityService, type RequestContext } from '../security/security.service';
 import { GoogleOidc, GoogleTokenError } from './google-oidc';
-import { codeChallenge, isBindingHash, safeReturnTo, secret, sha256 } from './google-rules';
+import { codeChallenge, flowClick, isBindingHash, safeReturnTo, secret, sha256, signupFlowClick } from './google-rules';
 import { OAuthFlow, UserIdentity, type GoogleErrorCode, type GoogleOutcome, type ProviderGrant, type SignInProvider } from './google.schemas';
 
 /** LP-139: the native app's own address scheme; a round trip started in the app ends there. */
@@ -67,7 +67,7 @@ export class GoogleAuthService {
 
   /** Returns where to send the browser: Google, or straight back to the web app with an error. */
   async start(
-    input: { binding?: unknown; intent?: unknown; ticket?: unknown; returnTo?: unknown; app?: unknown },
+    input: { binding?: unknown; intent?: unknown; ticket?: unknown; returnTo?: unknown; app?: unknown; trybe?: unknown; trybeAt?: unknown },
     ctx: RequestContext,
   ): Promise<string> {
     this.requireEnabled();
@@ -95,6 +95,7 @@ export class GoogleAuthService {
       userId,
       returnTo: safeReturnTo(input.returnTo),
       app: input.app === '1' || undefined,
+      ...(intent === 'signin' ? flowClick(input.trybe, input.trybeAt) : {}),
       expiresAt: new Date(Date.now() + START_TTL),
     });
     return this.oidc.authorizationUrl({ state, nonce, codeChallenge: codeChallenge(codeVerifier) });
@@ -135,7 +136,10 @@ export class GoogleAuthService {
    * code bound to the starting browser, and says where to send the browser with it: back to the
    * native app when it started there, else to the website.
    */
-  async finish(flow: { bindingHash?: string; returnTo?: string; provider?: 'apple'; app?: boolean }, outcome: GoogleOutcome): Promise<string> {
+  async finish(
+    flow: { bindingHash?: string; returnTo?: string; provider?: 'apple'; app?: boolean; trybeCode?: string; trybeClickedAt?: string },
+    outcome: GoogleOutcome,
+  ): Promise<string> {
     const code = secret();
     await this.flows.create({
       kind: 'result',
@@ -144,6 +148,8 @@ export class GoogleAuthService {
       outcome,
       returnTo: flow.returnTo,
       provider: flow.provider,
+      // LP-341: only a new account can use the click, and only `needs_invite` makes one.
+      ...(outcome.kind === 'needs_invite' && flow.trybeCode ? { trybeCode: flow.trybeCode, trybeClickedAt: flow.trybeClickedAt } : {}),
       expiresAt: new Date(Date.now() + RESULT_TTL),
     });
     return `${flow.app ? APP_RETURN_URL : `${this.config.webBaseUrl}/auth/google`}#code=${code}`;
@@ -179,6 +185,7 @@ export class GoogleAuthService {
           outcome,
           returnTo,
           provider: row.provider,
+          ...(row.trybeCode ? { trybeCode: row.trybeCode, trybeClickedAt: row.trybeClickedAt } : {}),
           expiresAt: new Date(Date.now() + RESULT_TTL),
         });
         return { kind: outcome.kind, email: outcome.email, ticket, ...(outcome.kind === 'needs_invite' ? { inviteRequired: this.auth.inviteRequired } : {}) } as GoogleExchangeResult;
@@ -222,7 +229,13 @@ export class GoogleAuthService {
     if (!this.auth.inviteAccepted(input.inviteCode)) throw new ForbiddenException('A valid invite code is required to register.');
     if (!(await this.flows.findOneAndDelete(filter))) throw expired();
 
-    const session = await this.createAccount(outcome.subject, outcome.email, outcome.name, device, ctx, outcome.provider ?? 'google', outcome.grant, { trybeVid: input.trybeVid, trybeCode: input.trybeCode, trybeClickedAt: input.trybeClickedAt });
+    // LP-341: of the click carried from the page the round trip started on and the one this page
+    // sends (kept on the device under consent), the later.
+    const click = signupFlowClick(pending, input);
+    const session = await this.createAccount(outcome.subject, outcome.email, outcome.name, device, ctx, outcome.provider ?? 'google', outcome.grant, {
+      trybeVid: input.trybeVid,
+      ...(click ? { trybeCode: click.code, trybeClickedAt: click.clickedAt } : {}),
+    });
     return { kind: 'session', session, returnTo: pending.returnTo ?? '/' };
   }
 
@@ -374,3 +387,4 @@ function errorCode(error: ConflictException): GoogleErrorCode {
 function expired(): BadRequestException {
   return new BadRequestException({ code: 'GOOGLE_EXPIRED', message: 'This Google sign-in has expired. Start again.' });
 }
+

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { cleanTrybeClick, latestClick, type TrybeClick } from '../../billing/trybe-rules';
 
 /** A random URL-safe secret: 32 bytes unless said otherwise. */
 export const secret = (bytes = 32) => randomBytes(bytes).toString('base64url');
@@ -25,3 +26,21 @@ export function safeReturnTo(value: unknown): string {
 
 /** A browser's binding hash is a SHA-256 hex digest; nothing else is accepted. */
 export const isBindingHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+
+/**
+ * LP-341: the creator link's click a round trip carries, from `?trybe=` and `trybeAt` on `start`
+ * (the page's own address, read by the browser without any storage). Checked like a sign-up's.
+ */
+export function flowClick(code: unknown, clickedAt: unknown, now = new Date()): { trybeCode?: string; trybeClickedAt?: string } {
+  const click = cleanTrybeClick(code, clickedAt, now);
+  return click ? { trybeCode: click.code, trybeClickedAt: click.clickedAt } : {};
+}
+
+/** LP-341: the click for a new account after Google or Apple: the carried one or the sent one, the later. */
+export function signupFlowClick(
+  flow: { trybeCode?: string; trybeClickedAt?: string },
+  sent: { trybeCode?: string; trybeClickedAt?: string },
+  now = new Date(),
+): TrybeClick | undefined {
+  return latestClick(cleanTrybeClick(flow.trybeCode, flow.trybeClickedAt, now), cleanTrybeClick(sent.trybeCode, sent.trybeClickedAt, now));
+}

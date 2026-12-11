@@ -11,6 +11,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { CreatorBonusList, CreatorBonusSent } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
+import { codePaymentId } from '../apps/api/src/billing/trybe-rules';
 import { TrybeBrandClient } from '../apps/api/src/creators/trybe-brand';
 import { startApi, type TestApi } from './harness';
 
@@ -151,5 +152,44 @@ describe('creator bonuses', () => {
     expect(sent.status).toBe(200);
     expect(sent.body.heldWhy).toBe('unavailable');
     figures = { trybeConversions: 0, trybeGmvCents: 0 };
+  });
+
+  it('LP-341: owes every payment of an account with a link code but no visitor ID, and expects Trybe credited none', async () => {
+    const owner = await api.account('owner');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    figures = { trybeConversions: 0, trybeGmvCents: 0 };
+    expect((await api.call(owner, 'PUT', '/creators/admin/bonuses/rate', { rateBp: 2000 })).status).toBe(200);
+
+    // Signed up from Ben's link with cookies declined: the code, no visitor ID.
+    const fin = await signedUp('fin', { trybeCode: 'BenVid01', trybeClickedAt: iso(70 * DAY) });
+    const trybe = api.app.get(TrybeBrandClient);
+    const before = trybe.codeCreators;
+    trybe.codeCreators = async () => ({ ok: true, body: { codes: { AnaVid01: { id: 'creator_ana', name: 'Ana' }, AnaVid02: { id: 'creator_ana', name: 'Ana' }, BenVid01: { id: 'creator_ben', name: 'Ben' } }, partial: false } });
+
+    // The Paddle payments as billing keeps them (the webhook path is covered in trybe.integration.ts).
+    const keep = async (orderId: string, orderTime: string) => {
+      const paymentId = codePaymentId('paddle', orderId);
+      await api.db.collection('code_payments').insertOne({ userId: fin.id, kind: 'order', provider: 'paddle', orderId, refundId: '', paymentId, amountCents: 1199, currency: 'USD', orderTime });
+      return paymentId;
+    };
+    const firstWeek = await keep('txn_fin_1', iso(66 * DAY)); // 4 days after the click: Trybe would credit it, but never heard of it
+    const renewal = await keep('txn_fin_2', iso(36 * DAY));
+    await keep('txn_fin_3', iso(6 * DAY)); // not settled yet
+
+    const list = await api.call<CreatorBonusList>(owner, 'GET', '/creators/admin/bonuses');
+    const ben = list.body.creators.find((item) => item.creatorId === 'creator_ben')!;
+    expect(ben.lines[0].payments.map((item) => item.id)).toEqual([firstWeek, renewal]);
+    expect(ben.lines[0]).toMatchObject({ currency: 'USD', grossCents: 480, amountCents: 480, waiting: { count: 1 } });
+    expect(ben.trybe).toMatchObject({ expectedConversions: 0, expectedGmv: [] });
+    expect(ben.held).toBeUndefined();
+    expect(JSON.stringify(list.body)).not.toContain('txn_fin');
+
+    const mark = { creatorId: 'creator_ben', currency: 'USD', requestId: randomUUID(), paymentIds: [firstWeek, renewal], amountCents: 480 };
+    const sent = await api.call<CreatorBonusSent>(owner, 'POST', '/creators/admin/bonuses/sent', mark);
+    expect(sent.status).toBe(200);
+    expect((await api.call(owner, 'POST', '/creators/admin/bonuses/sent', { ...mark, requestId: randomUUID() })).status).toBeGreaterThanOrEqual(400);
+    const after = await api.call<CreatorBonusList>(owner, 'GET', '/creators/admin/bonuses');
+    expect(after.body.creators.find((item) => item.creatorId === 'creator_ben')!.lines[0].payments).toEqual([]);
+    trybe.codeCreators = before;
   });
 });

@@ -14,9 +14,10 @@ import { storeDevice, storeLinks, type StoreLink } from '../../lib/store-buttons
  *
  * A few lines on what the app does, and creating an account as the first and main action. The
  * address keeps its query (`trybe=…`) until Trybe's pixel has read it: nothing here redirects,
- * and the cookie choice and the sign-up happen on this page. The visitor ID goes with the sign-up
- * (`trybeVidForSignup()`), which is why there is no App Store link before it: an account made in
- * the app could not carry it. After sign-up (or already signed in) the page offers the app and the
+ * and the cookie choice and the sign-up happen on this page. The link's code goes with the sign-up
+ * from the address whatever the cookie choice (LP-341, `trybeUrlClick()`), and the visitor ID with
+ * consent (`trybeVidForSignup()`), which is why there is no App Store link before it: an account made
+ * in the app could not carry them. After sign-up (or already signed in) the page offers the app and the
  * web.
  *
  * LP-342: which store buttons show is decided after mount, from the user agent: the App Store on an

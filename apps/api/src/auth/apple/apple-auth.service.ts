@@ -6,7 +6,7 @@ import { CONFIG, type AppConfig, type AppleConfig } from '../../config/configura
 import { RATE_RULES } from '../security/rate-limit-rules';
 import { SecurityService, type RequestContext } from '../security/security.service';
 import { GoogleAuthService } from '../google/google-auth.service';
-import { isBindingHash, safeReturnTo, secret, sha256 } from '../google/google-rules';
+import { flowClick, isBindingHash, safeReturnTo, secret, sha256 } from '../google/google-rules';
 import { OAuthFlow, UserIdentity, type GoogleOutcome, type ProviderGrant } from '../google/google.schemas';
 import { APPLE_ISSUER, AppleTokenError, appleRefreshToken, openSecret, revokeAppleToken, sealSecret, verifyAppleIdToken, type AppleClaims } from './apple-client';
 
@@ -74,7 +74,7 @@ export class AppleAuthService {
   }
 
   /** The website or the Android app: where to send the browser (Apple's page, or back with an error). */
-  async start(input: { binding?: unknown; returnTo?: unknown; app?: unknown }, ctx: RequestContext): Promise<string> {
+  async start(input: { binding?: unknown; returnTo?: unknown; app?: unknown; trybe?: unknown; trybeAt?: unknown }, ctx: RequestContext): Promise<string> {
     const config = this.apple();
     const web = config.web;
     if (!web || !this.config.webBaseUrl) throw unavailable();
@@ -91,6 +91,8 @@ export class AppleAuthService {
       provider: 'apple',
       app: input.app === '1' || undefined,
       returnTo: safeReturnTo(input.returnTo),
+      // LP-341: the creator link's code on the starting page, for a new account.
+      ...flowClick(input.trybe, input.trybeAt),
       expiresAt: new Date(Date.now() + START_TTL),
     });
     const query = new URLSearchParams({
