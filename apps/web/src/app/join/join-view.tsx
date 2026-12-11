@@ -65,16 +65,16 @@ export function JoinView() {
               <div>
                 <h2 className="text-lg font-semibold tracking-tight">You&rsquo;re in, {user.name.split(' ')[0]}</h2>
                 <p className="mt-1 text-sm text-ink-muted">
-                  {native ? 'Your account is ready.' : 'Your account is ready. Use it in the iPhone app or right here on the web.'}
+                  {native || !APP_STORE_URL ? 'Your account is ready.' : 'Your account is ready. Use it in the iPhone app or right here on the web.'}
                 </p>
               </div>
-              {!native && (
+              {!native && APP_STORE_URL && (
                 <a href={APP_STORE_URL} className="btn-primary w-full gap-2" rel="noopener">
                   <Smartphone size={18} aria-hidden /> Get the iPhone app
                 </a>
               )}
               {/* A full page load, so nothing from this public page comes along into the app. */}
-              <a href="/" className={native ? 'btn-primary w-full' : 'btn-ghost w-full font-semibold text-ink'}>
+              <a href="/" className={native || !APP_STORE_URL ? 'btn-primary w-full' : 'btn-ghost w-full font-semibold text-ink'}>
                 {native ? 'Continue' : 'Continue on the web'}
               </a>
             </div>
@@ -82,7 +82,7 @@ export function JoinView() {
             <SignupForm
               heading="h2"
               title="Create your free account"
-              intro="It takes a minute. Then get the iPhone app or carry on here."
+              intro={APP_STORE_URL ? 'It takes a minute. Then get the iPhone app or carry on here.' : 'It takes a minute, and you can start right here.'}
               to="/join"
               returnTo="/join"
             />

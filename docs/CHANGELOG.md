@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: The join page no longer links to an App Store page that doesn't exist yet
+
+- After signing up on /join, "Get the iPhone app" pointed at a placeholder App Store address. Until
+  the app is on the App Store, the page offers the web only; the button comes back once
+  `NEXT_PUBLIC_APP_STORE_URL` is set (LP-339).
+
 ## 2026-12-11: The free week is a quarter of Plus's month
 
 - The free week's coach credits are 100 (were 150), its assistant coach reserve 75 and its photos

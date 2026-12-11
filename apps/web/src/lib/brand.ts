@@ -24,7 +24,8 @@ export const PRIVACY_EMAIL = 'privacy@lifeportal.one';
 
 /**
  * LP-287: the iPhone app on the App Store, shown on `/join` once the account exists.
- * PLACEHOLDER until the app's App Store page is live: set `NEXT_PUBLIC_APP_STORE_URL` to the
- * real `https://apps.apple.com/app/…/id…` address (no code change needed).
+ * Unset until the app's App Store page is live: set `NEXT_PUBLIC_APP_STORE_URL` to the real
+ * `https://apps.apple.com/app/…/id…` address (no code change needed). While it is unset, `/join`
+ * offers only the web, never a dead store link.
  */
-export const APP_STORE_URL = process.env.NEXT_PUBLIC_APP_STORE_URL || 'https://apps.apple.com/app/lifeportal/id0000000000';
+export const APP_STORE_URL: string | undefined = process.env.NEXT_PUBLIC_APP_STORE_URL || undefined;
