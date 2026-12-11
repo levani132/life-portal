@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-11: Fixes
 
+- The website's tab icon is the Life Portal mark, not the Nx logo left from the project's start
+  (LP-327).
 - The records on a portal's Training card are newest first across every exercise, so today's
   record is never pushed off the list by older lifts of another exercise (LP-326).
 - Your portal, Home and the other screens built from several cards load with fewer database
