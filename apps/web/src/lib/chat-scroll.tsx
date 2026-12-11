@@ -33,14 +33,26 @@ export function useChatScroll(list: RefObject<HTMLDivElement | null>) {
     [list],
   );
 
+  // The list's height the last time it was laid out at the kept distance.
+  const height = useRef<number | null>(null);
+
   useEffect(() => {
     const el = list.current;
     if (!el) return;
+    height.current ??= el.clientHeight;
     const onScroll = () => {
+      // LP-328: a change of the list's size (the composer growing a line, the keyboard) fires a
+      // scroll event before the ResizeObserver runs. Recording that distance moved the anchor:
+      // the composer covered the last line instead of pushing it up. Only a scroll at the size
+      // the distance was kept for is the reader's own.
+      if (el.clientHeight !== height.current) return;
       fromBottom.current = Math.max(0, read());
     };
     // The list changed size (the keyboard, the composer growing): same distance from the bottom.
-    const resized = new ResizeObserver(() => apply(fromBottom.current));
+    const resized = new ResizeObserver(() => {
+      height.current = el.clientHeight;
+      apply(fromBottom.current);
+    });
     el.addEventListener('scroll', onScroll, { passive: true });
     resized.observe(el);
     return () => {

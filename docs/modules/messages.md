@@ -197,7 +197,9 @@ visible jump on an iPhone. Read `docs/DECISIONS.md` (2026-12-02) before changing
   resize/scroll events only and is placed by a transform. Never re-measure during the keyboard's
   animation, and never switch the chat between page scroll and a pinned frame.
 - **The page never scrolls** under a chat (a screen test checks). `useChatScroll()` keeps the
-  list's distance from the newest message across resizes and older pages.
+  list's distance from the newest message across resizes and older pages. A resize fires a scroll
+  event before the ResizeObserver runs, so a scroll is recorded only at the height the distance
+  was kept for (LP-328); otherwise the composer growing a line, or the keyboard, moved the anchor.
 - **The first tap on the message box focuses it with `preventScroll`**, so iOS does not scroll
   the page to reveal a box that sits where the keyboard appears. Only a tap (under 10 px of
   movement) does this; a swipe down on the composer closes the keyboard (`SWIPE_TO_CLOSE`).

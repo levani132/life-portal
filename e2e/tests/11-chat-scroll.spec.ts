@@ -42,6 +42,24 @@ test('a long chat opens at the newest message and loads older ones while scrolli
   await page.setViewportSize(size);
   await expect(page.getByText('Message number 45', { exact: true })).toBeInViewport();
 
+  // LP-328: the composer growing a line (and shrinking back) keeps the newest message the same
+  // distance above it: the list's anchor is its bottom, and nothing covers the last line.
+  const box = page.getByRole('textbox', { name: 'Message' });
+  const newest = page.getByText('Message number 45', { exact: true });
+  const gap = async () => (await box.evaluate((el) => el.getBoundingClientRect().top)) - (await newest.evaluate((el) => el.getBoundingClientRect().bottom));
+  const before = await gap();
+  await box.focus();
+  await box.pressSequentially('one');
+  for (const line of ['two', 'three']) {
+    await page.keyboard.press('Shift+Enter');
+    await box.pressSequentially(line);
+  }
+  await expect.poll(() => box.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(60);
+  await expect.poll(gap).toBeCloseTo(before, 0);
+  await box.fill('');
+  await expect.poll(gap).toBeCloseTo(before, 0);
+  await box.blur();
+
   // Scrolling up brings the older page in, and what was on screen stays on screen.
   // The chat is a fixed box (LP-110): its message list is what scrolls.
   await page.locator('[data-kb-frame] .overflow-y-auto').first().evaluate((list) => list.scrollTo({ top: 0 }));
