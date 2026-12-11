@@ -43,6 +43,11 @@ From Atlas → the cluster:
 These decide Flex or M10, and the region the upgrade must keep. Record the region in
 `docs/PLATFORMS.md`.
 
+Read on 2026-12-11: AWS, one region, MongoDB 8.0, **29.84 MB of 512 MB (6%)**, backups **off**
+(M0 has none). One start-up ping from the API measured 1.3 ms, so the cluster is near Render
+Frankfurt. At this size **Flex** is enough. The reason to leave M0 is backups and its throttled
+shared tier, not space: the slow refresh in LP-325 is time spent waiting on the database.
+
 ### 1. Vercel Hobby → Pro
 
 1. Vercel → the team → Settings → Billing → upgrade to Pro. Same project, same domains, same
