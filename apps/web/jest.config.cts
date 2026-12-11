@@ -13,6 +13,8 @@ const config = {
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx'],
   coverageDirectory: '../../coverage/apps/web',
   testEnvironment: 'jsdom',
+  // LP-330: the same API address on every machine, whatever .env.local says.
+  setupFiles: ['<rootDir>/jest.env.ts'],
 };
 
 module.exports = createJestConfig(config);
