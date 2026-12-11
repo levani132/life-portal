@@ -168,7 +168,7 @@ export class TrainingSummaryService {
     // One group per marked set, in done order. A set can hold several records at once (a new
     // heaviest is usually a new 1RM too); its kinds stay in `RECORD_KINDS` order, so the card
     // names the plainest one — "heaviest" before an estimate.
-    const bySet: (RecordEntry & { exerciseName: string })[][] = [];
+    const bySet: { day: string; at: number; entries: (RecordEntry & { exerciseName: string })[] }[] = [];
     for (const [key, item] of wanted) {
       const progress = loaded.get(key);
       if (!progress) continue;
@@ -179,10 +179,15 @@ export class TrainingSummaryService {
           const entry = recordEntryFor(kind, progress.measure, set);
           return entry ? [{ ...entry, exerciseName: item.name }] : [];
         });
-        if (entries.length) bySet.push(entries);
+        if (entries.length) bySet.push({ day: set.day, at: progress.rows.get(set.id)?.loggedAt.getTime() ?? 0, entries });
       }
     }
-    // Latest set first (`weekSummary` takes the newest day; ties keep this order).
-    return bySet.reverse().flat();
+    // Latest set first across every exercise (LP-326): by day, then by when it was logged, so a
+    // list cut to its first few always keeps the newest records. Reversing first keeps the done
+    // order, newest first, for sets that tie on both.
+    return bySet
+      .reverse()
+      .sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at)
+      .flatMap((group) => group.entries);
   }
 }

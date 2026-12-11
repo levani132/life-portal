@@ -1195,7 +1195,7 @@ any module's, and four switches on the training profile decide what shows, all o
 on: `shareWorkouts` (this week's workouts and time, the training streak, the last seven days in
 minutes, the twenty newest finished workouts as History's rows — `SessionListItem` without `id`,
 `startedAt` or `endedAt` — and Training's own week summary for the hero, its `latestRecord` only
-with `shareRecords` and never one from a weigh-in), `shareRecords` (the five newest records of the last 60 days),
+with `shareRecords` and never one from a weigh-in), `shareRecords` (the five newest records of the last 60 days, newest first across every exercise: by day, then by when the set was logged; LP-326),
 `shareLevel` and `shareRanks` (each ranked lift's tier and division, current or past).
 `TrainingPortalService.portal()` builds it (`PortalTraining`); the streak is `trainingStreak()`
 and the week `portalTrainingWeek()`.

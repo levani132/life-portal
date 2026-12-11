@@ -38,17 +38,22 @@ function fixture() {
     _id: bench, name: 'Barbell Bench Press', searchName: 'barbell bench press', primaryMuscles: ['chest'], secondaryMuscles: [],
     equipmentType: 'barbell', measure: 'weight_reps', seedKey: 'fedb:bench', archived: false, aliases: [],
   });
-  /** One bench session on `day`, sets a minute apart from 18:00, finished 30 minutes in unless `open`. */
-  const workout = async (day: string, weights: number[], open = false) => {
+  const squat = new Types.ObjectId();
+  exercises.docs.push({
+    _id: squat, name: 'Barbell Back Squat', searchName: 'barbell back squat', primaryMuscles: ['quads'], secondaryMuscles: [],
+    equipmentType: 'barbell', measure: 'weight_reps', seedKey: 'fedb:squat', archived: false, aliases: [],
+  });
+  /** One session on `day` (bench unless `exerciseId`), sets a minute apart from 18:00, finished 30 minutes in unless `open`. */
+  const workout = async (day: string, weights: number[], open = false, exerciseId = String(bench)) => {
     const session = await service.start(ME, { requestId: randomUUID(), day }, at(day, 18));
-    const exercise = await service.addExercise(ME, session.id, { requestId: randomUUID(), exerciseId: String(bench) });
+    const exercise = await service.addExercise(ME, session.id, { requestId: randomUUID(), exerciseId });
     for (const [index, weightGrams] of weights.entries()) {
       await service.addSet(ME, session.id, exercise.id, { requestId: randomUUID(), reps: 5, weightGrams }, at(day, 18, index + 1));
     }
     if (!open) await service.finish(ME, session.id, 'now', at(day, 18, 30));
     return session.id;
   };
-  return { summary, workout, profileRows, plans, sessions };
+  return { summary, workout, profileRows, plans, sessions, workoutExercises, squat: String(squat) };
 }
 
 describe('TrainingSummaryService (spec 020 US4)', () => {
@@ -98,6 +103,18 @@ describe('TrainingSummaryService (spec 020 US4)', () => {
     expect((await f.summary.summary(ME, TODAY, { withoutImports: true })).latestRecord).toBeUndefined();
     await f.workout('2026-11-12', [110_000]);
     expect((await f.summary.summary(ME, TODAY, { withoutImports: true })).latestRecord).toMatchObject({ value: 110_000, day: '2026-11-12' });
+  });
+
+  it('lists recent records newest first across exercises, not exercise by exercise (LP-326)', async () => {
+    const f = fixture();
+    await f.workout('2026-11-01', [60_000]);
+    await f.workout('2026-11-11', [80_000]);
+    await f.workout('2026-11-02', [90_000], false, f.squat);
+    await f.workout('2026-11-05', [100_000], false, f.squat);
+    await f.workout('2026-11-08', [110_000], false, f.squat);
+    const records = await f.summary.recentRecords(ME, f.workoutExercises.docs as never, '2026-11-03', TODAY);
+    const days = [...new Set(records.map((record) => `${record.exerciseName} ${record.day}`))];
+    expect(days).toEqual(['Barbell Bench Press 2026-11-11', 'Barbell Back Squat 2026-11-08', 'Barbell Back Squat 2026-11-05']);
   });
 
   it('names the plan’s next workout for Play, only while nothing is open (issue #7)', async () => {
