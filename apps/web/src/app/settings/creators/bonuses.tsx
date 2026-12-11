@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { TRYBE_UNAVAILABLE_TEXT, creatorBonusHoldText, type CreatorBonusCreator, type CreatorBonusLine, type CreatorBonusList } from '@life-portal/shared-types';
 import { ErrorNote, Field, Input, Modal, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -112,9 +112,10 @@ function CreatorBonus({ creator, onMark }: { creator: CreatorBonusCreator; onMar
       </div>
       {creator.lines.map((line) =>
         // LP-334: nothing to send yet (only payments under 14 days old): one quiet line, no $0.00.
+        // LP-338: the figure is the commission those payments will add, never what was paid.
         !line.payments.length && !line.carryCents ? (
           <p key={line.currency} className="rounded-xl border border-border px-3 py-2 text-sm text-ink-muted">
-            Nothing to send yet. {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'} ({money(line.waiting.commissionCents, line.currency)})
+            Nothing to send yet. {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'} ({money(line.waiting.commissionCents, line.currency)} commission)
             {line.waiting.settlesOn ? ` can be listed from ${shortDate(line.waiting.settlesOn)}` : ' not yet 14 days old'}.
           </p>
         ) : (
@@ -144,7 +145,7 @@ function CreatorBonus({ creator, onMark }: { creator: CreatorBonusCreator; onMar
           {line.carryCents > 0 && <p className="text-xs text-warning">{money(line.carryCents, line.currency)} of refunds is still to come off a later bonus.</p>}
           {line.waiting.count > 0 && (
             <p className="text-xs text-ink-faint">
-              Not yet 14 days old: {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'}, {money(line.waiting.commissionCents, line.currency)}.
+              Not yet 14 days old: {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'}, {money(line.waiting.commissionCents, line.currency)} commission.
               {line.waiting.settlesOn ? ` The first can be listed from ${shortDate(line.waiting.settlesOn)}.` : ''}
             </p>
           )}
@@ -174,10 +175,17 @@ function MarkDialog({ marking, onClose, onDone }: { marking: Marking; onClose: (
   const [requestId] = useState(() => crypto.randomUUID());
   // LP-333: a held bonus is sent only after the developer says they checked it.
   const [checked, setChecked] = useState(false);
+  // LP-337: the reminder shows only after a press without the tick, never on opening.
+  const [askedToCheck, setAskedToCheck] = useState(false);
+  const checkRef = useRef<HTMLInputElement>(null);
   const action = useAction();
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (creator.held && !checked) return;
+    if (creator.held && !checked) {
+      setAskedToCheck(true);
+      checkRef.current?.focus();
+      return;
+    }
     void action
       .run(
         () =>
@@ -206,14 +214,14 @@ function MarkDialog({ marking, onClose, onDone }: { marking: Marking; onClose: (
       onSubmit={submit}
       submitLabel={nothing ? 'Mark as settled' : 'I sent it: mark as sent'}
       pending={action.pending}
-      error={action.error ?? (creator.held && !checked ? 'This bonus is held: confirm you checked it first.' : undefined)}
+      error={action.error ?? (creator.held && !checked && askedToCheck ? 'This bonus is held: confirm you checked it first.' : undefined)}
     >
       <p className="tabular text-2xl font-semibold">{money(line.amountCents, line.currency)}</p>
       {creator.held && (
         <div className="space-y-2 rounded-xl border border-warning-solid/40 bg-warning-solid/10 p-3 text-sm">
           <p className="text-warning">{creatorBonusHoldText(creator.held)}</p>
           <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-warning-solid" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+            <input ref={checkRef} type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-warning-solid" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
             <span>I checked it in Trybe; this amount is still owed.</span>
           </label>
         </div>
