@@ -190,7 +190,7 @@ function TrybeSection({ review, onLink, onUnlinked }: { review: CreatorReview; o
       </div>
       {self && (
         <p className="text-xs text-ink-muted">
-          Linked by the creator on {longDate(self.at)}: Trybe creator <span className="font-medium text-ink">{self.creatorName}</span> (code {self.code}) ·{' '}
+          Linked by the creator on {longDate(self.at)}: Trybe creator <span className="font-medium text-ink">{self.creatorName}</span> ({self.code ? `code ${self.code}` : `Trybe submission ${self.submissionId ?? ''}`}) ·{' '}
           <span className={`rounded-full px-1.5 py-0.5 font-semibold ${self.nameMatches ? 'bg-success-solid/15 text-success' : 'bg-warning-solid/15 text-warning'}`}>
             {self.nameMatches ? 'name matches' : 'name differs from the application'}
           </span>

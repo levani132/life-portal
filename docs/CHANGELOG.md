@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: Creators get their link to share from us, and link with Trybe's share link
+
+- Menu → Creator shows, for each of the creator's own videos, its link to share
+  (lifeportal.one/join?trybe=…) with a Copy button: "Put this link in your bio or caption. Every
+  sign-up through it counts for you." A video Trybe has not given a code yet says so. The /creators
+  checklist shows the same links once linked (LP-345).
+- Linking accepts the link Trybe's Share or Copy button gives for a video (jointrybe.com/s/…),
+  which carries no code; the checklist's step now says "Paste the link of your video in Trybe".
+
 ## 2026-12-11: Creators see their next steps and link their own Trybe account
 
 - After applying, /creators shows a checklist with progress: application sent (approved), join our

@@ -30,15 +30,21 @@ export function trybeCreatorMatches(applicant: { trybeName?: string; handles?: C
   return [creator.name, ...(creator.handles ?? [])].map(normaliseCreatorName).some((value) => value.length >= MATCH_MIN_LENGTH && theirs.has(value));
 }
 
+/** LP-345: what a Trybe submission id may look like (Trybe's are 25-character cuids). */
+export const TRYBE_SUBMISSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
 /**
- * The link code in what the creator pasted: the code itself (`AbCd1234`), or a `trybe=` parameter
- * anywhere in it (`https://lifeportal.one/join?trybe=AbCd1234`, or any address that carries it).
- * `unreadable`: a link without one (a short link we would have to open to read; the server never
- * opens one), or nothing that looks like a code.
+ * What the creator pasted, as something to look up: a link code itself (`AbCd1234`), a `trybe=`
+ * parameter anywhere in it (`https://lifeportal.one/join?trybe=AbCd1234`, or any address that
+ * carries it), or (LP-345) the submission id of Trybe's share link
+ * (`https://jointrybe.com/s/<id>`, with or without `www.` or the scheme). `unreadable`: any other
+ * link (the server never opens one), or nothing that looks like a code.
  */
-export function trybeCodeFromPaste(value: unknown): { code: string } | { unreadable: true } {
+export function trybeCodeFromPaste(value: unknown): { code: string } | { submissionId: string } | { unreadable: true } {
   if (typeof value !== 'string') return { unreadable: true };
   const text = value.trim().slice(0, CREATOR_SELF_LINK_MAX);
+  const shared = /(?:^|[\s/(<"'])(?:https?:\/\/)?(?:www\.)?jointrybe\.com\/s\/([^/?#\s]+)/i.exec(text)?.[1];
+  if (shared) return TRYBE_SUBMISSION_ID_PATTERN.test(shared) ? { submissionId: shared } : { unreadable: true };
   const bare = cleanTrybeCode(text);
   if (bare) return { code: bare };
   const param = /[?&#]trybe=([^&#\s]+)/i.exec(text)?.[1];

@@ -1,4 +1,4 @@
-import type { CreatorFunnel, CreatorMoney, CreatorStatsDetail, MyCreatorCounts, MyCreatorStats, TrybeUnavailable } from '@life-portal/shared-types';
+import { creatorShareUrl, type CreatorFunnel, type CreatorMoney, type CreatorStatsDetail, type MyCreatorCounts, type MyCreatorStats, type TrybeUnavailable } from '@life-portal/shared-types';
 
 /**
  * LP-332: how a creator's videos perform, from link visit to money. Pure: every input is plain
@@ -141,14 +141,25 @@ export function myCreatorStats(detail: CreatorStatsDetail, rateBp: number, unava
   return {
     linked: true,
     totals: counts(detail.funnel),
-    videos: detail.submissions.map((item) => ({
+    // LP-345: each own video's link to share; one with no code yet is listed without counts.
+    videos: [
+      ...detail.submissions.map((item) => ({
       code: item.code,
+      shareUrl: creatorShareUrl(item.code),
       ...(item.videoUrl ? { videoUrl: item.videoUrl } : {}),
       ...(item.title ? { title: item.title } : {}),
       ...(item.platform ? { platform: item.platform } : {}),
       ...(item.submittedAt ? { submittedAt: item.submittedAt } : {}),
       counts: counts(item.funnel),
-    })),
+      })),
+      ...(detail.uncoded ?? []).map((item) => ({
+        ...(item.videoUrl ? { videoUrl: item.videoUrl } : {}),
+        ...(item.title ? { title: item.title } : {}),
+        ...(item.platform ? { platform: item.platform } : {}),
+        ...(item.submittedAt ? { submittedAt: item.submittedAt } : {}),
+        counts: { visits: 0, signups: 0, trials: 0, paying: 0 },
+      })),
+    ],
     bonuses: {
       sent: detail.history.map((item) => ({ date: item.sentAt.slice(0, 10), currency: item.currency, amountCents: item.amountCents })),
       owed: detail.bonus.owed,

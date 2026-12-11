@@ -12,7 +12,7 @@ import { Today } from '../common/today';
 import { SiteCountsService } from '../usage/usage.module';
 import { CreatorBonusesService } from './creator-bonuses';
 import { emptyFunnel, funnelsByCode, myCreatorStats, ownSubmissions, sumFunnels } from './creator-stats-rules';
-import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeSubmissionInfo } from './trybe-brand';
+import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeSubmissionInfo, type TrybeUncodedSubmission } from './trybe-brand';
 
 /** Submissions looked up one by one (Get a submission) on a creator's page, at most. */
 const SUBMISSION_LOOKUPS = 30;
@@ -20,6 +20,8 @@ const SUBMISSION_LOOKUPS = 30;
 type Facts = {
   funnels: Record<string, CreatorFunnel>;
   submissions: TrybeSubmissionInfo[];
+  /** LP-345: submissions without a code yet. */
+  uncoded: TrybeUncodedSubmission[];
   creators: Map<string, TrybeCreatorOption & { joinedAt?: string }>;
   codesUnavailable?: TrybeUnavailable;
   codesPartial?: boolean;
@@ -60,10 +62,10 @@ export class CreatorStatsService {
     );
     const creators = new Map<string, TrybeCreatorOption & { joinedAt?: string }>();
     if (!trybeFailed(listed)) for (const creator of (listed as { body: (TrybeCreatorOption & { joinedAt?: string })[] }).body) creators.set(creator.id, creator);
-    if (trybeFailed(submissions)) return { funnels, submissions: [], creators, codesUnavailable: submissions.reason };
-    const body = (submissions as { body: { items: TrybeSubmissionInfo[]; partial: boolean } }).body;
+    if (trybeFailed(submissions)) return { funnels, submissions: [], uncoded: [], creators, codesUnavailable: submissions.reason };
+    const body = (submissions as { body: { items: TrybeSubmissionInfo[]; partial: boolean; uncoded?: TrybeUncodedSubmission[] } }).body;
     for (const item of body.items) if (!creators.has(item.creator.id)) creators.set(item.creator.id, { id: item.creator.id, name: item.creator.name });
-    return { funnels, submissions: body.items, creators, ...(body.partial ? { codesPartial: true } : {}) };
+    return { funnels, submissions: body.items, uncoded: body.uncoded ?? [], creators, ...(body.partial ? { codesPartial: true } : {}) };
   }
 
   /** Trybe's credit since the creator joined (at most 365 days), or the last 30 days without a join date. */
@@ -159,6 +161,10 @@ export class CreatorStatsService {
         funnel: facts.funnels[item.code] ?? emptyFunnel(),
       }))
       .sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? '') || a.code.localeCompare(b.code));
+    const uncoded = facts.uncoded
+      .filter((item) => item.creator.id === creatorId)
+      .map(({ id, videoUrl, title, platform, submittedAt }) => ({ id, ...(videoUrl ? { videoUrl } : {}), ...(title ? { title } : {}), ...(platform ? { platform } : {}), ...(submittedAt ? { submittedAt } : {}) }))
+      .sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''));
     const [totals, history, trybe] = await Promise.all([this.bonuses.totals(now), this.bonuses.historyOf(creatorId), this.credit(creator, today)]);
     return {
       detail: {
@@ -168,6 +174,7 @@ export class CreatorStatsService {
         trybe,
         history,
         submissions,
+        ...(uncoded.length ? { uncoded } : {}),
         ...(facts.codesPartial ? { codesPartial: true } : {}),
       },
       ...(facts.codesUnavailable ? { codesUnavailable: facts.codesUnavailable } : {}),

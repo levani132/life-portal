@@ -12,6 +12,8 @@ import { startApi, type TestApi } from './harness';
 
 const ANA = { id: 'creator_0f8fad5b-d9cb-469f-a165-70867728950e', name: 'Ana Eats' };
 const BEN = { id: 'creator_7c9e6679-7425-40de-944b-e07fc1f90ae7', name: 'Benjamin Lifts' };
+const HAN = { id: 'creator_3d1a5b2c-2222-4b3c-9d4e-0123456789ab', name: 'Hanna Moves' };
+const IDA = { id: 'creator_4e2b6c3d-3333-4c4d-8e5f-0123456789ab', name: 'Ida' };
 const CAT = { id: 'creator_9b2e4c1a-1111-4a2b-8c3d-0123456789ab', name: 'Cat' };
 
 let api: TestApi;
@@ -19,7 +21,18 @@ let trybeDown = false;
 beforeAll(async () => {
   api = await startApi();
   const trybe = api.app.get(TrybeBrandClient);
-  trybe.codeCreators = async () => (trybeDown ? { ok: false, reason: 'error' } : { ok: true, body: { codes: { AnaVid01: ANA, BenVid01: BEN, CatVid01: CAT }, partial: false } });
+  trybe.codeCreators = async () =>
+    trybeDown
+      ? { ok: false, reason: 'error' }
+      : {
+          ok: true,
+          body: {
+            codes: { AnaVid01: ANA, BenVid01: BEN, CatVid01: CAT },
+            partial: false,
+            // LP-345: by Trybe's own submission id too; the last one has no code yet.
+            submissions: { cmxhanna0000000000000001: { code: 'HanVid01', creator: HAN }, cmxhanna0000000000000002: { creator: IDA } },
+          },
+        };
   trybe.creators = async () => ({ ok: true, body: [{ ...ANA }, { ...BEN, handles: ['@ben.lifts'] }, CAT] });
   trybe.submissions = async () => ({ ok: true, body: { items: [], partial: false } });
   trybe.performance = async (_id, start, end) => ({ ok: true, body: { figures: { startDate: start, endDate: end, earningsCents: 0, trybeConversions: 0, trybeGmvCents: 0, newSubmissions: 0 } } });
@@ -115,3 +128,26 @@ it(`allows ${CREATOR_SELF_LINK_PER_DAY} tries a day`, async () => {
   expect(limited.status).toBe(429);
   expect(limited.body).toMatchObject({ code: 'TOO_MANY_TRIES' });
 });
+
+it('links by the submission link Trybe’s Share or Copy button gives (LP-345)', async () => {
+  const owner = await setup();
+  const hanna = await applicant('hanna', { name: 'Hanna', handles: { instagram: 'hanna.moves' } });
+  const unknown = await api.call(hanna, 'POST', '/creators/me/trybe', { link: 'https://jointrybe.com/s/cmxunknown00000000000000' });
+  expect(unknown.status).toBe(404);
+  expect(unknown.body).toMatchObject({ code: 'UNKNOWN_CODE', message: 'Trybe hasn’t approved this video yet. Try again once it has.' });
+  const linked = await api.call<MyCreatorApplication>(hanna, 'POST', '/creators/me/trybe', { link: 'https://www.jointrybe.com/s/cmxhanna0000000000000001' });
+  expect(linked.status).toBe(200);
+  expect(linked.body.trybeLink).toBe('linked');
+  expect(await row(owner, hanna.id)).toMatchObject({ trybeCreatorId: HAN.id, trybeSelfLink: { creatorName: 'Hanna Moves', code: 'HanVid01', submissionId: 'cmxhanna0000000000000001', nameMatches: true } });
+
+  // A submission with no code yet still names its creator.
+  const ida = await applicant('ida', { name: 'Ida', handles: { tiktok: 'ida_lifts' } });
+  expect((await api.call<MyCreatorApplication>(ida, 'POST', '/creators/me/trybe', { link: 'jointrybe.com/s/cmxhanna0000000000000002' })).body.trybeLink).toBe('linked');
+  const idaRow = await row(owner, ida.id);
+  expect(idaRow).toMatchObject({ trybeCreatorId: IDA.id, trybeSelfLink: { submissionId: 'cmxhanna0000000000000002', nameMatches: false } });
+  expect(idaRow?.trybeSelfLink).not.toHaveProperty('code');
+  // The same Trybe creator by another of its links: refused for someone else.
+  const jo = await applicant('jo', { name: 'Jo', handles: { tiktok: 'jo' } });
+  expect((await api.call(jo, 'POST', '/creators/me/trybe', { link: 'https://jointrybe.com/s/cmxhanna0000000000000001' })).body).toMatchObject({ code: 'TRYBE_TAKEN' });
+});
+

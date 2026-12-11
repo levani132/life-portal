@@ -85,9 +85,10 @@ export interface CreatorReview {
   trybeCreatorId?: string;
   /**
    * LP-344: present when the creator linked themselves by pasting a link: Trybe's name for the
-   * creator, the code, when, and whether that name or a handle matched their application (a hint).
+   * creator, the code (or, LP-345, the submission id of a `jointrybe.com/s/` link), when, and
+   * whether that name or a handle matched their application (a hint).
    */
-  trybeSelfLink?: { creatorName: string; code: string; at: string; nameMatches: boolean };
+  trybeSelfLink?: { creatorName: string; code?: string; submissionId?: string; at: string; nameMatches: boolean };
 }
 
 export interface CreatorApproveInput {
@@ -375,8 +376,14 @@ export interface CreatorStatsDetail {
   /** Their bonuses marked as sent, newest first. */
   history: CreatorBonusSent[];
   submissions: CreatorSubmissionStats[];
+  /** LP-345: their submissions Trybe has not given a code yet. */
+  uncoded?: { id: string; videoUrl?: string; title?: string; platform?: string; submittedAt?: string }[];
   codesPartial?: boolean;
 }
+
+/** LP-345: a video's link to share: our join page with its Trybe code. */
+export const CREATOR_SHARE_BASE = 'https://lifeportal.one/join?trybe=';
+export const creatorShareUrl = (code: string) => `${CREATOR_SHARE_BASE}${encodeURIComponent(code)}`;
 
 // ---- LP-343: the creator's own page (Menu → Creator) ---------------------------------------
 
@@ -390,7 +397,10 @@ export interface MyCreatorCounts {
 
 /** One of the creator's videos (a Trybe submission, one link code). */
 export interface MyCreatorVideo {
-  code: string;
+  /** Absent (LP-345) while Trybe has not given the submission its code: no link, no counts yet. */
+  code?: string;
+  /** LP-345: the link to share, `https://lifeportal.one/join?trybe=<code>`, when it has a code. */
+  shareUrl?: string;
   /** From Trybe, when the submission carries one (`https://` only). */
   videoUrl?: string;
   title?: string;

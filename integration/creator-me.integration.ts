@@ -25,6 +25,11 @@ beforeAll(async () => {
         { id: 'me_3', code: 'MeBenVid1', creator: BEN, videoUrl: 'https://www.youtube.com/watch?v=ben', views: 7 },
       ],
       partial: false,
+      // LP-345: approved, no code yet.
+      uncoded: [
+        { id: 'cmxmeana00000000000000001', creator: ANA, title: 'Ana waiting' },
+        { id: 'cmxmeben00000000000000001', creator: BEN, title: 'Ben waiting' },
+      ],
     },
   });
   trybe.submission = async () => ({ ok: false, reason: 'not_found' });
@@ -84,8 +89,16 @@ it('shows a creator their own numbers, never another creator’s, and refuses ev
   expect(mine.status).toBe(200);
   if (!mine.body.linked) throw new Error('expected linked');
   expect(mine.body.totals).toEqual({ visits: 0, signups: 3, trials: 0, paying: 1 });
-  expect(mine.body.videos.map((video) => video.code).sort()).toEqual(['MeAnaVid1', 'MeAnaVid2']);
-  expect(mine.body.videos.find((video) => video.code === 'MeAnaVid1')).toEqual({ code: 'MeAnaVid1', videoUrl: 'https://www.tiktok.com/@ana/video/1', counts: { visits: 0, signups: 2, trials: 0, paying: 1 } });
+  expect(mine.body.videos.map((video) => video.code ?? video.title).sort()).toEqual(['Ana waiting', 'MeAnaVid1', 'MeAnaVid2']);
+  expect(mine.body.videos.find((video) => video.code === 'MeAnaVid1')).toEqual({
+    code: 'MeAnaVid1',
+    shareUrl: 'https://lifeportal.one/join?trybe=MeAnaVid1',
+    videoUrl: 'https://www.tiktok.com/@ana/video/1',
+    counts: { visits: 0, signups: 2, trials: 0, paying: 1 },
+  });
+  // LP-345: share links for her own videos only; one with no code yet has none.
+  expect(mine.body.videos.map((video) => video.shareUrl).filter(Boolean).sort()).toEqual(['https://lifeportal.one/join?trybe=MeAnaVid1', 'https://lifeportal.one/join?trybe=MeAnaVid2']);
+  expect(mine.body.videos.find((video) => video.title === 'Ana waiting')).toEqual({ title: 'Ana waiting', counts: { visits: 0, signups: 0, trials: 0, paying: 0 } });
   expect(mine.body.bonuses.sent).toEqual([{ date: '2026-11-03', currency: 'USD', amountCents: 240 }]);
   expect(mine.body.trybe).toMatchObject({ earningsCents: 500, conversions: 2 });
   expect(mine.body.rateBp).toBe(2000);
@@ -99,7 +112,7 @@ it('shows a creator their own numbers, never another creator’s, and refuses ev
 
   // Nothing of Ben's, nothing about a person, no revenue.
   const text = JSON.stringify(mine.body);
-  for (const hidden of ['MeBenVid1', BEN.id, '7777', '9100', 'youtube', kim, bo, 'revenue', 'views']) expect(text).not.toContain(hidden);
+  for (const hidden of ['MeBenVid1', 'Ben waiting', 'cmxme', BEN.id, '7777', '9100', 'youtube', kim, bo, 'revenue', 'views']) expect(text).not.toContain(hidden);
 
   // Not a creator, a pending applicant, a revoked creator: refused.
   const nobody = await api.account('nobody');

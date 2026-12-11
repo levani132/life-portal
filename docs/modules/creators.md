@@ -31,28 +31,37 @@
 Menu → Creator while `GET /creators/me/stats` says `{ linked: false }`: a progress bar and five
 steps: application sent (approved), **join our program on Trybe** (a primary button to
 `TRYBE.programUrl`, "free for creators"), **submit your first video in Trybe** (it need not be
-posted publicly; once Trybe approves it there is a link), **paste your Trybe link** (a field), and
-**linked** ("See your results" once approved). Steps 2–4 tick when linked: we cannot see the first
+posted publicly; once Trybe approves it there is a link), **paste the link of your video in Trybe**
+(its Share or Copy button; a field), and **linked** (once approved: each video's link to share, as
+in Menu → Creator, and "See your results"). Steps 2–4 tick when linked: we cannot see the first
 two.
 
 `POST /creators/me/trybe { link }` (`CreatorsService.selfLink`, `@AsPerson`):
 
 1. Only a `pending` or `approved` application (else 409 `WRONG_STATUS`), not yet linked (409
    `ALREADY_LINKED`).
-2. `trybeCodeFromPaste()` (`creator-link-rules.ts`, pure, tested) reads the code: the text itself
-   when it is one (`cleanTrybeCode`), or a `trybe=` parameter anywhere in it
-   (`https://lifeportal.one/join?trybe=CODE`, or any address carrying it). Anything else, a Trybe
-   short link included, is 400 `UNREADABLE_LINK` asking for the lifeportal.one address or the code:
-   **the server never opens a pasted address.**
+2. `trybeCodeFromPaste()` (`creator-link-rules.ts`, pure, tested) reads what to look up:
+   - **LP-345: Trybe's share link** `https://jointrybe.com/s/<submission id>` (with or without
+     `www.` or the scheme, anywhere in the text; not a subdomain), which is what Trybe's Share or
+     Copy button on a submission gives. It is a page with no redirect and no code, so only the id
+     is read from the text (`TRYBE_SUBMISSION_ID_PATTERN`);
+   - the text itself when it is a code (`cleanTrybeCode`);
+   - a `trybe=` parameter anywhere in it (`https://lifeportal.one/join?trybe=CODE`, or any address
+     carrying it).
+   Anything else is 400 `UNREADABLE_LINK`: **the server never opens a pasted address.**
 3. A try is counted: at most `CREATOR_SELF_LINK_PER_DAY` (10) per UTC day (`linkTries`), else 429
    `TOO_MANY_TRIES`.
-4. `codeCreators()` names the code's Trybe creator: Trybe failing is 503 `TRYBE_UNAVAILABLE`
+4. `codeCreators()` names the Trybe creator: a code through `codes`, a submission id through
+   `submissions` (LP-345: every submission by Trybe's own `id`, `{ code?, creator }`, including one
+   with no `trybe_id` yet, read from List submissions as `uncoded`); a bare token that is not a
+   known code is tried as a submission id. Then: Trybe failing is 503 `TRYBE_UNAVAILABLE`
    ("Couldn't reach Trybe, try again later."); an unknown code 404 `UNKNOWN_CODE` ("Trybe hasn't
    approved this video yet. Try again once it has.").
 5. A Trybe creator already linked to another application is 409 `TRYBE_TAKEN` ("This Trybe creator
    is already linked to another account; contact creators@lifeportal.one").
 6. Otherwise it **links right away** (owner, 2026-12-11): `trybeCreatorId`, and `trybeSelfLink`
-   `{ creatorName, code, at, nameMatches }`. `nameMatches` (`trybeCreatorMatches()`) is a hint
+   `{ creatorName, code?, submissionId?, at, nameMatches }` (`submissionId` when a share link was
+   pasted; no `code` when that submission has none yet). `nameMatches` (`trybeCreatorMatches()`) is a hint
    only: Trybe's name, or a handle Trybe sends (`trybeCreatorHandles()`, read only when present),
    equals the applicant's `trybeName` or a handle after `normaliseCreatorName()` (lower case,
    letters and digits only), exactly, at least 3 characters. Answers `MyCreatorApplication` with
@@ -73,7 +82,7 @@ No page-assistant tool, like LP-343: a page is never a creator.
 `creator_applications` (owned; deleted and exported with the account): `userId` (unique),
 `name`, `handles`, `trybeName?` (absent when not given; the admin shows "not given"), `note?`, `status`, `appliedAt`, `decidedAt?`, `decidedBy?`,
 `approvedAt?` (creator Plus began), `reason?`, `plusUntil?` (YYYY-MM-DD), `trybeCreatorId?`,
-`trybeSelfLink?` (`{ creatorName, code, at, nameMatches }`, LP-344: present while the creator's own
+`trybeSelfLink?` (`{ creatorName, code?, submissionId?, at, nameMatches }`, LP-344/345: present while the creator's own
 link stands), `linkTries?` (`{ day, count }`, LP-344: self-link attempts that UTC day).
 `GET /creators/me` adds `trybeLink` (`none` | `linked`) for a pending or approved application;
 `GET /creators/admin` adds `trybeSelfLink` (with `at` as ISO) while linked.
@@ -304,6 +313,13 @@ page shows the whole result.
   - `videos[]`: one per submission code of their Trybe creator (`ownSubmissions()`: only
     submissions Trybe lists under that creator id, the first per code), with link visits,
     sign-ups, trials, paying and a Watch link when Trybe gives one; `totals` sums them.
+  - LP-345: each such video's **link to share**, `shareUrl` = `https://lifeportal.one/join?trybe=<code>`
+    (`creatorShareUrl()`, shared types), shown with a Copy button and "Put this link in your bio or
+    caption. Every sign-up through it counts for you." Trybe's own share link (`jointrybe.com/s/…`)
+    carries no code, so this is where a creator gets the link that counts. Their submissions Trybe
+    has not given a code yet (`CreatorStatsDetail.uncoded`, theirs only) are listed after them with
+    no `code`, no link and zero counts: "Trybe hasn't given this video its code yet." Trybe's
+    submission id is never in the creator's answer.
   - `bonuses`: `sent` (date, amount, currency, newest first, from `historyOf`), `owed` and
     `waiting` per currency (`CreatorBonusesService.totals()`; a held line counts as owed and is
     never called held).

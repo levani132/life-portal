@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { Check, ExternalLink } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { CREATOR_SELF_LINK_MAX, type MyCreatorApplication } from '@life-portal/shared-types';
+import { CREATOR_SELF_LINK_MAX, type MyCreatorApplication, type MyCreatorStats, type MyCreatorVideo } from '@life-portal/shared-types';
 import { api } from '../lib/api';
-import { useAction } from '../lib/hooks';
+import { useAction, useApi } from '../lib/hooks';
+import { todayLocal } from '../lib/local-day';
 import { TRYBE } from '../lib/trybe';
 import { ErrorNote, Input } from './ui';
 
@@ -43,7 +44,7 @@ export function CreatorChecklist({ application, onChange }: { application: MyCre
       body: linked ? undefined : <p>It doesn&rsquo;t have to be posted publicly. Once Trybe approves it, you get your link.</p>,
     },
     {
-      title: 'Paste your Trybe link',
+      title: 'Paste the link of your video in Trybe',
       done: linked,
       body: linked ? undefined : <PasteLink onLinked={onChange} />,
     },
@@ -52,11 +53,14 @@ export function CreatorChecklist({ application, onChange }: { application: MyCre
       done: linked,
       body: linked ? (
         approved ? (
-          <Link href="/settings/creator" className="font-medium text-accent hover:underline">
-            See your results
-          </Link>
+          <div className="space-y-2">
+            <LinkedVideos />
+            <Link href="/settings/creator" className="font-medium text-accent hover:underline">
+              See your results
+            </Link>
+          </div>
         ) : (
-          <p>Your numbers appear in Menu → Creator once you&rsquo;re approved.</p>
+          <p>Your links to share and your numbers appear in Menu → Creator once you&rsquo;re approved.</p>
         )
       ) : (
         <p>Then your videos&rsquo; numbers appear in Menu → Creator.</p>
@@ -114,12 +118,12 @@ function PasteLink({ onLinked }: { onLinked: (next: MyCreatorApplication) => voi
   };
   return (
     <form onSubmit={submit} className="space-y-2">
-      <p>Your video&rsquo;s link from Trybe (lifeportal.one/join?trybe=…), or just the code after &ldquo;trybe=&rdquo;.</p>
+      <p>In Trybe, open your video and use its Share or Copy button, then paste the link here.</p>
       <div className="flex gap-2">
         <Input
           aria-label="Your Trybe link"
           className="min-w-0 flex-1"
-          placeholder="lifeportal.one/join?trybe=…"
+          placeholder="jointrybe.com/s/…"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -134,5 +138,61 @@ function PasteLink({ onLinked }: { onLinked: (next: MyCreatorApplication) => voi
       </div>
       {action.error && <ErrorNote message={action.error} />}
     </form>
+  );
+}
+
+/** LP-345: once linked and approved, the checklist's last step lists the links to share. */
+function LinkedVideos() {
+  const stats = useApi<MyCreatorStats>(`/creators/me/stats?today=${todayLocal()}`);
+  if (!stats.data || !stats.data.linked || !stats.data.videos.length) return null;
+  return <ShareLinks videos={stats.data.videos} />;
+}
+
+/**
+ * LP-345: each of the creator's own videos with its link to share (`shareUrl`, our join page with
+ * the video's Trybe code) and a Copy button. Trybe's own share link is a page without the code,
+ * so this is where a creator gets the link that counts.
+ */
+export const SHARE_HINT = 'Put this link in your bio or caption. Every sign-up through it counts for you.';
+
+export function ShareLinks({ videos, hint = true }: { videos: MyCreatorVideo[]; hint?: boolean }) {
+  return (
+    <div className="space-y-2">
+      {hint && <p className="text-sm text-ink-muted">{SHARE_HINT}</p>}
+      <ul className="space-y-2">
+        {videos.map((video, index) => (
+          <li key={video.code ?? `waiting-${index}`} className="space-y-1">
+            {videos.length > 1 && <p className="truncate text-xs text-ink-faint">{video.title || video.code || 'A video'}</p>}
+            {video.shareUrl ? <ShareLink url={video.shareUrl} /> : <p className="text-sm text-ink-muted">Trybe hasn&rsquo;t given this video its code yet.</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ShareLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = useAction();
+  return (
+    <div className="flex items-center gap-2">
+      <code className="min-w-0 flex-1 truncate rounded-lg bg-ink/5 px-2 py-1.5 text-xs text-ink">{url}</code>
+      <button
+        type="button"
+        className="btn-ghost shrink-0"
+        onClick={() =>
+          void copy.run(async () => {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          }, { revalidate: false })
+        }
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+      <span className="sr-only" role="status">
+        {copied ? 'Link copied.' : copy.error ? 'The link could not be copied.' : ''}
+      </span>
+    </div>
   );
 }

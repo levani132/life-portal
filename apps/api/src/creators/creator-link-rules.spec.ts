@@ -32,6 +32,18 @@ describe('trybeCodeFromPaste', () => {
     expect(trybeCodeFromPaste('lifeportal.one/join?utm_source=x&trybe=AbCd1234&utm=y')).toEqual({ code: 'AbCd1234' });
     expect(trybeCodeFromPaste('Watch this https://lifeportal.one/join?TRYBE=AbCd1234#top')).toEqual({ code: 'AbCd1234' });
   });
+  it('reads the submission id of Trybe’s share link (LP-345)', () => {
+    for (const text of [
+      'https://jointrybe.com/s/cmxj7q18000040wi0jlu4d9rm',
+      'https://www.jointrybe.com/s/cmxj7q18000040wi0jlu4d9rm?ref=copy',
+      'jointrybe.com/s/cmxj7q18000040wi0jlu4d9rm/',
+      'Check my video: https://jointrybe.com/s/cmxj7q18000040wi0jlu4d9rm',
+    ])
+      expect(trybeCodeFromPaste(text)).toEqual({ submissionId: 'cmxj7q18000040wi0jlu4d9rm' });
+    expect(trybeCodeFromPaste('https://notjointrybe.com/s/cmxj7q18000040wi0jlu4d9rm')).toEqual({ unreadable: true });
+    expect(trybeCodeFromPaste('https://evil.jointrybe.com/s/cmxj7q18000040wi0jlu4d9rm')).toEqual({ unreadable: true });
+    expect(trybeCodeFromPaste('https://jointrybe.com/s/<x>')).toEqual({ unreadable: true });
+  });
   it('refuses a link without the code (a short link is never opened) and anything else', () => {
     expect(trybeCodeFromPaste('https://jointrybe.com/r/xyz')).toEqual({ unreadable: true });
     expect(trybeCodeFromPaste('https://lifeportal.one/join?trybe=<script>')).toEqual({ unreadable: true });

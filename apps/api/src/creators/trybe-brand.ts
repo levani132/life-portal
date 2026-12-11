@@ -182,6 +182,44 @@ export function trybeSubmissionInfo(value: unknown): TrybeSubmissionInfo | undef
 }
 
 /**
+ * LP-345: a submission Trybe has not given a link code yet (no `trybe_id`), by its own id: its
+ * creator is known, so a creator pasting its share link (`jointrybe.com/s/<id>`) can still link,
+ * and their page says the video has no code yet.
+ */
+export interface TrybeUncodedSubmission {
+  id: string;
+  creator: TrybeCodeCreator;
+  videoUrl?: string;
+  title?: string;
+  platform?: string;
+  submittedAt?: string;
+}
+
+/** LP-345: a submission with an id and a creator but no `trybe_id`, or undefined. */
+export function trybeUncodedSubmission(value: unknown): TrybeUncodedSubmission | undefined {
+  if (!value || typeof value !== 'object' || trybeSubmission(value)) return undefined;
+  const item = value as Record<string, unknown>;
+  const id = firstText(item, ['id']);
+  const creator = trybeCreatorOption(item['creator']);
+  if (!id || !creator) return undefined;
+  const info = trybeSubmissionInfo({ ...item, trybe_id: 'placeholder' });
+  return {
+    id,
+    creator: { id: creator.id, name: creator.name, ...(creator.handles ? { handles: creator.handles } : {}) },
+    ...(info?.videoUrl ? { videoUrl: info.videoUrl } : {}),
+    ...(info?.title ? { title: info.title } : {}),
+    ...(info?.platform ? { platform: info.platform } : {}),
+    ...(info?.submittedAt ? { submittedAt: info.submittedAt } : {}),
+  };
+}
+
+/** LP-345: a submission by its own id, as self-linking needs it: its code when it has one, and its creator. */
+export interface TrybeSubmissionRef {
+  code?: string;
+  creator: TrybeCodeCreator;
+}
+
+/**
  * LP-331: Trybe's "List submissions". The path and its paging are written from Trybe's docs
  * ("Endpoints: List submissions") to match `/creators` (`limit`, `after`, `has_more`,
  * `next_cursor`); check them against that page if codes stop matching.
@@ -258,8 +296,9 @@ export class TrybeBrandClient {
    * LP-332: every submission we can read, from every page of List submissions (at most 20 pages of
    * 100). A page that fails after the first leaves the list `partial`.
    */
-  async submissions(): Promise<TrybeAnswer<{ items: TrybeSubmissionInfo[]; partial: boolean }>> {
+  async submissions(): Promise<TrybeAnswer<{ items: TrybeSubmissionInfo[]; partial: boolean; uncoded?: TrybeUncodedSubmission[] }>> {
     const items: TrybeSubmissionInfo[] = [];
+    const uncoded: TrybeUncodedSubmission[] = [];
     let after: string | undefined;
     let partial = false;
     for (let page = 0; page < TRYBE_SUBMISSION_PAGES; page++) {
@@ -273,12 +312,16 @@ export class TrybeBrandClient {
       for (const item of list.data ?? []) {
         const submission = trybeSubmissionInfo(item);
         if (submission) items.push(submission);
+        else {
+          const waiting = trybeUncodedSubmission(item);
+          if (waiting) uncoded.push(waiting);
+        }
       }
       if (!list.has_more || !list.next_cursor) break;
       if (page === TRYBE_SUBMISSION_PAGES - 1) partial = true;
       after = list.next_cursor;
     }
-    return { ok: true, body: { items, partial } };
+    return { ok: true, body: { items, partial, uncoded } };
   }
 
   /**
@@ -299,13 +342,19 @@ export class TrybeBrandClient {
    * There is no lookup from a code alone. A page that fails after the first leaves the map
    * `partial`: codes it would have held show as unknown, and nothing is paid for them.
    */
-  async codeCreators(): Promise<TrybeAnswer<{ codes: Record<string, TrybeCodeCreator>; partial: boolean }>> {
+  async codeCreators(): Promise<TrybeAnswer<{ codes: Record<string, TrybeCodeCreator>; partial: boolean; submissions?: Record<string, TrybeSubmissionRef> }>> {
     const answer = await this.submissions();
     if (trybeFailed(answer)) return answer;
-    const { items, partial } = (answer as { body: { items: TrybeSubmissionInfo[]; partial: boolean } }).body;
+    const { items, partial, uncoded } = (answer as { body: { items: TrybeSubmissionInfo[]; partial: boolean; uncoded?: TrybeUncodedSubmission[] } }).body;
     const codes: Record<string, TrybeCodeCreator> = {};
-    for (const item of items) codes[item.code] = item.creator;
-    return { ok: true, body: { codes, partial } };
+    // LP-345: also by the submission's own id (the `jointrybe.com/s/<id>` share link), coded or not.
+    const submissions: Record<string, TrybeSubmissionRef> = {};
+    for (const item of items) {
+      codes[item.code] = item.creator;
+      if (item.id) submissions[item.id] = { code: item.code, creator: item.creator };
+    }
+    for (const item of uncoded ?? []) submissions[item.id] = { creator: item.creator };
+    return { ok: true, body: { codes, partial, submissions } };
   }
 
   /** One creator's row for a range: the row, or `not_found` when Trybe does not list them. */

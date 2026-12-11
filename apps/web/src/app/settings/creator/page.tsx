@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorApplication, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
-import { CreatorChecklist } from '../../../components/creator-checklist';
+import { CreatorChecklist, SHARE_HINT, ShareLinks } from '../../../components/creator-checklist';
 import { PageHeader } from '../../../components/page-header';
 import { Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
@@ -105,17 +105,18 @@ function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
           <h2 id="videos-title" className="text-lg font-semibold tracking-tight">
             Your videos
           </h2>
+          {data.videos.some((video) => video.shareUrl) && <p className="text-sm text-ink-muted">{SHARE_HINT}</p>}
           {data.unavailable && <p className="text-sm text-warning">Trybe could not be reached, so your videos cannot be listed right now. Try again later.</p>}
           {data.partial && <p className="text-sm text-warning">Not every video could be read from Trybe just now: some may be missing.</p>}
           {!data.videos.length ? (
             !data.unavailable && <p className="text-sm text-ink-muted">No videos on Trybe yet. Once you post one with your link, it shows here.</p>
           ) : (
             <ul className="card divide-y divide-border">
-              {data.videos.map((video) => (
-                <li key={video.code} className="space-y-2 px-4 py-3">
+              {data.videos.map((video, index) => (
+                <li key={video.code ?? `waiting-${index}`} className="space-y-2 px-4 py-3">
                   <div className="flex items-baseline gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{video.title || video.code}</p>
+                      <p className="truncate font-medium">{video.title || video.code || 'Your video'}</p>
                       <p className="truncate text-xs text-ink-faint">{[video.platform, video.submittedAt ? shortDate(video.submittedAt) : undefined, video.title ? video.code : undefined].filter(Boolean).join(' · ')}</p>
                     </div>
                     {video.videoUrl && (
@@ -124,7 +125,8 @@ function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
                       </a>
                     )}
                   </div>
-                  <Funnel counts={video.counts} />
+                  {video.code && <Funnel counts={video.counts} />}
+                  <ShareLinks videos={[video]} hint={false} />
                 </li>
               ))}
             </ul>

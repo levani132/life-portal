@@ -33,7 +33,7 @@ import { SocialModule, SocialService } from '../social/social.module';
 import { BillingModule } from '../billing/billing';
 import { TrybeService } from '../billing/trybe';
 import { CreatorBonusesController, CreatorBonusesService, CreatorBonusRow, CreatorBonusSchema, CreatorSettingsRow, CreatorSettingsSchema } from './creator-bonuses';
-import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeCodeCreator } from './trybe-brand';
+import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeCodeCreator, type TrybeSubmissionRef } from './trybe-brand';
 import { trybeCodeFromPaste, trybeCreatorMatches } from './creator-link-rules';
 import { CreatorStatsController, CreatorStatsService, MyCreatorStatsController } from './creator-stats';
 import { UsageModule } from '../usage/usage.module';
@@ -75,7 +75,7 @@ export class CreatorApplicationRow {
    * creator, the code they pasted, when, and whether the name matched their application (a hint for
    * the developer). Cleared when the developer links or unlinks.
    */
-  @Prop({ type: Object }) trybeSelfLink?: { creatorName: string; code: string; at: Date; nameMatches: boolean };
+  @Prop({ type: Object }) trybeSelfLink?: { creatorName: string; code?: string; submissionId?: string; at: Date; nameMatches: boolean };
   /** LP-344: link attempts on one UTC day (YYYY-MM-DD), at most `CREATOR_SELF_LINK_PER_DAY`. */
   @Prop({ type: Object }) linkTries?: { day: string; count: number };
 }
@@ -183,24 +183,37 @@ export class CreatorsService implements OnModuleInit {
     if (!row || !SELF_LINK_STATUSES.includes(row.status)) throw new ConflictException({ code: 'WRONG_STATUS', message: 'Only a creator who has applied, or been approved, links to Trybe.' });
     if (row.trybeCreatorId) throw new ConflictException({ code: 'ALREADY_LINKED', message: 'Your account is already linked to Trybe.' });
     const pasted = trybeCodeFromPaste(link);
-    if (!('code' in pasted)) {
+    if ('unreadable' in pasted) {
       throw new BadRequestException({
         code: 'UNREADABLE_LINK',
-        message: 'We can’t read that link. Open it, then paste the lifeportal.one address it takes you to (it has “trybe=” in it), or just the code after “trybe=”.',
+        message: 'We can’t read that link. Paste the link of your video in Trybe (its Share or Copy button), or a lifeportal.one link with “trybe=” in it.',
       });
     }
     await this.countTry(userId, now);
     const answer = await this.trybe.codeCreators();
     if (trybeFailed(answer)) throw new ServiceUnavailableException({ code: 'TRYBE_UNAVAILABLE', message: 'Couldn’t reach Trybe, try again later.' });
-    const creator = (answer as { body: { codes: Record<string, TrybeCodeCreator> } }).body.codes[pasted.code];
-    if (!creator) throw new NotFoundException({ code: 'UNKNOWN_CODE', message: 'Trybe hasn’t approved this video yet. Try again once it has.' });
+    const known = (answer as { body: { codes: Record<string, TrybeCodeCreator>; submissions?: Record<string, TrybeSubmissionRef> } }).body;
+    // LP-345: a share link names the submission by its own id; a bare token may be either.
+    const found: { code?: string; submissionId?: string; creator: TrybeCodeCreator } | undefined =
+      'submissionId' in pasted
+        ? known.submissions?.[pasted.submissionId] && { ...known.submissions[pasted.submissionId], submissionId: pasted.submissionId }
+        : known.codes[pasted.code]
+          ? { code: pasted.code, creator: known.codes[pasted.code] }
+          : known.submissions?.[pasted.code] && { ...known.submissions[pasted.code], submissionId: pasted.code };
+    const creator = found?.creator;
+    if (!found || !creator) throw new NotFoundException({ code: 'UNKNOWN_CODE', message: 'Trybe hasn’t approved this video yet. Try again once it has.' });
     await this.refuseTaken(userId, creator.id);
     const listed = await this.trybe.creators();
     const handles = [...(creator.handles ?? []), ...((!trybeFailed(listed) && (listed as { body: { id: string; handles?: string[] }[] }).body.find((item) => item.id === creator.id)?.handles) || [])];
     const nameMatches = trybeCreatorMatches(row, { name: creator.name, handles });
     const done = await this.rows.updateOne(
       { userId, status: { $in: SELF_LINK_STATUSES }, trybeCreatorId: { $exists: false } },
-      { $set: { trybeCreatorId: creator.id, trybeSelfLink: { creatorName: creator.name.slice(0, 200), code: pasted.code, at: now, nameMatches } } },
+      {
+        $set: {
+          trybeCreatorId: creator.id,
+          trybeSelfLink: { creatorName: creator.name.slice(0, 200), ...(found.code ? { code: found.code } : {}), ...(found.submissionId ? { submissionId: found.submissionId } : {}), at: now, nameMatches },
+        },
+      },
     );
     if (!done.matchedCount) throw new ConflictException({ code: 'ALREADY_LINKED', message: 'Your account is already linked to Trybe.' });
     return this.mine(userId);
@@ -279,7 +292,15 @@ export class CreatorsService implements OnModuleInit {
           : {}),
         ...(row.trybeCreatorId ? { trybeCreatorId: row.trybeCreatorId } : {}),
         ...(row.trybeCreatorId && row.trybeSelfLink
-          ? { trybeSelfLink: { creatorName: row.trybeSelfLink.creatorName, code: row.trybeSelfLink.code, at: new Date(row.trybeSelfLink.at).toISOString(), nameMatches: row.trybeSelfLink.nameMatches } }
+          ? {
+              trybeSelfLink: {
+                creatorName: row.trybeSelfLink.creatorName,
+                ...(row.trybeSelfLink.code ? { code: row.trybeSelfLink.code } : {}),
+                ...(row.trybeSelfLink.submissionId ? { submissionId: row.trybeSelfLink.submissionId } : {}),
+                at: new Date(row.trybeSelfLink.at).toISOString(),
+                nameMatches: row.trybeSelfLink.nameMatches,
+              },
+            }
           : {}),
       };
     });
