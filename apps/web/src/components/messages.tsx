@@ -1150,8 +1150,15 @@ export function Composer({
   useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
+    // LP-328: measuring sets the box to `auto` for a moment. Without holding the form at its
+    // height, that moment made the message list above taller, and iOS lays out at once: the list
+    // was pushed back down to fit and the composer then covered the last line (on the first
+    // letter typed on a new line). The list now never changes size mid-measure.
+    const form = el.form;
+    if (form) form.style.minHeight = `${form.offsetHeight}px`;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    if (form) form.style.minHeight = '';
   }, [text]);
   return (
     <form

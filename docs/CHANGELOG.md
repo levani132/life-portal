@@ -5,7 +5,8 @@ User-visible changes. Newest first.
 ## 2026-12-11: Fixes
 
 - In chats and the AI coach, the messages stay put when the message box grows a line, shrinks
-  back or the keyboard opens and closes: the line just above the box stays just above it (LP-328).
+  back or the keyboard opens and closes, and no longer drop behind the box when you type the first
+  letter of a new line: the line just above the box stays just above it (LP-328).
 - Importing from Strong now matches Overhead Press (Dumbbell), Romanian Deadlift (Barbell), Lat
   Pulldown (Cable), Face Pull (Cable) and Triceps Pushdown (Cable - Straight Bar) to our
   exercises, instead of making a copy of each as your own (LP-312).

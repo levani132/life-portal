@@ -200,6 +200,8 @@ visible jump on an iPhone. Read `docs/DECISIONS.md` (2026-12-02) before changing
   list's distance from the newest message across resizes and older pages. A resize fires a scroll
   event before the ResizeObserver runs, so a scroll is recorded only at the height the distance
   was kept for (LP-328); otherwise the composer growing a line, or the keyboard, moved the anchor.
+  The composer measures itself with its form held at its height, so the list never grows for a
+  moment while it does: WebKit lays out at once and pushed the list back down (LP-328).
 - **The first tap on the message box focuses it with `preventScroll`**, so iOS does not scroll
   the page to reveal a box that sits where the keyboard appears. Only a tap (under 10 px of
   movement) does this; a swipe down on the composer closes the keyboard (`SWIPE_TO_CLOSE`).
