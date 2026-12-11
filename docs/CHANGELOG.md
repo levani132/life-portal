@@ -10,6 +10,8 @@ User-visible changes. Newest first.
   checklist shows the same links once linked (LP-345).
 - Linking accepts the link Trybe's Share or Copy button gives for a video (jointrybe.com/s/…),
   which carries no code; the checklist's step now says "Paste the link of your video in Trybe".
+- An approved creator's /creators card now says to share each video's link from Menu → Creator
+  (a link there), instead of a "Trybe link" Trybe does not give (LP-347).
 
 ## 2026-12-11: Creators see their next steps and link their own Trybe account
 
