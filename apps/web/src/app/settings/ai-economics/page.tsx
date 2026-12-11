@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { AI_TIER_LABELS, MEAL_GUESS_MODELS, type AiEconomics, type PortalState } from '@life-portal/shared-types';
+import { AI_TIER_LABELS, MEAL_GUESS_MODELS, PHOTO_FLAG_PER_DAY, type AiEconomics, type PortalState } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { PageHeader } from '../../../components/page-header';
 import { ErrorNote, Spinner } from '../../../components/ui';
@@ -109,6 +109,25 @@ function Economics() {
               ))}
             </tbody>
           </table>
+        )}
+      </section>
+
+      <section className="card space-y-2 p-5" aria-label="Many photos in a day">
+        <h2 className="font-semibold">More than {PHOTO_FLAG_PER_DAY} photos in a day</h2>
+        <p className="text-xs text-ink-faint">The last 30 days. A flag for a look; nothing is blocked.</p>
+        {(data.photoFlags ?? []).length === 0 ? (
+          <p className="text-sm text-ink-muted">Nobody.</p>
+        ) : (
+          <ul className="divide-y divide-border text-sm">
+            {data.photoFlags.map((flag) => (
+              <li key={`${flag.userId}-${flag.day}`} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                <span className="min-w-0 font-medium">{flag.name}</span>
+                <span className="tabular text-xs text-ink-muted">
+                  {flag.day} · {flag.photos} photos
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

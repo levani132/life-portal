@@ -155,9 +155,9 @@ export interface MealGuessStatus {
   model?: string;
   provider?: MealGuessProvider;
   tier?: import('./ai').AiTier;
-  /** Photos left today and this month. */
-  remainingToday: number;
-  remainingMonth?: number;
+  /** Photos left today and this month; `null` is no limit (LP-336). */
+  remainingToday: number | null;
+  remainingMonth?: number | null;
   /** The month's AI budget is spent: the standard model now. */
   onStandard?: boolean;
   /** Why there are no photos left, and when they come back. */

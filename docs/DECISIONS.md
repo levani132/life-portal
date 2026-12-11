@@ -4477,3 +4477,31 @@ choice because it holds no person and sets nothing on the device. Paying, revenu
 come from `trybe_orders`, our only per-payment record: an account with a code but no visitor ID
 counts as a sign-up only, and retention counts a yearly plan as paying.
 
+## 2026-12-11: Plus meal photos have no allowance, only a hidden hourly guard (LP-336)
+
+The owner's rule: Plus and the free week get meal photos with no monthly or daily limit; Free keeps
+3 a month. Cost stays bounded by what already existed (the tier's monthly budget, past which photos
+use the cheaper fallback model; each provider's monthly cap) plus a new guard: at most
+`photosPerHour` (10) photos in any rolling hour per account, every tier. Worst case is about 7,200
+photos a month, roughly $5 an account, mostly on the fallback.
+
+- **The guard is not an allowance.** It is never shown, counted down or named in a number; at the
+  limit people read "Too many photos in a short time. Try again in a few minutes." It answers 429
+  (it is a rate, not a verdict on the account), with `retryAt` for any client that wants it.
+- **It counts photos read, not grants.** `GET /nutrition/meal-guess` runs `grant('photo')` to
+  report status, so counting grants would spend the hour by looking at the camera. Times live in
+  their own `ai_photo_times` rows (TTL two hours) because a rolling hour crosses the person's day,
+  which `ai_day_counts` is keyed on. Parallel requests can overshoot by a few; that is acceptable
+  for an abuse guard.
+- **Every photo route is covered by putting it in `grant()`**: the camera, labels, progress
+  analysis, a photo sent to the coach and the coach's second look at a scan or photo all grant a
+  photo feature. Assistants (the page assistant) run no meal guess.
+- **The abuse flag is derived, not stored**: days in `ai_day_counts` with more than 100 photos in
+  the last 30, listed on the economics page. Nothing is blocked automatically; the developer looks.
+- **"No limit" is `null`**, not 0 or a large number: 0 already means "none" (a tier without photos)
+  and a large number would read as an allowance in the history and on the usage page.
+- **Production's stored settings are changed once, at boot** (`migratePhotoLimits()`, marked in
+  `ai_settings.migrations` and written to the settings history), so the owner does not have to set
+  it by hand. Only Plus's and the trial's two photo allowances change; any save marks the row, so
+  a limit set later is never overwritten.
+

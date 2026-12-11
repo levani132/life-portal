@@ -2,6 +2,21 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: Plus meal photos with no limit
+
+- **Plus and the free week read meal photos with no monthly or daily limit.** Photos stay on the
+  strongest reader until the month's AI budget is spent, then the standard one, as before. Free is
+  unchanged (3 a month). Menu → AI this month shows how many photos you took, without a bar, when
+  there is no limit (LP-336).
+- Very rapid use is briefly slowed: "Too many photos in a short time. Try again in a few minutes."
+  (LP-336).
+- Developer: Menu → AI settings takes an empty "Photos a month/day" as no limit and has the hidden
+  "Photos an hour" guard (default 10); AI economics lists accounts with more than 100 photos in a
+  day in the last 30 days. Saving AI settings from the page works again (it had been refused since
+  coach credits) (LP-336).
+- Pricing, terms section 7 (allowances and a new fair-use line) and the privacy policy (photo
+  counts used to prevent abuse) updated; in force from 2027-01-02 (LP-336).
+
 ## 2026-12-11: Creator performance
 
 - Menu → Creators → **Performance** (developer): one row per creator, named by Trybe, with their

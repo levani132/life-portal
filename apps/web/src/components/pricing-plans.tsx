@@ -13,7 +13,7 @@ const price = (cents: number, currency: BillingCurrency) => `${SIGN[currency]}${
 const FREE = ['Food, training and weight tracking, with your history', 'Barcode scanner and the world food database', 'Posts, friends, pages and messages', '3 AI meal photos a month', 'AI coach: the assistant coach, a few messages a month', 'Up to 3 pages of your own'];
 const PLUS = [
   'Everything in Free',
-  'AI meal photos for every meal: 150 a month',
+  'AI meal photos for every meal, with no monthly or daily limit',
   'Nutrition labels read from a photo',
   'Head coach and assistant coach, with memory: 400 credits a month',
   'Up to 10 pages of your own',

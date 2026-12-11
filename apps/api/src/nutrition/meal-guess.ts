@@ -478,6 +478,9 @@ export class OpenAiGuesser implements MealGuesser {
 
 const BASIS = 'Foods and amounts estimated by AI from your photo; calories from the matched food, or the AI’s own estimate where nothing matched. Check before logging.';
 
+/** Photos left of an allowance; `null` (no limit, LP-336) stays `null`. */
+const remainingOf = (limit: number | null, used: number): number | null => (limit === null ? null : Math.max(0, limit - used));
+
 @Injectable()
 export class MealGuessService {
   private readonly guessers: Record<MealGuessProvider, MealGuesser>;
@@ -506,21 +509,25 @@ export class MealGuessService {
     const usage = await this.ai.usageMe(userId, today);
     try {
       const grant = await this.ai.grant(userId, today, 'photo');
+      // LP-336: `null` is no limit. The day's own count is not read here: the grant has checked it.
+      const month = remainingOf(usage.photos.limit, usage.photos.used);
+      const day = grant.settings.photosPerDay;
       return {
         enabled: true,
         model: grant.model.id,
         provider: grant.model.provider,
         tier: grant.tier,
-        remainingToday: Math.max(0, Math.min(grant.settings.photosPerDay, usage.photos.limit - usage.photos.used)),
-        remainingMonth: Math.max(0, usage.photos.limit - usage.photos.used),
+        remainingToday: day === null ? month : month === null ? day : Math.min(day, month),
+        remainingMonth: month,
         onStandard: grant.onStandard,
       };
     } catch (error) {
       const code = (error as { response?: { code?: string; message?: string } }).response?.code;
       const message = (error as { response?: { message?: string } }).response?.message;
-      // Out of photos is still "on": the camera says why and when they come back.
-      if (code === 'AI_MONTH_LIMIT' || code === 'AI_DAY_LIMIT') {
-        return { enabled: true, tier: usage.tier, remainingToday: 0, remainingMonth: Math.max(0, usage.photos.limit - usage.photos.used), ...(message ? { limitMessage: message } : {}) };
+      // Out of photos is still "on": the camera says why and when they come back. LP-336: so is
+      // the hidden hourly limit, with its neutral message and no number.
+      if (code === 'AI_MONTH_LIMIT' || code === 'AI_DAY_LIMIT' || code === 'AI_RATE_LIMIT') {
+        return { enabled: true, tier: usage.tier, remainingToday: 0, remainingMonth: remainingOf(usage.photos.limit, usage.photos.used), ...(message ? { limitMessage: message } : {}) };
       }
       return { enabled: false, tier: usage.tier, remainingToday: 0, remainingMonth: 0 };
     }

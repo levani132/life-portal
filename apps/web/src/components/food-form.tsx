@@ -650,13 +650,13 @@ function LabelReader({ onRead }: { onRead: (reading: LabelReading) => void }) {
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-ink-muted">{state === 'reading' ? 'Reading the label…' : 'Fill this in from a photo of the nutrition table.'}</span>
-          <button type="button" className="btn-ghost" disabled={state === 'reading' || status.remainingToday <= 0} onClick={() => input.current?.click()}>
+          <button type="button" className="btn-ghost" disabled={state === 'reading' || (status.remainingToday ?? 1) <= 0} onClick={() => input.current?.click()}>
             {state === 'reading' ? <Spinner /> : 'Read the label'}
           </button>
         </div>
       )}
       {message && <p className="mt-2 text-xs text-ink-muted" role="status">{message}</p>}
-      {status.remainingToday <= 0 && status.limitMessage && <p className="mt-2 text-xs text-ink-faint">{status.limitMessage}</p>}
+      {(status.remainingToday ?? 1) <= 0 && status.limitMessage && <p className="mt-2 text-xs text-ink-faint">{status.limitMessage}</p>}
     </div>
   );
 }

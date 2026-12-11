@@ -23,6 +23,39 @@ export default function AiUsagePage() {
   );
 }
 
+/** The month's photos: a bar against the allowance, or (no limit, LP-336) no bar at all. */
+function PhotoAllowance({ photos }: { photos: AiUsageMe['photos'] }) {
+  const limit = photos.limit;
+  if (limit === null) {
+    return (
+      <div>
+        <div className="flex justify-between text-sm">
+          <span>Meal photos</span>
+          <span className="tabular text-ink-muted">{photos.used} this month</span>
+        </div>
+        <p className="mt-1 text-xs text-ink-faint">No monthly or daily limit.</p>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className="flex justify-between text-sm">
+        <span>Meal photos</span>
+        <span className="tabular text-ink-muted">
+          {photos.used} of {limit}
+        </span>
+      </div>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-label="Meal photos" aria-valuenow={photos.used} aria-valuemin={0} aria-valuemax={limit}>
+        <div
+          className={photos.used >= limit * 0.9 ? 'h-full rounded-full bg-warning-solid' : 'h-full rounded-full bg-accent-solid'}
+          style={{ width: `${Math.min(100, (photos.used / Math.max(1, limit)) * 100)}%` }}
+        />
+      </div>
+      <p className="mt-1 text-xs text-ink-faint">Answering the AI’s questions never counts.</p>
+    </div>
+  );
+}
+
 const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 /** LP-305: a plan ending in another year says which, or "until December 31" reads as this year. */
 const untilDate = (day: string, today: string) =>
@@ -54,24 +87,12 @@ function Usage() {
           {data.tier === 'plus' && data.plan.source === 'creator' ? ' (creator)' : ''}
           {data.plan.until ? ` until ${untilDate(data.plan.until, today)}` : ''} · resets on {longDate(data.resetsOn)}
         </p>
-        <div>
-          <div className="flex justify-between text-sm">
-            <span>Meal photos</span>
-            <span className="tabular text-ink-muted">
-              {data.photos.used} of {data.photos.limit}
-            </span>
-          </div>
-          <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-label="Meal photos" aria-valuenow={data.photos.used} aria-valuemin={0} aria-valuemax={data.photos.limit}>
-            <div
-              className={data.photos.used >= data.photos.limit * 0.9 ? 'h-full rounded-full bg-warning-solid' : 'h-full rounded-full bg-accent-solid'}
-              style={{ width: `${Math.min(100, (data.photos.used / Math.max(1, data.photos.limit)) * 100)}%` }}
-            />
-          </div>
-          <p className="mt-1 text-xs text-ink-faint">Answering the AI’s questions never counts.</p>
-        </div>
+        <PhotoAllowance photos={data.photos} />
         {data.onStandard && (
           <p className="rounded-xl bg-warning-solid/10 px-3 py-2 text-sm text-warning">
-            This month’s photo allowance is used up, so photos are read by the standard reader until {longDate(data.resetsOn)}.
+            {data.photos.limit === null
+              ? `Photos are read by the standard reader until ${longDate(data.resetsOn)}.`
+              : `This month’s photo allowance is used up, so photos are read by the standard reader until ${longDate(data.resetsOn)}.`}
           </p>
         )}
       </section>

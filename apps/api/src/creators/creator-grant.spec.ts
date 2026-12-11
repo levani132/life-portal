@@ -18,6 +18,7 @@ function service() {
     new FakeModel() as never,
     new FakeModel() as never,
     new FakeModel() as never,
+    new FakeModel() as never,
     {} as never,
     { register: () => undefined } as never,
     {} as never,

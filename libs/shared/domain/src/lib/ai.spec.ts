@@ -1,4 +1,4 @@
-import { currentPlus, effectiveTier, monthShare, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning } from './ai';
+import { currentPlus, effectiveTier, flaggedPhotoDays, monthShare, photoRate, withinAllowance, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning } from './ai';
 
 describe('AI tiers and allowances (spec 053)', () => {
   it('works out the tier on a day: Plus wins, then a current trial, else Free', () => {
@@ -94,3 +94,43 @@ describe('Plus from every source (LP-247)', () => {
   });
 });
 
+
+describe('Meal photos with no allowance, a hidden hourly limit and a daily flag (LP-336)', () => {
+  const HOUR = 3_600_000;
+  const NOW = Date.UTC(2026, 11, 11, 12, 0, 0);
+  it('allows ten in any rolling hour and refuses the eleventh until the oldest is an hour old', () => {
+    const nine = Array.from({ length: 9 }, (_, index) => NOW - index * 60_000);
+    expect(photoRate(nine, NOW, 10)).toEqual({ allowed: true });
+    const ten = [...nine, NOW - 50 * 60_000];
+    expect(photoRate(ten, NOW, 10)).toEqual({ allowed: false, retryAt: NOW - 50 * 60_000 + HOUR });
+    // Exactly an hour old no longer counts; a millisecond younger still does.
+    const oldest = NOW - 50 * 60_000;
+    expect(photoRate(ten, oldest + HOUR, 10)).toEqual({ allowed: true });
+    expect(photoRate(ten, oldest + HOUR - 1, 10).allowed).toBe(false);
+  });
+
+  it('works out the retry time from the photo that must age out, not the oldest of many', () => {
+    const twelve = Array.from({ length: 12 }, (_, index) => NOW - index * 5 * 60_000);
+    // Three must age out: the third oldest, 45 minutes ago.
+    expect(photoRate(twelve, NOW, 10)).toEqual({ allowed: false, retryAt: NOW - 45 * 60_000 + HOUR });
+    expect(photoRate([], NOW, 1)).toEqual({ allowed: true });
+    expect(photoRate([NOW - 2 * HOUR, NOW + 1000], NOW, 1)).toEqual({ allowed: true });
+  });
+
+  it('treats a null allowance as no limit and 0 as none', () => {
+    expect(withinAllowance(10_000, null)).toBe(true);
+    expect(withinAllowance(0, 0)).toBe(false);
+    expect(withinAllowance(2, 3)).toBe(true);
+    expect(withinAllowance(3, 3)).toBe(false);
+  });
+
+  it('flags a day only past 100 photos, within the window, newest first', () => {
+    const rows = [
+      { userId: 'a', day: '2026-12-10', photos: 100 },
+      { userId: 'b', day: '2026-12-10', photos: 101 },
+      { userId: 'c', day: '2026-11-10', photos: 500 },
+      { userId: 'd', day: '2026-12-01', photos: 140 },
+    ];
+    expect(flaggedPhotoDays(rows, '2026-11-11', 100).map((row) => row.userId)).toEqual(['b', 'd']);
+  });
+});

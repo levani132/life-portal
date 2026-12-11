@@ -174,6 +174,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   ai_memories: owned,
   ai_chat_settings: owned,
   ai_day_counts: machinery,
+  ai_photo_times: machinery,
   ai_daily: noPerson('AI calls by day, model and feature: counts, tokens and cost, never a person.'),
   ai_quality: noPerson('How often meal guesses are corrected, by day and model: counts only.'),
 };

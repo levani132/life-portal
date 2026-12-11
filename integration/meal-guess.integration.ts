@@ -103,10 +103,10 @@ describe('the meal guess', () => {
     expect(over.body.code).toBe('AI_MONTH_LIMIT');
     expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ enabled: true, remainingMonth: 0, limitMessage: expect.stringContaining('free photos') });
 
-    // The developer puts Ana on Plus (a tester): 150 a month, so 147 left.
+    // The developer puts Ana on Plus (a tester): no monthly or daily limit (LP-336).
     expect((await api.call(ana, 'PUT', `/ai/admin/plus/${ana.id}`, { plus: true })).status).toBe(403);
     expect((await api.call(owner, 'PUT', `/ai/admin/plus/${ana.id}`, { plus: true })).body).toMatchObject({ tier: 'plus', source: 'comp' });
-    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ tier: 'plus', remainingMonth: 147 });
+    expect((await api.call<MealGuessStatus>(ana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ tier: 'plus', remainingMonth: null, remainingToday: null });
     expect((await api.call(ana, 'POST', '/nutrition/meal-guess', { photo: jpeg(), consent: true })).status).toBe(200);
   });
 

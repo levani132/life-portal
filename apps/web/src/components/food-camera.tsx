@@ -537,7 +537,8 @@ function MealPhoto({
   const [offline, setOffline] = useState(false);
   const [keeping, setKeeping] = useState(false);
   const provider = status?.provider;
-  const enabled = !!status?.enabled && !!provider && status.remainingToday > 0;
+  // `null` is no limit (LP-336).
+  const enabled = !!status?.enabled && !!provider && (status.remainingToday ?? 1) > 0;
 
   const send = useCallback(async () => {
     if (!provider) return;

@@ -25,7 +25,7 @@ const ROWS: { group: string; rows: { label: string; free: string | boolean; plus
   {
     group: 'AI',
     rows: [
-      { label: 'Meals read from a photo', free: '3 a month', plus: '150 a month' },
+      { label: 'Meals read from a photo', free: '3 a month', plus: 'No monthly or daily limit' },
       { label: 'Nutrition labels read from a photo', free: false, plus: true },
       { label: 'AI coach', free: 'The assistant coach, a few messages a month', plus: 'Head coach and assistant coach' },
       { label: 'Coach credits', free: false, plus: '400 a month, more to buy' },
@@ -140,7 +140,10 @@ export default function PricingPage() {
             ))}
           </table>
         </div>
-        <p className="mt-3 text-center text-xs text-ink-faint">Answering the AI&rsquo;s questions about a meal never counts against your photos.</p>
+        <p className="mt-3 text-center text-xs text-ink-faint">
+          Answering the AI&rsquo;s questions about a meal never counts against your photos. Plus has meal photos with no monthly or daily limit; very rapid or automated use may be slowed to
+          protect the service (<Link href="/terms">terms</Link>, section 7).
+        </p>
       </section>
 
       <section className="mx-auto max-w-3xl py-6" aria-label="Questions">

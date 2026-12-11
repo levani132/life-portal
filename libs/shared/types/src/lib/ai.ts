@@ -36,8 +36,12 @@ export interface AiTierSettings {
   /** The AI chat's model, and its fallback. */
   chatModel: string;
   chatFallbackModel: string;
-  photosPerMonth: number;
-  photosPerDay: number;
+  /**
+   * Meal photos a month and a day. `null` is no limit (LP-336: Plus and the trial); the hidden
+   * hourly rate limit (`AiSettings.photosPerHour`) and the tier's budget still apply.
+   */
+  photosPerMonth: number | null;
+  photosPerDay: number | null;
   /** Follow-ups after answering questions: free, but bounded per day. */
   followUpsPerDay: number;
   chatMessagesPerDay: number;
@@ -70,6 +74,11 @@ export interface AiSettings {
   /** A provider switched off, or past its monthly cap, is not used: the fallback model is. */
   providers: Record<MealGuessProvider, { enabled: boolean; monthlyCapMicros: number }>;
   trialDays: number;
+  /**
+   * LP-336: the most photos the AI reads for one account in any rolling hour, every tier. A guard
+   * against abuse, never an allowance: no screen shows it, counts it down or names the number.
+   */
+  photosPerHour: number;
   /** Plus's monthly price in cents, shown to buyers and used by the economics page (the provider holds the price charged: keep them equal). */
   plusPriceCents: { usd: number; eur: number };
   /** Plus's yearly price in cents, shown to buyers (LP-91). Absent in settings saved before it existed. */
@@ -126,7 +135,8 @@ export interface AiUsageMe {
   month: string;
   /** The first day of next month (YYYY-MM-DD). */
   resetsOn: string;
-  photos: { used: number; limit: number };
+  /** `limit` is `null` when the tier has no monthly limit (no bar is shown). */
+  photos: { used: number; limit: number | null };
   /** Spec 058: the coach's credits. Absent when this tier has no chat. */
   credits?: AiCredits;
   /** The month's photo budget is used up: the standard photo reader until it resets. */
@@ -161,7 +171,19 @@ export interface AiEconomics {
   quality: { model: string; guesses: number; itemsShown: number; itemsRemoved: number; amountsChanged: number }[];
   /** People worth a look: top spenders, over budget, often at the daily cap, many failures. */
   people: { userId: string; name: string; tier: AiTier; costMicros: number; photos: number; chatMessages: number; failures: number; flags: string[] }[];
+  /**
+   * LP-336: accounts that had more than `PHOTO_FLAG_PER_DAY` photos read on one day, in the last
+   * 30 days, newest first. A flag for a look; nothing is blocked.
+   */
+  photoFlags: { userId: string; name: string; day: string; photos: number }[];
 }
+
+/** LP-336: the hidden rate limit's default: photos in any rolling hour, per account. */
+export const PHOTOS_PER_HOUR_DEFAULT = 10;
+/** LP-336: more photos than this on one day flags the account for the developer. */
+export const PHOTO_FLAG_PER_DAY = 100;
+/** LP-336: what a person sees at the hidden rate limit. Never a number. */
+export const PHOTO_RATE_MESSAGE = 'Too many photos in a short time. Try again in a few minutes.';
 
 /** LP-69: paying for Plus on the web (Stripe). */
 export const BILLING_CURRENCIES = ['usd', 'eur'] as const;

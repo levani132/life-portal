@@ -5,6 +5,7 @@
 import type { AiEconomics, AiSettingsView, AiUsageMe, MealGuessStatus, MyPlan } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { MealGuessService, type MealGuesser } from '../apps/api/src/nutrition/meal-guess';
+import { AiCoreService } from '../apps/api/src/ai/ai-core';
 import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
@@ -31,7 +32,7 @@ const photo = () => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 describe('AI tiers and allowances', () => {
-  it('offers an opt-in free week once, reminds gently, and the trial gets Plus’s allowance', async () => {
+  it('offers an opt-in free week once, reminds gently, and the trial gets Plus’s photos with no limit', async () => {
     const dana = await api.account('dana');
     const plan = (await api.call<MyPlan>(dana, 'GET', '/ai/plan')).body;
     expect(plan).toMatchObject({ tier: 'free', trialAvailable: true, trialDays: 7, offerTrialNow: true });
@@ -42,7 +43,7 @@ describe('AI tiers and allowances', () => {
     expect(started).toMatchObject({ tier: 'trial', source: 'trial', trialAvailable: false, offerTrialNow: false });
     expect(started.until).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect((await api.call(dana, 'POST', '/ai/plan/trial')).status).toBe(400);
-    expect((await api.call<MealGuessStatus>(dana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ tier: 'trial', remainingMonth: 150 });
+    expect((await api.call<MealGuessStatus>(dana, 'GET', '/nutrition/meal-guess')).body).toMatchObject({ tier: 'trial', remainingMonth: null, remainingToday: null });
   });
 
   it('keeps the developer’s settings checked, with a history, and the economics developer-only', async () => {
@@ -115,5 +116,82 @@ describe('AI tiers and allowances', () => {
     expect(economics.providers.anthropic).toBeGreaterThanOrEqual(24000);
     expect(economics.quality.find((row) => row.model === 'claude-haiku-5-5')).toMatchObject({ itemsShown: 3, itemsRemoved: 1, amountsChanged: 2 });
     expect(economics.people.find((row) => row.userId === erin.id)).toMatchObject({ photos: 3, tier: 'free' });
+  });
+
+  it('gives Plus photos with no allowance, a hidden 10-an-hour guard on every photo route, and flags 100+ a day (LP-336)', async () => {
+    const owner = await api.account('owner');
+    const gil = await api.account('gil');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    await api.call(owner, 'PUT', `/ai/admin/plus/${gil.id}`, { plus: true });
+    const view = (await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body;
+    expect(view.tiers.plus).toMatchObject({ photosPerMonth: null, photosPerDay: null });
+    expect(view.photosPerHour).toBe(10);
+
+    // Ten in the hour, past what a day used to allow (well past nothing: there is no day limit).
+    for (let index = 0; index < 10; index += 1) expect((await api.call(gil, 'POST', '/nutrition/meal-guess?today=2026-12-11', { photo: photo(), consent: true })).status).toBe(200);
+    await settle();
+    const usage = (await api.call<AiUsageMe>(gil, 'GET', '/ai/usage?today=2026-12-11')).body;
+    expect(usage.photos).toEqual({ used: 10, limit: null });
+
+    // The eleventh: a neutral message with when the next is possible, never a number.
+    const refused = await api.call<{ code: string; message: string; retryAt: string }>(gil, 'POST', '/nutrition/meal-guess?today=2026-12-11', { photo: photo(), consent: true });
+    expect(refused.status).toBe(429);
+    expect(refused.body).toMatchObject({ code: 'AI_RATE_LIMIT', message: 'Too many photos in a short time. Try again in a few minutes.' });
+    expect(Date.parse(refused.body.retryAt)).toBeGreaterThan(Date.now() + 55 * 60_000);
+    expect(refused.body.message).not.toMatch(/\d/);
+    const status = (await api.call<MealGuessStatus>(gil, 'GET', '/nutrition/meal-guess?today=2026-12-11')).body;
+    expect(status).toMatchObject({ enabled: true, remainingToday: 0, limitMessage: 'Too many photos in a short time. Try again in a few minutes.' });
+    // The coach's second look at a photo goes through the same guard.
+    await expect(api.app.get(MealGuessService).lookAgain(gil.id, '2026-12-11', photo(), 'How much rice?')).rejects.toMatchObject({ response: { code: 'AI_RATE_LIMIT' } });
+
+    // An hour later (the stored times moved back) the photos are open again.
+    await api.db.collection('ai_photo_times').updateMany({ userId: gil.id }, [{ $set: { createdAt: { $subtract: ['$createdAt', 3_600_000] } } }]);
+    expect((await api.call(gil, 'POST', '/nutrition/meal-guess?today=2026-12-11', { photo: photo(), consent: true })).status).toBe(200);
+
+    // The developer can loosen the guard; an older page that does not send it keeps it.
+    const save = (extra: Record<string, unknown>) => api.call<AiSettingsView>(owner, 'PUT', '/ai/admin/settings', { tiers: view.tiers, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents, ...extra });
+    const loosened = await save({ photosPerHour: 20, creditMicros: view.creditMicros, topUpPacks: view.topUpPacks });
+    expect(loosened.status).toBe(200);
+    expect(loosened.body.photosPerHour).toBe(20);
+    expect(loosened.body.history[0].summary).toContain('photosPerHour: 10 → 20');
+    expect((await save({ photosPerHour: 0 })).status).toBe(400);
+    expect((await save({ tiers: { ...view.tiers, plus: { ...view.tiers.plus, photosPerDay: 40 } } })).body.history[0].summary).toContain('plus.photosPerDay: no limit → 40');
+    await save({});
+
+    // More than 100 in a day: listed for the developer with the day and count; 100 is not.
+    await api.db.collection('ai_day_counts').insertMany([
+      { userId: gil.id, day: '2026-12-09', photos: 101, followUps: 0, chatMessages: 0 },
+      { userId: gil.id, day: '2026-12-08', photos: 100, followUps: 0, chatMessages: 0 },
+      { userId: gil.id, day: '2026-10-01', photos: 300, followUps: 0, chatMessages: 0 },
+    ]);
+    const economics = (await api.call<AiEconomics>(owner, 'GET', '/ai/admin/economics?today=2026-12-11')).body;
+    expect(economics.photoFlags.filter((flag) => flag.userId === gil.id)).toEqual([{ userId: gil.id, name: expect.any(String), day: '2026-12-09', photos: 101 }]);
+    // Nothing is blocked: the flagged account keeps reading photos.
+    expect((await api.call(gil, 'POST', '/nutrition/meal-guess?today=2026-12-11', { photo: photo(), consent: true })).status).toBe(200);
+  });
+
+  it('turns the stored Plus and trial allowances into no limit once, and never again (LP-336)', async () => {
+    const owner = await api.account('owner');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const settings = api.db.collection('ai_settings');
+    const row = await settings.findOne({ key: 'main' });
+    const value = structuredClone(row!['value']);
+    for (const tier of ['plus', 'trial']) Object.assign(value.tiers[tier], { photosPerMonth: 150, photosPerDay: 30 });
+    delete value.photosPerHour;
+    await settings.updateOne({ key: 'main' }, { $set: { value }, $unset: { migrations: '' } });
+    const core = api.app.get(AiCoreService) as unknown as { migratePhotoLimits(): Promise<void>; cache?: unknown };
+    await core.migratePhotoLimits();
+    const view = (await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body;
+    expect(view.tiers.plus).toMatchObject({ photosPerMonth: null, photosPerDay: null });
+    expect(view.tiers.trial).toMatchObject({ photosPerMonth: null, photosPerDay: null });
+    expect(view.tiers.free).toMatchObject({ photosPerMonth: value.tiers.free.photosPerMonth, photosPerDay: value.tiers.free.photosPerDay });
+    expect(view.photosPerHour).toBe(10);
+    expect(view.history[0].summary).toContain('no monthly or daily limit');
+    // The developer sets a limit again: the change never comes back over it.
+    await api.call(owner, 'PUT', '/ai/admin/settings', { tiers: { ...view.tiers, plus: { ...view.tiers.plus, photosPerMonth: 500 } }, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents });
+    await core.migratePhotoLimits();
+    core.cache = undefined;
+    expect((await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body.tiers.plus.photosPerMonth).toBe(500);
+    await api.call(owner, 'PUT', '/ai/admin/settings', { tiers: view.tiers, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents });
   });
 });

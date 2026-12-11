@@ -77,7 +77,7 @@ export function PlusWelcome({ usage }: { usage: AiUsageMe }) {
     {
       icon: Camera,
       title: 'A photo for every meal',
-      text: `Photograph a plate and the AI lists what is on it. Up to ${usage.photos.limit} photos a month.`,
+      text: `Photograph a plate and the AI lists what is on it. ${usage.photos.limit === null ? 'No monthly or daily limit.' : `Up to ${usage.photos.limit} photos a month.`}`,
       href: '/log',
       action: 'Photograph a meal',
     },

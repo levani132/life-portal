@@ -124,3 +124,30 @@ export function netRevenueCents(priceCents: number, source: EntitlementSource): 
   if (source === 'apple' || source === 'google') return Math.round(priceCents * 0.85);
   return 0;
 }
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * LP-336: the hidden rate limit. `times` are when this account's recent photos were read (ms);
+ * at most `perHour` in any rolling hour, so a photo exactly an hour old no longer counts. When
+ * refused, `retryAt` is the first moment the next photo is allowed. Pure: "now" is explicit.
+ */
+export function photoRate(times: number[], now: number, perHour: number): { allowed: true } | { allowed: false; retryAt: number } {
+  const recent = times.filter((at) => at > now - HOUR_MS && at <= now).sort((a, b) => a - b);
+  if (recent.length < perHour) return { allowed: true };
+  // Allowed again once all but `perHour - 1` of them are an hour old.
+  return { allowed: false, retryAt: recent[recent.length - perHour] + HOUR_MS };
+}
+
+/** LP-336: a monthly or daily allowance: `null` is no limit. */
+export function withinAllowance(used: number, limit: number | null): boolean {
+  return limit === null || used < limit;
+}
+
+/**
+ * LP-336: days on which an account had more than `threshold` photos read, on or after `since`,
+ * newest first (the developer's abuse flag; nothing is blocked).
+ */
+export function flaggedPhotoDays<T extends { day: string; photos: number }>(rows: T[], since: string, threshold: number): T[] {
+  return rows.filter((row) => row.day >= since && row.photos > threshold).sort((a, b) => (a.day === b.day ? b.photos - a.photos : a.day < b.day ? 1 : -1));
+}

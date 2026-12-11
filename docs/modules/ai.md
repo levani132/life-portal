@@ -37,10 +37,21 @@ chat, labels }`. Global: `providers.<p>
 only), `creditMicros` (spec 058: what one credit is worth, default 10,000 = 1¢) and `topUpPacks`
 (`{ id, credits, priceCents { usd, eur }, appleProductId? }`, at most 6; a save is refused when a
 pack gives more credits per dollar or euro than Plus's monthly credits, FR-015). Read through a 30-second cache, so a save applies within half a minute without a deploy.
-Every save writes a readable diff (`describeChange()`, e.g. `free.photosPerMonth: 3 → 5`).
+Every save writes a readable diff (`describeChange()`, e.g. `free.photosPerMonth: 3 → 5`; `null`
+reads "no limit").
+
+**No-limit photo allowances (LP-336).** A tier's `photosPerMonth` and `photosPerDay` are a whole
+number or `null`, which is no limit (0 stays "none"); `withinAllowance()` (domain) is the check.
+The admin page shows an empty field as "No limit". Global `photosPerHour` (default
+`PHOTOS_PER_HOUR_DEFAULT`, 10, from 1 to 1000; absent in an older save means the default) is the
+hidden rate limit below. `ai_settings.migrations` lists one-time changes applied to the stored row:
+`lp336-no-photo-limits` set Plus's and the trial's two allowances to `null` once at boot
+(`migratePhotoLimits()`, with a history line), and every save adds it, so it never overrides a
+limit the developer sets later.
 
 Defaults (`defaultAiSettings()`): Trial = Plus = photos on Sonnet (or the model chosen in the old
-meal-guess switch, carried over once), fallback Haiku, chat Haiku; 150 photos a month, 30 a day,
+meal-guess switch, carried over once), fallback Haiku, chat Haiku; photos with no monthly or daily
+limit (LP-336; was 150 a month and 30 a day),
 30 follow-ups a day, 60 chat messages a day, 400 coach credits a month (the free week 150) and an
 assistant reserve of 100, replies up to 700 tokens,
 3 web searches a message, $1 of AI a month. Free = 3 photos a month (3 a day), 5 follow-ups, 5 chat messages, no credits (so no head coach) and
@@ -52,9 +63,19 @@ replies up to 400, no web search, 5¢ a month; same models. Each provider capped
 1. Feature off for the tier → 403 `AI_NOT_IN_TIER`.
 2. Daily allowance (`ai_day_counts`) or monthly allowance (`ai_usage`) used → 403
    `AI_DAY_LIMIT` / `AI_MONTH_LIMIT`, with a plain message.
-3. Past the tier's `budgetMicros` this month, or the main model's provider off or over its cap →
+3. Photo features (`photo`, `label`, `progress`; the camera, labels, progress analysis, a photo in
+   the coach's chat and its `look_at_scan`/`look_at_photo` second look all grant `photo` or these)
+   past `photosPerHour` in the rolling hour → **429 `AI_RATE_LIMIT`**, message
+   `PHOTO_RATE_MESSAGE` ("Too many photos in a short time. Try again in a few minutes.") and
+   `retryAt` (ISO time). LP-336: this is a guard, never an allowance: no screen shows the number, a
+   meter or a countdown, and `GET /nutrition/meal-guess` reports it as `limitMessage` like the
+   other limits. `photoRate()` (domain, pure, tested at the exact hour boundary) decides from
+   `ai_photo_times`: one row per photo *read* (written by `record()`, not by a failed call or a
+   status check), `{ userId, createdAt }` only, deleted by a TTL index two hours later. Two photos
+   sent at the same instant can both pass; the guard is for abuse, not exact accounting.
+4. Past the tier's `budgetMicros` this month, or the main model's provider off or over its cap →
    the fallback model, `onStandard: true` ("the standard reader").
-4. No usable model at all → 403 `AI_OFF`.
+5. No usable model at all → 403 `AI_OFF`.
 
 Feature `progress` (spec 055, progress photo analysis): tier `plus` only, never `trial` or
 `free` (the owner's rule: no free try), then the photo allowances; recorded as one photo. See
@@ -159,7 +180,15 @@ only the money changes.
 ## Collections (`ACCOUNT_PLAN`)
 
 `entitlements`, `ai_usage`, `coach_credit_lots` owned (deleted with the account); `ai_day_counts` machinery;
-`ai_settings`, `ai_settings_log`, `ai_daily`, `ai_quality` hold no person.
+`ai_photo_times` machinery (LP-336, two hours at most); `ai_settings`, `ai_settings_log`, `ai_daily`,
+`ai_quality` hold no person.
+
+**Many photos in a day (LP-336).** The economics page (`GET /ai/admin/economics`, developer only)
+carries `photoFlags`: from `ai_day_counts`, each day in the last 30 on which an account had more
+than `PHOTO_FLAG_PER_DAY` (100) photos read, newest first, with the account's name and the count
+(`flaggedPhotoDays()`, domain). Derived on read, nothing stored, nothing blocked. With no monthly
+allowance the person's usage page shows the month's count and "No monthly or daily limit", no bar,
+and photos never send a pace warning (`usedShare` counts them only against a limit).
 
 ## The AI coach (LP-54, spec 054)
 

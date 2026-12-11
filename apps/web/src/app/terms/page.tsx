@@ -86,7 +86,7 @@ export default function TermsPage() {
       <LegalSection title="7. Free, Plus and paying">
         <p>
           Tracking, social features and messages are free. <strong>Plus</strong> is an optional subscription, paid monthly or yearly,
-          that adds more of the AI features (more meal photos read by AI, more of the AI coach). What each includes,
+          that adds more of the AI features (meal photos read by AI with no monthly or daily limit, more of the AI coach). What each includes,
           and the price, are on the <Link href="/pricing">pricing page</Link> and are always shown before you pay.
         </p>
         <ul>
@@ -117,8 +117,13 @@ export default function TermsPage() {
             you can cancel before it does.
           </li>
           <li>
-            <strong>Allowances.</strong> Plus includes generous but limited AI use each month, shown in Menu → AI this
-            month. What is free now will not be taken away from accounts without notice.
+            <strong>Allowances.</strong> Plus includes meal photos with no monthly or daily limit, and the AI coach&rsquo;s
+            monthly credits (below), shown in Menu → AI this month. Free includes a few of each. What is free now will not
+            be taken away from accounts without notice.
+          </li>
+          <li id="fair-use">
+            <strong>Fair use.</strong> The AI features are for your own use. To protect the service for everyone, we may
+            slow down or limit very rapid or automated use, for a short while or, if it continues, for longer.
           </li>
           <li id="credits">
             <strong>Coach credits.</strong> The AI coach is two coaches: the head coach and a lighter assistant coach.

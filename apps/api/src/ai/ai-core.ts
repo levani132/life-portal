@@ -1,12 +1,15 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Injectable, Logger, OnModuleInit, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Inject, Injectable, Logger, OnModuleInit, Param, Post, Put } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { IsBoolean, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
 import {
   AI_EFFORTS,
   type AiEffort,
   AI_TIERS,
   MEAL_GUESS_MODELS,
+  PHOTO_FLAG_PER_DAY,
+  PHOTO_RATE_MESSAGE,
+  PHOTOS_PER_HOUR_DEFAULT,
   PLUS_PRICE_DEFAULT,
   type AiCredits,
   type AiEconomics,
@@ -22,7 +25,7 @@ import {
   type MealGuessProvider,
   type MyPlan,
 } from '@life-portal/shared-types';
-import { coachCredits, creditLotExpiry, currentPlus, effectiveTier, plusGrants, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
+import { addDays, coachCredits, creditLotExpiry, currentPlus, effectiveTier, flaggedPhotoDays, plusGrants, netRevenueCents, nextMonthStart, offerTrialNow, photoRate, trialEnd, usageWarning, withinAllowance, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -60,6 +63,8 @@ export class AiSettingsRow {
   @Prop({ required: true, unique: true }) key!: string;
   @Prop({ type: Object, required: true }) value!: AiSettings;
   @Prop() updatedBy?: string;
+  /** One-time changes already applied to the stored settings (LP-336). */
+  @Prop({ type: [String] }) migrations?: string[];
 }
 export const AiSettingsSchema = SchemaFactory.createForClass(AiSettingsRow);
 
@@ -131,6 +136,21 @@ export class AiDayCountRow {
 }
 export const AiDayCountSchema = SchemaFactory.createForClass(AiDayCountRow);
 AiDayCountSchema.index({ userId: 1, day: 1 }, { unique: true });
+// LP-336: the developer's list of days with more than 100 photos.
+AiDayCountSchema.index({ day: 1, photos: 1 });
+
+/**
+ * LP-336: when each photo the AI read for a person happened, for the hidden hourly rate limit.
+ * Nothing else: no feature, no model, no content. Mongo deletes each row two hours after it was
+ * written. Owned machinery: deleted with the account, not exported.
+ */
+@Schema({ collection: 'ai_photo_times', timestamps: { createdAt: true, updatedAt: false }, versionKey: false })
+export class AiPhotoTimeRow {
+  @Prop({ required: true }) userId!: string;
+}
+export const AiPhotoTimeSchema = SchemaFactory.createForClass(AiPhotoTimeRow);
+AiPhotoTimeSchema.index({ userId: 1, createdAt: 1 });
+AiPhotoTimeSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7200 });
 
 /** Calls, tokens and cost by day, model and feature. Holds no person. */
 @Schema({ collection: 'ai_daily', timestamps: true, versionKey: false })
@@ -170,8 +190,10 @@ const PLUS: AiTierSettings = {
   photoFallbackModel: 'claude-haiku-5-5',
   chatModel: 'claude-haiku-5-5',
   chatFallbackModel: 'claude-haiku-5-5',
-  photosPerMonth: 150,
-  photosPerDay: 30,
+  // LP-336 (owner, 2026-12-11): Plus and the trial have no monthly or daily photo limit; the hidden
+  // hourly rate limit and the month's budget (then the fallback model) keep the cost bounded.
+  photosPerMonth: null,
+  photosPerDay: null,
   followUpsPerDay: 30,
   chatMessagesPerDay: 60,
   creditsPerMonth: 400,
@@ -215,6 +237,7 @@ export function defaultAiSettings(photoModel?: string): AiSettings {
     },
     providers: { anthropic: { enabled: true, monthlyCapMicros: 50_000_000 }, openai: { enabled: true, monthlyCapMicros: 50_000_000 } },
     trialDays: 7,
+    photosPerHour: PHOTOS_PER_HOUR_DEFAULT,
     plusPriceCents: { ...PLUS_PRICE_DEFAULT.month },
     plusYearPriceCents: { ...PLUS_PRICE_DEFAULT.year },
     creditMicros: CREDIT_MICROS_DEFAULT,
@@ -233,20 +256,28 @@ export const TOP_UP_PACKS_DEFAULT: CreditPack[] = [
 const monthOf = (day: string) => day.slice(0, 7);
 const modelById = (id: string): MealGuessModel | undefined => MEAL_GUESS_MODELS.find((model) => model.id === id);
 
-/** Plain-language differences between two settings, for the history. */
-function describeChange(before: AiSettings, after: AiSettings): string {
+/** The features that read a photo: each counts as one photo and is under the hourly rate limit. */
+const PHOTO_FEATURES: readonly AiFeature[] = ['photo', 'label', 'progress'];
+
+/** LP-336: the photo allowances' "no limit", from the settings that came before it. */
+export const PHOTO_LIMITS_MIGRATION = 'lp336-no-photo-limits';
+
+/** Plain-language differences between two settings, for the history. `null` reads as "no limit". */
+export function describeChange(before: AiSettings, after: AiSettings): string {
   const changes: string[] = [];
   for (const tier of AI_TIERS) {
     const a = before.tiers[tier];
     const b = after.tiers[tier];
     for (const key of Object.keys(b) as (keyof AiTierSettings)[]) {
-      if (JSON.stringify(a?.[key]) !== JSON.stringify(b[key])) changes.push(`${tier}.${key}: ${JSON.stringify(a?.[key])} → ${JSON.stringify(b[key])}`);
+      const show = (value: unknown) => (value === null ? 'no limit' : JSON.stringify(value));
+      if (JSON.stringify(a?.[key]) !== JSON.stringify(b[key])) changes.push(`${tier}.${key}: ${show(a?.[key])} → ${show(b[key])}`);
     }
   }
   for (const provider of ['anthropic', 'openai'] as const) {
     if (JSON.stringify(before.providers[provider]) !== JSON.stringify(after.providers[provider])) changes.push(`${provider}: ${JSON.stringify(after.providers[provider])}`);
   }
   if (before.trialDays !== after.trialDays) changes.push(`trialDays: ${before.trialDays} → ${after.trialDays}`);
+  if (before.photosPerHour !== after.photosPerHour) changes.push(`photosPerHour: ${before.photosPerHour} → ${after.photosPerHour}`);
   if (JSON.stringify(before.plusYearPriceCents) !== JSON.stringify(after.plusYearPriceCents)) changes.push(`plusYearPriceCents: ${JSON.stringify(after.plusYearPriceCents)}`);
   if (JSON.stringify(before.plusPriceCents) !== JSON.stringify(after.plusPriceCents)) changes.push(`plusPriceCents: ${JSON.stringify(after.plusPriceCents)}`);
   if (before.creditMicros !== after.creditMicros) changes.push(`creditMicros: ${before.creditMicros} → ${after.creditMicros}`);
@@ -261,6 +292,8 @@ export function checkAiSettings(input: AiSettings): AiSettings {
     if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) throw new BadRequestException(`${field} must be a whole number from ${min} to ${max}.`);
     return value;
   };
+  // LP-336: a photo allowance may be `null`, no limit.
+  const allowance = (value: unknown, max: number, field: string) => (value === null ? null : int(value, 0, max, field));
   // Absent is the default (an older page saving); anything else must be a known level.
   const effort = (value: unknown, field: string): AiEffort => {
     if (value === undefined) return 'low';
@@ -279,8 +312,8 @@ export function checkAiSettings(input: AiSettings): AiSettings {
       photoFallbackModel: row.photoFallbackModel,
       chatModel: row.chatModel,
       chatFallbackModel: row.chatFallbackModel,
-      photosPerMonth: int(row.photosPerMonth, 0, 10_000, `${tier}.photosPerMonth`),
-      photosPerDay: int(row.photosPerDay, 0, 500, `${tier}.photosPerDay`),
+      photosPerMonth: allowance(row.photosPerMonth, 10_000, `${tier}.photosPerMonth`),
+      photosPerDay: allowance(row.photosPerDay, 500, `${tier}.photosPerDay`),
       followUpsPerDay: int(row.followUpsPerDay, 0, 500, `${tier}.followUpsPerDay`),
       chatMessagesPerDay: int(row.chatMessagesPerDay, 0, 1000, `${tier}.chatMessagesPerDay`),
       creditsPerMonth: int(row.creditsPerMonth ?? 0, 0, 1_000_000, `${tier}.creditsPerMonth`),
@@ -307,6 +340,8 @@ export function checkAiSettings(input: AiSettings): AiSettings {
     tiers,
     providers: { anthropic: provider('anthropic'), openai: provider('openai') },
     trialDays: int(input.trialDays, 1, 60, 'trialDays'),
+    // Absent is the default (an older page saving).
+    photosPerHour: int(input.photosPerHour ?? PHOTOS_PER_HOUR_DEFAULT, 1, 1000, 'photosPerHour'),
     plusPriceCents: { usd: int(input.plusPriceCents?.usd, 0, 100_000, 'plusPriceCents.usd'), eur: int(input.plusPriceCents?.eur, 0, 100_000, 'plusPriceCents.eur') },
     // Absent is the default (an older page saving).
     plusYearPriceCents: input.plusYearPriceCents
@@ -372,6 +407,7 @@ export class AiCoreService implements OnModuleInit {
     @InjectModel(AiSettingsLogRow.name) private readonly log: Model<AiSettingsLogRow>,
     @InjectModel(AiUsageRow.name) private readonly usage: Model<AiUsageRow>,
     @InjectModel(AiDayCountRow.name) private readonly dayCounts: Model<AiDayCountRow>,
+    @InjectModel(AiPhotoTimeRow.name) private readonly photoTimes: Model<AiPhotoTimeRow>,
     @InjectModel(AiDailyRow.name) private readonly daily: Model<AiDailyRow>,
     @InjectModel(AiQualityRow.name) private readonly quality: Model<AiQualityRow>,
     @InjectModel(User.name) private readonly users: Model<User>,
@@ -389,6 +425,34 @@ export class AiCoreService implements OnModuleInit {
       collapseKey: () => 'aiUsage',
       url: () => '/settings/ai-usage',
     });
+    void this.migratePhotoLimits();
+  }
+
+  /**
+   * LP-336, once: the stored settings from before it had Plus and the trial at 150 photos a month
+   * and 30 a day; the owner's rule is now no limit for both. Only the two allowances of those two
+   * tiers change (Free and everything else stay as set); the row is marked so this never runs
+   * again, even if the developer later sets a limit, and the history says so. Never throws.
+   */
+  private async migratePhotoLimits(): Promise<void> {
+    try {
+      const row = await this.settingsRows.findOne({ key: 'main', migrations: { $ne: PHOTO_LIMITS_MIGRATION } }).lean();
+      if (!row?.value?.tiers) return;
+      const set: Record<string, null> = {};
+      for (const tier of ['plus', 'trial'] as const) {
+        if (!row.value.tiers[tier]) continue;
+        set[`value.tiers.${tier}.photosPerMonth`] = null;
+        set[`value.tiers.${tier}.photosPerDay`] = null;
+      }
+      const done = await this.settingsRows.updateOne({ key: 'main', migrations: { $ne: PHOTO_LIMITS_MIGRATION } }, { $set: set, $addToSet: { migrations: PHOTO_LIMITS_MIGRATION } });
+      if (!done.modifiedCount) return;
+      this.cache = undefined;
+      const before = (tier: 'plus' | 'trial') => `${tier} ${row.value.tiers[tier]?.photosPerMonth ?? '–'}/month, ${row.value.tiers[tier]?.photosPerDay ?? '–'}/day`;
+      await this.log.create({ by: 'Update (LP-336)', summary: `Meal photos with no monthly or daily limit for Plus and the trial (were ${before('plus')}; ${before('trial')}). Hidden limit: photosPerHour.` });
+      this.logger.log('AI settings: Plus and trial photo allowances set to no limit (LP-336).');
+    } catch (error) {
+      this.logger.warn(`Could not update the photo allowances: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   keys(): Record<MealGuessProvider, boolean> {
@@ -549,6 +613,7 @@ export class AiCoreService implements OnModuleInit {
       plusYearPriceCents: value.plusYearPriceCents ?? { ...PLUS_PRICE_DEFAULT.year },
       creditMicros: value.creditMicros ?? CREDIT_MICROS_DEFAULT,
       topUpPacks: value.topUpPacks ?? fresh.topUpPacks,
+      photosPerHour: value.photosPerHour ?? PHOTOS_PER_HOUR_DEFAULT,
       tiers: Object.fromEntries(
         AI_TIERS.map((tier) => [
           tier,
@@ -590,7 +655,8 @@ export class AiCoreService implements OnModuleInit {
     const next = checkAiSettings(input);
     const before = await this.settings();
     const by = (await this.users.findById(developerId).select('name').lean())?.name ?? 'Developer';
-    await this.settingsRows.updateOne({ key: 'main' }, { $set: { value: next, updatedBy: by } }, { upsert: true });
+    // Settings saved from now on are already past LP-336's one-time change: it never overrides them.
+    await this.settingsRows.updateOne({ key: 'main' }, { $set: { value: next, updatedBy: by }, $addToSet: { migrations: PHOTO_LIMITS_MIGRATION } }, { upsert: true });
     await this.log.create({ by, summary: describeChange(before, next) });
     this.cache = undefined;
     return this.settingsView(developerId, today);
@@ -740,17 +806,18 @@ export class AiCoreService implements OnModuleInit {
     } else if (feature === 'progress') {
       // The owner's rule: paid Plus only, not the free week, and no free try.
       if (tier !== 'plus') throw limit('AI_NOT_IN_TIER', 'Progress analysis is part of Plus.');
-      if ((row?.photos ?? 0) >= tierSettings.photosPerMonth) throw limit('AI_MONTH_LIMIT', `This month’s photos are used up. They come back on ${nextMonthStart(today)}.`);
-      if ((day?.photos ?? 0) >= tierSettings.photosPerDay) throw limit('AI_DAY_LIMIT', 'That is today’s photos. It resets tomorrow.');
+      if (!withinAllowance(row?.photos ?? 0, tierSettings.photosPerMonth)) throw limit('AI_MONTH_LIMIT', `This month’s photos are used up. They come back on ${nextMonthStart(today)}.`);
+      if (!withinAllowance(day?.photos ?? 0, tierSettings.photosPerDay)) throw limit('AI_DAY_LIMIT', 'That is today’s photos. It resets tomorrow.');
     } else if (feature === 'followUp') {
       if ((day?.followUps ?? 0) >= tierSettings.followUpsPerDay) throw limit('AI_DAY_LIMIT', 'That is a lot of corrections today. Adjust the amounts by hand; it resets tomorrow.');
     } else {
       if (!tierSettings.features[feature === 'label' ? 'labels' : 'mealGuess']) throw limit('AI_NOT_IN_TIER', 'Reading photos is part of Plus.');
-      if ((row?.photos ?? 0) >= tierSettings.photosPerMonth) {
+      if (!withinAllowance(row?.photos ?? 0, tierSettings.photosPerMonth)) {
         throw limit('AI_MONTH_LIMIT', free ? `That is this month’s free photos. They come back on ${nextMonthStart(today)}, or try Plus for more.` : `This month’s photos are used up. They come back on ${nextMonthStart(today)}.`);
       }
-      if ((day?.photos ?? 0) >= tierSettings.photosPerDay) throw limit('AI_DAY_LIMIT', 'That is today’s photos. Search for the rest; it resets tomorrow.');
+      if (!withinAllowance(day?.photos ?? 0, tierSettings.photosPerDay)) throw limit('AI_DAY_LIMIT', 'That is today’s photos. Search for the rest; it resets tomorrow.');
     }
+    if (PHOTO_FEATURES.includes(feature)) await this.checkPhotoRate(userId, settings.photosPerHour);
     // Spec 058: the budget is the photos' alone now; the chat runs on credits (above).
     const overBudget = (row?.photoCostMicros ?? 0) >= tierSettings.budgetMicros;
     const first = modelById(tierSettings.photoModel);
@@ -758,6 +825,18 @@ export class AiCoreService implements OnModuleInit {
     if (!overBudget && this.providerOpen(first, settings, spend)) return { tier, settings: tierSettings, model: first, onStandard: false };
     if (this.providerOpen(fallback, settings, spend)) return { tier, settings: tierSettings, model: fallback, onStandard: true };
     throw new ForbiddenException({ code: 'AI_OFF', message: 'The AI is resting for a moment. Search instead; it will be back soon.' });
+  }
+
+  /**
+   * LP-336: the hidden hourly rate limit, every tier, every route that reads a photo (the camera,
+   * labels, progress, the coach's photos and its second look). A 429 with a neutral message and
+   * the time the next is possible; never a number, never a meter.
+   */
+  private async checkPhotoRate(userId: string, perHour: number): Promise<void> {
+    const now = Date.now();
+    const recent = await this.photoTimes.find({ userId, createdAt: { $gt: new Date(now - 3_600_000) } }).select('createdAt').lean();
+    const verdict = photoRate(recent.map((row) => (row as unknown as { createdAt: Date }).createdAt.getTime()), now, perHour);
+    if ('retryAt' in verdict) throw new HttpException({ code: 'AI_RATE_LIMIT', message: PHOTO_RATE_MESSAGE, retryAt: new Date(verdict.retryAt).toISOString() }, HttpStatus.TOO_MANY_REQUESTS);
   }
 
   /**
@@ -793,8 +872,10 @@ export class AiCoreService implements OnModuleInit {
       if (Object.keys(dayInc).length) {
         const day = await this.dayCounts.findOneAndUpdate({ userId, day: today }, { $inc: dayInc }, { upsert: true, returnDocument: 'after' }).lean();
         const settings = (await this.settings()).tiers[tier];
-        if (feature === 'photo' && day && day.photos === settings.photosPerDay) await this.usage.updateOne({ userId, month }, { $inc: { capDays: 1 } });
+        if (feature === 'photo' && day && settings.photosPerDay !== null && day.photos === settings.photosPerDay) await this.usage.updateOne({ userId, month }, { $inc: { capDays: 1 } });
       }
+      // LP-336: a photo read (not a failed call) counts toward the hidden hourly limit.
+      if (!failed && PHOTO_FEATURES.includes(feature)) await this.photoTimes.create({ userId });
       if (!failed) {
         await this.daily.updateOne(
           { day: today, model: model.id, feature },
@@ -834,7 +915,8 @@ export class AiCoreService implements OnModuleInit {
    * 058). With bought credits left the chat is not running out, so it does not warn.
    */
   private async usedShare(userId: string, today: string, row: AiUsageRow, settings: AiTierSettings, creditMicros: number): Promise<number> {
-    const photos = settings.photosPerMonth > 0 ? row.photos / settings.photosPerMonth : 0;
+    // No monthly limit (LP-336): photos never warn.
+    const photos = settings.photosPerMonth ? row.photos / settings.photosPerMonth : 0;
     if (!settings.features.chat || settings.creditsPerMonth <= 0) return photos;
     const credits = await this.creditsOf(userId, today, settings, creditMicros, row);
     const chat = credits.boughtLeft > 0 || credits.monthGrant <= 0 ? 0 : 1 - credits.monthLeft / credits.monthGrant;
@@ -883,7 +965,8 @@ export class AiCoreService implements OnModuleInit {
     this.access.requireDeveloper(developerId);
     const month = monthOf(today);
     const settings = await this.settings();
-    const [people, entitlements, usage, spend, quality] = await Promise.all([
+    const since = addDays(today, -30);
+    const [people, entitlements, usage, spend, quality, heavyDays] = await Promise.all([
       this.users.countDocuments({ kind: { $ne: 'page' } }),
       this.entitlements.find().lean(),
       this.usage.find({ month }).lean(),
@@ -892,6 +975,8 @@ export class AiCoreService implements OnModuleInit {
         { $match: { day: { $gte: `${month}-01`, $lte: `${month}-31` } } },
         { $group: { _id: '$model', guesses: { $sum: '$guesses' }, itemsShown: { $sum: '$itemsShown' }, itemsRemoved: { $sum: '$itemsRemoved' }, amountsChanged: { $sum: '$amountsChanged' } } },
       ]),
+      // LP-336: days with more than 100 photos read, the last 30 days.
+      this.dayCounts.find({ day: { $gte: since }, photos: { $gt: PHOTO_FLAG_PER_DAY } }).select('userId day photos').sort({ day: -1 }).limit(200).lean(),
     ]);
     const tierOfUser = new Map(entitlements.map((row) => [row.userId, effectiveTier(row, today)]));
     const countIn = (tier: AiTier) => (tier === 'free' ? people - [...tierOfUser.values()].filter((value) => value !== 'free').length : [...tierOfUser.values()].filter((value) => value === tier).length);
@@ -913,9 +998,8 @@ export class AiCoreService implements OnModuleInit {
         worst5CostMicros: costs.length ? costs[Math.min(costs.length - 1, Math.floor(costs.length * 0.05))] : 0,
       };
     });
-    const names = new Map(
-      (await this.users.find({ _id: { $in: usage.filter((row) => isValidObjectId(row.userId)).map((row) => row.userId) } }).select('name').lean()).map((user) => [String(user._id), user.name]),
-    );
+    const named = [...new Set([...usage.map((row) => row.userId), ...heavyDays.map((row) => row.userId)])].filter((id) => isValidObjectId(id));
+    const names = new Map((await this.users.find({ _id: { $in: named } }).select('name').lean()).map((user) => [String(user._id), user.name]));
     const flagged = usage
       .map((row) => {
         const tierSettings = settings.tiers[row.tier] ?? settings.tiers.free;
@@ -935,6 +1019,9 @@ export class AiCoreService implements OnModuleInit {
       providers: spend,
       quality: quality.map(({ _id, ...rest }) => ({ model: _id, ...rest })).sort((a, b) => b.guesses - a.guesses),
       people: flagged,
+      photoFlags: flaggedPhotoDays(heavyDays, since, PHOTO_FLAG_PER_DAY)
+        .slice(0, 50)
+        .map((row) => ({ userId: row.userId, name: names.get(row.userId) ?? 'Unknown', day: row.day, photos: row.photos })),
     };
   }
 }
@@ -957,6 +1044,10 @@ class AiSettingsDto {
   @IsInt() trialDays!: number;
   @IsObject() plusPriceCents!: AiSettings['plusPriceCents'];
   @IsOptional() @IsObject() plusYearPriceCents?: AiSettings['plusYearPriceCents'];
+  // Checked in full by `checkAiSettings`; listed so the page can send them.
+  @IsOptional() @IsInt() photosPerHour?: number;
+  @IsOptional() @IsInt() creditMicros?: number;
+  @IsOptional() @IsArray() topUpPacks?: AiSettings['topUpPacks'];
 }
 
 @Controller('ai')
@@ -1029,6 +1120,7 @@ export const AI_CORE_MODELS = [
   { name: AiUsageRow.name, schema: AiUsageSchema },
   { name: CreditLotRow.name, schema: CreditLotSchema },
   { name: AiDayCountRow.name, schema: AiDayCountSchema },
+  { name: AiPhotoTimeRow.name, schema: AiPhotoTimeSchema },
   { name: AiDailyRow.name, schema: AiDailySchema },
   { name: AiQualityRow.name, schema: AiQualitySchema },
 ];
