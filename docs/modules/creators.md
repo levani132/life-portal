@@ -236,6 +236,43 @@ Trybe): Trybe documents `trybe_id` and `creator` only. Views show "not available
 anything per person, and nothing about a customer goes to Trybe from here. Small counts can still be
 one person: the page is the developer's alone (`requireDeveloper`, `@AsPerson`).
 
+## The creator's own page (LP-343)
+
+Menu → **Creator** (`apps/web/src/app/settings/creator/page.tsx`), shown only when `GET /creators/me`
+says `approved` (the menu reads it for a person, never while acting as a page). Trybe's dashboard
+shows a creator only what Trybe credited (payments within 7 days of a click, with the pixel), so
+renewals and sign-ups without the cookie, which we pay as Manual Bonuses, are missing there; this
+page shows the whole result.
+
+`GET /creators/me/stats?today=` (`MyCreatorStatsController`, `@AsPerson`, any signed-in person):
+
+- **Not an approved creator** (no application, pending, declined, revoked): 404 `NOT_A_CREATOR`.
+- **Approved, no `trybeCreatorId` yet**: `{ linked: false }`; the page says we are linking their
+  Trybe account.
+- **Linked**: `MyCreatorStats`, built by `CreatorStatsService.creatorView()`, the very code path the
+  developer's `GET /creators/admin/performance/:creatorId` uses, for their `trybeCreatorId` only,
+  then narrowed by `myCreatorStats()` (pure, tested):
+  - `videos[]`: one per submission code of their Trybe creator (`ownSubmissions()`: only
+    submissions Trybe lists under that creator id, the first per code), with link visits,
+    sign-ups, trials, paying and a Watch link when Trybe gives one; `totals` sums them.
+  - `bonuses`: `sent` (date, amount, currency, newest first, from `historyOf`), `owed` and
+    `waiting` per currency (`CreatorBonusesService.totals()`; a held line counts as owed and is
+    never called held).
+  - `trybe`: what Trybe credited (creator performance since they joined on Trybe, at most 365
+    days, the developer's range): earnings and conversions, USD cents.
+  - `rateBp`, used in "How it works".
+- A creator Trybe no longer lists still gets their bonuses (`creatorView(…, fallback)`); the
+  developer's route answers 404 for it as before.
+
+**Never in it:** revenue, retention, views, a submission's status, held reasons, payment counts or
+ids, GMV, the creator's Trybe name, any account or name, or another creator's anything. Small
+numbers are not rounded (owner, 2026-12-11): the creator could work them out from the money anyway.
+The privacy policy says creators see these counts and amounts.
+
+**No page-assistant tool.** This is a person's own earnings as a creator, not something a page can
+do or publish (a page is never a creator, and the route is `@AsPerson`), so there is nothing for the
+page assistant to act on.
+
 ## Endpoints
 
 See the spec. All `@AsPerson` (a page is not a creator); everything under `admin` calls
@@ -251,6 +288,8 @@ LP-331, developer only, `@AsPerson`:
   → `CreatorBonusSent`; 409 `LIST_CHANGED`, 409 `BONUS_HELD` (with `held`), 404 `NO_BONUS`.
 - LP-332, developer only, `@AsPerson`: `GET /creators/admin/performance?today=` → `CreatorStatsList`;
   `GET /creators/admin/performance/:creatorId?today=` → `CreatorStatsDetail` (404 `NO_CREATOR`).
+- LP-343, the signed-in approved creator, `@AsPerson`: `GET /creators/me/stats?today=` →
+  `MyCreatorStats` (`{ linked: false }` before the Trybe link; 404 `NOT_A_CREATOR` otherwise).
 - LP-333, any signed-in person, `@AsPerson`: `POST /creators/click` `{ code, clickedAt? }` → 204,
   always (a bad code records nothing).
 - `PUT /creators/admin/bonuses/rate` `{ rateBp }` (integer 0–10000).

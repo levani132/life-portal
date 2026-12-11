@@ -229,7 +229,10 @@ function Status({ application }: { application: MyCreatorApplication }) {
             Plus is on{application.plusUntil ? ` until ${longDate(application.plusUntil)}` : ' while you are a creator'}. Link people to lifeportal.one/join with your
             Trybe link so each sign-up counts for you.
           </p>
-          <a href="/settings/ai-usage" className="btn-primary w-full">
+          <a href="/settings/creator" className="btn-primary w-full">
+            See your results
+          </a>
+          <a href="/settings/ai-usage" className="btn w-full">
             See your Plus
           </a>
         </>

@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: Creators see their own results in Menu → Creator
+
+- An approved creator has a Creator item in Menu: each of their videos from link visit to sign-up,
+  trial and paying, with a Watch link; the bonuses sent to them through Trybe; this month's owed
+  and waiting amounts; what Trybe paid them directly; and how the commission works. Counts and
+  amounts only, never who. Before their Trybe account is linked, it says so (LP-343).
+- /creators, approved: "See your results" opens it.
+- The privacy policy says creators see these counts and amounts (in force from 2027-01-05).
+
 ## 2026-12-11: Creators are credited for sign-ups through their link without the marketing cookie
 
 - Signing up from a creator's link (lifeportal.one/join?trybe=…) keeps that link's video code and

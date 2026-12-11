@@ -18,8 +18,8 @@ import {
   KanbanSquare,
   BarChart3,
   Database,
-  BadgeCheck, MessageSquareWarning, LibraryBig, Dumbbell, Megaphone } from 'lucide-react';
-import { MODULES, type MyPlan, type PortalState } from '@life-portal/shared-types';
+  BadgeCheck, MessageSquareWarning, LibraryBig, Dumbbell, Megaphone, Clapperboard } from 'lucide-react';
+import { MODULES, type MyCreatorApplication, type MyPlan, type PortalState } from '@life-portal/shared-types';
 import { todayLocal } from '../lib/local-day';
 import { PlusInvite } from './plus-invite';
 import { useAuth } from '../lib/auth-context';
@@ -40,6 +40,8 @@ export function useMenuSections(): { sections: MenuSection[]; page: boolean; por
   const requests = useApi<{ count: number; more: boolean }>(
     data?.access.social ? '/social/requests/count' : null,
   );
+  // LP-343: an approved creator's own page. The application is the person's, never a page's.
+  const creator = useApi<MyCreatorApplication>(data && !data.page ? '/creators/me' : null);
   type Item = MenuItem;
   type Section = MenuSection;
   const team = isTeam(data?.cohort) && !data?.page;
@@ -71,6 +73,7 @@ export function useMenuSections(): { sections: MenuSection[]; page: boolean; por
       items: [
         // Owner, 2026-12-07: everything you made in one place, shared like a page's library.
         ...(data?.access.nutrition || data?.access.training ? [{ href: '/library', label: 'My library', icon: LibraryBig }] : []),
+        ...(creator.data?.status === 'approved' ? [{ href: '/settings/creator', label: 'Creator', icon: Clapperboard }] : []),
         { href: '/settings', label: 'Settings', icon: Settings },
         { href: '/settings/modules', label: 'Manage modules', icon: Layers },
         { href: '/setup', label: data?.setupCompleted ? 'Revisit setup' : 'Continue setup', icon: Sparkles },

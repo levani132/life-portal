@@ -133,7 +133,9 @@ export default function PrivacyPage() {
           them and none older than about 13 months, so that a payment Trybe already credits to that creator is not
           paid again as a bonus. The codes and times are never shown to anyone and are deleted with your account. Our record of the bonuses we
           sent (the creator, the amount and which payments it covered, without your account) is kept so a creator is
-          never paid twice.
+          never paid twice. A creator sees, for each of their own videos, how many people opened its link, signed up,
+          started a trial and paid, and the bonus amounts owed and sent to them: counts and amounts only, never who,
+          even when the numbers are small.
         </p>
         <p>
           On your first visit to a public page we ask, with two equal choices: &ldquo;Accept&rdquo; and &ldquo;Only

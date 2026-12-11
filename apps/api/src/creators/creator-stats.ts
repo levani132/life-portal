@@ -1,5 +1,7 @@
 import { Controller, Get, Injectable, NotFoundException, Param } from '@nestjs/common';
-import type { CreatorFunnel, CreatorStatsDetail, CreatorStatsList, CreatorStatsRow, CreatorSubmissionStats, CreatorTrybeCredit, TrybeCreatorOption, TrybeUnavailable } from '@life-portal/shared-types';
+import { InjectModel } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+import type { CreatorFunnel, CreatorStatsDetail, CreatorStatsList, CreatorStatsRow, CreatorSubmissionStats, CreatorTrybeCredit, MyCreatorStats, TrybeCreatorOption, TrybeUnavailable } from '@life-portal/shared-types';
 import { AccessService } from '../access/access.module';
 import { AiCoreService } from '../ai/ai-core';
 import { AsPerson } from '../auth/acting';
@@ -9,7 +11,7 @@ import { TrybeService } from '../billing/trybe';
 import { Today } from '../common/today';
 import { SiteCountsService } from '../usage/usage.module';
 import { CreatorBonusesService } from './creator-bonuses';
-import { emptyFunnel, funnelsByCode, sumFunnels } from './creator-stats-rules';
+import { emptyFunnel, funnelsByCode, myCreatorStats, ownSubmissions, sumFunnels } from './creator-stats-rules';
 import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeSubmissionInfo } from './trybe-brand';
 
 /** Submissions looked up one by one (Get a submission) on a creator's page, at most. */
@@ -43,6 +45,8 @@ export class CreatorStatsService {
     private readonly counts: SiteCountsService,
     private readonly bonuses: CreatorBonusesService,
     private readonly trybe: TrybeBrandClient,
+    /** `CreatorApplicationRow` (creators.module.ts), named so this file does not import that one back. */
+    @InjectModel('CreatorApplicationRow') private readonly applications: Model<{ userId: string; status: string; trybeCreatorId?: string }>,
   ) {}
 
   private async facts(now: Date): Promise<Facts> {
@@ -103,11 +107,36 @@ export class CreatorStatsService {
 
   async detail(developerId: string, creatorId: string, today: string, now = new Date()): Promise<CreatorStatsDetail> {
     this.access.requireDeveloper(developerId);
+    const found = await this.creatorView(creatorId, today, now);
+    if (!found) throw new NotFoundException({ code: 'NO_CREATOR', message: 'Trybe does not list that creator.' });
+    return found.detail;
+  }
+
+  /**
+   * LP-343: the signed-in creator's own numbers: the developer's view of their Trybe creator
+   * (`creatorView`, the same code path), narrowed by `myCreatorStats`. Only an approved creator;
+   * `linked: false` until the developer links them to Trybe.
+   */
+  async mine(userId: string, today: string, now = new Date()): Promise<MyCreatorStats> {
+    const application = await this.applications.findOne({ userId, status: 'approved' }).select('trybeCreatorId').lean();
+    if (!application) throw new NotFoundException({ code: 'NOT_A_CREATOR', message: 'This is for approved creators.' });
+    if (!application.trybeCreatorId) return { linked: false };
+    const [found, rateBp] = await Promise.all([this.creatorView(application.trybeCreatorId, today, now, true), this.bonuses.rateBp()]);
+    // `creatorView` always answers with a fallback; the check keeps the types honest.
+    if (!found) return { linked: false };
+    return myCreatorStats(found.detail, rateBp, found.codesUnavailable);
+  }
+
+  /**
+   * One creator's videos, funnel, bonuses and Trybe credit. Undefined when Trybe does not name the
+   * creator, unless `fallback`: then their own page still shows what is known (bonuses, visits of
+   * no video yet), for a linked creator Trybe no longer lists or could not be read.
+   */
+  private async creatorView(creatorId: string, today: string, now: Date, fallback = false): Promise<{ detail: CreatorStatsDetail; codesUnavailable?: TrybeUnavailable } | undefined> {
     const facts = await this.facts(now);
-    const creator = facts.creators.get(creatorId);
-    if (!creator) throw new NotFoundException({ code: 'NO_CREATOR', message: 'Trybe does not list that creator.' });
-    const mine = new Map<string, TrybeSubmissionInfo>();
-    for (const item of facts.submissions) if (item.creator.id === creatorId && !mine.has(item.code)) mine.set(item.code, item);
+    const creator = facts.creators.get(creatorId) ?? (fallback ? { id: creatorId, name: '' } : undefined);
+    if (!creator) return undefined;
+    const mine = ownSubmissions(facts.submissions, creatorId);
     // Views or a link the list did not carry: ask for the submission itself, a few at most.
     let lookups = 0;
     for (const [code, item] of mine) {
@@ -132,14 +161,28 @@ export class CreatorStatsService {
       .sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? '') || a.code.localeCompare(b.code));
     const [totals, history, trybe] = await Promise.all([this.bonuses.totals(now), this.bonuses.historyOf(creatorId), this.credit(creator, today)]);
     return {
-      creator: { id: creator.id, name: creator.name, ...(creator.avatarUrl ? { avatarUrl: creator.avatarUrl } : {}), ...(creator.joinedAt ? { joinedAt: creator.joinedAt } : {}) },
-      funnel: sumFunnels(submissions.map((item) => item.funnel)),
-      bonus: totals[creatorId] ?? { owed: [], waiting: [], sent: [] },
-      trybe,
-      history,
-      submissions,
-      ...(facts.codesPartial ? { codesPartial: true } : {}),
+      detail: {
+        creator: { id: creator.id, name: creator.name, ...(creator.avatarUrl ? { avatarUrl: creator.avatarUrl } : {}), ...(creator.joinedAt ? { joinedAt: creator.joinedAt } : {}) },
+        funnel: sumFunnels(submissions.map((item) => item.funnel)),
+        bonus: totals[creatorId] ?? { owed: [], waiting: [], sent: [] },
+        trybe,
+        history,
+        submissions,
+        ...(facts.codesPartial ? { codesPartial: true } : {}),
+      },
+      ...(facts.codesUnavailable ? { codesUnavailable: facts.codesUnavailable } : {}),
     };
+  }
+}
+
+/** LP-343: the signed-in creator's own page (Menu → Creator). Closed to pages: a page is not a creator. */
+@AsPerson()
+@Controller('creators/me/stats')
+export class MyCreatorStatsController {
+  constructor(private readonly stats: CreatorStatsService) {}
+
+  @Get() mine(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.stats.mine(userId, today);
   }
 }
 

@@ -1,0 +1,192 @@
+'use client';
+
+import Link from 'next/link';
+import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
+import { AppShell } from '../../../components/app-shell';
+import { PageHeader } from '../../../components/page-header';
+import { ErrorNote, Spinner } from '../../../components/ui';
+import { useApi } from '../../../lib/hooks';
+import { todayLocal } from '../../../lib/local-day';
+
+/**
+ * LP-343: Menu → Creator, for an approved creator. Their videos from link visit to paying, the
+ * bonuses we send through Trybe and what Trybe paid them itself. Counts and amounts only: the API
+ * never says who signed up or paid.
+ */
+export default function CreatorPage() {
+  return (
+    <AppShell>
+      <Creator />
+    </AppShell>
+  );
+}
+
+const CONTACT = 'creators@lifeportal.one';
+
+function money(cents: number, currency: string): string {
+  try {
+    const format = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+    const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+    return format.format(cents / 10 ** digits);
+  } catch {
+    return `${(cents / 100).toFixed(2)} ${currency}`;
+  }
+}
+const moneyList = (list: CreatorMoney[]) => (list.length ? list.map((item) => money(item.cents, item.currency)).join(' + ') : money(0, 'USD'));
+const count = (value: number) => value.toLocaleString();
+const shortDate = (value: string) => new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+function Creator() {
+  const stats = useApi<MyCreatorStats>(`/creators/me/stats?today=${todayLocal()}`, { revalidateOnFocus: true });
+  const data = stats.data;
+  return (
+    <div className="mx-auto max-w-2xl space-y-6 desk:max-w-5xl">
+      <PageHeader title="Creator" />
+      {stats.error ? (
+        <div className="card space-y-2 p-5 text-sm">
+          <p>This page is for approved LifePortal creators.</p>
+          <Link href="/creators" className="text-accent hover:underline">
+            About the creator program
+          </Link>
+        </div>
+      ) : !data ? (
+        <Spinner label="Counting…" />
+      ) : !data.linked ? (
+        <div className="card p-5 text-sm">
+          <p>We&rsquo;re linking your Trybe account; your numbers appear here once that&rsquo;s done.</p>
+        </div>
+      ) : (
+        <Linked data={data} />
+      )}
+      <HowItWorks rateBp={data && data.linked ? data.rateBp : 2000} />
+      <p className="text-sm text-ink-muted">
+        Questions about your numbers or a payment? Write to{' '}
+        <a href={`mailto:${CONTACT}`} className="text-accent hover:underline">
+          {CONTACT}
+        </a>
+        .
+      </p>
+    </div>
+  );
+}
+
+function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
+  return (
+    <>
+      <section aria-labelledby="totals-title" className="space-y-2">
+        <h2 id="totals-title" className="text-lg font-semibold tracking-tight">
+          All your videos
+        </h2>
+        <Funnel counts={data.totals} large />
+      </section>
+
+      <div className="space-y-6 desk:grid desk:grid-cols-2 desk:gap-6 desk:space-y-0">
+        <section aria-labelledby="videos-title" className="space-y-2">
+          <h2 id="videos-title" className="text-lg font-semibold tracking-tight">
+            Your videos
+          </h2>
+          {data.unavailable && <p className="text-sm text-warning">Trybe could not be reached, so your videos cannot be listed right now. Try again later.</p>}
+          {data.partial && <p className="text-sm text-warning">Not every video could be read from Trybe just now: some may be missing.</p>}
+          {!data.videos.length ? (
+            !data.unavailable && <p className="text-sm text-ink-muted">No videos on Trybe yet. Once you post one with your link, it shows here.</p>
+          ) : (
+            <ul className="card divide-y divide-border">
+              {data.videos.map((video) => (
+                <li key={video.code} className="space-y-2 px-4 py-3">
+                  <div className="flex items-baseline gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{video.title || video.code}</p>
+                      <p className="truncate text-xs text-ink-faint">{[video.platform, video.submittedAt ? shortDate(video.submittedAt) : undefined, video.title ? video.code : undefined].filter(Boolean).join(' · ')}</p>
+                    </div>
+                    {video.videoUrl && (
+                      <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 text-sm text-accent hover:underline">
+                        Watch
+                      </a>
+                    )}
+                  </div>
+                  <Funnel counts={video.counts} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="money-title" className="space-y-3">
+          <h2 id="money-title" className="text-lg font-semibold tracking-tight">
+            Money
+          </h2>
+          <div className="card space-y-1 p-4">
+            <p className="text-xs text-ink-faint">This month so far</p>
+            <p className="tabular text-xl font-semibold">{moneyList(data.bonuses.owed)}</p>
+            {data.bonuses.waiting.length > 0 && <p className="tabular text-sm text-ink-muted">+ {moneyList(data.bonuses.waiting)} once the payments are 14 days old</p>}
+            <p className="text-xs text-ink-faint">Sent as a bonus through Trybe once a month.</p>
+          </div>
+          <div className="card space-y-1 p-4">
+            <p className="text-xs text-ink-faint">Paid by Trybe directly</p>
+            {data.trybe.unavailable ? (
+              <p className="text-sm text-ink-muted">Trybe&rsquo;s figures could not be read just now.</p>
+            ) : (
+              <>
+                <p className="tabular text-xl font-semibold">{money(data.trybe.earningsCents ?? 0, 'USD')}</p>
+                <p className="text-xs text-ink-faint">
+                  {count(data.trybe.conversions ?? 0)} payment{data.trybe.conversions === 1 ? '' : 's'}
+                  {data.trybe.start && data.trybe.end ? `, ${shortDate(data.trybe.start)} – ${shortDate(data.trybe.end)}` : ''}. Shown in your Trybe dashboard too.
+                </p>
+              </>
+            )}
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold">Bonuses sent</h3>
+            {data.bonuses.sent.length ? (
+              <ul className="card divide-y divide-border">
+                {data.bonuses.sent.map((bonus, index) => (
+                  <li key={`${bonus.date}-${bonus.currency}-${index}`} className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm">
+                    <span className="tabular text-ink-muted">{shortDate(bonus.date)}</span>
+                    <span className="tabular font-medium">{money(bonus.amountCents, bonus.currency)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-muted">No bonus sent yet.</p>
+            )}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Funnel({ counts, large }: { counts: MyCreatorCounts; large?: boolean }) {
+  const steps: [string, number][] = [
+    ['Link visits', counts.visits],
+    ['Sign-ups', counts.signups],
+    ['Trials', counts.trials],
+    ['Paying', counts.paying],
+  ];
+  return (
+    <dl className={`grid grid-cols-4 gap-2 ${large ? '' : 'text-sm'}`}>
+      {steps.map(([label, value]) => (
+        <div key={label} className={large ? 'card px-3 py-2' : 'rounded-lg bg-ink/5 px-2 py-1'}>
+          <dt className="truncate text-[11px] text-ink-faint">{label}</dt>
+          <dd className={`tabular font-semibold ${large ? 'text-xl' : ''}`}>{count(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function HowItWorks({ rateBp }: { rateBp: number }) {
+  const rate = `${rateBp / 100}%`;
+  return (
+    <section aria-labelledby="how-title" className="card space-y-2 p-5 text-sm">
+      <h2 id="how-title" className="text-base font-semibold">
+        How it works
+      </h2>
+      <p>
+        You earn {rate} of every Plus payment, for 12 months, from people who sign up through your link. A payment within the first {TRYBE_CREDIT_DAYS} days after their click is
+        paid to you by Trybe itself; the rest comes as a monthly bonus through Trybe, less refunds.
+      </p>
+      <p className="text-ink-muted">Numbers are counts and amounts only: we never show who signed up or paid.</p>
+    </section>
+  );
+}

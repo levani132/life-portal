@@ -1,4 +1,4 @@
-import type { CreatorFunnel, CreatorMoney } from '@life-portal/shared-types';
+import type { CreatorFunnel, CreatorMoney, CreatorStatsDetail, MyCreatorCounts, MyCreatorStats, TrybeUnavailable } from '@life-portal/shared-types';
 
 /**
  * LP-332: how a creator's videos perform, from link visit to money. Pure: every input is plain
@@ -117,4 +117,50 @@ export function sumMoney(lists: CreatorMoney[][]): CreatorMoney[] {
   const money = new Map<string, number>();
   for (const list of lists) for (const item of list) addMoney(money, item.currency, item.cents);
   return moneyList(new Map([...money].filter(([, cents]) => cents !== 0)));
+}
+
+/**
+ * LP-343: one creator's submissions, the first per code, from Trybe's list of every creator's.
+ * The only way a creator's own page picks its videos: another creator's code never passes.
+ */
+export function ownSubmissions<T extends { code: string; creator: { id: string } }>(items: T[], creatorId: string): Map<string, T> {
+  const mine = new Map<string, T>();
+  for (const item of items) if (item.creator.id === creatorId && !mine.has(item.code)) mine.set(item.code, item);
+  return mine;
+}
+
+const counts = (funnel: CreatorFunnel): MyCreatorCounts => ({ visits: funnel.visits, signups: funnel.signups, trials: funnel.trials, paying: funnel.paying });
+
+/**
+ * LP-343: what the creator sees of the developer's view of them (`CreatorStatsService.detail`):
+ * the same numbers, narrowed to counts per video, their bonuses and Trybe's own credit. Revenue,
+ * retention, views, held reasons and payment counts stay the developer's.
+ */
+export function myCreatorStats(detail: CreatorStatsDetail, rateBp: number, unavailable?: TrybeUnavailable): MyCreatorStats {
+  const { trybe } = detail;
+  return {
+    linked: true,
+    totals: counts(detail.funnel),
+    videos: detail.submissions.map((item) => ({
+      code: item.code,
+      ...(item.videoUrl ? { videoUrl: item.videoUrl } : {}),
+      ...(item.title ? { title: item.title } : {}),
+      ...(item.platform ? { platform: item.platform } : {}),
+      ...(item.submittedAt ? { submittedAt: item.submittedAt } : {}),
+      counts: counts(item.funnel),
+    })),
+    bonuses: {
+      sent: detail.history.map((item) => ({ date: item.sentAt.slice(0, 10), currency: item.currency, amountCents: item.amountCents })),
+      owed: detail.bonus.owed,
+      waiting: detail.bonus.waiting,
+    },
+    trybe: {
+      ...(trybe.start ? { start: trybe.start } : {}),
+      ...(trybe.end ? { end: trybe.end } : {}),
+      ...(trybe.unavailable ? { unavailable: trybe.unavailable } : { earningsCents: trybe.earningsCents ?? 0, conversions: trybe.trybeConversions ?? 0 }),
+    },
+    rateBp,
+    ...(detail.codesPartial ? { partial: true } : {}),
+    ...(unavailable ? { unavailable } : {}),
+  };
 }

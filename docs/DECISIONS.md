@@ -4566,3 +4566,21 @@ ID. Most people dismiss or decline the banner, so creators lost most of the sign
   retried webhooks; and it does not put a provider's transaction id into the bonus record.
 - **Not covered:** payments such accounts made before this change (nothing kept them), and a
   sign-up in the iPhone app's native Apple sheet (no page there carries a creator link).
+
+## 2026-12-11: A creator sees their own numbers, unrounded, through the developer's code path (LP-343)
+
+Trybe's dashboard shows a creator only what Trybe credited, so renewals and cookie-less sign-ups,
+which we pay as bonuses, were invisible to them. Menu → Creator shows an approved creator their own
+videos' counts (visits, sign-ups, trials, paying), their bonuses and Trybe's credit.
+
+- **Same numbers as the developer's view.** `GET /creators/me/stats` runs
+  `CreatorStatsService.creatorView()`, the code behind `GET /creators/admin/performance/:creatorId`,
+  for the creator's own `trybeCreatorId`, then narrows it with the pure `myCreatorStats()`. A second
+  aggregation would drift; a narrowing can be tested to drop every field that is not the creator's.
+- **Counts and amounts, not rounded** (owner). Small counts can be one person, but a creator can
+  work that out from the bonus amounts anyway, so rounding would only make the page wrong. No
+  revenue, retention, views or anything per person; a video is the creator's only if Trybe lists
+  the submission under their creator id (`ownSubmissions()`).
+- **The menu asks `/creators/me`** rather than widening `/portal`: the portal stays free of the
+  creators module, and the call is one indexed read.
+- **No page-assistant tool**: a page is never a creator, and this is the person's own earnings.

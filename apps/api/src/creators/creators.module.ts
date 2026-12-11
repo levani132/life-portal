@@ -30,7 +30,7 @@ import { BillingModule } from '../billing/billing';
 import { TrybeService } from '../billing/trybe';
 import { CreatorBonusesController, CreatorBonusesService, CreatorBonusRow, CreatorBonusSchema, CreatorSettingsRow, CreatorSettingsSchema } from './creator-bonuses';
 import { TrybeBrandClient, trybeFailed, trybeRanges } from './trybe-brand';
-import { CreatorStatsController, CreatorStatsService } from './creator-stats';
+import { CreatorStatsController, CreatorStatsService, MyCreatorStatsController } from './creator-stats';
 import { UsageModule } from '../usage/usage.module';
 
 /**
@@ -336,7 +336,7 @@ export class CreatorsController {
     UsageModule,
   ],
   // LP-331: the bonus routes come first, so `admin/bonuses` is never read as `admin/:userId`.
-  controllers: [CreatorBonusesController, CreatorStatsController, CreatorsController],
+  controllers: [CreatorBonusesController, CreatorStatsController, MyCreatorStatsController, CreatorsController],
   providers: [CreatorsService, CreatorBonusesService, CreatorStatsService, TrybeBrandClient],
 })
 export class CreatorsModule {}

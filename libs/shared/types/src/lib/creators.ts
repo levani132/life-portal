@@ -352,3 +352,61 @@ export interface CreatorStatsDetail {
   submissions: CreatorSubmissionStats[];
   codesPartial?: boolean;
 }
+
+// ---- LP-343: the creator's own page (Menu → Creator) ---------------------------------------
+
+/** From link visit to paying, for one of the creator's videos or all of them. Counts only. */
+export interface MyCreatorCounts {
+  visits: number;
+  signups: number;
+  trials: number;
+  paying: number;
+}
+
+/** One of the creator's videos (a Trybe submission, one link code). */
+export interface MyCreatorVideo {
+  code: string;
+  /** From Trybe, when the submission carries one (`https://` only). */
+  videoUrl?: string;
+  title?: string;
+  platform?: string;
+  submittedAt?: string;
+  counts: MyCreatorCounts;
+}
+
+/** A monthly bonus sent to them through Trybe. */
+export interface MyCreatorBonus {
+  /** YYYY-MM-DD it was sent. */
+  date: string;
+  currency: string;
+  amountCents: number;
+}
+
+/**
+ * `GET /creators/me/stats`: an approved creator's own results. Counts and amounts only: never a
+ * person, an account, revenue per customer or another creator's numbers. `linked: false` until the
+ * developer links their application to their Trybe creator.
+ */
+export type MyCreatorStats =
+  | { linked: false }
+  | {
+      linked: true;
+      totals: MyCreatorCounts;
+      videos: MyCreatorVideo[];
+      bonuses: {
+        /** Sent, newest first. */
+        sent: MyCreatorBonus[];
+        /** Owed now (sent with the next monthly bonus). */
+        owed: CreatorMoney[];
+        /** Owed once the payments are 14 days old (refund time). */
+        waiting: CreatorMoney[];
+      };
+      /** What Trybe paid them directly (payments within 7 days of a click), USD cents. */
+      trybe: { start?: string; end?: string; earningsCents?: number; conversions?: number; unavailable?: TrybeUnavailable };
+      /** The commission, in basis points (2000 = 20%). */
+      rateBp: number;
+      /** Some pages of Trybe's submissions could not be read: some videos are missing. */
+      partial?: boolean;
+      /** Trybe's submissions could not be read at all. */
+      unavailable?: TrybeUnavailable;
+    };
