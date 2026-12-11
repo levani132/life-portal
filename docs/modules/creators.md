@@ -49,6 +49,28 @@ logs carry the path and status only.
   `not_linked`. The page shows `TRYBE_UNAVAILABLE_TEXT` and keeps working.
 - Cache: five minutes per URL for an answer, a minute for a refusal, 30 s for a failure.
 
+## Trybe's attribution rules and Manual Bonuses (support, 2026-12-11)
+
+What Trybe support confirmed, and what LP-331 builds on:
+
+- **The 7-day window.** Trybe credits a payment to a creator only if it happens within 7 days of
+  that customer's last click on the creator's link. It is the same for every brand and cannot be
+  extended for one program.
+- **Renewals.** Each subscription renewal is a new order under the same rule, so it is not credited
+  unless the customer clicked the link again in the 7 days before. Our first real payment comes
+  on day 8, after the 7-day free trial, so it usually is not credited either.
+- **Manual Bonus.** The approved way to pay for what Trybe does not credit: we calculate it from our
+  own tracking (the visitor-ID match on day 8, or a later renewal) and send it in Trybe: Creators →
+  Programs → Manage → the program → ⋯ next to the creator → Send Bonus. It pays out through Stripe
+  like any other earning, with a 1.5% platform fee on the creator's earnings and no limit on how
+  often. We assume there is no API for it until Trybe says otherwise.
+- **Nothing outside Trybe.** Paying a creator found on Trybe directly, for anything, is not
+  allowed; all compensation, including sales we track ourselves, goes through Trybe.
+- **`?trybe=<id>` is per submission, not per creator.** Each approved video has its own 8-character
+  code, so one creator can have several. The Brand API's List submissions (or Get a submission)
+  returns `trybe_id` with the `creator` object (`creator.id`, `creator.name`); there is no lookup
+  from the code alone, so the trybe_id → creator map is built by paging through List submissions.
+
 ## Endpoints
 
 See the spec. All `@AsPerson` (a page is not a creator); everything under `admin` calls

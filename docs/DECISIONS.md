@@ -4411,3 +4411,14 @@ and a write never shares, so a route that changes something and reads it back se
 Shared answers are handed out as copies (`copyOf`, not `structuredClone`, which turns an ObjectId
 into a plain object). The privacy baseline is the one thing remembered per process: once it has
 run for an account it cannot need running again.
+
+## 2026-12-11: Creators are paid for renewals by Manual Bonus through Trybe (LP-331)
+
+Trybe credits a payment only within 7 days of the customer's last click, renewals included, so
+with a 7-day free trial almost nothing we report would earn a creator anything. Trybe's answer is
+the Manual Bonus: we work out the rest from our own tracking and send it through Trybe each month.
+We keep the 7-day trial and the 12 months of commission. We considered shortening the trial to 3
+days and paying a large share of the first payment only; both are unnecessary with bonuses, and
+the second risked a month without income while retention is unproven. Paying creators directly is
+not allowed by Trybe, so every payment goes through Trybe; bonuses are sent by hand after the
+owner checks the list, never automatically. The details are in docs/modules/creators.md.
