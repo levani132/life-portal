@@ -3534,8 +3534,8 @@ that. Capacitor 8.3.7, not the two-day-old 9.0.0, whose CLI needs Node 24 (the r
 22 for Atlas) and whose plugins have not caught up. Inside the app the web turns off what the
 stores or the web view forbid: Paddle's checkout (store payments only; Plus there is LP-71), Google's
 browser sign-in (refused in web views; LP-139), web push and the service worker (LP-134, LP-130).
-The owner publishes as an individual entrepreneur, so the stores name the owner; Play's 12-tester
-closed test applies to that account type. Subscriptions in the apps are the stores' own.
+The owner publishes as an individual entrepreneur, so the stores name the owner. (Corrected
+2026-12-11: Play is an organisation account, so no 12-tester closed test applied; the app is live.) Subscriptions in the apps are the stores' own.
 
 ## 2026-12-02: The native apps carry their own copy of the web app (LP-130)
 

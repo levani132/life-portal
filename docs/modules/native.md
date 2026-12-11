@@ -539,8 +539,8 @@ in CI.
 ## Accounts
 
 The owner publishes as an individual (Georgian individual entrepreneur), so the stores show the
-owner's name as the developer. Google Play's personal accounts must run a closed test with at
-least 12 testers for 14 days before the first production release. Subscriptions in the apps are
+owner's name as the developer. Play is an organisation account, so it needed no 12-tester closed
+test; the app is live on Play (one.lifeportal.app). Subscriptions in the apps are
 the stores' own (RevenueCat), not Paddle.
 
 ## iPad (LP-209)

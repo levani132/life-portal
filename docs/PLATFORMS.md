@@ -75,7 +75,7 @@ Last reviewed: 2026-11-22.
 | Google Cloud project `lifeportal-play` | A service account that puts new Android builds on Play's Internal testing; GitHub signs in as it with no key (Workload Identity Federation; `PLAY_WIF_PROVIDER`, `PLAY_SERVICE_ACCOUNT` as repository variables) | With the native apps (LP-145) |
 | Firebase Crashlytics | Crash reports from the Android app (LP-189): the failing code, phone model, Android and app version, a random installation id. Never an account, user id or custom key. Same Firebase project as messaging; reports in the Firebase console → Crashlytics, kept 90 days. Free | With the native apps |
 | Firebase (Cloud Messaging) | The Android app's notifications (LP-134). The API sends through FCM's HTTP v1 API as a service account (`FCM_SERVICE_ACCOUNT_JSON` on Render); the app carries `google-services.json`. Google receives each notification's text and the phone's token, nothing else. Free | With the native apps; `docs/runbooks/android-push.md` |
-| Google Play Console | Publishing the Android app. Personal account, $25 once; needs a 12-tester closed test for 14 days before production | With the native apps (LP-145) |
+| Google Play Console | Publishing the Android app. Organisation account, $25 once (no 12-tester closed test needed); live on Play as one.lifeportal.app, linked from /join through `NEXT_PUBLIC_PLAY_STORE_URL` on Vercel (LP-342) | With the native apps (LP-145) |
 | Zoho Mail or Google Workspace | Replying *from* `support@lifeportal.one` | When forwarding is not enough |
 | EUIPO and Sakpatenti | Registering the trademark | Once the app shows its worth |
 | A video service (Mux or Cloudflare Stream) | Video that plays everywhere | Roadmap step 15 |
