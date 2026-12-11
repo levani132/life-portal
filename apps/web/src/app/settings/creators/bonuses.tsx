@@ -112,9 +112,10 @@ function CreatorBonus({ creator, onMark }: { creator: CreatorBonusCreator; onMar
       </div>
       {creator.lines.map((line) =>
         // LP-334: nothing to send yet (only payments under 14 days old): one quiet line, no $0.00.
+        // LP-338: the figure is the commission those payments will add, never what was paid.
         !line.payments.length && !line.carryCents ? (
           <p key={line.currency} className="rounded-xl border border-border px-3 py-2 text-sm text-ink-muted">
-            Nothing to send yet. {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'} ({money(line.waiting.commissionCents, line.currency)})
+            Nothing to send yet. {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'} ({money(line.waiting.commissionCents, line.currency)} commission)
             {line.waiting.settlesOn ? ` can be listed from ${shortDate(line.waiting.settlesOn)}` : ' not yet 14 days old'}.
           </p>
         ) : (
@@ -144,7 +145,7 @@ function CreatorBonus({ creator, onMark }: { creator: CreatorBonusCreator; onMar
           {line.carryCents > 0 && <p className="text-xs text-warning">{money(line.carryCents, line.currency)} of refunds is still to come off a later bonus.</p>}
           {line.waiting.count > 0 && (
             <p className="text-xs text-ink-faint">
-              Not yet 14 days old: {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'}, {money(line.waiting.commissionCents, line.currency)}.
+              Not yet 14 days old: {line.waiting.count} payment{line.waiting.count === 1 ? '' : 's'}, {money(line.waiting.commissionCents, line.currency)} commission.
               {line.waiting.settlesOn ? ` The first can be listed from ${shortDate(line.waiting.settlesOn)}.` : ''}
             </p>
           )}
