@@ -291,12 +291,17 @@ export const CATALOGUE_DISPLAY_NAMES: Readonly<Record<string, { name?: string; a
   Hammer_Curls: { name: 'Hammer Curl', aliases: [] },
   Incline_Dumbbell_Press: { name: 'Incline Dumbbell Bench Press', aliases: [] },
   Incline_Hammer_Curls: { name: 'Incline Hammer Curl', aliases: [] },
-  'Wide-Grip_Lat_Pulldown': { name: 'Lat Pulldown', aliases: [] },
+  'Wide-Grip_Lat_Pulldown': { name: 'Lat Pulldown', aliases: ['Lat Pulldown (Cable)'] },
   Lying_Leg_Curls: { name: 'Lying Leg Curl', aliases: ['Lying Leg Curls (Machine)'] },
   Seated_Cable_Rows: { name: 'Seated Cable Row', aliases: [] },
   Seated_Calf_Raise: { name: 'Seated Calf Raise', aliases: ['Seated Calf Raise (Machine)'] },
   Seated_Dumbbell_Press: { name: 'Seated Dumbbell Shoulder Press', aliases: [] },
   'Triceps_Pushdown_-_Rope_Attachment': { name: 'Tricep Rope Pushdown', aliases: [] },
+  // LP-312: Strong's names, which put the equipment in brackets (catalogue v7).
+  Dumbbell_Shoulder_Press: { aliases: ['Overhead Press (Dumbbell)', 'Dumbbell Overhead Press'] },
+  Romanian_Deadlift: { aliases: ['Romanian Deadlift (Barbell)'] },
+  Face_Pull: { aliases: ['Face Pull (Cable)'] },
+  Triceps_Pushdown: { aliases: ['Triceps Pushdown (Cable - Straight Bar)'] },
 };
 
 /** A dataset entry's display name and search aliases: "Butterfly (Machine)", alias "Butterfly". */

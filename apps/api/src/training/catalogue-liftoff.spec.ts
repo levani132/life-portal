@@ -34,11 +34,28 @@ const LIFTOFF = [
   'Smith Machine Calf Raise', 'Smith Machine Squat', 'Pull Ups',
 ];
 
+/** LP-312: Strong's names, equipment in brackets, and the row each must find first. */
+const STRONG: [string, string][] = [
+  ['Overhead Press (Dumbbell)', 'Dumbbell Shoulder Press'],
+  ['Romanian Deadlift (Barbell)', 'Romanian Deadlift'],
+  ['Lat Pulldown (Cable)', 'Lat Pulldown'],
+  ['Face Pull (Cable)', 'Face Pull'],
+  ['Triceps Pushdown (Cable - Straight Bar)', 'Triceps Pushdown'],
+  ['Bench Press (Barbell)', 'Bench Press'],
+  ['Seated Row (Cable)', 'Seated Cable Row'],
+  ['Squat (Barbell)', 'Squat'],
+  ['Hip Thrust (Barbell)', 'Barbell Hip Thrust'],
+];
+
 describe('the catalogue against Liftoff’s names (LP-270)', () => {
   const rows = fullCatalogue().exercises.map((entry) => ({ ...catalogueName(entry), key: seedKeyFor(entry) }));
 
   it.each(LIFTOFF)('%s matches the row of that name first', (name) => {
     expect(rankImportMatches(name, rows)[0]?.name).toBe(name);
+  });
+
+  it.each(STRONG)('Strong’s %s matches %s first (LP-312)', (theirs, ours) => {
+    expect(rankImportMatches(theirs, rows)[0]?.name).toBe(ours);
   });
 
   it('matches Assisted Pull Ups to the pull-up, which takes assistance', () => {

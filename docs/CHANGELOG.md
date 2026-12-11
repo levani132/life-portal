@@ -4,6 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-11: Fixes
 
+- Importing from Strong now matches Overhead Press (Dumbbell), Romanian Deadlift (Barbell), Lat
+  Pulldown (Cable), Face Pull (Cable) and Triceps Pushdown (Cable - Straight Bar) to our
+  exercises, instead of making a copy of each as your own (LP-312).
 - The website's tab icon is the Life Portal mark, not the Nx logo left from the project's start
   (LP-327).
 - The records on a portal's Training card are newest first across every exercise, so today's

@@ -427,8 +427,12 @@ Press* (the selectorised machine, formerly *Seated Chest Press (Machine)*, which
 *Dips*, *Dumbbell Curl*, *EZ Bar Curl*, *Hammer Curl*, *Incline Dumbbell Bench Press*, *Incline
 Hammer Curl*, *Lat Pulldown*, *Lying Leg Curl*, *Seated Cable Row*, *Seated Calf Raise*, *Seated
 Dumbbell Shoulder Press* and *Tricep Rope Pushdown*, plus a new *Hack Squat Calf Raise*.
+Catalogue v7 (LP-312) adds Strong's names, which put the equipment in brackets, as aliases:
+*Overhead Press (Dumbbell)* (and *Dumbbell Overhead Press*) on Dumbbell Shoulder Press, *Romanian
+Deadlift (Barbell)*, *Lat Pulldown (Cable)*, *Face Pull (Cable)* and *Triceps Pushdown (Cable -
+Straight Bar)* on the rows of those names.
 `fullCatalogue()` joins both files under the dataset file's `version`.
-`catalogue-liftoff.spec.ts` asserts each Liftoff name finds its row first.
+`catalogue-liftoff.spec.ts` asserts each Liftoff name, and each of those Strong names, finds its row first.
 
 **Renamed by hand (LP-270).** Menu → People and content → Exercise names
 (`/settings/exercise-names`, developer only; `GET /training/catalogue-admin/exercises?q=`,
