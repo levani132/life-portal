@@ -18,6 +18,7 @@ import { AppShell, PageHeader } from '../../../../components/app-shell';
 import { EmptyState, ErrorNote, Spinner } from '../../../../components/ui';
 import { useApi } from '../../../../lib/hooks';
 import { todayLocal } from '../../../../lib/local-day';
+import { platformName } from '../../../../lib/trybe';
 
 /**
  * LP-332: Menu → Creators → Performance, developer only. One row per creator (named by Trybe) with
@@ -251,7 +252,7 @@ function CreatorPage({ creatorId }: { creatorId: string }) {
                       )}
                       {(item.title || item.platform || item.submittedAt) && (
                         <span className="block max-w-[16rem] truncate text-xs text-ink-faint">
-                          {[item.platform, item.submittedAt ? shortDate(item.submittedAt) : undefined, item.title].filter(Boolean).join(' · ')}
+                          {[platformName(item.platform), item.submittedAt ? shortDate(item.submittedAt) : undefined, item.title].filter(Boolean).join(' · ')}
                         </span>
                       )}
                     </td>

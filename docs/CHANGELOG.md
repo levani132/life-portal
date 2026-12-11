@@ -12,6 +12,8 @@ User-visible changes. Newest first.
   which carries no code; the checklist's step now says "Paste the link of your video in Trybe".
 - An approved creator's /creators card now says to share each video's link from Menu → Creator
   (a link there), instead of a "Trybe link" Trybe does not give (LP-347).
+- A video's platform reads TikTok, Instagram or YouTube in Menu → Creator and the developer's
+  Performance page, not Trybe's lower-case "tiktok" (LP-348).
 
 ## 2026-12-11: Creators see their next steps and link their own Trybe account
 

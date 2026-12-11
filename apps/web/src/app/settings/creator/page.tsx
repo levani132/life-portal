@@ -8,6 +8,7 @@ import { PageHeader } from '../../../components/page-header';
 import { Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
 import { todayLocal } from '../../../lib/local-day';
+import { platformName } from '../../../lib/trybe';
 
 /**
  * LP-343: Menu → Creator, for an approved creator. Their videos from link visit to paying, the
@@ -117,7 +118,7 @@ function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
                   <div className="flex items-baseline gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{video.title || video.code || 'Your video'}</p>
-                      <p className="truncate text-xs text-ink-faint">{[video.platform, video.submittedAt ? shortDate(video.submittedAt) : undefined, video.title ? video.code : undefined].filter(Boolean).join(' · ')}</p>
+                      <p className="truncate text-xs text-ink-faint">{[platformName(video.platform), video.submittedAt ? shortDate(video.submittedAt) : undefined, video.title ? video.code : undefined].filter(Boolean).join(' · ')}</p>
                     </div>
                     {video.videoUrl && (
                       <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 text-sm text-accent hover:underline">

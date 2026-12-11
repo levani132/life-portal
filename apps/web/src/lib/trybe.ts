@@ -308,3 +308,11 @@ export function signedInClickToReport(): TrybeClickRecord | undefined {
   }
   return click;
 }
+
+const PLATFORM_NAMES: Record<string, string> = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube' };
+
+/** LP-348: Trybe's raw platform value ("tiktok") as people write it ("TikTok"); anything else capitalised. */
+export function platformName(platform?: string): string | undefined {
+  if (!platform) return undefined;
+  return PLATFORM_NAMES[platform.toLowerCase()] ?? platform.charAt(0).toUpperCase() + platform.slice(1);
+}
