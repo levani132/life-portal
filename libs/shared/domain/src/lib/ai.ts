@@ -1,4 +1,5 @@
 import type { AiTier, EntitlementSource } from '@life-portal/shared-types';
+import { addDays } from './dates';
 
 /** A person's stored entitlement, as the rules need it. Days are YYYY-MM-DD. */
 /** LP-247: what one source says about Plus; absent `until` means until it is ended. */
@@ -145,9 +146,18 @@ export function withinAllowance(used: number, limit: number | null): boolean {
 }
 
 /**
- * LP-336: days on which an account had more than `threshold` photos read, on or after `since`,
- * newest first (the developer's abuse flag; nothing is blocked).
+ * LP-336 follow-up: the hidden daily stop. `photosToday` were read on the person's `today`; at
+ * `perDay` the next waits for their next day, which `retryAt` names (YYYY-MM-DD: it starts at the
+ * person's own day start, which only the browser knows). Pure: "today" is explicit.
+ */
+export function photoDayStop(photosToday: number, perDay: number, today: string): { allowed: true } | { allowed: false; retryAt: string } {
+  return photosToday < perDay ? { allowed: true } : { allowed: false, retryAt: addDays(today, 1) };
+}
+
+/**
+ * LP-336: days on which an account reached the daily stop (`threshold` photos read or more), on
+ * or after `since`, newest first (the developer's abuse list).
  */
 export function flaggedPhotoDays<T extends { day: string; photos: number }>(rows: T[], since: string, threshold: number): T[] {
-  return rows.filter((row) => row.day >= since && row.photos > threshold).sort((a, b) => (a.day === b.day ? b.photos - a.photos : a.day < b.day ? 1 : -1));
+  return rows.filter((row) => row.day >= since && row.photos >= threshold).sort((a, b) => (a.day === b.day ? b.photos - a.photos : a.day < b.day ? 1 : -1));
 }

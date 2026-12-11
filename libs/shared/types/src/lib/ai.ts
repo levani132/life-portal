@@ -79,6 +79,12 @@ export interface AiSettings {
    * against abuse, never an allowance: no screen shows it, counts it down or names the number.
    */
   photosPerHour: number;
+  /**
+   * LP-336 follow-up: the hidden daily stop. Past this many photos read on the person's day, photos
+   * pause until their next day, with the same neutral message as the hourly guard. Every tier;
+   * never shown, never on the usage page. Accounts that reach it are listed for the developer.
+   */
+  photosHiddenPerDay: number;
   /** Plus's monthly price in cents, shown to buyers and used by the economics page (the provider holds the price charged: keep them equal). */
   plusPriceCents: { usd: number; eur: number };
   /** Plus's yearly price in cents, shown to buyers (LP-91). Absent in settings saved before it existed. */
@@ -172,16 +178,18 @@ export interface AiEconomics {
   /** People worth a look: top spenders, over budget, often at the daily cap, many failures. */
   people: { userId: string; name: string; tier: AiTier; costMicros: number; photos: number; chatMessages: number; failures: number; flags: string[] }[];
   /**
-   * LP-336: accounts that had more than `PHOTO_FLAG_PER_DAY` photos read on one day, in the last
-   * 30 days, newest first. A flag for a look; nothing is blocked.
+   * LP-336: accounts that reached the hidden daily stop (`photoStopPerDay` photos read on one day)
+   * in the last 30 days, newest first, for a look.
    */
   photoFlags: { userId: string; name: string; day: string; photos: number }[];
+  /** The hidden daily stop the list is measured against (the settings' `photosHiddenPerDay`). */
+  photoStopPerDay: number;
 }
 
 /** LP-336: the hidden rate limit's default: photos in any rolling hour, per account. */
 export const PHOTOS_PER_HOUR_DEFAULT = 10;
-/** LP-336: more photos than this on one day flags the account for the developer. */
-export const PHOTO_FLAG_PER_DAY = 100;
+/** LP-336: the hidden daily stop's default: photos read on one of the person's days. */
+export const PHOTOS_HIDDEN_PER_DAY_DEFAULT = 100;
 /** LP-336: what a person sees at the hidden rate limit. Never a number. */
 export const PHOTO_RATE_MESSAGE = 'Too many photos in a short time. Try again in a few minutes.';
 

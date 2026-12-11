@@ -4505,3 +4505,20 @@ photos a month, roughly $5 an account, mostly on the fallback.
   it by hand. Only Plus's and the trial's two photo allowances change; any save marks the row, so
   a limit set later is never overwritten.
 
+## 2026-12-11: A hidden daily stop at 100 photos, and the assistant reserve at 300 (LP-336)
+
+The owner approved two follow-ups. **The daily stop** (`photosHiddenPerDay`, default 100) bounds
+the worst case at about 3,000 photos a month instead of the hourly guard's 7,200. It is counted
+from `ai_day_counts` (the person's day, photos actually read) and answers exactly like the hourly
+guard (429 `AI_RATE_LIMIT`, the same neutral message), so nobody can read a number off it; its
+`retryAt` is the person's next day as `YYYY-MM-DD`, because the server does not know when their day
+starts (`dayStartHour` lives in the browser). The developer's list now shows accounts that
+*reached* the stop (`>=` the setting) instead of a separate "more than 100" flag, so the list and
+the stop can never disagree.
+
+**The assistant reserve** for Plus and the free week goes from 100 to 300 credits. The stored
+production row is moved once at boot (`lp336-assistant-reserve-300`), and only where it still holds
+the old 100: a value the owner chose is left alone, and every save marks the change done, so it
+never overwrites a later save. A stored 100 that the owner saved on purpose between the two deploys
+cannot be told apart from the old default and becomes 300; the history says so.
+

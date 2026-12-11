@@ -465,8 +465,9 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
   changes until the person saves.
 - Limits: per tier (spec 053): photos a month and a day (`null`: no limit, Plus and the trial
   since LP-336, so `remainingToday`/`remainingMonth` are `null` there), follow-ups a day, and the
-  tier's AI budget; and for every tier the hidden hourly guard (`photosPerHour`, 429
-  `AI_RATE_LIMIT`, shown as `limitMessage` with no number; see `docs/modules/ai.md`). A failed call costs nothing. Questions are stripped when the tier's `questions` feature
+  tier's AI budget; and for every tier the hidden hourly guard (`photosPerHour`) and daily stop
+  (`photosHiddenPerDay`, until the person's next day), both 429 `AI_RATE_LIMIT`, shown as
+  `limitMessage` with no number; see `docs/modules/ai.md`. A failed call costs nothing. Questions are stripped when the tier's `questions` feature
   is off. `meal_guess_counts` is no longer written. Closed to pages (no `@ForPages`).
 
 ## Open questions

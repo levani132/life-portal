@@ -158,16 +158,49 @@ describe('AI tiers and allowances', () => {
     expect((await save({ tiers: { ...view.tiers, plus: { ...view.tiers.plus, photosPerDay: 40 } } })).body.history[0].summary).toContain('plus.photosPerDay: no limit → 40');
     await save({});
 
-    // More than 100 in a day: listed for the developer with the day and count; 100 is not.
+    // Reaching the daily stop (100, or the setting) lists the account for the developer; 99 does not.
     await api.db.collection('ai_day_counts').insertMany([
       { userId: gil.id, day: '2026-12-09', photos: 101, followUps: 0, chatMessages: 0 },
       { userId: gil.id, day: '2026-12-08', photos: 100, followUps: 0, chatMessages: 0 },
+      { userId: gil.id, day: '2026-12-07', photos: 99, followUps: 0, chatMessages: 0 },
       { userId: gil.id, day: '2026-10-01', photos: 300, followUps: 0, chatMessages: 0 },
     ]);
     const economics = (await api.call<AiEconomics>(owner, 'GET', '/ai/admin/economics?today=2026-12-11')).body;
-    expect(economics.photoFlags.filter((flag) => flag.userId === gil.id)).toEqual([{ userId: gil.id, name: expect.any(String), day: '2026-12-09', photos: 101 }]);
-    // Nothing is blocked: the flagged account keeps reading photos.
-    expect((await api.call(gil, 'POST', '/nutrition/meal-guess?today=2026-12-11', { photo: photo(), consent: true })).status).toBe(200);
+    expect(economics.photoStopPerDay).toBe(100);
+    expect(economics.photoFlags.filter((flag) => flag.userId === gil.id)).toEqual([
+      { userId: gil.id, name: expect.any(String), day: '2026-12-09', photos: 101 },
+      { userId: gil.id, name: expect.any(String), day: '2026-12-08', photos: 100 },
+    ]);
+  });
+
+  it('pauses photos for the rest of the person’s day at the hidden daily stop, with the same message (LP-336)', async () => {
+    const owner = await api.account('owner');
+    const hal = await api.account('hal');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    await api.call(owner, 'PUT', `/ai/admin/plus/${hal.id}`, { plus: true });
+    const view = (await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body;
+    expect(view.photosHiddenPerDay).toBe(100);
+    // 99 read today: the 100th is read.
+    await api.db.collection('ai_day_counts').insertOne({ userId: hal.id, day: '2026-12-11', photos: 99, followUps: 0, chatMessages: 0 });
+    expect((await api.call(hal, 'POST', '/nutrition/meal-guess?today=2026-12-11', { photo: photo(), consent: true })).status).toBe(200);
+    await settle();
+    // The 101st waits for the person's next day: the hourly guard's message, never a number.
+    const refused = await api.call<{ code: string; message: string; retryAt: string }>(hal, 'POST', '/nutrition/meal-guess?today=2026-12-11', { photo: photo(), consent: true });
+    expect(refused.status).toBe(429);
+    expect(refused.body).toEqual(expect.objectContaining({ code: 'AI_RATE_LIMIT', message: 'Too many photos in a short time. Try again in a few minutes.', retryAt: '2026-12-12' }));
+    expect((await api.call<MealGuessStatus>(hal, 'GET', '/nutrition/meal-guess?today=2026-12-11')).body).toMatchObject({ enabled: true, remainingToday: 0, limitMessage: 'Too many photos in a short time. Try again in a few minutes.' });
+    // Never on the usage page: no limit, no bar.
+    expect((await api.call<AiUsageMe>(hal, 'GET', '/ai/usage?today=2026-12-11')).body.photos.limit).toBeNull();
+    // The next day it is open again.
+    expect((await api.call(hal, 'POST', '/nutrition/meal-guess?today=2026-12-12', { photo: photo(), consent: true })).status).toBe(200);
+    // The developer sets the stop; the list is measured against it.
+    const saved = await api.call<AiSettingsView>(owner, 'PUT', '/ai/admin/settings', { tiers: view.tiers, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents, photosHiddenPerDay: 150 });
+    expect(saved.body.photosHiddenPerDay).toBe(150);
+    expect(saved.body.history[0].summary).toContain('photosHiddenPerDay: 100 → 150');
+    expect((await api.call(hal, 'POST', '/nutrition/meal-guess?today=2026-12-11', { photo: photo(), consent: true })).status).toBe(200);
+    expect((await api.call<AiEconomics>(owner, 'GET', '/ai/admin/economics?today=2026-12-11')).body.photoStopPerDay).toBe(150);
+    expect((await api.call(owner, 'PUT', '/ai/admin/settings', { tiers: view.tiers, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents, photosHiddenPerDay: 0 })).status).toBe(400);
+    await api.call(owner, 'PUT', '/ai/admin/settings', { tiers: view.tiers, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents });
   });
 
   it('turns the stored Plus and trial allowances into no limit once, and never again (LP-336)', async () => {
@@ -193,5 +226,48 @@ describe('AI tiers and allowances', () => {
     core.cache = undefined;
     expect((await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body.tiers.plus.photosPerMonth).toBe(500);
     await api.call(owner, 'PUT', '/ai/admin/settings', { tiers: view.tiers, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents });
+  });
+
+  it('moves Plus’s and the trial’s assistant reserve from 100 to 300 once, never over a later save (LP-336)', async () => {
+    const owner = await api.account('owner');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const settings = api.db.collection('ai_settings');
+    const core = api.app.get(AiCoreService) as unknown as { migrateAssistantReserve(): Promise<void>; cache?: unknown };
+    const reset = async (reserves: { plus: number; trial: number }) => {
+      const value = structuredClone((await settings.findOne({ key: 'main' }))!['value']);
+      value.tiers.plus.assistantReserveCredits = reserves.plus;
+      value.tiers.trial.assistantReserveCredits = reserves.trial;
+      // As stored after LP-336's first deploy: its photo change done, this one not.
+      await settings.updateOne({ key: 'main' }, { $set: { value, migrations: ['lp336-no-photo-limits'] } });
+      core.cache = undefined;
+    };
+    const reserves = async () => {
+      core.cache = undefined;
+      const view = (await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body;
+      return { plus: view.tiers.plus.assistantReserveCredits, trial: view.tiers.trial.assistantReserveCredits, free: view.tiers.free.assistantReserveCredits, view };
+    };
+
+    await reset({ plus: 100, trial: 100 });
+    await core.migrateAssistantReserve();
+    const after = await reserves();
+    expect(after).toMatchObject({ plus: 300, trial: 300, free: 20 });
+    expect(after.view.history[0].summary).toContain('Assistant reserve 100 → 300');
+    // Once: a later value stays, whatever it is.
+    await settings.updateOne({ key: 'main' }, { $set: { 'value.tiers.plus.assistantReserveCredits': 100 } });
+    await core.migrateAssistantReserve();
+    expect((await reserves()).plus).toBe(100);
+
+    // A value the owner chose (not the old 100) is never replaced.
+    await reset({ plus: 150, trial: 100 });
+    await core.migrateAssistantReserve();
+    expect(await reserves()).toMatchObject({ plus: 150, trial: 300 });
+
+    // A save marks it done: the owner's 100, saved after this deploy, stays 100.
+    await reset({ plus: 100, trial: 100 });
+    const { view } = await reserves();
+    await api.call(owner, 'PUT', '/ai/admin/settings', { tiers: view.tiers, providers: view.providers, trialDays: view.trialDays, plusPriceCents: view.plusPriceCents });
+    await core.migrateAssistantReserve();
+    expect(await reserves()).toMatchObject({ plus: 100, trial: 100 });
+    expect((await settings.findOne({ key: 'main' }))!['migrations']).toEqual(expect.arrayContaining(['lp336-no-photo-limits', 'lp336-assistant-reserve-300']));
   });
 });

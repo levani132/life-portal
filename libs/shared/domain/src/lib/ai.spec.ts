@@ -1,4 +1,4 @@
-import { currentPlus, effectiveTier, flaggedPhotoDays, monthShare, photoRate, withinAllowance, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning } from './ai';
+import { currentPlus, effectiveTier, flaggedPhotoDays, monthShare, photoDayStop, photoRate, withinAllowance, netRevenueCents, nextMonthStart, offerTrialNow, trialEnd, usageWarning } from './ai';
 
 describe('AI tiers and allowances (spec 053)', () => {
   it('works out the tier on a day: Plus wins, then a current trial, else Free', () => {
@@ -124,13 +124,26 @@ describe('Meal photos with no allowance, a hidden hourly limit and a daily flag 
     expect(withinAllowance(3, 3)).toBe(false);
   });
 
-  it('flags a day only past 100 photos, within the window, newest first', () => {
+  it('lists the days that reached the daily stop, within the window, newest first', () => {
     const rows = [
-      { userId: 'a', day: '2026-12-10', photos: 100 },
-      { userId: 'b', day: '2026-12-10', photos: 101 },
+      { userId: 'a', day: '2026-12-10', photos: 99 },
+      { userId: 'b', day: '2026-12-10', photos: 100 },
+      { userId: 'e', day: '2026-12-10', photos: 101 },
       { userId: 'c', day: '2026-11-10', photos: 500 },
       { userId: 'd', day: '2026-12-01', photos: 140 },
     ];
-    expect(flaggedPhotoDays(rows, '2026-11-11', 100).map((row) => row.userId)).toEqual(['b', 'd']);
+    expect(flaggedPhotoDays(rows, '2026-11-11', 100).map((row) => row.userId)).toEqual(['e', 'b', 'd']);
+    // Measured against the setting, whatever it is.
+    expect(flaggedPhotoDays(rows, '2026-11-11', 120).map((row) => row.userId)).toEqual(['d']);
+  });
+
+  it('stops photos for the day at the hidden stop: the 100th is read, the 101st waits for tomorrow', () => {
+    // 99 read so far: the 100th is allowed.
+    expect(photoDayStop(99, 100, '2026-12-11')).toEqual({ allowed: true });
+    // 100 read: the 101st is refused until the person's next day, across a month and a year.
+    expect(photoDayStop(100, 100, '2026-12-11')).toEqual({ allowed: false, retryAt: '2026-12-12' });
+    expect(photoDayStop(250, 100, '2026-12-31')).toEqual({ allowed: false, retryAt: '2027-01-01' });
+    expect(photoDayStop(0, 1, '2026-02-28')).toEqual({ allowed: true });
+    expect(photoDayStop(1, 1, '2026-02-28')).toEqual({ allowed: false, retryAt: '2026-03-01' });
   });
 });

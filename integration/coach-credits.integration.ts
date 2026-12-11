@@ -52,8 +52,8 @@ describe('coach credits (spec 058)', () => {
     expect(await usage()).toMatchObject({ monthGrant: 400, monthLeft: 400, boughtLeft: 0, left: 400, canBuy: true, resetsOn: '2027-01-01', reserve: { usedShare: 0, available: true } });
     expect((await api.call<AiUsageMe>(free, 'GET', `/ai/usage?today=${TODAY}`)).body.credits).toMatchObject({ monthGrant: 0, canBuy: false });
 
-    // 400 credits and the assistant's 100 used up: the wall, back on the 1st, with more to buy.
-    await api.db.collection('ai_usage').updateOne({ userId: ana.id, month: '2026-12' }, { $set: { tier: 'plus', chatCostMicros: 5_100_000, creditsGranted: 400 } }, { upsert: true });
+    // 400 credits and the assistant's 300 used up (LP-336: was 100): the wall, back on the 1st, with more to buy.
+    await api.db.collection('ai_usage').updateOne({ userId: ana.id, month: '2026-12' }, { $set: { tier: 'plus', chatCostMicros: 7_100_000, creditsGranted: 400 } }, { upsert: true });
     const wall = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${TODAY}`)).body;
     expect(wall).toMatchObject({ enabled: false, creditsOut: { resetsOn: '2027-01-01', canBuy: true } });
     expect(wall.limitMessage).not.toMatch(/token|cost|\$/i);

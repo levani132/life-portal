@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: A daily stop on photos, and a bigger assistant coach reserve
+
+- An unusually large number of meal photos in one day (100 by default) pauses photos until the
+  next day, with the same "Too many photos in a short time" message. Nothing about it is shown as an
+  allowance (LP-336).
+- Plus and the free week: the assistant coach's own monthly allowance, used once credits run out,
+  is three times bigger (300 credits, was 100) (LP-336).
+- Developer: "Photos a day (hidden stop)" in Menu → AI settings; AI economics lists the accounts
+  that reached it in the last 30 days. The privacy policy says so (in force from 2027-01-03).
+
 ## 2026-12-11: Plus meal photos with no limit
 
 - **Plus and the free week read meal photos with no monthly or daily limit.** Photos stay on the
