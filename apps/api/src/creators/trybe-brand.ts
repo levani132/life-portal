@@ -114,6 +114,68 @@ export function trybeSubmission(value: unknown): { code: string; creator: TrybeC
 }
 
 /**
+ * LP-332: what we show of one submission besides its code and creator. Trybe's docs name only
+ * `trybe_id` and `creator` for certain, so everything else is read only when it is there, under the
+ * names below, and shown as "not available" otherwise: a link to the video (`https://` only), its
+ * views, a title, the platform, when it was submitted and its status.
+ */
+export interface TrybeSubmissionInfo {
+  /** Trybe's own id (`sub_…`), for Get a submission. */
+  id?: string;
+  code: string;
+  creator: TrybeCodeCreator;
+  videoUrl?: string;
+  views?: number;
+  title?: string;
+  platform?: string;
+  submittedAt?: string;
+  status?: string;
+}
+
+const firstText = (item: Record<string, unknown>, paths: string[]) => {
+  for (const path of paths) {
+    const value = path.split('.').reduce<unknown>((at, key) => (at && typeof at === 'object' ? (at as Record<string, unknown>)[key] : undefined), item);
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return undefined;
+};
+const firstCount = (item: Record<string, unknown>, paths: string[]) => {
+  for (const path of paths) {
+    const value = path.split('.').reduce<unknown>((at, key) => (at && typeof at === 'object' ? (at as Record<string, unknown>)[key] : undefined), item);
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.round(value);
+  }
+  return undefined;
+};
+
+/** Where a submission's video link and views may be, by the names Trybe and similar APIs use. */
+export const SUBMISSION_URL_FIELDS = ['post_url', 'video_url', 'content_url', 'url', 'permalink', 'media_url', 'video.url', 'post.url', 'content.url'];
+export const SUBMISSION_VIEW_FIELDS = ['views', 'view_count', 'views_count', 'performance.views', 'metrics.views', 'stats.views', 'post.views', 'video.views'];
+
+/** LP-332: a submission as we show it, or undefined without a code and a creator. */
+export function trybeSubmissionInfo(value: unknown): TrybeSubmissionInfo | undefined {
+  const base = trybeSubmission(value);
+  if (!base) return undefined;
+  const item = value as Record<string, unknown>;
+  const id = firstText(item, ['id']);
+  const url = firstText(item, SUBMISSION_URL_FIELDS);
+  const views = firstCount(item, SUBMISSION_VIEW_FIELDS);
+  const title = firstText(item, ['title', 'caption', 'name', 'description']);
+  const platform = firstText(item, ['platform', 'network', 'social_platform']);
+  const submittedAt = firstText(item, ['submitted_at', 'created_at']);
+  const status = firstText(item, ['status']);
+  return {
+    ...base,
+    ...(id ? { id } : {}),
+    ...(url && /^https:\/\/[^\s]+$/.test(url) && url.length <= 500 ? { videoUrl: url } : {}),
+    ...(views !== undefined ? { views } : {}),
+    ...(title ? { title: title.slice(0, 140) } : {}),
+    ...(platform ? { platform: platform.slice(0, 40) } : {}),
+    ...(submittedAt && Number.isFinite(Date.parse(submittedAt)) ? { submittedAt } : {}),
+    ...(status ? { status: status.slice(0, 40) } : {}),
+  };
+}
+
+/**
  * LP-331: Trybe's "List submissions". The path and its paging are written from Trybe's docs
  * ("Endpoints: List submissions") to match `/creators` (`limit`, `after`, `has_more`,
  * `next_cursor`); check them against that page if codes stop matching.
@@ -187,12 +249,11 @@ export class TrybeBrandClient {
   }
 
   /**
-   * LP-331: every link code we know of and its creator, from every page of List submissions.
-   * There is no lookup from a code alone. A page that fails after the first leaves the map
-   * `partial`: codes it would have held show as unknown, and nothing is paid for them.
+   * LP-332: every submission we can read, from every page of List submissions (at most 20 pages of
+   * 100). A page that fails after the first leaves the list `partial`.
    */
-  async codeCreators(): Promise<TrybeAnswer<{ codes: Record<string, TrybeCodeCreator>; partial: boolean }>> {
-    const codes: Record<string, TrybeCodeCreator> = {};
+  async submissions(): Promise<TrybeAnswer<{ items: TrybeSubmissionInfo[]; partial: boolean }>> {
+    const items: TrybeSubmissionInfo[] = [];
     let after: string | undefined;
     let partial = false;
     for (let page = 0; page < TRYBE_SUBMISSION_PAGES; page++) {
@@ -204,13 +265,40 @@ export class TrybeBrandClient {
       }
       const list = (answer as { body: TrybeList }).body;
       for (const item of list.data ?? []) {
-        const submission = trybeSubmission(item);
-        if (submission) codes[submission.code] = submission.creator;
+        const submission = trybeSubmissionInfo(item);
+        if (submission) items.push(submission);
       }
       if (!list.has_more || !list.next_cursor) break;
       if (page === TRYBE_SUBMISSION_PAGES - 1) partial = true;
       after = list.next_cursor;
     }
+    return { ok: true, body: { items, partial } };
+  }
+
+  /**
+   * LP-332: one submission by Trybe's id (Get a submission), for views or a link the list did not
+   * carry. Assumed at `/submissions/{id}`, answering the submission itself or `{ data }`.
+   */
+  async submission(id: string): Promise<TrybeAnswer<TrybeSubmissionInfo>> {
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return { ok: false, reason: 'not_found' };
+    const answer = await this.get<Record<string, unknown>>(`${TRYBE_SUBMISSIONS_PATH}/${id}`);
+    if (trybeFailed(answer)) return answer;
+    const body = (answer as { body: Record<string, unknown> }).body;
+    const info = trybeSubmissionInfo(body?.['data'] && typeof body['data'] === 'object' ? body['data'] : body);
+    return info ? { ok: true, body: info } : { ok: false, reason: 'not_found' };
+  }
+
+  /**
+   * LP-331: every link code we know of and its creator, from every page of List submissions.
+   * There is no lookup from a code alone. A page that fails after the first leaves the map
+   * `partial`: codes it would have held show as unknown, and nothing is paid for them.
+   */
+  async codeCreators(): Promise<TrybeAnswer<{ codes: Record<string, TrybeCodeCreator>; partial: boolean }>> {
+    const answer = await this.submissions();
+    if (trybeFailed(answer)) return answer;
+    const { items, partial } = (answer as { body: { items: TrybeSubmissionInfo[]; partial: boolean } }).body;
+    const codes: Record<string, TrybeCodeCreator> = {};
+    for (const item of items) codes[item.code] = item.creator;
     return { ok: true, body: { codes, partial } };
   }
 

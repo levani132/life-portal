@@ -47,7 +47,10 @@ export default function PrivacyPage() {
           address, no browser details, no link you came from, and nothing that connects a view to you or to an
           account. The app&apos;s own screens and the iPhone and Android apps are not counted. The totals are kept
           for about 13 months. If the link you arrived by carried campaign tags (for example from one of our ads),
-          the campaign&apos;s name is counted the same way. When you create an account, we keep with it where that
+          the campaign&apos;s name is counted the same way. A view of a creator&apos;s link (lifeportal.one/join with a
+          video code) is also counted for that video&apos;s code, the same way and whatever you choose about
+          cookies: a daily total per video, so we can see how each creator&apos;s video does. Those totals hold
+          nothing about who opened the link and are kept for as long as we work with creators. When you create an account, we keep with it where that
           visit came from: the kind of site and the campaign tags, never the address or anything else. We use it
           only to count which of our ads and channels bring people who stay; it is never shown to anyone and is
           deleted with your account. If you sign up with Google or Apple, it waits in that browser tab while you

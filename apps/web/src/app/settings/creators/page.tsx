@@ -62,7 +62,14 @@ function Creators() {
   const rows = (list.data ?? []).filter((row) => filter === 'all' || row.status === filter);
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Creators" />
+      <PageHeader
+        title="Creators"
+        actions={
+          <Link href="/settings/creators/performance" className="btn-ghost">
+            Performance
+          </Link>
+        }
+      />
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Which applications">
         {FILTERS.map(([value, label]) => (
           <button

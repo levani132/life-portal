@@ -445,6 +445,16 @@ export class AiCoreService implements OnModuleInit {
     return this.plan(userId, today);
   }
 
+  /**
+   * LP-332: which of these accounts started their free week. Ids in, ids out; read only for the
+   * creators' performance counts, never returned.
+   */
+  async trialStartedAmong(userIds: string[]): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    const rows = await this.entitlements.find({ userId: { $in: userIds }, trialStartedOn: { $exists: true } }).select('userId').lean();
+    return new Set(rows.map((row) => row.userId));
+  }
+
   /** Whether this account's one free week is still unused. */
   async trialUnused(userId: string): Promise<boolean> {
     return !(await this.facts(userId))?.trialStartedOn;

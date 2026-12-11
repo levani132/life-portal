@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { TRYBE_BRAND_API, TRYBE_SUBMISSION_PAGES, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges, trybeSubmission } from './trybe-brand';
+import { TRYBE_BRAND_API, TRYBE_SUBMISSION_PAGES, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges, trybeSubmission, trybeSubmissionInfo } from './trybe-brand';
 
 const KEY = 'tk_live_secret_value_for_test';
 const CREATOR = 'creator_0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -152,6 +152,37 @@ describe('Trybe Brand API client (LP-279)', () => {
       await trybe.codeCreators();
       advance(60_000);
       await trybe.codeCreators();
+      expect(calls).toHaveLength(1);
+    });
+  });
+
+  describe('a submission as shown (LP-332)', () => {
+    const base = { id: 'sub_1', trybe_id: 'AnaVid01', creator: { id: 'creator_a', name: 'Ana' } };
+
+    it('reads a video link and views only when they are there, under the names we know', () => {
+      expect(trybeSubmissionInfo(base)).toEqual({ id: 'sub_1', code: 'AnaVid01', creator: { id: 'creator_a', name: 'Ana' } });
+      expect(trybeSubmissionInfo({ ...base, post_url: 'https://www.tiktok.com/@ana/video/1', views: 1520.4, platform: 'tiktok', status: 'approved', submitted_at: '2026-11-01T10:00:00Z' })).toMatchObject({
+        videoUrl: 'https://www.tiktok.com/@ana/video/1',
+        views: 1520,
+        platform: 'tiktok',
+        status: 'approved',
+        submittedAt: '2026-11-01T10:00:00Z',
+      });
+      expect(trybeSubmissionInfo({ ...base, video: { url: 'https://cdn.example/v.mp4' }, metrics: { views: 7 } })).toMatchObject({ videoUrl: 'https://cdn.example/v.mp4', views: 7 });
+    });
+
+    it('drops a link that is not https, a negative count and a date it cannot read', () => {
+      const info = trybeSubmissionInfo({ ...base, post_url: 'javascript:alert(1)', views: -3, submitted_at: 'soon' });
+      expect(info).toEqual({ id: 'sub_1', code: 'AnaVid01', creator: { id: 'creator_a', name: 'Ana' } });
+      expect(trybeSubmissionInfo({ ...base, url: 'http://insecure.example/x' })?.videoUrl).toBeUndefined();
+      expect(trybeSubmissionInfo({ trybe_id: 'AnaVid01' })).toBeUndefined();
+    });
+
+    it('reads Get a submission, bare or under data, and refuses an id that is not one', async () => {
+      const { trybe, calls } = client(() => json(200, { data: { ...base, views: 12 } }));
+      expect(await trybe.submission('sub_1')).toMatchObject({ ok: true, body: { views: 12 } });
+      expect(calls[0].url).toBe(`${TRYBE_BRAND_API}/submissions/sub_1`);
+      expect(await trybe.submission('../creators')).toEqual({ ok: false, reason: 'not_found' });
       expect(calls).toHaveLength(1);
     });
   });

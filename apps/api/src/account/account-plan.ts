@@ -142,6 +142,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   subscription_events: noPerson('Counted subscription events: a day, what happened, the plan, an estimated amount and the account\'s arrival campaign and sign-up week; no id.'),
   sync_health_daily: noPerson('Daily counters with no account.'),
   site_counts_daily: noPerson('LP-45: daily counts of public-page visits, where they came from (a group), and sign-up codes sent. No address, cookie or account.'),
+  trybe_link_visits: noPerson('LP-332: daily counts of opens of a creator link (/join?trybe=<code>): a day, the code and a count. No address, cookie or account.'),
   dev_mail: noPerson('Development only; never written in production.'),
 
   // ---- the team's board (spec 049): work on the app, shared by the team

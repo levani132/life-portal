@@ -4467,3 +4467,13 @@ held and sending it needs an explicit confirm. We chose holding over subtracting
 automatically because we cannot tell which payment Trybe counted, and the difference also includes
 accounts we hold no click for. Replace with an exact exclusion if Trybe ships an order-level read.
 
+## 2026-12-11: Creator link visits ride the public visit beacon (LP-332)
+
+Counting opens of `/join?trybe=<code>` needs a write from signed-out browsers. Rather than a new
+open route, the existing `POST /public/visit` beacon (already `@Public`, 204 to anything, bots
+ignored) carries the code on `join`, and the count lands in its own `trybe_link_visits` collection
+(day, code, count; no person, no TTL, at most 500 codes a day). It is counted whatever the cookie
+choice because it holds no person and sets nothing on the device. Paying, revenue and retention
+come from `trybe_orders`, our only per-payment record: an account with a code but no visitor ID
+counts as a sign-up only, and retention counts a yearly plan as paying.
+

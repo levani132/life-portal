@@ -8,6 +8,7 @@ import {
   type CreatorBonusCrossCheck,
   type CreatorBonusHold,
   type CreatorBonusList,
+  type CreatorBonusTotals,
   type CreatorBonusMarkInput,
   type CreatorBonusRateInput,
   type CreatorBonusSent,
@@ -147,6 +148,34 @@ export class CreatorBonusesService {
     const trybe: CreatorBonusCrossCheck = { ...base, earningsCents: figures.earningsCents, trybeConversions: figures.trybeConversions, trybeGmvCents: figures.trybeGmvCents };
     const held = crossCheckHold(expected, trybe);
     return { trybe, ...(held ? { held } : {}) };
+  }
+
+  /**
+   * LP-332: each creator's bonus figures for Menu → Creators → Performance: settled and owed now,
+   * still waiting, and sent, per currency. The caller has checked the developer.
+   */
+  async totals(now = new Date()): Promise<Record<string, CreatorBonusTotals>> {
+    const [{ result }, sent] = await Promise.all([
+      this.compute(now),
+      this.bonuses.aggregate<{ _id: { creatorId: string; currency: string }; cents: number }>([{ $group: { _id: { creatorId: '$creatorId', currency: '$currency' }, cents: { $sum: '$amountCents' } } }]),
+    ]);
+    const out: Record<string, CreatorBonusTotals> = {};
+    const of = (creatorId: string) => (out[creatorId] ??= { owed: [], waiting: [], sent: [] });
+    for (const creator of result.creators) {
+      for (const line of creator.lines) {
+        if (line.amountCents > 0) of(creator.creatorId).owed.push({ currency: line.currency, cents: line.amountCents });
+        if (line.waiting.commissionCents > 0) of(creator.creatorId).waiting.push({ currency: line.currency, cents: line.waiting.commissionCents });
+      }
+    }
+    for (const row of sent) if (row.cents > 0) of(row._id.creatorId).sent.push({ currency: row._id.currency, cents: row.cents });
+    for (const totals of Object.values(out)) for (const list of [totals.owed, totals.waiting, totals.sent]) list.sort((a, b) => a.currency.localeCompare(b.currency));
+    return out;
+  }
+
+  /** LP-332: one creator's bonuses marked as sent, newest first (at most 100). */
+  async historyOf(creatorId: string): Promise<CreatorBonusSent[]> {
+    const rows = await this.bonuses.find({ creatorId }).sort({ sentAt: -1 }).limit(100).lean();
+    return rows.map(sentView);
   }
 
   async list(developerId: string, today: string, now = new Date()): Promise<CreatorBonusList> {

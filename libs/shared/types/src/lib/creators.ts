@@ -258,3 +258,97 @@ export interface CreatorBonusMarkInput {
 export interface CreatorBonusRateInput {
   rateBp: number;
 }
+
+// ---- LP-332: how each creator and each of their videos performs ---------------------------
+
+/** An amount in one currency, in minor units. Never converted. */
+export interface CreatorMoney {
+  currency: string;
+  cents: number;
+}
+
+/** Paying customers who could have reached a month, and how many still paid for it. */
+export interface CreatorRetention {
+  eligible: number;
+  retained: number;
+}
+
+/** From link visit to money, for one code or summed over a creator's codes. Counts only. */
+export interface CreatorFunnel {
+  /** Opens of `/join?trybe=<code>`. */
+  visits: number;
+  /** Accounts made through the link (pages left out). */
+  signups: number;
+  /** Of those, how many started the free week. */
+  trials: number;
+  /** Of those, how many made at least one real Plus payment (not refunded in full). */
+  paying: number;
+  /** Their reported Plus payments, less refunds, per currency (gross of tax, like the reports to Trybe). */
+  revenue: CreatorMoney[];
+  /** Still paying in month 2 and in month 3 (yearly plans count as paying). */
+  month2: CreatorRetention;
+  month3: CreatorRetention;
+}
+
+export interface CreatorBonusTotals {
+  /** Settled and ready to send now. */
+  owed: CreatorMoney[];
+  /** Owed, not 14 days old yet. */
+  waiting: CreatorMoney[];
+  /** Marked as sent. */
+  sent: CreatorMoney[];
+}
+
+/** Trybe's own credit to the creator since they joined (at most 365 days), USD cents. */
+export interface CreatorTrybeCredit {
+  start?: string;
+  end?: string;
+  earningsCents?: number;
+  trybeConversions?: number;
+  trybeGmvCents?: number;
+  unavailable?: TrybeUnavailable;
+}
+
+export interface CreatorStatsRow {
+  creatorId: string;
+  name: string;
+  avatarUrl?: string;
+  /** Submissions (videos) of theirs we know a code of. */
+  submissions: number;
+  funnel: CreatorFunnel;
+  bonus: CreatorBonusTotals;
+  trybe: CreatorTrybeCredit;
+}
+
+/** Menu → Creators → Performance (developer only). */
+export interface CreatorStatsList {
+  creators: CreatorStatsRow[];
+  /** Codes on accounts or visits that Trybe's submissions do not name, summed. */
+  unknown?: { codes: number; funnel: CreatorFunnel };
+  codesUnavailable?: TrybeUnavailable;
+  codesPartial?: boolean;
+}
+
+export interface CreatorSubmissionStats {
+  code: string;
+  /** From Trybe, when the submission carries one (`https://` only). */
+  videoUrl?: string;
+  /** From Trybe, when it gives any; otherwise not available. */
+  views?: number;
+  title?: string;
+  platform?: string;
+  submittedAt?: string;
+  status?: string;
+  funnel: CreatorFunnel;
+}
+
+export interface CreatorStatsDetail {
+  creator: { id: string; name: string; avatarUrl?: string; joinedAt?: string };
+  funnel: CreatorFunnel;
+  bonus: CreatorBonusTotals;
+  trybe: CreatorTrybeCredit;
+  /** Their bonuses marked as sent, newest first. */
+  history: CreatorBonusSent[];
+  submissions: CreatorSubmissionStats[];
+  codesPartial?: boolean;
+}

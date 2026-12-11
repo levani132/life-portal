@@ -9,6 +9,7 @@ import { AccessService } from '../access/access.module';
 import { CurrentUser, Public } from '../auth/current-user.decorator';
 import { AsPerson } from '../auth/acting';
 import { CONFIG, type AppConfig } from '../config/configuration';
+import { cleanTrybeCode } from '../billing/trybe-rules';
 
 /** The zone a timestamp's day is read in. The app's people are in Georgia; a day string is used as it is. */
 export const USAGE_TIMEZONE = 'Asia/Tbilisi';
@@ -62,6 +63,25 @@ export const SiteCountSchema = SchemaFactory.createForClass(SiteCountRow);
 SiteCountSchema.index({ day: 1, metric: 1, key: 1 }, { unique: true });
 SiteCountSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+/**
+ * LP-332: opens of a creator link (`/join?trybe=<code>`) per day and code, for Menu → Creators →
+ * Performance. A day, the code and a count: no address, cookie, browser or account, so it is
+ * counted whatever the cookie choice and kept (ACCOUNT_PLAN: no person). Fed by the public visit
+ * beacon below; there is no route of its own.
+ */
+@Schema({ collection: 'trybe_link_visits', timestamps: false, versionKey: false })
+export class LinkVisitRow {
+  @Prop({ required: true }) day!: string;
+  @Prop({ required: true }) code!: string;
+  @Prop({ required: true, default: 0 }) count!: number;
+}
+export const LinkVisitSchema = SchemaFactory.createForClass(LinkVisitRow);
+LinkVisitSchema.index({ day: 1, code: 1 }, { unique: true });
+LinkVisitSchema.index({ code: 1 });
+
+/** Distinct link codes counted in a day; the rest of the day's made-up codes are not counted. */
+export const LINK_CODES_PER_DAY = 500;
+
 /** Today in `USAGE_TIMEZONE`, the day sign-ups are counted in too. */
 export function usageDay(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: USAGE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
@@ -77,7 +97,35 @@ const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegra
 @Injectable()
 export class SiteCountsService {
   private readonly logger = new Logger(SiteCountsService.name);
-  constructor(@InjectModel(SiteCountRow.name) private readonly rows: Model<SiteCountRow>) {}
+  constructor(
+    @InjectModel(SiteCountRow.name) private readonly rows: Model<SiteCountRow>,
+    @InjectModel(LinkVisitRow.name) private readonly links: Model<LinkVisitRow>,
+  ) {}
+
+  /** LP-332: codes counted today, so a flood of made-up codes stops at `LINK_CODES_PER_DAY`. */
+  private linkCodes = { day: '', codes: new Set<string>() };
+
+  /**
+   * LP-332: one open of `/join?trybe=<code>`. Only a code that looks like one, not from a crawler,
+   * at most `LINK_CODES_PER_DAY` distinct codes a day. Never awaited, never throws.
+   */
+  linkVisit(code: unknown, userAgent: string | undefined, now = new Date()): void {
+    const clean = cleanTrybeCode(code);
+    if (!clean || !userAgent || BOT.test(userAgent)) return;
+    const day = usageDay(now);
+    if (this.linkCodes.day !== day) this.linkCodes = { day, codes: new Set() };
+    if (!this.linkCodes.codes.has(clean)) {
+      if (this.linkCodes.codes.size >= LINK_CODES_PER_DAY) return;
+      this.linkCodes.codes.add(clean);
+    }
+    void this.links.updateOne({ day, code: clean }, { $inc: { count: 1 } }, { upsert: true }).catch((error: unknown) => this.logger.warn(`could not count a link visit: ${(error as Error).message}`));
+  }
+
+  /** LP-332: every link code's opens, all days together (optionally only these codes). */
+  async linkVisits(codes?: string[]): Promise<Record<string, number>> {
+    const rows = await this.links.aggregate<{ _id: string; count: number }>([...(codes ? [{ $match: { code: { $in: codes } } }] : []), { $group: { _id: '$code', count: { $sum: '$count' } } }]);
+    return Object.fromEntries(rows.map((row) => [row._id, row.count]));
+  }
 
   count(entries: [SiteCountMetric, string][], now = new Date()): void {
     const day = usageDay(now);
@@ -268,6 +316,8 @@ class VisitDto {
   @IsOptional() @IsString() @MaxLength(100) source?: string;
   @IsOptional() @IsString() @MaxLength(100) medium?: string;
   @IsOptional() @IsString() @MaxLength(100) campaign?: string;
+  /** LP-332: on `join`, the creator link's code (`?trybe=`), counted per day and code only. */
+  @IsOptional() @IsString() @MaxLength(40) trybe?: string;
 }
 
 /**
@@ -297,11 +347,17 @@ export class VisitController {
       })
       .filter(Boolean);
     this.counts.visit(dto.page, dto.from, dto.landing === true, userAgent, own, { source: dto.source, medium: dto.medium, campaign: dto.campaign });
+    if (dto.page === 'join' && dto.trybe) this.counts.linkVisit(dto.trybe, userAgent);
   }
 }
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: SiteCountRow.name, schema: SiteCountSchema }])],
+  imports: [
+    MongooseModule.forFeature([
+      { name: SiteCountRow.name, schema: SiteCountSchema },
+      { name: LinkVisitRow.name, schema: LinkVisitSchema },
+    ]),
+  ],
   controllers: [UsageController, VisitController],
   providers: [UsageService, SiteCountsService, { provide: USAGE_STORE, useClass: MongoUsageStore }],
   exports: [SiteCountsService, USAGE_STORE],

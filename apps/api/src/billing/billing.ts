@@ -164,6 +164,20 @@ export class StoreBillingService {
     return { ...(config.appleKey ? { apple: config.appleKey } : {}), ...(config.googleKey ? { google: config.googleKey } : {}) };
   }
 
+  /**
+   * LP-332: which of these accounts pay yearly (their web or store subscription's plan), so a
+   * yearly customer counts as still paying in months 2 and 3. Ids in, ids out; read only for the
+   * creators' performance counts, never returned.
+   */
+  async yearlyAmong(userIds: string[]): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    const [web, store] = await Promise.all([
+      this.customers.find({ userId: { $in: userIds }, interval: 'year' }).select('userId').lean(),
+      this.rows.find({ userId: { $in: userIds }, interval: 'year', sandbox: { $ne: true } }).select('userId').lean(),
+    ]);
+    return new Set([...web, ...store].map((row) => row.userId));
+  }
+
   /** Spec 059: store subscriptions paying or in a trial now, not the sandbox's. */
   paying(today: string) {
     return this.rows.find({ status: { $ne: 'expired' }, sandbox: { $ne: true }, $or: [{ until: { $exists: false } }, { until: { $gte: today } }] }).select('userId store status interval').lean();
@@ -615,6 +629,11 @@ export class BillingService {
       ...web.filter((row) => !team.has(row.userId)).map((row) => ({ provider: row.provider ?? 'stripe', interval: row.interval, currency: row.currency ?? 'usd', trial: row.status === 'trialing', priceCents: price(row.interval, row.currency) })),
       ...store.filter((row) => !team.has(row.userId)).map((row) => ({ provider: row.store, interval: row.interval, currency: 'usd', trial: row.status === 'trialing', priceCents: price(row.interval, 'usd') })),
     ].map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)) as unknown as PaidNow);
+  }
+
+  /** LP-332: which of these accounts pay yearly (see `StoreBillingService.yearlyAmong`). */
+  yearlyAmong(userIds: string[]): Promise<Set<string>> {
+    return this.store.yearlyAmong(userIds);
   }
 
   /** Before an account is erased: its subscription is cancelled at once, so nobody is charged for a deleted account. */

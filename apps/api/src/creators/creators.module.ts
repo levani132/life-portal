@@ -30,6 +30,8 @@ import { BillingModule } from '../billing/billing';
 import { TrybeService } from '../billing/trybe';
 import { CreatorBonusesController, CreatorBonusesService, CreatorBonusRow, CreatorBonusSchema, CreatorSettingsRow, CreatorSettingsSchema } from './creator-bonuses';
 import { TrybeBrandClient, trybeFailed, trybeRanges } from './trybe-brand';
+import { CreatorStatsController, CreatorStatsService } from './creator-stats';
+import { UsageModule } from '../usage/usage.module';
 
 /**
  * LP-279 (spec 063): the creator program (owner, 2026-12-08). A person applies on `/creators`
@@ -331,9 +333,10 @@ export class CreatorsController {
     SocialModule,
     AiCoreModule,
     BillingModule,
+    UsageModule,
   ],
   // LP-331: the bonus routes come first, so `admin/bonuses` is never read as `admin/:userId`.
-  controllers: [CreatorBonusesController, CreatorsController],
-  providers: [CreatorsService, CreatorBonusesService, TrybeBrandClient],
+  controllers: [CreatorBonusesController, CreatorStatsController, CreatorsController],
+  providers: [CreatorsService, CreatorBonusesService, CreatorStatsService, TrybeBrandClient],
 })
 export class CreatorsModule {}

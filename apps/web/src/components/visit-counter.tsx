@@ -50,7 +50,8 @@ let lastCounted: string | undefined;
  * LP-45: counts a view of a public page (home, pricing, sign-in, sign-up, support, the legal
  * pages, a portal, a post) for Menu → Numbers. Sends only the page's name and, for the first page
  * of a visit, the referring site's host, which the server turns into a group (search, social…) and
- * forgets. No cookie, nothing stored on the device, nothing about who is looking. The app's own
+ * forgets; on `/join`, the creator link's code (LP-332). No cookie, nothing stored on the device,
+ * nothing about who is looking. The app's own
  * screens and the native apps are never counted, nor automated browsers.
  */
 export function VisitCounter() {
@@ -70,8 +71,11 @@ export function VisitCounter() {
       arrival = arrivalFrom(window.location.search, from, [window.location.hostname.replace(/^www\./, '')]);
       tags = { source: arrival.source, medium: arrival.medium, campaign: arrival.campaign };
     }
+    // LP-332: on `/join`, the creator link's code, counted per day and code only (no person).
+    const trybe = page === 'join' ? new URLSearchParams(window.location.search).get('trybe')?.trim().slice(0, 40) : undefined;
     const body = {
       page,
+      ...(trybe ? { trybe } : {}),
       ...(from ? { from } : {}),
       ...(!landed ? { landing: true } : {}),
       ...Object.fromEntries(Object.entries(tags).filter(([, value]) => value)),

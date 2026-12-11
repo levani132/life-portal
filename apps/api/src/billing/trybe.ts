@@ -153,6 +153,31 @@ export class TrybeService implements OnModuleInit {
     await this.users.updateOne({ _id: userId }, { $set: { 'attribution.clicks': spans.map((span) => ({ code: span.code, from: new Date(span.from), to: new Date(span.to) })) } });
   }
 
+  /**
+   * LP-332: the accounts that came through a creator link, each with its code and its reported
+   * Plus payments (gross, and what was refunded of each), for the creators' performance counts.
+   * Pages are left out. Account ids never leave the API: the caller turns these into counts.
+   */
+  async codeAccounts(): Promise<{ userId: string; code: string; payments: { paidAt: string; amountCents: number; refundedCents: number; currency: string }[] }[]> {
+    const users = await this.users
+      .find({ 'attribution.trybeCode': { $exists: true }, kind: { $ne: 'page' } })
+      .select('attribution')
+      .lean<{ _id: unknown; attribution?: { trybeCode?: string } }[]>();
+    const accounts = users.flatMap((user) => (user.attribution?.trybeCode ? [{ userId: String(user._id), code: user.attribution.trybeCode }] : []));
+    if (!accounts.length) return [];
+    const rows = await this.rows.find({ userId: { $in: accounts.map((account) => account.userId) } }).select('userId kind orderId amountCents currency orderTime').lean();
+    const refunded = new Map<string, number>();
+    for (const row of rows) if (row.kind === 'refund') refunded.set(row.orderId, (refunded.get(row.orderId) ?? 0) + row.amountCents);
+    const paymentsOf = new Map<string, { paidAt: string; amountCents: number; refundedCents: number; currency: string }[]>();
+    for (const row of rows) {
+      if (row.kind !== 'order') continue;
+      const list = paymentsOf.get(row.userId) ?? [];
+      list.push({ paidAt: row.orderTime, amountCents: row.amountCents, refundedCents: Math.min(row.amountCents, refunded.get(row.orderId) ?? 0), currency: row.currency });
+      paymentsOf.set(row.userId, list);
+    }
+    return accounts.map((account) => ({ ...account, payments: paymentsOf.get(account.userId) ?? [] }));
+  }
+
   /** The order already queued for a charge, if any (a refund is reported only for one of ours). */
   order(orderId: string) {
     return this.rows.findOne({ kind: 'order', orderId, refundId: '' }).select('userId provider amountCents currency vid').lean();

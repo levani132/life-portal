@@ -2,6 +2,18 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: Creator performance
+
+- Menu → Creators → **Performance** (developer): one row per creator, named by Trybe, with their
+  videos' link visits, sign-ups, trials, paying customers and revenue less refunds per currency,
+  their bonuses (owed, waiting, sent) and what Trybe credited them; sortable by any column. A
+  creator opens to their details, bonus history and one row per video with its own funnel,
+  conversion at each step, retention in months 2 and 3, views and a link to the video when Trybe
+  gives them. Counts only, never who (LP-332).
+- Opens of a creator's link (lifeportal.one/join with a video code) are counted per day and video,
+  holding nothing about who opened it. The privacy policy says so (in force from 2027-01-01)
+  (LP-332).
+
 ## 2026-12-11: Creator bonuses
 
 - Creator bonuses never pay twice for a payment Trybe credited after a **later click**: when a

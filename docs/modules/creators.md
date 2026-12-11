@@ -161,6 +161,56 @@ the bonus record is what stops a payment being paid twice after a customer delet
 How to send: in Trybe, Creators → Programs → Manage → open the program → ⋯ next to the creator →
 Send Bonus (1.5% platform fee on the creator's side), then Mark as sent here.
 
+## Performance (LP-332)
+
+Menu → Creators → **Performance** (`apps/web/src/app/settings/creators/performance/page.tsx`;
+`?creator=<id>` opens one creator, a query and not a path segment because the native build is a
+static export), developer only. Code: `apps/api/src/creators/creator-stats.ts` (service, routes) and
+`creator-stats-rules.ts` (pure, tested; "now" is an argument).
+
+**Who is listed.** Every creator Trybe's `/creators` lists, plus any creator a submission names.
+Each creator's codes come from List submissions (`TrybeBrandClient.submissions()`, which
+`codeCreators()` now reads too). Codes on accounts or visits Trybe does not name are summed into one
+`unknown` line.
+
+**Per code** (`funnelsByCode`), counts only:
+- **Link visits**: `trybe_link_visits` summed over all days (`SiteCountsService.linkVisits()`; see
+  `docs/modules/usage.md`).
+- **Sign-ups**: accounts with `attribution.trybeCode` = the code, pages left out
+  (`TrybeService.codeAccounts()`, billing's exported read; ids never leave the API).
+- **Trials**: of those, the ones with `entitlements.trialStartedOn` (`AiCoreService.trialStartedAmong()`).
+- **Paying**: of those, the ones with at least one reported Plus payment (`trybe_orders`) not refunded
+  in full. `trybe_orders` holds only accounts that also came with a visitor ID (Trybe's cookie, same
+  consent as the code), so an account with a code and no visitor ID counts as a sign-up and never as
+  paying; and only the first 12 months of payments, as reported.
+- **Revenue**: those payments less their refunds, gross of tax as reported, per currency, never
+  converted.
+- **Retention, month N** (2, 3): of the paying accounts whose month-N payment was due
+  (first payment + N − 1 months) at least 3 days ago, the share that paid it: a payment not refunded
+  in full at or after the due date less 3 days (`RENEWAL_GRACE_DAYS`). A yearly plan
+  (`BillingService.yearlyAmong()`: the web or store subscription's interval) counts as retained.
+- **Conversion** is shown on the page from the counts: sign-ups ÷ visits, trials ÷ sign-ups,
+  paying ÷ sign-ups (paying people need not have had a trial, so not ÷ trials).
+
+**Per creator**: the sum of their codes (`sumFunnels`), their bonuses (`CreatorBonusesService.totals()`:
+owed now, waiting, sent, per currency) and **Trybe credited**: creator performance since they joined
+(`trybeRanges`, at most 365 days; the last 30 days without a join date): earnings, conversions, GMV.
+
+**One creator** adds Trybe's details (name, join date), their sent bonuses (`historyOf`, newest first)
+and one row per submission: the code, a **video link** and **views** when Trybe gives them, and the
+funnel. `trybeSubmissionInfo()` reads, only when present, a link from `post_url`, `video_url`,
+`content_url`, `url`, `permalink`, `media_url`, `video.url`, `post.url` or `content.url` (`https://`
+only, at most 500 characters), views from `views`, `view_count`, `views_count`, `performance.views`,
+`metrics.views`, `stats.views`, `post.views` or `video.views`, and `title`, `platform`,
+`submitted_at`, `status`. A submission the list gave without views or a link is looked up with Get a
+submission (`GET /submissions/{id}`, bare or under `data`; at most 30 per page load, cached five
+minutes). **None of these field names, nor the Get path, is confirmed** (the sandbox cannot reach
+Trybe): Trybe documents `trybe_id` and `creator` only. Views show "not available" when absent.
+
+**Privacy.** Counts and totals per code and per creator only; never a list of accounts, an id or
+anything per person, and nothing about a customer goes to Trybe from here. Small counts can still be
+one person: the page is the developer's alone (`requireDeveloper`, `@AsPerson`).
+
 ## Endpoints
 
 See the spec. All `@AsPerson` (a page is not a creator); everything under `admin` calls
@@ -173,6 +223,8 @@ LP-331, developer only, `@AsPerson`:
   latest sent). No account id in it; payments are named by their `trybe_orders` row.
 - `POST /creators/admin/bonuses/sent?today=` `{ creatorId, currency, requestId, paymentIds, amountCents, acknowledgeMismatch? }`
   → `CreatorBonusSent`; 409 `LIST_CHANGED`, 409 `BONUS_HELD` (with `held`), 404 `NO_BONUS`.
+- LP-332, developer only, `@AsPerson`: `GET /creators/admin/performance?today=` → `CreatorStatsList`;
+  `GET /creators/admin/performance/:creatorId?today=` → `CreatorStatsDetail` (404 `NO_CREATOR`).
 - LP-333, any signed-in person, `@AsPerson`: `POST /creators/click` `{ code, clickedAt? }` → 204,
   always (a bad code records nothing).
 - `PUT /creators/admin/bonuses/rate` `{ rateBp }` (integer 0–10000).
