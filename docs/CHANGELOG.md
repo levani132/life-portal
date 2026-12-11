@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: The join page offers the app for your phone
+
+- After signing up on /join, an iPhone or iPad shows the App Store button, an Android phone Google
+  Play, and a computer both; each only once its store link is set (`NEXT_PUBLIC_APP_STORE_URL`,
+  `NEXT_PUBLIC_PLAY_STORE_URL`), and none inside the apps. The text says "Use it in the app or
+  right here on the web" only when a store button shows (LP-342).
+
 ## 2026-12-11: The join page no longer links to an App Store page that doesn't exist yet
 
 - After signing up on /join, "Get the iPhone app" pointed at a placeholder App Store address. Until

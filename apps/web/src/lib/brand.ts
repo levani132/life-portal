@@ -29,3 +29,11 @@ export const PRIVACY_EMAIL = 'privacy@lifeportal.one';
  * offers only the web, never a dead store link.
  */
 export const APP_STORE_URL: string | undefined = process.env.NEXT_PUBLIC_APP_STORE_URL || undefined;
+
+/**
+ * LP-342: the Android app on Google Play (`one.lifeportal.app`), shown on `/join` beside or instead
+ * of the App Store. Unset while the app is on Play's internal testing only: set
+ * `NEXT_PUBLIC_PLAY_STORE_URL` to `https://play.google.com/store/apps/details?id=one.lifeportal.app`
+ * once it is public. Unset means no button.
+ */
+export const PLAY_STORE_URL: string | undefined = process.env.NEXT_PUBLIC_PLAY_STORE_URL || undefined;

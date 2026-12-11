@@ -5,8 +5,9 @@ import { useEffect, useState } from 'react';
 import { LandingFooter, PublicHeader } from '../../components/landing';
 import { SignupForm } from '../../components/signup-form';
 import { useAuth } from '../../lib/auth-context';
-import { APP_STORE_URL, APP_WORDMARK } from '../../lib/brand';
+import { APP_STORE_URL, APP_WORDMARK, PLAY_STORE_URL } from '../../lib/brand';
 import { isNativeApp } from '../../lib/native';
+import { storeDevice, storeLinks, type StoreLink } from '../../lib/store-buttons';
 
 /**
  * LP-287 (spec 062): the page creators link to, `https://lifeportal.one/join?trybe=<id>`.
@@ -15,8 +16,12 @@ import { isNativeApp } from '../../lib/native';
  * address keeps its query (`trybe=…`) until Trybe's pixel has read it: nothing here redirects,
  * and the cookie choice and the sign-up happen on this page. The visitor ID goes with the sign-up
  * (`trybeVidForSignup()`), which is why there is no App Store link before it: an account made in
- * the app could not carry it. After sign-up (or already signed in) the page offers the iPhone app
- * and the web.
+ * the app could not carry it. After sign-up (or already signed in) the page offers the app and the
+ * web.
+ *
+ * LP-342: which store buttons show is decided after mount, from the user agent: the App Store on an
+ * iPhone or iPad, Google Play on Android, both on a computer; each only once its link is set
+ * (`APP_STORE_URL`, `PLAY_STORE_URL`), none in the native apps.
  */
 const POINTS: { icon: LucideIcon; title: string; text: string }[] = [
   {
@@ -38,9 +43,23 @@ const POINTS: { icon: LucideIcon; title: string; text: string }[] = [
 
 export function JoinView() {
   const { user, loading } = useAuth();
-  // Read after mount: whether this is the iPhone or Android app is known only in the browser.
+  // Read after mount: the device and whether this is the iPhone or Android app are known only in
+  // the browser, and the server's render must match the first one in it.
   const [native, setNative] = useState(false);
-  useEffect(() => setNative(isNativeApp()), []);
+  const [stores, setStores] = useState<StoreLink[]>([]);
+  useEffect(() => {
+    const inApp = isNativeApp();
+    setNative(inApp);
+    setStores(
+      storeLinks({
+        device: storeDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0),
+        native: inApp,
+        appStoreUrl: APP_STORE_URL,
+        playStoreUrl: PLAY_STORE_URL,
+      }),
+    );
+  }, []);
+  const offersApp = stores.length > 0;
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 pt-[var(--top-chrome)]">
@@ -65,16 +84,16 @@ export function JoinView() {
               <div>
                 <h2 className="text-lg font-semibold tracking-tight">You&rsquo;re in, {user.name.split(' ')[0]}</h2>
                 <p className="mt-1 text-sm text-ink-muted">
-                  {native || !APP_STORE_URL ? 'Your account is ready.' : 'Your account is ready. Use it in the iPhone app or right here on the web.'}
+                  {offersApp ? 'Your account is ready. Use it in the app or right here on the web.' : 'Your account is ready.'}
                 </p>
               </div>
-              {!native && APP_STORE_URL && (
-                <a href={APP_STORE_URL} className="btn-primary w-full gap-2" rel="noopener">
-                  <Smartphone size={18} aria-hidden /> Get the iPhone app
+              {stores.map((link) => (
+                <a key={link.store} href={link.url} className="btn-primary w-full gap-2" rel="noopener">
+                  <Smartphone size={18} aria-hidden /> {link.store === 'appStore' ? 'Get the iPhone app' : 'Get the Android app'}
                 </a>
-              )}
+              ))}
               {/* A full page load, so nothing from this public page comes along into the app. */}
-              <a href="/" className={native || !APP_STORE_URL ? 'btn-primary w-full' : 'btn-ghost w-full font-semibold text-ink'}>
+              <a href="/" className={offersApp ? 'btn-ghost w-full font-semibold text-ink' : 'btn-primary w-full'}>
                 {native ? 'Continue' : 'Continue on the web'}
               </a>
             </div>
@@ -82,7 +101,7 @@ export function JoinView() {
             <SignupForm
               heading="h2"
               title="Create your free account"
-              intro={APP_STORE_URL ? 'It takes a minute. Then get the iPhone app or carry on here.' : 'It takes a minute, and you can start right here.'}
+              intro={offersApp ? 'It takes a minute. Then use it in the app or right here on the web.' : 'It takes a minute, and you can start right here.'}
               to="/join"
               returnTo="/join"
             />

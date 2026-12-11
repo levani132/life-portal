@@ -269,8 +269,10 @@ loaded pixel is dropped with a reload (also when the visitor moves into the sign
 code and store id are public (`NEXT_PUBLIC_TRYBE_PIXEL_CODE`, `NEXT_PUBLIC_TRYBE_STORE_ID`, our
 values as defaults). The CSP lists `track.lifeportal.one` (script, image, connect) and
 `prod-trybe-platform-6mi3j.ondigitalocean.app` (connect). `/join` is the creators' page: sign-up
-first, the App Store link (`APP_STORE_URL`, `NEXT_PUBLIC_APP_STORE_URL`; a placeholder until the
-App Store page is live) only after. With the same consent, `/join` also keeps the link's code and the visit's
+first, the store links only after (LP-342): the App Store (`APP_STORE_URL`,
+`NEXT_PUBLIC_APP_STORE_URL`) on an iPhone or iPad (iPadOS posing as a Mac counts when it has touch),
+Google Play (`PLAY_STORE_URL`, `NEXT_PUBLIC_PLAY_STORE_URL`) on Android, both on a computer; each
+only once its link is set, none in the native apps (`lib/store-buttons.ts`, decided after mount). With the same consent, `/join` also keeps the link's code and the visit's
 time on the device for sign-up (LP-331, `rememberTrybeClick()`); withdrawal deletes it with the cookies.
 
 ### Setting it up (owner)
@@ -280,7 +282,9 @@ time on the device for sign-up (LP-331, `rememberTrybeClick()`); withdrawal dele
    `lib/trybe.ts`.
 2. Render: `TRYBE_ORDERS_API_KEY` (the `sk_…` Orders API key). The API logs "Trybe orders are off"
    at boot while it is missing.
-3. Vercel: `NEXT_PUBLIC_APP_STORE_URL` once the App Store page is live.
+3. Vercel: `NEXT_PUBLIC_APP_STORE_URL` once the App Store page is live, and
+   `NEXT_PUBLIC_PLAY_STORE_URL` (`https://play.google.com/store/apps/details?id=one.lifeportal.app`)
+   once the Android app is public on Play (it is on internal testing now). Redeploy after setting.
 4. Creator links point to `https://lifeportal.one/join?trybe=<trybe_id>`, never to the App Store.
 5. Check: open such a link in a private window, choose Accept, and Trybe → Integrations →
    connection health should show the pixel's data. A real (non-sandbox) Plus payment of an account

@@ -4,7 +4,7 @@ import { db, expect, signupCode, snap, test } from '../support';
 /**
  * LP-287 (spec 062): the creator join page. Creating an account comes first and there is no App
  * Store link before it; with marketing consent Trybe's pixel loads (stubbed here) and its visitor
- * ID goes with the sign-up; after it, the web is offered (and the iPhone app, once its store link is set).
+ * ID goes with the sign-up; after it, the web is offered (and, on an iPhone, the App Store once its link is set; LP-342).
  */
 const vid = '3f1c2a9e-7b4d-4c1e-9a2b-5d6e7f8a9b0c';
 
@@ -45,9 +45,16 @@ test('signs up first, keeps the creator’s visitor ID, then offers the app', as
   await page.getByLabel('Code').fill(await signupCode(email));
   await page.getByRole('button', { name: 'Create account' }).click();
 
-  // The store button shows only once NEXT_PUBLIC_APP_STORE_URL is set (the app is live).
-  if (process.env.NEXT_PUBLIC_APP_STORE_URL) await expect(page.getByRole('link', { name: /Get the iPhone app/ })).toBeVisible();
-  else await expect(page.getByRole('link', { name: /iPhone app/ })).toHaveCount(0);
+  // LP-342: this is an iPhone, so the App Store only, and only once NEXT_PUBLIC_APP_STORE_URL is
+  // set; never Google Play here. The copy follows what is shown.
+  if (process.env.NEXT_PUBLIC_APP_STORE_URL) {
+    await expect(page.getByRole('link', { name: /Get the iPhone app/ })).toBeVisible();
+    await expect(page.getByText('Use it in the app or right here on the web')).toBeVisible();
+  } else {
+    await expect(page.getByRole('link', { name: /iPhone app/ })).toHaveCount(0);
+    await expect(page.getByText('Your account is ready.', { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('link', { name: /Android app/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Continue on the web' })).toBeVisible();
   await expect(page).toHaveURL(/\/join$/);
   await snap(page, '24-join-done');
