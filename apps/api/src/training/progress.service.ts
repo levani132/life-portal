@@ -1,3 +1,4 @@
+import { copyOf, perRequest } from '../common/request-memo';
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -87,8 +88,17 @@ export class ProgressService {
     userId: string,
     wanted: { exerciseId: string; measure: Measure }[],
   ): Promise<Map<string, ExerciseProgress>> {
+    if (!wanted.length) return new Map();
+    // LP-325: the portal's records, level and ranks ask for the same lifts; one read per GET request.
+    const key = wanted.map((item) => `${item.exerciseId}/${item.measure}`).join(',');
+    return copyOf(await perRequest(`progress:${userId}:${key}`, () => this.read(userId, wanted)));
+  }
+
+  private async read(
+    userId: string,
+    wanted: { exerciseId: string; measure: Measure }[],
+  ): Promise<Map<string, ExerciseProgress>> {
     const result = new Map<string, ExerciseProgress>();
-    if (!wanted.length) return result;
     const exerciseIds = [...new Set(wanted.map((item) => item.exerciseId))];
     const [workoutExercises, rows] = await Promise.all([
       this.workoutExercises

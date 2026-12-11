@@ -1,3 +1,4 @@
+import { perRequest } from '../common/request-memo';
 import {
   BadRequestException,
   Body,
@@ -116,6 +117,12 @@ export class AccessService {
     private readonly policies: Model<FeaturePolicy>,
   ) {}
   async forUser(userId: string) {
+    // LP-325: guards and every widget of a screen ask this; one read per GET request.
+    const found = await perRequest(`access:${userId}`, () => this.readAccess(userId));
+    return { ...found, access: { ...found.access } };
+  }
+
+  private async readAccess(userId: string) {
     const user = await this.users
       .findById(userId)
       .select('cohort featureOverrides suspendedAt disabledAt kind')

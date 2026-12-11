@@ -1,0 +1,88 @@
+import { Types } from 'mongoose';
+import { NutritionService } from '../nutrition/nutrition.service';
+import { copyOf, perRequest, requestMemo, withRequestMemo } from './request-memo';
+
+/** LP-325: a screen's call reads the same thing once, and only a GET shares anything. */
+describe('perRequest', () => {
+  it('reads once inside one request, and every time outside one', async () => {
+    const read = jest.fn(async () => ({ n: 1 }));
+    await withRequestMemo(async () => {
+      const [a, b] = await Promise.all([perRequest('k', read), perRequest('k', read)]);
+      expect(a).toBe(b);
+      await perRequest('other', read);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    await perRequest('k', read);
+    await perRequest('k', read);
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not keep a failed read', async () => {
+    let calls = 0;
+    const read = async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('down');
+      return 'ok';
+    };
+    await withRequestMemo(async () => {
+      await expect(perRequest('k', read)).rejects.toThrow('down');
+      await expect(perRequest('k', read)).resolves.toBe('ok');
+    });
+  });
+
+  it('shares nothing in a write: a POST reads again after it changes something', async () => {
+    const read = jest.fn(async () => 1);
+    for (const method of ['GET', 'POST']) {
+      read.mockClear();
+      await new Promise<void>((done) =>
+        requestMemo()({ method } as never, {} as never, () => {
+          void Promise.all([perRequest('k', read), perRequest('k', read)]).then(() => done());
+        }),
+      );
+      expect(read).toHaveBeenCalledTimes(method === 'GET' ? 1 : 2);
+    }
+  });
+});
+
+describe('copyOf', () => {
+  it('copies plain data and keeps an ObjectId an ObjectId', () => {
+    const id = new Types.ObjectId();
+    const shared = { id, day: new Date(0), list: [{ a: 1 }], byKey: new Map([['x', { b: 2 }]]) };
+    const copy = copyOf(shared);
+    copy.list[0].a = 9;
+    copy.byKey.get('x')!.b = 9;
+    expect(shared.list[0].a).toBe(1);
+    expect(shared.byKey.get('x')!.b).toBe(2);
+    expect(copy.id).toBe(id);
+    expect(JSON.stringify(copy.id)).toBe(JSON.stringify(id));
+    expect(copy.day).toEqual(shared.day);
+  });
+});
+
+describe('the private-sharing baseline', () => {
+  it('runs once per account in a process, not on every read', async () => {
+    const foods = { updateMany: jest.fn().mockResolvedValue({}) };
+    const profiles = { updateMany: jest.fn().mockResolvedValue({}) };
+    const service = new NutritionService(
+      {} as never, {} as never, foods as never, {} as never, {} as never, profiles as never,
+      {} as never, {} as never, {} as never, {} as never, {} as never,
+    );
+    await service.ensurePrivateSharing('u1');
+    await service.ensurePrivateSharing('u1');
+    await service.ensurePrivateSharing('u2');
+    expect(foods.updateMany).toHaveBeenCalledTimes(2);
+    expect(profiles.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries again when it failed', async () => {
+    const foods = { updateMany: jest.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue({}) };
+    const profiles = { updateMany: jest.fn().mockResolvedValue({}) };
+    const service = new NutritionService(
+      {} as never, {} as never, foods as never, {} as never, {} as never, profiles as never,
+      {} as never, {} as never, {} as never, {} as never, {} as never,
+    );
+    await expect(service.ensurePrivateSharing('u1')).rejects.toThrow('down');
+    await service.ensurePrivateSharing('u1');
+    expect(foods.updateMany).toHaveBeenCalledTimes(2);
+  });
+});

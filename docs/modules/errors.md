@@ -71,3 +71,13 @@ pattern, never an id, a person, a body or a query string. At start the server lo
 five database pings. Many queries in a slow call means queries made one after another; few
 queries but a long time means a slow query or a crowded server.
 
+**One read per request (LP-325).** `common/request-memo.ts` keeps, for the length of one GET
+request, the first answer of a read wrapped in `perRequest(key, read)`; the rest of that request
+gets the same answer (callers take a `copyOf()` where they could change it). A write (POST, PUT,
+PATCH, DELETE) shares nothing, so it always sees its own changes; a failed read is not kept. It
+wraps the access check, the food profile, targets, weigh-ins, one day's meals, followed meal plans,
+the Health connection's day, the training profile, the training streak and lift progress: the
+widgets and cards of one screen each asked for these again (`GET /social/me` 92 queries → 50 on
+the store demo data). The food privacy baseline (`ensurePrivateSharing`) runs once per account
+per server process, since rows are created already at version 1.
+

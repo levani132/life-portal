@@ -1,3 +1,4 @@
+import { copyOf, perRequest } from '../common/request-memo';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -51,6 +52,11 @@ export class TrainingSummaryService {
    * counted too and the part they make up said apart (`trainingStreakWithImports`).
    */
   async ownStreak(userId: string, today: string): Promise<TrainingStreakWithImports> {
+    // LP-325: Home's card and the portal's both ask; one read per GET request.
+    return copyOf(await perRequest(`training-streak:${userId}:${today}`, () => this.readOwnStreak(userId, today)));
+  }
+
+  private async readOwnStreak(userId: string, today: string): Promise<TrainingStreakWithImports> {
     const since = addDays(today, -STREAK_DAYS);
     const [ours, theirs] = await Promise.all([
       this.sessions.find({ userId, status: 'finished', day: { $gte: since, $lte: today } }).select('day imported').lean<{ day: string; imported?: unknown }[]>(),

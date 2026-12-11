@@ -1,3 +1,4 @@
+import { copyOf, perRequest } from '../common/request-memo';
 import { HealthService } from './health.service';
 import { activityTargets, applyPlanTargets, cleanBrand, combinePlanRules, kcalLooksWrong, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
 import type { PlanRule, WidgetQuickFood } from '@life-portal/shared-types';
@@ -566,6 +567,9 @@ export class NutritionService {
 
   /** Explicit one-time private baseline, with a per-row marker safe across concurrent requests. */
   async ensurePrivateSharing(userId: string): Promise<void> {
+    // LP-325: once both have run for an account it is done for good (new rows are created at
+    // version 1), so this process does not ask again on every read.
+    if (this.privateBaselineDone.has(userId)) return;
     await this.foods.updateMany(
       { userId, privacyVersion: { $ne: 1 } },
       { $set: { visibility: 'private', privacyVersion: 1 } },
@@ -583,7 +587,10 @@ export class NutritionService {
         },
       },
     );
+    if (this.privateBaselineDone.size >= 50_000) this.privateBaselineDone.clear();
+    this.privateBaselineDone.add(userId);
   }
+  private readonly privateBaselineDone = new Set<string>();
 
   // ---------------------------------------------------------------- public foods (sharing)
 
@@ -707,13 +714,17 @@ export class NutritionService {
 
   /** Created on first read with defaults, exactly as `SettingsService.get` does. */
   async profile(userId: string): Promise<NutritionProfileDto> {
-    await this.ensurePrivateSharing(userId);
-    const found = await this.profiles.findOneAndUpdate(
-      { userId },
-      { $setOnInsert: { userId, ...DEFAULT_PROFILE } },
-      { new: true, upsert: true },
-    );
-    return found.toJSON() as unknown as NutritionProfileDto;
+    // LP-325: a screen's widgets each asked for it; one read per GET request, a copy each.
+    const found = await perRequest(`nutrition-profile:${userId}`, async () => {
+      await this.ensurePrivateSharing(userId);
+      const row = await this.profiles.findOneAndUpdate(
+        { userId },
+        { $setOnInsert: { userId, ...DEFAULT_PROFILE } },
+        { new: true, upsert: true },
+      );
+      return row.toJSON() as unknown as NutritionProfileDto;
+    });
+    return copyOf(found);
   }
 
   /**
@@ -948,8 +959,13 @@ export class NutritionService {
   }
 
   async listWeighIns(userId: string): Promise<WeighInDto[]> {
-    const rows = await this.weighIns.find({ userId }).sort({ day: 1 });
-    return rows.map((row) => row.toJSON() as unknown as WeighInDto);
+    // LP-325: one read per GET request, a copy for each caller.
+    return copyOf(
+      await perRequest(`weigh-ins:${userId}`, async () => {
+        const rows = await this.weighIns.find({ userId }).sort({ day: 1 });
+        return rows.map((row) => row.toJSON() as unknown as WeighInDto);
+      }),
+    );
   }
 
   /**
@@ -1067,7 +1083,11 @@ export class NutritionService {
     profile: NutritionProfileDto,
     day: string,
   ) {
-    const [health, plans] = await Promise.all([this.health.data(userId, day), this.followedPlans(userId)]);
+    // LP-325: read once per GET request however many cards of a screen need the day's targets.
+    const [health, plans] = await Promise.all([
+      perRequest(`health:${userId}:${day}`, () => this.health.data(userId, day)).then(copyOf),
+      perRequest(`followed-plans:${userId}`, () => this.followedPlans(userId)).then(copyOf),
+    ]);
     const withActivity = activityTargets(
       targets,
       profile,
@@ -1081,6 +1101,11 @@ export class NutritionService {
   }
 
   async targets(userId: string, today: string): Promise<NutritionTargets> {
+    // LP-325: the Food card, the portal and the summary each asked; one read per GET request.
+    return copyOf(await perRequest(`nutrition-targets:${userId}:${today}`, () => this.readTargets(userId, today)));
+  }
+
+  private async readTargets(userId: string, today: string): Promise<NutritionTargets> {
     const [profile, weighIns] = await Promise.all([
       this.profile(userId),
       this.listWeighIns(userId),
@@ -1096,6 +1121,16 @@ export class NutritionService {
   // ---------------------------------------------------------------- entries
 
   async listEntries(
+    userId: string,
+    range: { day?: string; from?: string; to?: string },
+  ): Promise<MealEntryDto[]> {
+    // LP-325: one day's meals are read by several cards of a screen; one read per GET request.
+    if (range.day && !range.from && !range.to)
+      return copyOf(await perRequest(`meals:${userId}:${toDay(range.day)}`, () => this.readEntries(userId, range)));
+    return this.readEntries(userId, range);
+  }
+
+  private async readEntries(
     userId: string,
     range: { day?: string; from?: string; to?: string },
   ): Promise<MealEntryDto[]> {

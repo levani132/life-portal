@@ -7,6 +7,7 @@ import { webProxyMiddleware } from './web-proxy';
 import { NATIVE_APP_ORIGINS } from './native-origins';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { logDatabaseDistance, requestTiming } from './request-timing';
+import { requestMemo } from '../common/request-memo';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
 
@@ -19,6 +20,7 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   app.setGlobalPrefix('api');
   // LP-156: slow calls logged by route pattern, time and query count (no ids, no person).
   app.use(requestTiming());
+  app.use(requestMemo());
   void logDatabaseDistance(app.get<Connection>(getConnectionToken()));
   // Render terminates TLS one proxy hop away, so `req.ip` must come from that hop's
   // X-Forwarded-For. Needed by the OAuth server and, since #27, by sign-in's per-IP rate limits:

@@ -4398,3 +4398,16 @@ nothing is exposed that was not before; App lock still covers the screen.
 **Empty is not signed out.** An empty vault is read again when the app comes back, and while it is
 empty the Health key is not cleared. The cost is one extra Keychain read per return to the app while
 signed out.
+
+## 2026-12-11: The same read once per request, not a cache (LP-325)
+
+A refresh was slow because each screen's call built its cards at once and every card asked the
+database again for the same thing (the access check six times, the food profile and its privacy
+baseline four, the training streak and lift history three or four). Passing the answers down
+through every card's signature would have touched most modules. Instead `perRequest()` shares a
+read within one GET request (AsyncLocalStorage, like the query counter of LP-156) and nowhere
+else: nothing outlives the request, so nothing can be stale for another person or a later call,
+and a write never shares, so a route that changes something and reads it back sees the change.
+Shared answers are handed out as copies (`copyOf`, not `structuredClone`, which turns an ObjectId
+into a plain object). The privacy baseline is the one thing remembered per process: once it has
+run for an account it cannot need running again.

@@ -1,3 +1,4 @@
+import { copyOf, perRequest } from '../common/request-memo';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -20,7 +21,8 @@ export class TrainingProfileService {
 
   /** The profile without creating a row, for reads elsewhere (the Home card). */
   async read(userId: string): Promise<TrainingProfileDto> {
-    return toDto(await this.profiles.findOne({ userId }).lean());
+    // LP-325: one read per GET request, a copy for each caller.
+    return copyOf(await perRequest(`training-profile:${userId}`, async () => toDto(await this.profiles.findOne({ userId }).lean())));
   }
 
   get(userId: string): Promise<TrainingProfileDto> {

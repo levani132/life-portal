@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-11: Fixes
+
+- Your portal, Home and the other screens built from several cards load with fewer database
+  reads: one screen no longer reads your access, food profile, targets, meals and training
+  history once per card (your own portal went from 92 reads to 50). First step of LP-325.
+
 ## 2026-12-10: Fixes
 
 - In the app, a finished workout no longer comes back as open, and a set you log no longer turns
