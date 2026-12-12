@@ -398,6 +398,9 @@ about 20 minutes.
 - **`asset.url` is never read or passed on.** No Play button: the link is a signed address on
   Trybe's own storage account host (and often a `.mov`, which many browsers will not play), so
   allowing it in `media-src` would mean trusting a host Trybe does not document as stable.
+- On Menu → Creator only the line, the date and code and Watch sit beside the thumbnail; the
+  video's four counts and its share link go full width under that row (`CreatorVideoSummary`'s
+  `below`), because beside a 64 px thumbnail a phone cut their labels to "Link vi…" (LP-353).
 - Shown on Menu → Creator (`components/creator-video.tsx`: a 9:16 rounded thumbnail, the quoted
   line, platform and date, the code as small text, then Watch, counts and the share link with
   Copy) and in the first column of the developer's per-creator Performance table. Without a

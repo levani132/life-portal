@@ -120,14 +120,20 @@ function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
             <ul className="card divide-y divide-border">
               {data.videos.map((video, index) => (
                 <li key={video.code ?? `waiting-${index}`} className="px-4 py-3">
-                  <CreatorVideoSummary video={video}>
+                  <CreatorVideoSummary
+                    video={video}
+                    below={
+                      <>
+                        {video.code && <Funnel counts={video.counts} />}
+                        <ShareLinks videos={[video]} hint={false} />
+                      </>
+                    }
+                  >
                     {video.videoUrl && (
                       <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-accent hover:underline">
                         Watch
                       </a>
                     )}
-                    {video.code && <Funnel counts={video.counts} />}
-                    <ShareLinks videos={[video]} hint={false} />
                   </CreatorVideoSummary>
                 </li>
               ))}

@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   beside the date; the link code is small secondary text, and the link to share and Copy stay
   under it (LP-352).
 - Developer: the per-creator Performance page shows the same thumbnail and line for each video.
+- On a phone, each video's counts and share link now sit full width under its thumbnail, so their
+  labels read in full instead of "Link vi…" and "Sign-…" (LP-353).
 
 ## 2026-12-12: Creators are linked to Trybe automatically
 

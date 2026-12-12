@@ -39,10 +39,24 @@ export function VideoThumb({ url, size = 'md' }: { url?: string; size?: 'sm' | '
   );
 }
 
-/** The thumbnail beside the line, date and code; `children` go under them (links, counts). */
-export function CreatorVideoSummary({ video, size = 'md', children }: { video: CreatorVideoFacts; size?: 'sm' | 'md'; children?: React.ReactNode }) {
+/**
+ * The thumbnail beside the line, date and code; `children` go under them, beside the thumbnail
+ * (a short link). `below` spans the whole width under the thumbnail row, for anything that needs
+ * the room (counts, a share link): beside a 64 px thumbnail a phone cut them off (LP-353).
+ */
+export function CreatorVideoSummary({
+  video,
+  size = 'md',
+  children,
+  below,
+}: {
+  video: CreatorVideoFacts;
+  size?: 'sm' | 'md';
+  children?: React.ReactNode;
+  below?: React.ReactNode;
+}) {
   const meta = [platformName(video.platform), video.submittedAt ? shortDate(video.submittedAt) : undefined].filter(Boolean).join(' · ');
-  return (
+  const row = (
     <div className="flex items-start gap-3">
       <VideoThumb url={video.thumbnailUrl} size={size} />
       <div className="min-w-0 flex-1 space-y-1">
@@ -60,6 +74,13 @@ export function CreatorVideoSummary({ video, size = 'md', children }: { video: C
         )}
         {children}
       </div>
+    </div>
+  );
+  if (!below) return row;
+  return (
+    <div className="space-y-2">
+      {row}
+      {below}
     </div>
   );
 }
