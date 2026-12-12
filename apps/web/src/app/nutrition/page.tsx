@@ -1170,7 +1170,7 @@ function RepeatPanel({
   return (
     <Panel
       title="Log it again"
-      description="The same thing, on this day, in one tap."
+      description="The same thing, on this day."
     >
       {overview.savedMeals.length > 0 && (
         <ul className="mb-3 space-y-1.5">

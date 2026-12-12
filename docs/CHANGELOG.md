@@ -18,6 +18,7 @@ User-visible changes. Newest first.
   the day's meals (LP-363).
 - Logging such a recipe says "1 food, logged at 100% of the recipe. You can change it after.",
   without "each" and "any one of them" (LP-365).
+- The card no longer promises "in one tap": a recipe first asks how much and which meal (LP-366).
 
 ## 2026-12-12: A friend's training week starts on Monday
 
