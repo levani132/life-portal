@@ -31,6 +31,10 @@ test('logs a recipe in portions and shows it as one row that opens to its foods'
   await signIn(page, ana);
   await page.goto('/nutrition');
   await expect(page.getByRole('heading', { name: 'Breakfast' })).toBeVisible();
+  // However the meal's line wraps, a letter stays with its number (LP-368).
+  const fat = page.locator('span.whitespace-nowrap', { hasText: /^F 8g$/ }).first();
+  await expect(fat).toBeVisible();
+  expect(await fat.evaluate((el) => new Set([...el.getClientRects()].map((r) => Math.round(r.top))).size)).toBe(1);
   await snap(page, '02-food-day');
 
   // Log it again → the recipe → one and a half servings.

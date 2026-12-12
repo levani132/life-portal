@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Food → Today reads better on a phone
+
+- In a meal's line, a letter and its number stay together: when the line is too long, "F 8g" moves
+  down whole instead of leaving "F" behind (LP-368).
+
 ## 2026-12-12: "Delivered" means delivered
 
 - "Delivered" under a message you sent now appears only when the message's own notification went out
