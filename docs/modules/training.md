@@ -1196,8 +1196,8 @@ shapes these services use. Manual checks: `specs/020-training-logging/quickstart
 
 Training is shareable since 046 (no longer in `UNSHAREABLE_MODULES`): its audience is chosen like
 any module's, and four switches on the training profile decide what shows, all off until turned
-on: `shareWorkouts` (this week's workouts and time, the training streak, the last seven days in
-minutes, the twenty newest finished workouts as History's rows — `SessionListItem` without `id`,
+on: `shareWorkouts` (this week's workouts and time, the training streak, this week from Monday to
+Sunday in minutes with the days still to come marked `upcoming` (LP-362), the twenty newest finished workouts as History's rows — `SessionListItem` without `id`,
 `startedAt` or `endedAt` — and Training's own week summary for the hero, its `latestRecord` only
 with `shareRecords` and never one from a weigh-in), `shareRecords` (the five newest records of the last 60 days, newest first across every exercise: by day, then by when the set was logged; LP-326),
 `shareLevel` and `shareRanks` (each ranked lift's tier and division, current or past).

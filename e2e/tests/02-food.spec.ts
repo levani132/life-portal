@@ -156,6 +156,9 @@ test('saves a meal within seconds when the phone storage has stopped answering',
   await signIn(page, ana);
   await page.goto('/nutrition');
   const row = page.locator('li', { hasText: 'E2E rice bowl' }).filter({ has: page.getByRole('button', { name: 'Log' }) });
+  // LP-363: one food is "1 food".
+  await expect(row).toContainText('· 1 food');
+  await expect(row).not.toContainText('foods');
   await row.scrollIntoViewIfNeeded();
   await page.waitForTimeout(1000);
   await page.evaluate(() => ((window as unknown as { storageSilent?: boolean }).storageSilent = true));

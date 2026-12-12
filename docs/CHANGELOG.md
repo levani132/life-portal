@@ -12,6 +12,16 @@ User-visible changes. Newest first.
 - Opening the app from a notification, a link or a widget is lighter: it loads that screen only, and
   the tabs behind it when you open them (LP-364).
 
+## 2026-12-12: "Log it again" counts foods properly
+
+- A recipe with a single food reads "1 food" there, not "1 items"; larger ones say "2 foods", as in
+  the day's meals (LP-363).
+
+## 2026-12-12: A friend's training week starts on Monday
+
+- The bars under "This week" in Training on a portal run from Monday to Sunday, like the workouts
+  and the streak beside them. They used to show the last seven days (LP-362).
+
 ## 2026-12-12: Saving works when the phone's storage stops answering
 
 - When the iPhone app comes back from the background and its storage stops answering, a meal, a

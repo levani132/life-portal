@@ -1182,7 +1182,7 @@ function RepeatPanel({
               <span className="min-w-0 truncate">
                 {meal.name}
                 <span className="ml-1 text-xs text-ink-faint">
-                  {meal.totals.energyKcal} kcal · {meal.components.length} items
+                  {meal.totals.energyKcal} kcal · {meal.components.length} {meal.components.length === 1 ? 'food' : 'foods'}
                 </span>
               </span>
               <button
