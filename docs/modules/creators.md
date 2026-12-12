@@ -33,7 +33,7 @@ steps: application sent (approved), **join our program on Trybe** (a primary but
 `TRYBE.programUrl`, "free for creators"), **submit your first video in Trybe** (it need not be
 posted publicly), **we link you automatically** ("Use the same name on Trybe as in your
 application, or add your Instagram or TikTok to your Trybe profile. If we can't match you within a
-day, we'll link you ourselves.", with a small **Have a code?** disclosure for the paste below), and
+day, we'll link you ourselves.", with a small **Did we send you a code?** disclosure (LP-350: only a code we sent; nothing else shows one before linking) for the paste below), and
 **linked** (once approved: each video's link to share, as in Menu → Creator, and "See your
 results"). Steps 2–4 tick when linked: we cannot see the first two.
 
@@ -62,6 +62,10 @@ most. `autoMatch()` (`creator-link-rules.ts`, pure, tested):
   `trybeUnlinked`, and that one is not linked to another application (a taken match is never
   linked, and still counts towards "several"). None or several: nothing; the developer links by
   hand.
+- Only on the **whole** list (LP-351): it asks `creators({ complete: true })`, which fails when a
+  page after the first fails or there are more than 500 creators, so a same-named creator on a
+  page that was not read can never be missed. Nothing is linked then; the next read tries again.
+  The developer's picker keeps the partial list.
 - Writes `trybeCreatorId` and `trybeSelfLink { kind: 'auto', creatorName, reason, at }`, guarded
   by "still unlinked and not unlinked from this creator". Never throws: a failure leaves it
   unlinked.

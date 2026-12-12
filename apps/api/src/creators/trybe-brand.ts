@@ -331,21 +331,33 @@ export class TrybeBrandClient {
     return answer;
   }
 
-  /** Every active creator (enrolled, not departed), up to 500. */
-  async creators(): Promise<TrybeAnswer<(TrybeCreatorOption & { joinedAt?: string })[]>> {
+  /**
+   * Every active creator (enrolled, not departed), up to 500. A page that fails after the first,
+   * or more than 500 creators, gives the pages read so far; with `complete` (LP-351: the automatic
+   * link, whose "exactly one match" needs the whole list) it fails instead.
+   */
+  async creators(options: { complete?: boolean } = {}): Promise<TrybeAnswer<(TrybeCreatorOption & { joinedAt?: string })[]>> {
     const creators: (TrybeCreatorOption & { joinedAt?: string })[] = [];
     let after: string | undefined;
+    let whole = false;
     for (let page = 0; page < 5; page++) {
       const answer = await this.get<TrybeList>('/creators', { limit: '100', after });
-      if (trybeFailed(answer)) return page === 0 ? answer : { ok: true, body: creators };
+      if (trybeFailed(answer)) {
+        if (page === 0 || options.complete) return answer;
+        break;
+      }
       for (const item of (answer as { body: TrybeList }).body.data ?? []) {
         const option = trybeCreatorOption(item);
         if (option) creators.push(option);
       }
       const list = (answer as { body: TrybeList }).body;
-      if (!list.has_more || !list.next_cursor) break;
+      if (!list.has_more || !list.next_cursor) {
+        whole = true;
+        break;
+      }
       after = list.next_cursor;
     }
+    if (options.complete && !whole) return { ok: false, reason: 'error' };
     return { ok: true, body: creators.sort((a, b) => a.name.localeCompare(b.name)) };
   }
 

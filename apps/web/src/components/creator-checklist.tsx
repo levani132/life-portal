@@ -41,7 +41,7 @@ export function CreatorChecklist({ application, onChange }: { application: MyCre
     {
       title: 'Submit your first video in Trybe',
       done: linked,
-      body: linked ? undefined : <p>It doesn&rsquo;t have to be posted publicly. Once Trybe approves it, your link to share appears in Menu → Creator.</p>,
+      body: linked ? undefined : <p>It doesn&rsquo;t have to be posted publicly. Once Trybe approves it and we&rsquo;ve linked you (the next step), your link to share appears in Menu → Creator.</p>,
     },
     {
       title: 'We link you automatically',
@@ -114,13 +114,17 @@ export function CreatorChecklist({ application, onChange }: { application: MyCre
   );
 }
 
-/** LP-349: the fallback for a creator who has a link code: a small disclosure, closed at first. */
+/**
+ * LP-349: the fallback for a creator who has a link code: a small disclosure, closed at first.
+ * LP-350: an unlinked creator can only have one if we sent it (Trybe never shows it, and Menu →
+ * Creator shows links only once linked), so it says so.
+ */
 function HaveACode({ onLinked }: { onLinked: (next: MyCreatorApplication) => void }) {
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
       <button type="button" className="text-sm font-medium text-accent hover:underline" aria-expanded={false} onClick={() => setOpen(true)}>
-        Have a code?
+        Did we send you a code?
       </button>
     );
   }
@@ -139,7 +143,7 @@ function PasteLink({ onLinked }: { onLinked: (next: MyCreatorApplication) => voi
   };
   return (
     <form onSubmit={submit} className="space-y-2">
-      <p>A lifeportal.one link with &ldquo;trybe=&rdquo; in it, or the 8-character code after it.</p>
+      <p>Paste the lifeportal.one link we sent you (with &ldquo;trybe=&rdquo; in it), or the 8-character code after it.</p>
       <div className="flex gap-2">
         <Input
           aria-label="Your code"
