@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: "Log it again" counts foods properly
+
+- A recipe with a single food reads "1 food" there, not "1 items"; larger ones say "2 foods", as in
+  the day's meals (LP-363).
+
 ## 2026-12-12: A friend's training week starts on Monday
 
 - The bars under "This week" in Training on a portal run from Monday to Sunday, like the workouts
