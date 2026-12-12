@@ -8,97 +8,97 @@ every database round trip (emulated distance): divide by about 50 for the number
 **CPU** is process CPU for the request alone on an Apple M-series core. **Bytes** is the response body, uncompressed.
 A verdict of `pending` means no part of the audit has looked at the route yet.
 
-## access (0/4)
+## access (4/4)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R001 | `GET /access/users/policies` | `access/access.module.ts:316` policies |  |  |  |  |  | pending |
-| R002 | `PUT /access/users/policies` | `access/access.module.ts:319` policy |  |  |  |  |  | pending |
-| R003 | `GET /access/users` | `access/access.module.ts:325` list |  |  |  |  |  | pending |
-| R004 | `PUT /access/users/:id` | `access/access.module.ts:328` update |  |  |  |  |  | pending |
+| R001 | `GET /access/users/policies` | `access/access.module.ts:316` policies | Admin, People and Modules | 2 |  | 2 | 837 | fine: owner only |
+| R002 | `PUT /access/users/policies` | `access/access.module.ts:319` policy | Admin, on action | from the code |  |  |  | fine: owner only, rare |
+| R003 | `GET /access/users` | `access/access.module.ts:325` list | Admin, People and Modules | 2 |  | 3 | 2260 | fine: owner only |
+| R004 | `PUT /access/users/:id` | `access/access.module.ts:328` update | Admin, on action | from the code |  |  |  | fine: owner only, rare |
 
-## account (0/3)
-
-| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| R005 | `GET /account/export` | `account/account.module.ts:53` export |  |  |  |  |  | pending |
-| R006 | `POST /account/delete` | `account/account.module.ts:60` delete |  |  |  |  |  | pending |
-| R007 | `POST /auth/apple/notifications` | `account/account.module.ts:91` notice |  |  |  |  |  | pending |
-
-## ai (1/22)
+## account (3/3)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R008 | `GET /ai/chat` | `ai/ai-chat.ts:1241` view |  |  |  |  |  | pending |
-| R009 | `POST /ai/chat/consent` | `ai/ai-chat.ts:1246` consent |  |  |  |  |  | pending |
-| R010 | `GET /ai/chat/progress` | `ai/ai-chat.ts:1253` progress |  |  |  |  |  | pending |
-| R011 | `PUT /ai/chat/review` | `ai/ai-chat.ts:1260` setReview |  |  |  |  |  | pending |
-| R012 | `PUT /ai/chat/coach` | `ai/ai-chat.ts:1267` pickCoach |  |  |  |  |  | pending |
-| R013 | `POST /ai/chat/review` | `ai/ai-chat.ts:1274` review |  |  |  |  |  | pending |
-| R014 | `POST /ai/chat/messages` | `ai/ai-chat.ts:1280` send |  |  |  |  |  | pending |
-| R015 | `POST /ai/chat/scans/:scanId` | `ai/ai-chat.ts:1287` fromScan |  |  |  |  |  | pending |
-| R016 | `POST /ai/chat/messages/:id/cards/:cardId/log` | `ai/ai-chat.ts:1293` log |  |  |  |  |  | pending |
-| R017 | `POST /ai/chat/messages/:id/cards/:cardId/dismiss` | `ai/ai-chat.ts:1299` dismiss |  |  |  |  |  | pending |
-| R018 | `DELETE /ai/chat/memories/:id` | `ai/ai-chat.ts:1305` forget |  |  |  |  |  | pending |
-| R019 | `DELETE /ai/chat` | `ai/ai-chat.ts:1311` clear |  |  |  |  |  | pending |
+| R005 | `GET /account/export` | `account/account.module.ts:53` export | Settings, once | 76 |  | 125 | 2086899 | fine: rare; 2.1 MB built in memory, one at a time is fine |
+| R006 | `POST /account/delete` | `account/account.module.ts:60` delete | Settings, once | 131–261 (suite) |  | 135 | 16 | fine: rare; PERF-074 for the password |
+| R007 | `POST /auth/apple/notifications` | `account/account.module.ts:91` notice | Apple, when somebody revokes access | from the code |  |  |  | fine: rare |
+
+## ai (22/22)
+
+| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| R008 | `GET /ai/chat` | `ai/ai-chat.ts:1241` view | The coach's screen, 1 per open | 12 |  | 9 | 249 | fine; PERF-002 |
+| R009 | `POST /ai/chat/consent` | `ai/ai-chat.ts:1246` consent | The coach, on action | 4 (suite) |  | 5 | 0 | fine |
+| R010 | `GET /ai/chat/progress` | `ai/ai-chat.ts:1253` progress | The coach's screen, every 0.9 s while it answers | 3 (suite) |  | 4 | 55 | PERF-080 |
+| R011 | `PUT /ai/chat/review` | `ai/ai-chat.ts:1260` setReview | The coach, on action | 4 (suite) |  | 8 | 0 | fine |
+| R012 | `PUT /ai/chat/coach` | `ai/ai-chat.ts:1267` pickCoach | The coach, on action | 5 (suite) |  | 6 | 0 | fine |
+| R013 | `POST /ai/chat/review` | `ai/ai-chat.ts:1274` review | The coach, look-back on request | 56 (suite) |  | 52 | 290 | PERF-080 |
+| R014 | `POST /ai/chat/messages` | `ai/ai-chat.ts:1280` send | The coach, each message | 42–99 (suite) |  | 37 | 1358 | PERF-080 |
+| R015 | `POST /ai/chat/scans/:scanId` | `ai/ai-chat.ts:1287` fromScan | The coach, on action | 8 (suite) |  | 11 | 481 | fine |
+| R016 | `POST /ai/chat/messages/:id/cards/:cardId/log` | `ai/ai-chat.ts:1293` log | The coach, on action | 10–33 (suite) |  | 14 | 1250 | fine |
+| R017 | `POST /ai/chat/messages/:id/cards/:cardId/dismiss` | `ai/ai-chat.ts:1299` dismiss | The coach, on action | from the code |  |  |  | fine |
+| R018 | `DELETE /ai/chat/memories/:id` | `ai/ai-chat.ts:1305` forget | The coach, on action | 4 (suite) |  | 6 | 0 | fine |
+| R019 | `DELETE /ai/chat` | `ai/ai-chat.ts:1311` clear | The coach, on action | 5 (suite) |  | 9 | 0 | fine |
 | R020 | `GET /ai/plan` | `ai/ai-core.ts:1173` plan | Shell, cold start and refresh | 2–4 | 109 | 2 | 74 | PERF-001; otherwise fine |
-| R021 | `POST /ai/plan/trial` | `ai/ai-core.ts:1178` startTrial |  |  |  |  |  | pending |
-| R022 | `POST /ai/plan/trial-offer-seen` | `ai/ai-core.ts:1184` trialOfferSeen |  |  |  |  |  | pending |
-| R023 | `GET /ai/usage` | `ai/ai-core.ts:1190` usage |  |  |  |  |  | pending |
-| R024 | `POST /ai/feedback` | `ai/ai-core.ts:1195` feedback |  |  |  |  |  | pending |
-| R025 | `GET /ai/admin/settings` | `ai/ai-core.ts:1202` settings |  |  |  |  |  | pending |
-| R026 | `PUT /ai/admin/settings` | `ai/ai-core.ts:1208` saveSettings |  |  |  |  |  | pending |
-| R027 | `GET /ai/admin/economics` | `ai/ai-core.ts:1214` economics |  |  |  |  |  | pending |
-| R028 | `GET /ai/admin/plus/:userId` | `ai/ai-core.ts:1220` planFor |  |  |  |  |  | pending |
-| R029 | `PUT /ai/admin/plus/:userId` | `ai/ai-core.ts:1226` comp |  |  |  |  |  | pending |
+| R021 | `POST /ai/plan/trial` | `ai/ai-core.ts:1178` startTrial | Plus offer, once | 4 (suite) |  | 6 | 113 | fine |
+| R022 | `POST /ai/plan/trial-offer-seen` | `ai/ai-core.ts:1184` trialOfferSeen | Plus offer, once | 3 (suite) |  | 7 | 73 | fine |
+| R023 | `GET /ai/usage` | `ai/ai-core.ts:1190` usage | Settings, AI usage; the coach's details | 6 |  | 4 | 335 | fine |
+| R024 | `POST /ai/feedback` | `ai/ai-core.ts:1195` feedback | The coach, on action | 2 (suite) |  | 4 | 0 | fine |
+| R025 | `GET /ai/admin/settings` | `ai/ai-core.ts:1202` settings | Admin, AI | 4 |  | 4 | 2138 | fine: owner only |
+| R026 | `PUT /ai/admin/settings` | `ai/ai-core.ts:1208` saveSettings | Admin, AI | 8 (suite) |  | 11 | 4777 | fine: owner only |
+| R027 | `GET /ai/admin/economics` | `ai/ai-core.ts:1214` economics | Admin, AI | 8 |  | 7 | 737 | fine: owner only |
+| R028 | `GET /ai/admin/plus/:userId` | `ai/ai-core.ts:1220` planFor | Admin, AI | 2 (suite) |  | 4 | 90 | fine: owner only |
+| R029 | `PUT /ai/admin/plus/:userId` | `ai/ai-core.ts:1226` comp | Admin, AI | 5 (suite) |  | 7 | 90 | fine: owner only |
 
-## analytics (0/1)
-
-| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| R030 | `GET /usage/analytics` | `analytics/analytics.module.ts:79` report |  |  |  |  |  | pending |
-
-## auth (1/37)
+## analytics (1/1)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R031 | `POST /auth/apple/native/start` | `auth/apple/apple.controller.ts:16` nativeStart |  |  |  |  |  | pending |
-| R032 | `POST /auth/apple/native` | `auth/apple/apple.controller.ts:24` native |  |  |  |  |  | pending |
-| R033 | `GET /auth/apple/start` | `auth/apple/apple.controller.ts:32` start |  |  |  |  |  | pending |
-| R034 | `POST /auth/apple/callback` | `auth/apple/apple.controller.ts:39` callback |  |  |  |  |  | pending |
-| R035 | `DELETE /auth/apple` | `auth/apple/apple.controller.ts:44` unlink |  |  |  |  |  | pending |
-| R036 | `GET /auth/capabilities` | `auth/auth.controller.ts:61` capabilities |  |  |  |  |  | pending |
-| R037 | `POST /auth/forgot-password` | `auth/auth.controller.ts:73` forgotPassword |  |  |  |  |  | pending |
-| R038 | `POST /auth/reset-password/check` | `auth/auth.controller.ts:80` checkReset |  |  |  |  |  | pending |
-| R039 | `POST /auth/reset-password` | `auth/auth.controller.ts:87` resetPassword |  |  |  |  |  | pending |
-| R040 | `POST /auth/register` | `auth/auth.controller.ts:94` register |  |  |  |  |  | pending |
-| R041 | `POST /auth/register/confirm` | `auth/auth.controller.ts:108` confirmSignup |  |  |  |  |  | pending |
-| R042 | `POST /auth/login` | `auth/auth.controller.ts:121` login |  |  |  |  |  | pending |
-| R043 | `POST /auth/refresh` | `auth/auth.controller.ts:134` refresh |  |  |  |  |  | pending |
-| R044 | `POST /auth/arrival` | `auth/auth.controller.ts:159` arrival |  |  |  |  |  | pending |
-| R045 | `POST /auth/logout` | `auth/auth.controller.ts:166` logout |  |  |  |  |  | pending |
-| R046 | `POST /auth/logout-all` | `auth/auth.controller.ts:180` logoutAll |  |  |  |  |  | pending |
+| R030 | `GET /usage/analytics` | `analytics/analytics.module.ts:79` report | Admin, Growth | 23 |  | 9 | 6582 | PERF-075 |
+
+## auth (37/37)
+
+| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| R031 | `POST /auth/apple/native/start` | `auth/apple/apple.controller.ts:16` nativeStart | Signing in with Google or Apple | from the code |  |  |  | fine: rare |
+| R032 | `POST /auth/apple/native` | `auth/apple/apple.controller.ts:24` native | Signing in with Google or Apple | from the code |  |  |  | fine: rare |
+| R033 | `GET /auth/apple/start` | `auth/apple/apple.controller.ts:32` start | Signing in with Google or Apple | from the code |  |  |  | fine: rare |
+| R034 | `POST /auth/apple/callback` | `auth/apple/apple.controller.ts:39` callback | Signing in with Google or Apple | from the code |  |  |  | fine: rare |
+| R035 | `DELETE /auth/apple` | `auth/apple/apple.controller.ts:44` unlink | Signing in with Google or Apple | from the code |  |  |  | fine: rare |
+| R036 | `GET /auth/capabilities` | `auth/auth.controller.ts:61` capabilities | Sign-in page | 0 |  | 1 | 122 | fine: no query |
+| R037 | `POST /auth/forgot-password` | `auth/auth.controller.ts:73` forgotPassword | Account, on action | 4 (suite) |  | 6 | 110 | fine: rare |
+| R038 | `POST /auth/reset-password/check` | `auth/auth.controller.ts:80` checkReset | Account, on action | 2 (suite) |  | 3 | 15 | fine: rare |
+| R039 | `POST /auth/reset-password` | `auth/auth.controller.ts:87` resetPassword | Signing in and passwords | 9 (suite) |  | 303 | 16 | PERF-074 |
+| R040 | `POST /auth/register` | `auth/auth.controller.ts:94` register | Signing in and passwords | 6 (suite) |  | 306 | 75 | PERF-074 |
+| R041 | `POST /auth/register/confirm` | `auth/auth.controller.ts:108` confirmSignup | Signing in and passwords | 7 (suite) |  | 11 | 1073 | PERF-074 |
+| R042 | `POST /auth/login` | `auth/auth.controller.ts:121` login | Signing in and passwords | 7 |  | 551 | 1035 | PERF-074 |
+| R043 | `POST /auth/refresh` | `auth/auth.controller.ts:134` refresh | Every page load of the website; every 15 minutes | 3 (suite) |  | 6 | 713 | PERF-076 |
+| R044 | `POST /auth/arrival` | `auth/auth.controller.ts:159` arrival | Account, on action | 2 (suite) |  | 8 | 0 | fine: rare |
+| R045 | `POST /auth/logout` | `auth/auth.controller.ts:166` logout | Account, on action | 3 (suite) |  | 5 | 16 | fine: rare |
+| R046 | `POST /auth/logout-all` | `auth/auth.controller.ts:180` logoutAll | Account, on action | 3 (suite) |  | 6 | 26 | fine: rare |
 | R047 | `GET /auth/me` | `auth/auth.controller.ts:192` me | Shell, every cold start | 2 | 101 | 2 | 327 | PERF-001 |
-| R048 | `POST /auth/change-password` | `auth/auth.controller.ts:197` changePassword |  |  |  |  |  | pending |
-| R049 | `POST /auth/verify-email/send` | `auth/auth.controller.ts:209` sendVerification |  |  |  |  |  | pending |
-| R050 | `POST /auth/verify-email` | `auth/auth.controller.ts:217` verifyEmail |  |  |  |  |  | pending |
-| R051 | `GET /auth/sessions` | `auth/auth.controller.ts:224` listSessions |  |  |  |  |  | pending |
-| R052 | `POST /auth/sessions/revoke-others` | `auth/auth.controller.ts:233` revokeOthers |  |  |  |  |  | pending |
-| R053 | `POST /auth/accounts/:id/suspend` | `auth/auth.controller.ts:246` suspend |  |  |  |  |  | pending |
-| R054 | `GET /auth/accounts/suspended` | `auth/auth.controller.ts:253` suspendedAccounts |  |  |  |  |  | pending |
-| R055 | `POST /auth/accounts/:id/password` | `auth/auth.controller.ts:260` setPassword |  |  |  |  |  | pending |
-| R056 | `POST /auth/accounts/:id/unsuspend` | `auth/auth.controller.ts:267` unsuspend |  |  |  |  |  | pending |
-| R057 | `DELETE /auth/sessions/:id` | `auth/auth.controller.ts:274` revokeSession |  |  |  |  |  | pending |
-| R058 | `GET /auth/google/start` | `auth/google/google.controller.ts:32` start |  |  |  |  |  | pending |
-| R059 | `GET /auth/google/callback` | `auth/google/google.controller.ts:49` callback |  |  |  |  |  | pending |
-| R060 | `POST /auth/google/exchange` | `auth/google/google.controller.ts:55` exchange |  |  |  |  |  | pending |
-| R061 | `POST /auth/google/link-with-password` | `auth/google/google.controller.ts:68` linkWithPassword |  |  |  |  |  | pending |
-| R062 | `POST /auth/google/complete-signup` | `auth/google/google.controller.ts:81` completeSignup |  |  |  |  |  | pending |
-| R063 | `POST /auth/google/link-ticket` | `auth/google/google.controller.ts:94` linkTicket |  |  |  |  |  | pending |
-| R064 | `GET /auth/methods` | `auth/google/google.controller.ts:100` methods |  |  |  |  |  | pending |
-| R065 | `DELETE /auth/google` | `auth/google/google.controller.ts:105` unlink |  |  |  |  |  | pending |
-| R066 | `POST /sync/device-key` | `auth/outbox-sync.ts:74` deviceKey |  |  |  |  |  | pending |
-| R067 | `POST /sync/token` | `auth/outbox-sync.ts:82` token |  |  |  |  |  | pending |
+| R048 | `POST /auth/change-password` | `auth/auth.controller.ts:197` changePassword | Signing in and passwords | 6 (suite) |  | 918 | 16 | PERF-074 |
+| R049 | `POST /auth/verify-email/send` | `auth/auth.controller.ts:209` sendVerification | Account, on action | 7 (suite) |  | 8 | 37 | fine: rare |
+| R050 | `POST /auth/verify-email` | `auth/auth.controller.ts:217` verifyEmail | Account, on action | 4 (suite) |  | 6 | 17 | fine: rare |
+| R051 | `GET /auth/sessions` | `auth/auth.controller.ts:224` listSessions | Settings, Devices | 2 |  | 3 | 6355 | fine |
+| R052 | `POST /auth/sessions/revoke-others` | `auth/auth.controller.ts:233` revokeOthers | Settings, Devices | 3 (suite) |  | 3 | 26 | fine |
+| R053 | `POST /auth/accounts/:id/suspend` | `auth/auth.controller.ts:246` suspend | Admin, People | 7 (suite) |  | 7 | 16 | fine: owner only |
+| R054 | `GET /auth/accounts/suspended` | `auth/auth.controller.ts:253` suspendedAccounts | Admin, People | 2 |  | 2 | 2 | fine: owner only |
+| R055 | `POST /auth/accounts/:id/password` | `auth/auth.controller.ts:260` setPassword | Signing in and passwords | 6 (suite) |  | 309 | 16 | PERF-074 |
+| R056 | `POST /auth/accounts/:id/unsuspend` | `auth/auth.controller.ts:267` unsuspend | Admin, People | 4 (suite) |  | 4 | 16 | fine: owner only |
+| R057 | `DELETE /auth/sessions/:id` | `auth/auth.controller.ts:274` revokeSession | Settings, Devices | 3 (suite) |  | 6 | 16 | fine |
+| R058 | `GET /auth/google/start` | `auth/google/google.controller.ts:32` start | Signing in with Google or Apple | 2 (suite) |  | 3 | 448 | fine: rare |
+| R059 | `GET /auth/google/callback` | `auth/google/google.controller.ts:49` callback | Signing in with Google or Apple | 4 (suite) |  | 8 | 104 | fine: rare |
+| R060 | `POST /auth/google/exchange` | `auth/google/google.controller.ts:55` exchange | Signing in with Google or Apple | 3–7 (suite) |  | 4 | 1174 | fine: rare |
+| R061 | `POST /auth/google/link-with-password` | `auth/google/google.controller.ts:68` linkWithPassword | Signing in and passwords | 12 (suite) |  | 323 | 1099 | PERF-074 |
+| R062 | `POST /auth/google/complete-signup` | `auth/google/google.controller.ts:81` completeSignup | Signing up with Google, once | 13 (suite) |  | 17 | 1174 | fine: rare |
+| R063 | `POST /auth/google/link-ticket` | `auth/google/google.controller.ts:94` linkTicket | Signing in with Google or Apple | 2 (suite) |  | 4 | 56 | fine: rare |
+| R064 | `GET /auth/methods` | `auth/google/google.controller.ts:100` methods | Settings, Sign-in | 4 |  | 2 | 68 | fine |
+| R065 | `DELETE /auth/google` | `auth/google/google.controller.ts:105` unlink | Signing in with Google or Apple | 6 (suite) |  | 9 | 67 | fine: rare |
+| R066 | `POST /sync/device-key` | `auth/outbox-sync.ts:74` deviceKey | The phone's background sync | 1 (suite) |  | 2 | 106 | fine |
+| R067 | `POST /sync/token` | `auth/outbox-sync.ts:82` token | The phone's background sync | 2 (suite) |  | 4 | 367 | fine |
 
 ## badges (4/4)
 
@@ -109,66 +109,66 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R070 | `PUT /badges/me/equipped` | `badges/badges.module.ts:68` equip | Badges, on action | 7 |  | 6 | 15 | fine: rare |
 | R071 | `GET /badges/people/:id` | `badges/badges.module.ts:72` person | A person's portal | 7 |  | 5 | 15 | fine |
 
-## billing (0/10)
+## billing (10/10)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R072 | `GET /billing` | `billing/billing.ts:787` status |  |  |  |  |  | pending |
-| R073 | `POST /billing/checkout` | `billing/billing.ts:793` checkout |  |  |  |  |  | pending |
-| R074 | `POST /billing/credits/checkout` | `billing/billing.ts:800` creditsCheckout |  |  |  |  |  | pending |
-| R075 | `POST /billing/environment` | `billing/billing.ts:808` environment |  |  |  |  |  | pending |
-| R076 | `POST /billing/keep` | `billing/billing.ts:815` keep |  |  |  |  |  | pending |
-| R077 | `POST /billing/portal` | `billing/billing.ts:822` portal |  |  |  |  |  | pending |
-| R078 | `POST /billing/revenuecat-webhook` | `billing/billing.ts:831` revenueCat |  |  |  |  |  | pending |
-| R079 | `POST /billing/store/sync` | `billing/billing.ts:839` storeSync |  |  |  |  |  | pending |
-| R080 | `POST /billing/paddle-webhook` | `billing/billing.ts:848` paddleWebhook |  |  |  |  |  | pending |
-| R081 | `POST /billing/stripe-webhook` | `billing/billing.ts:855` webhook |  |  |  |  |  | pending |
+| R072 | `GET /billing` | `billing/billing.ts:787` status | Settings, Plus | 6 |  | 7 | 267 | fine |
+| R073 | `POST /billing/checkout` | `billing/billing.ts:793` checkout | Plus, on action | 3–6 (suite) |  | 4 | 46 | fine: rare; waits for the payment provider |
+| R074 | `POST /billing/credits/checkout` | `billing/billing.ts:800` creditsCheckout | Plus, on action | 3 (suite) |  | 6 | 33 | fine: rare; waits for the payment provider |
+| R075 | `POST /billing/environment` | `billing/billing.ts:808` environment | Plus, on action | 9 (suite) |  | 9 | 529 | fine: rare; waits for the payment provider |
+| R076 | `POST /billing/keep` | `billing/billing.ts:815` keep | Plus, on action | 10 (suite) |  | 11 | 516 | fine: rare; waits for the payment provider |
+| R077 | `POST /billing/portal` | `billing/billing.ts:822` portal | Plus, on action | 2 (suite) |  | 5 | 66 | fine: rare; waits for the payment provider |
+| R078 | `POST /billing/revenuecat-webhook` | `billing/billing.ts:831` revenueCat | The payment provider | 6–20 (suite) |  | 7 | 17 | fine: rare; re-reads the subscription from the provider |
+| R079 | `POST /billing/store/sync` | `billing/billing.ts:839` storeSync | Plus, on action | 10 (suite) |  | 14 | 558 | fine: rare; waits for the payment provider |
+| R080 | `POST /billing/paddle-webhook` | `billing/billing.ts:848` paddleWebhook | The payment provider | 7–16 (suite) |  | 8 | 17 | fine: rare; re-reads the subscription from the provider |
+| R081 | `POST /billing/stripe-webhook` | `billing/billing.ts:855` webhook | The payment provider | 4–7 (suite) |  | 5 | 17 | fine: rare; re-reads the subscription from the provider |
 
-## boards (0/23)
-
-| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| R082 | `GET /boards` | `boards/boards.module.ts:47` list |  |  |  |  |  | pending |
-| R083 | `POST /boards` | `boards/boards.module.ts:56` createBoard |  |  |  |  |  | pending |
-| R084 | `GET /boards/:key` | `boards/boards.module.ts:62` detail |  |  |  |  |  | pending |
-| R085 | `PATCH /boards/:key` | `boards/boards.module.ts:67` updateBoard |  |  |  |  |  | pending |
-| R086 | `DELETE /boards/:key` | `boards/boards.module.ts:72` removeBoard |  |  |  |  |  | pending |
-| R087 | `GET /boards/:key/tasks` | `boards/boards.module.ts:79` listTasks |  |  |  |  |  | pending |
-| R088 | `POST /boards/:key/tasks` | `boards/boards.module.ts:89` createTask |  |  |  |  |  | pending |
-| R089 | `PUT /boards/:key/tasks/order` | `boards/boards.module.ts:95` reorderTasks |  |  |  |  |  | pending |
-| R090 | `PATCH /boards/tasks/:id` | `boards/boards.module.ts:101` updateTask |  |  |  |  |  | pending |
-| R091 | `DELETE /boards/tasks/:id` | `boards/boards.module.ts:111` removeTask |  |  |  |  |  | pending |
-| R092 | `POST /boards/:key/notes` | `boards/boards.module.ts:118` createNote |  |  |  |  |  | pending |
-| R093 | `PATCH /boards/notes/:id` | `boards/boards.module.ts:124` updateNote |  |  |  |  |  | pending |
-| R094 | `DELETE /boards/notes/:id` | `boards/boards.module.ts:129` removeNote |  |  |  |  |  | pending |
-| R095 | `POST /boards/:key/people` | `boards/boards.module.ts:136` createPerson |  |  |  |  |  | pending |
-| R096 | `PATCH /boards/people/:id` | `boards/boards.module.ts:142` updatePerson |  |  |  |  |  | pending |
-| R097 | `POST /boards/people/:id/one-on-one` | `boards/boards.module.ts:147` logOneOnOne |  |  |  |  |  | pending |
-| R098 | `DELETE /boards/people/:id` | `boards/boards.module.ts:157` removePerson |  |  |  |  |  | pending |
-| R099 | `POST /boards/:key/contributions` | `boards/boards.module.ts:164` createContribution |  |  |  |  |  | pending |
-| R100 | `PATCH /boards/contributions/:id` | `boards/boards.module.ts:175` updateContribution |  |  |  |  |  | pending |
-| R101 | `DELETE /boards/contributions/:id` | `boards/boards.module.ts:184` removeContribution |  |  |  |  |  | pending |
-| R102 | `POST /boards/:key/wins` | `boards/boards.module.ts:191` createWin |  |  |  |  |  | pending |
-| R103 | `PATCH /boards/wins/:id` | `boards/boards.module.ts:202` updateWin |  |  |  |  |  | pending |
-| R104 | `DELETE /boards/wins/:id` | `boards/boards.module.ts:207` removeWin |  |  |  |  |  | pending |
-
-## cashflow (0/13)
+## boards (23/23)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R105 | `GET /cashflow` | `cashflow/cashflow.module.ts:48` overview |  |  |  |  |  | pending |
-| R106 | `GET /cashflow/summary` | `cashflow/cashflow.module.ts:86` summary |  |  |  |  |  | pending |
-| R107 | `GET /cashflow/snapshot` | `cashflow/cashflow.module.ts:92` snapshot |  |  |  |  |  | pending |
-| R108 | `GET /cashflow/balance` | `cashflow/cashflow.module.ts:106` balance |  |  |  |  |  | pending |
-| R109 | `PUT /cashflow/balance` | `cashflow/cashflow.module.ts:111` setBalance |  |  |  |  |  | pending |
-| R110 | `GET /cashflow/incomes` | `cashflow/cashflow.module.ts:120` listIncomes |  |  |  |  |  | pending |
-| R111 | `POST /cashflow/incomes` | `cashflow/cashflow.module.ts:125` createIncome |  |  |  |  |  | pending |
-| R112 | `PATCH /cashflow/incomes/:id` | `cashflow/cashflow.module.ts:130` updateIncome |  |  |  |  |  | pending |
-| R113 | `DELETE /cashflow/incomes/:id` | `cashflow/cashflow.module.ts:139` removeIncome |  |  |  |  |  | pending |
-| R114 | `GET /cashflow/expenses` | `cashflow/cashflow.module.ts:144` listExpenses |  |  |  |  |  | pending |
-| R115 | `POST /cashflow/expenses` | `cashflow/cashflow.module.ts:149` createExpense |  |  |  |  |  | pending |
-| R116 | `PATCH /cashflow/expenses/:id` | `cashflow/cashflow.module.ts:154` updateExpense |  |  |  |  |  | pending |
-| R117 | `DELETE /cashflow/expenses/:id` | `cashflow/cashflow.module.ts:163` removeExpense |  |  |  |  |  | pending |
+| R082 | `GET /boards` | `boards/boards.module.ts:47` list | Boards | 5–9 |  | 6 | 709 | fine: team only |
+| R083 | `POST /boards` | `boards/boards.module.ts:56` createBoard | Boards, on action | 6 |  | 8 | 276 | fine: team only |
+| R084 | `GET /boards/:key` | `boards/boards.module.ts:62` detail | Boards | 6 |  | 6 | 10835 | fine: team only |
+| R085 | `PATCH /boards/:key` | `boards/boards.module.ts:67` updateBoard | Boards, on action | from the code |  |  |  | fine: team only |
+| R086 | `DELETE /boards/:key` | `boards/boards.module.ts:72` removeBoard | Boards, on action | from the code |  |  |  | fine: team only |
+| R087 | `GET /boards/:key/tasks` | `boards/boards.module.ts:79` listTasks | Boards | 5 |  | 5 | 10072 | fine: team only |
+| R088 | `POST /boards/:key/tasks` | `boards/boards.module.ts:89` createTask | Boards, on action | 7 |  | 6 | 251 | fine: team only |
+| R089 | `PUT /boards/:key/tasks/order` | `boards/boards.module.ts:95` reorderTasks | Boards, after a drag | from the code |  |  |  | fine: one save per task, small lists, team only |
+| R090 | `PATCH /boards/tasks/:id` | `boards/boards.module.ts:101` updateTask | Boards, on action | from the code |  |  |  | fine: team only |
+| R091 | `DELETE /boards/tasks/:id` | `boards/boards.module.ts:111` removeTask | Boards, on action | from the code |  |  |  | fine: team only |
+| R092 | `POST /boards/:key/notes` | `boards/boards.module.ts:118` createNote | Boards, on action | from the code |  |  |  | fine: team only |
+| R093 | `PATCH /boards/notes/:id` | `boards/boards.module.ts:124` updateNote | Boards, on action | from the code |  |  |  | fine: team only |
+| R094 | `DELETE /boards/notes/:id` | `boards/boards.module.ts:129` removeNote | Boards, on action | from the code |  |  |  | fine: team only |
+| R095 | `POST /boards/:key/people` | `boards/boards.module.ts:136` createPerson | Boards, on action | from the code |  |  |  | fine: team only |
+| R096 | `PATCH /boards/people/:id` | `boards/boards.module.ts:142` updatePerson | Boards, on action | from the code |  |  |  | fine: team only |
+| R097 | `POST /boards/people/:id/one-on-one` | `boards/boards.module.ts:147` logOneOnOne | Boards, on action | from the code |  |  |  | fine: team only |
+| R098 | `DELETE /boards/people/:id` | `boards/boards.module.ts:157` removePerson | Boards, on action | from the code |  |  |  | fine: team only |
+| R099 | `POST /boards/:key/contributions` | `boards/boards.module.ts:164` createContribution | Boards, on action | from the code |  |  |  | fine: team only |
+| R100 | `PATCH /boards/contributions/:id` | `boards/boards.module.ts:175` updateContribution | Boards, on action | from the code |  |  |  | fine: team only |
+| R101 | `DELETE /boards/contributions/:id` | `boards/boards.module.ts:184` removeContribution | Boards, on action | from the code |  |  |  | fine: team only |
+| R102 | `POST /boards/:key/wins` | `boards/boards.module.ts:191` createWin | Boards, on action | from the code |  |  |  | fine: team only |
+| R103 | `PATCH /boards/wins/:id` | `boards/boards.module.ts:202` updateWin | Boards, on action | from the code |  |  |  | fine: team only |
+| R104 | `DELETE /boards/wins/:id` | `boards/boards.module.ts:207` removeWin | Boards, on action | from the code |  |  |  | fine: team only |
+
+## cashflow (13/13)
+
+| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| R105 | `GET /cashflow` | `cashflow/cashflow.module.ts:48` overview | Cash flow, Home's money cards | 35 |  | 158 | 89968 | PERF-081 |
+| R106 | `GET /cashflow/summary` | `cashflow/cashflow.module.ts:86` summary | Cash flow, Home's money cards | 16 |  | 53 | 371 | PERF-081 |
+| R107 | `GET /cashflow/snapshot` | `cashflow/cashflow.module.ts:92` snapshot | Cash flow, Home's money cards | 12 |  | 46 | 228 | PERF-081 |
+| R108 | `GET /cashflow/balance` | `cashflow/cashflow.module.ts:106` balance | Cash flow | 4 |  | 3 | 205 | fine |
+| R109 | `PUT /cashflow/balance` | `cashflow/cashflow.module.ts:111` setBalance | Cash flow, on action | from the code |  |  |  | fine; the page is read again after it (PERF-081) |
+| R110 | `GET /cashflow/incomes` | `cashflow/cashflow.module.ts:120` listIncomes | Cash flow | 4 |  | 3 | 610 | fine |
+| R111 | `POST /cashflow/incomes` | `cashflow/cashflow.module.ts:125` createIncome | Cash flow, on action | from the code |  |  |  | fine; the page is read again after it (PERF-081) |
+| R112 | `PATCH /cashflow/incomes/:id` | `cashflow/cashflow.module.ts:130` updateIncome | Cash flow, on action | from the code |  |  |  | fine; the page is read again after it (PERF-081) |
+| R113 | `DELETE /cashflow/incomes/:id` | `cashflow/cashflow.module.ts:139` removeIncome | Cash flow, on action | from the code |  |  |  | fine; the page is read again after it (PERF-081) |
+| R114 | `GET /cashflow/expenses` | `cashflow/cashflow.module.ts:144` listExpenses | Cash flow | 4 |  | 4 | 5721 | fine |
+| R115 | `POST /cashflow/expenses` | `cashflow/cashflow.module.ts:149` createExpense | Cash flow, on action | from the code |  |  |  | fine; the page is read again after it (PERF-081) |
+| R116 | `PATCH /cashflow/expenses/:id` | `cashflow/cashflow.module.ts:154` updateExpense | Cash flow, on action | from the code |  |  |  | fine; the page is read again after it (PERF-081) |
+| R117 | `DELETE /cashflow/expenses/:id` | `cashflow/cashflow.module.ts:163` removeExpense | Cash flow, on action | from the code |  |  |  | fine; the page is read again after it (PERF-081) |
 
 ## challenges (6/6)
 
@@ -181,31 +181,31 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R122 | `DELETE /challenges/:id/join` | `challenges/challenges.module.ts:395` leave | A challenge, on action | 10 |  | 6 | 559 | fine |
 | R123 | `POST /challenges/:id/share` | `challenges/challenges.module.ts:398` share | A challenge, on action | 16 |  | 10 | 977 | fine: rare; PERF-002 |
 
-## creators (0/21)
+## creators (21/21)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R124 | `PUT /creators/me/bio-name` | `creators/creator-bio.ts:166` change |  |  |  |  |  | pending |
-| R125 | `GET /public/creators/bio/:name` | `creators/creator-bio.ts:181` resolve |  |  |  |  |  | pending |
-| R126 | `GET /creators/admin/bonuses` | `creators/creator-bonuses.ts:281` list |  |  |  |  |  | pending |
-| R127 | `POST /creators/admin/bonuses/sent` | `creators/creator-bonuses.ts:284` markSent |  |  |  |  |  | pending |
-| R128 | `PUT /creators/admin/bonuses/rate` | `creators/creator-bonuses.ts:287` setRate |  |  |  |  |  | pending |
-| R129 | `GET /creators/me/videos/:code/media` | `creators/creator-stats.ts:264` media |  |  |  |  |  | pending |
-| R130 | `GET /creators/me/stats` | `creators/creator-stats.ts:274` mine |  |  |  |  |  | pending |
-| R131 | `GET /creators/admin/performance` | `creators/creator-stats.ts:285` list |  |  |  |  |  | pending |
-| R132 | `GET /creators/admin/performance/:creatorId/videos/:code/media` | `creators/creator-stats.ts:288` media |  |  |  |  |  | pending |
-| R133 | `GET /creators/admin/performance/:creatorId` | `creators/creator-stats.ts:292` detail |  |  |  |  |  | pending |
-| R134 | `POST /creators/click` | `creators/creators.module.ts:437` click |  |  |  |  |  | pending |
-| R135 | `GET /creators/me` | `creators/creators.module.ts:440` mine |  |  |  |  |  | pending |
-| R136 | `POST /creators/me` | `creators/creators.module.ts:443` apply |  |  |  |  |  | pending |
-| R137 | `POST /creators/me/trybe` | `creators/creators.module.ts:446` selfLink |  |  |  |  |  | pending |
-| R138 | `GET /creators/admin` | `creators/creators.module.ts:449` list |  |  |  |  |  | pending |
-| R139 | `GET /creators/admin/trybe-creators` | `creators/creators.module.ts:452` trybeCreators |  |  |  |  |  | pending |
-| R140 | `POST /creators/admin/:userId/approve` | `creators/creators.module.ts:455` approve |  |  |  |  |  | pending |
-| R141 | `POST /creators/admin/:userId/decline` | `creators/creators.module.ts:458` decline |  |  |  |  |  | pending |
-| R142 | `POST /creators/admin/:userId/revoke` | `creators/creators.module.ts:461` revoke |  |  |  |  |  | pending |
-| R143 | `PUT /creators/admin/:userId/trybe` | `creators/creators.module.ts:464` link |  |  |  |  |  | pending |
-| R144 | `GET /creators/admin/:userId/trybe` | `creators/creators.module.ts:467` performance |  |  |  |  |  | pending |
+| R124 | `PUT /creators/me/bio-name` | `creators/creator-bio.ts:166` change | Creator page | 4 (suite) |  | 6 | 61 | fine: rare |
+| R125 | `GET /public/creators/bio/:name` | `creators/creator-bio.ts:181` resolve | A creator's bio link | 1 (suite) |  | 2 | 19 | fine |
+| R126 | `GET /creators/admin/bonuses` | `creators/creator-bonuses.ts:281` list | Admin, Creators | 7 (suite) |  | 7 | 1360 | fine: owner only |
+| R127 | `POST /creators/admin/bonuses/sent` | `creators/creator-bonuses.ts:284` markSent | Admin, Creators | 8 (suite) |  | 10 | 206 | fine: owner only |
+| R128 | `PUT /creators/admin/bonuses/rate` | `creators/creator-bonuses.ts:287` setRate | Admin, Creators | 2 (suite) |  | 3 | 15 | fine: owner only |
+| R129 | `GET /creators/me/videos/:code/media` | `creators/creator-stats.ts:264` media | Creator page | 2 (suite) |  | 4 | 217 | fine: rare |
+| R130 | `GET /creators/me/stats` | `creators/creator-stats.ts:274` mine | Creator page | 14–21 (suite) |  | 24 | 957 | fine: rare; reads all visits of the creator's links |
+| R131 | `GET /creators/admin/performance` | `creators/creator-stats.ts:285` list | Admin, Creators | 15 (suite) |  | 39 | 928 | fine: owner only; one call to Trybe per creator, kept for a while |
+| R132 | `GET /creators/admin/performance/:creatorId/videos/:code/media` | `creators/creator-stats.ts:288` media | Admin, Creators | 1 (suite) |  | 11 | 217 | fine: owner only; one call to Trybe per creator, kept for a while |
+| R133 | `GET /creators/admin/performance/:creatorId` | `creators/creator-stats.ts:292` detail | Admin, Creators | 17 (suite) |  | 14 | 1371 | fine: owner only; one call to Trybe per creator, kept for a while |
+| R134 | `POST /creators/click` | `creators/creators.module.ts:437` click | The browser, after a creator link | 3 (suite) |  | 17 | 0 | fine: rare |
+| R135 | `GET /creators/me` | `creators/creators.module.ts:440` mine | Creator page | 2–5 (suite) |  | 3 | 205 | fine: rare |
+| R136 | `POST /creators/me` | `creators/creators.module.ts:443` apply | Creator page | 3 (suite) |  | 4 | 155 | fine: rare |
+| R137 | `POST /creators/me/trybe` | `creators/creators.module.ts:446` selfLink | Creator page | 7 (suite) |  | 10 | 146 | fine: rare |
+| R138 | `GET /creators/admin` | `creators/creators.module.ts:449` list | Admin, Creators | 4 (suite) |  | 4 | 3271 | fine: owner only; one call to Trybe per creator, kept for a while |
+| R139 | `GET /creators/admin/trybe-creators` | `creators/creators.module.ts:452` trybeCreators | Admin, Creators | 1 (suite) |  | 2 | 43 | fine: owner only |
+| R140 | `POST /creators/admin/:userId/approve` | `creators/creators.module.ts:455` approve | Admin, Creators | 7 (suite) |  | 10 | 195 | fine: owner only |
+| R141 | `POST /creators/admin/:userId/decline` | `creators/creators.module.ts:458` decline | Admin, Creators | 4 (suite) |  | 6 | 175 | fine: owner only |
+| R142 | `POST /creators/admin/:userId/revoke` | `creators/creators.module.ts:461` revoke | Admin, Creators | 6 (suite) |  | 8 | 205 | fine: owner only |
+| R143 | `PUT /creators/admin/:userId/trybe` | `creators/creators.module.ts:464` link | Admin, Creators | 3 (suite) |  | 4 | 65 | fine: owner only |
+| R144 | `GET /creators/admin/:userId/trybe` | `creators/creators.module.ts:467` performance | Admin, Creators | 2 (suite) |  | 4 | 29 | fine: owner only |
 
 ## dashboard (5/5)
 
@@ -217,83 +217,83 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R148 | `PUT /dashboard/size` | `dashboard/dashboard.module.ts:103` resize | Home, after moving a card | 3 |  | 7 | 30 | fine |
 | R149 | `GET /health` | `dashboard/dashboard.module.ts:118` health | Render's check, the pinger | 0 |  | 0 | 74 | fine: no query |
 
-## errors (0/2)
+## errors (2/2)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R150 | `POST /errors/client` | `errors/errors.module.ts:197` client |  |  |  |  |  | pending |
-| R151 | `GET /errors` | `errors/errors.module.ts:210` report |  |  |  |  |  | pending |
+| R150 | `POST /errors/client` | `errors/errors.module.ts:197` client | The app, when it crashes | from the code |  |  |  | fine: one upsert, at most 10 a minute per account |
+| R151 | `GET /errors` | `errors/errors.module.ts:210` report | Admin, Errors | 2 |  | 5 | 927 | fine: owner only |
 
-## feedback (0/5)
-
-| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| R152 | `POST /feedback` | `feedback/feedback.module.ts:133` send |  |  |  |  |  | pending |
-| R153 | `GET /feedback` | `feedback/feedback.module.ts:136` list |  |  |  |  |  | pending |
-| R154 | `GET /feedback/unseen` | `feedback/feedback.module.ts:139` unseen |  |  |  |  |  | pending |
-| R155 | `POST /feedback/:id/seen` | `feedback/feedback.module.ts:142` seen |  |  |  |  |  | pending |
-| R156 | `POST /feedback/:id/task` | `feedback/feedback.module.ts:145` task |  |  |  |  |  | pending |
-
-## fx (0/3)
+## feedback (5/5)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R157 | `GET /fx` | `fx/fx.module.ts:231` current |  |  |  |  |  | pending |
-| R158 | `POST /fx/refresh` | `fx/fx.module.ts:247` refresh |  |  |  |  |  | pending |
-| R159 | `POST /fx/backfill` | `fx/fx.module.ts:253` backfill |  |  |  |  |  | pending |
+| R152 | `POST /feedback` | `feedback/feedback.module.ts:133` send | Feedback, on action | 3 (suite) |  | 4 | 33 | fine |
+| R153 | `GET /feedback` | `feedback/feedback.module.ts:136` list | Admin, Feedback | 2 |  | 5 | 2 | fine: owner only |
+| R154 | `GET /feedback/unseen` | `feedback/feedback.module.ts:139` unseen | Admin, 1 per open | 2 |  | 3 | 11 | fine: owner only |
+| R155 | `POST /feedback/:id/seen` | `feedback/feedback.module.ts:142` seen | Admin, Feedback | from the code |  |  |  | fine: owner only |
+| R156 | `POST /feedback/:id/task` | `feedback/feedback.module.ts:145` task | Admin, Feedback | 11 (suite) |  | 31 | 15 | fine: owner only |
 
-## items (0/7)
-
-| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| R160 | `GET /items` | `items/items.module.ts:252` overview |  |  |  |  |  | pending |
-| R161 | `GET /items/summary` | `items/items.module.ts:265` summary |  |  |  |  |  | pending |
-| R162 | `GET /items/:id` | `items/items.module.ts:271` findOne |  |  |  |  |  | pending |
-| R163 | `POST /items` | `items/items.module.ts:276` create |  |  |  |  |  | pending |
-| R164 | `PATCH /items/:id` | `items/items.module.ts:281` update |  |  |  |  |  | pending |
-| R165 | `POST /items/:id/sold` | `items/items.module.ts:290` markSold |  |  |  |  |  | pending |
-| R166 | `DELETE /items/:id` | `items/items.module.ts:300` remove |  |  |  |  |  | pending |
-
-## loans (0/15)
+## fx (3/3)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R167 | `GET /loans` | `loans/loans.module.ts:46` overview |  |  |  |  |  | pending |
-| R168 | `GET /loans/summary` | `loans/loans.module.ts:55` summary |  |  |  |  |  | pending |
-| R169 | `POST /loans` | `loans/loans.module.ts:60` create |  |  |  |  |  | pending |
-| R170 | `PUT /loans/priority` | `loans/loans.module.ts:65` reprioritise |  |  |  |  |  | pending |
-| R171 | `GET /loans/:id` | `loans/loans.module.ts:70` detail |  |  |  |  |  | pending |
-| R172 | `PATCH /loans/:id` | `loans/loans.module.ts:75` update |  |  |  |  |  | pending |
-| R173 | `DELETE /loans/:id` | `loans/loans.module.ts:80` remove |  |  |  |  |  | pending |
-| R174 | `GET /loans/:id/payments` | `loans/loans.module.ts:85` listPayments |  |  |  |  |  | pending |
-| R175 | `POST /loans/:id/payments` | `loans/loans.module.ts:90` addPayment |  |  |  |  |  | pending |
-| R176 | `PATCH /loans/payments/:paymentId` | `loans/loans.module.ts:100` updatePayment |  |  |  |  |  | pending |
-| R177 | `DELETE /loans/payments/:paymentId` | `loans/loans.module.ts:109` removePayment |  |  |  |  |  | pending |
-| R178 | `GET /loans/:id/plans` | `loans/loans.module.ts:114` listPlans |  |  |  |  |  | pending |
-| R179 | `POST /loans/:id/plans` | `loans/loans.module.ts:119` addPlan |  |  |  |  |  | pending |
-| R180 | `PATCH /loans/plans/:planId` | `loans/loans.module.ts:129` updatePlan |  |  |  |  |  | pending |
-| R181 | `DELETE /loans/plans/:planId` | `loans/loans.module.ts:138` removePlan |  |  |  |  |  | pending |
+| R157 | `GET /fx` | `fx/fx.module.ts:231` current | Cash flow, Settings | 2 |  | 3 | 82 | fine |
+| R158 | `POST /fx/refresh` | `fx/fx.module.ts:247` refresh | Settings, on action | from the code |  |  |  | fine: rare; waits for the National Bank |
+| R159 | `POST /fx/backfill` | `fx/fx.module.ts:253` backfill | Admin, once | from the code |  |  |  | PERF-078 |
 
-## mcp (0/16)
+## items (7/7)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R182 | `POST /mcp/token` | `mcp/mcp.module.ts:68` generateToken |  |  |  |  |  | pending |
-| R183 | `GET /mcp/oauth/status` | `mcp/mcp.module.ts:76` oauthStatus |  |  |  |  |  | pending |
-| R184 | `POST /mcp/oauth/revoke` | `mcp/mcp.module.ts:81` revokeOAuth |  |  |  |  |  | pending |
-| R185 | `GET /mcp/tools` | `mcp/mcp.module.ts:88` listTools |  |  |  |  |  | pending |
-| R186 | `GET /mcp/openapi.json` | `mcp/mcp.module.ts:95` openApiSchema |  |  |  |  |  | pending |
-| R187 | `POST /mcp/call` | `mcp/mcp.module.ts:110` callTool |  |  |  |  |  | pending |
-| R188 | `GET /mcp/sse` | `mcp/mcp.module.ts:128` sse |  |  |  |  |  | pending |
-| R189 | `ALL /mcp` | `mcp/mcp.module.ts:141` mcpProtocol |  |  |  |  |  | pending |
-| R190 | `GET /page-assistant/caps` | `mcp/mcp.module.ts:183` caps |  |  |  |  |  | pending |
-| R191 | `PUT /page-assistant/caps` | `mcp/mcp.module.ts:189` setCaps |  |  |  |  |  | pending |
-| R192 | `PUT /page-assistant/caps/:personId` | `mcp/mcp.module.ts:195` setPersonCaps |  |  |  |  |  | pending |
-| R193 | `GET /page-assistant/overview` | `mcp/mcp.module.ts:201` overview |  |  |  |  |  | pending |
-| R194 | `GET /page-assistant/upcoming` | `mcp/mcp.module.ts:208` upcoming |  |  |  |  |  | pending |
-| R195 | `DELETE /page-assistant/scheduled/:id` | `mcp/mcp.module.ts:215` cancelScheduled |  |  |  |  |  | pending |
-| R196 | `PUT /page-assistant/official` | `mcp/mcp.module.ts:221` officialAll |  |  |  |  |  | pending |
-| R197 | `GET /page-assistant/activity/:pageId` | `mcp/mcp.module.ts:226` activity |  |  |  |  |  | pending |
+| R160 | `GET /items` | `items/items.module.ts:252` overview | Items | 7 |  | 8 | 3237 | fine |
+| R161 | `GET /items/summary` | `items/items.module.ts:265` summary | Home's card | 6 |  | 6 | 212 | fine |
+| R162 | `GET /items/:id` | `items/items.module.ts:271` findOne | Items | from the code |  |  |  | fine |
+| R163 | `POST /items` | `items/items.module.ts:276` create | Items, on action | from the code |  |  |  | fine |
+| R164 | `PATCH /items/:id` | `items/items.module.ts:281` update | Items, on action | from the code |  |  |  | fine |
+| R165 | `POST /items/:id/sold` | `items/items.module.ts:290` markSold | Items, on action | from the code |  |  |  | fine |
+| R166 | `DELETE /items/:id` | `items/items.module.ts:300` remove | Items, on action | from the code |  |  |  | fine |
+
+## loans (15/15)
+
+| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| R167 | `GET /loans` | `loans/loans.module.ts:46` overview | Loans, Items, Stocks | 50 |  | 40 | 44011 | PERF-081 |
+| R168 | `GET /loans/summary` | `loans/loans.module.ts:55` summary | Loans, Items, Stocks | 16 |  | 11 | 297 | PERF-081 |
+| R169 | `POST /loans` | `loans/loans.module.ts:60` create | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R170 | `PUT /loans/priority` | `loans/loans.module.ts:65` reprioritise | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R171 | `GET /loans/:id` | `loans/loans.module.ts:70` detail | A loan | 14 |  | 13 | 14556 | fine; PERF-081 |
+| R172 | `PATCH /loans/:id` | `loans/loans.module.ts:75` update | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R173 | `DELETE /loans/:id` | `loans/loans.module.ts:80` remove | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R174 | `GET /loans/:id/payments` | `loans/loans.module.ts:85` listPayments | A loan | 4 |  | 3 | 2581 | fine |
+| R175 | `POST /loans/:id/payments` | `loans/loans.module.ts:90` addPayment | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R176 | `PATCH /loans/payments/:paymentId` | `loans/loans.module.ts:100` updatePayment | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R177 | `DELETE /loans/payments/:paymentId` | `loans/loans.module.ts:109` removePayment | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R178 | `GET /loans/:id/plans` | `loans/loans.module.ts:114` listPlans | A loan | 4 |  | 5 | 422 | fine |
+| R179 | `POST /loans/:id/plans` | `loans/loans.module.ts:119` addPlan | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R180 | `PATCH /loans/plans/:planId` | `loans/loans.module.ts:129` updatePlan | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R181 | `DELETE /loans/plans/:planId` | `loans/loans.module.ts:138` removePlan | Loans, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+
+## mcp (16/16)
+
+| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| R182 | `POST /mcp/token` | `mcp/mcp.module.ts:68` generateToken | Settings, Assistant, once | 3 |  | 3 | 239 | fine |
+| R183 | `GET /mcp/oauth/status` | `mcp/mcp.module.ts:76` oauthStatus | Settings, Assistant | from the code |  |  |  | fine: rare |
+| R184 | `POST /mcp/oauth/revoke` | `mcp/mcp.module.ts:81` revokeOAuth | Settings, Assistant | from the code |  |  |  | fine: rare |
+| R185 | `GET /mcp/tools` | `mcp/mcp.module.ts:88` listTools | Assistants, once per connection | 0 |  | 10 | 62170 | fine: no query; 62 KB built per call (part 5 notes) |
+| R186 | `GET /mcp/openapi.json` | `mcp/mcp.module.ts:95` openApiSchema | Assistants, once per connection | 0 |  | 1 | 1783 | fine: no query; 62 KB built per call (part 5 notes) |
+| R187 | `POST /mcp/call` | `mcp/mcp.module.ts:110` callTool | An assistant, each action | 13–39 (suite) |  | 22 | 10275 | fine; PERF-002 |
+| R188 | `GET /mcp/sse` | `mcp/mcp.module.ts:128` sse | Old assistants | from the code |  |  |  | fine: at most 10 held |
+| R189 | `ALL /mcp` | `mcp/mcp.module.ts:141` mcpProtocol | An assistant, each action | from the code |  |  |  | fine; the list of tools is 288 KB and rebuilt per call (part 5 notes) |
+| R190 | `GET /page-assistant/caps` | `mcp/mcp.module.ts:183` caps | Settings, Pages | 2 |  | 3 | 85 | fine: rare |
+| R191 | `PUT /page-assistant/caps` | `mcp/mcp.module.ts:189` setCaps | Settings, Pages | 3 (suite) |  | 4 | 85 | fine: rare |
+| R192 | `PUT /page-assistant/caps/:personId` | `mcp/mcp.module.ts:195` setPersonCaps | Settings, Pages | 2 (suite) |  | 3 | 23 | fine: rare |
+| R193 | `GET /page-assistant/overview` | `mcp/mcp.module.ts:201` overview | Settings, Pages, every 60 s while open | 9 |  | 6 | 28 | fine: rare screen |
+| R194 | `GET /page-assistant/upcoming` | `mcp/mcp.module.ts:208` upcoming | Settings, Pages, every 60 s while open | 8 |  | 5 | 12 | fine: rare screen |
+| R195 | `DELETE /page-assistant/scheduled/:id` | `mcp/mcp.module.ts:215` cancelScheduled | Settings, Pages | 4 (suite) |  | 4 | 18 | fine: rare |
+| R196 | `PUT /page-assistant/official` | `mcp/mcp.module.ts:221` officialAll | Settings, Pages | from the code |  |  |  | fine: rare |
+| R197 | `GET /page-assistant/activity/:pageId` | `mcp/mcp.module.ts:226` activity | Settings, Pages | 7 (suite) |  | 8 | 1055 | fine: rare |
 
 ## media (2/2)
 
@@ -449,15 +449,15 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R325 | `DELETE /follows/:pageId` | `pages/pages.module.ts:803` unfollow | A page, on action | 7 (suite) |  | 8 | 19 | fine |
 | R326 | `GET /identity` | `pages/pages.module.ts:815` identity | Profile switcher | 6 (suite) |  | 8 | 267 | fine |
 
-## personal (0/5)
+## personal (5/5)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R327 | `GET /personal` | `personal/personal.module.ts:249` overview |  |  |  |  |  | pending |
-| R328 | `GET /personal/summary` | `personal/personal.module.ts:263` summary |  |  |  |  |  | pending |
-| R329 | `POST /personal` | `personal/personal.module.ts:269` create |  |  |  |  |  | pending |
-| R330 | `PATCH /personal/:id` | `personal/personal.module.ts:274` update |  |  |  |  |  | pending |
-| R331 | `DELETE /personal/:id` | `personal/personal.module.ts:283` remove |  |  |  |  |  | pending |
+| R327 | `GET /personal` | `personal/personal.module.ts:249` overview | Personal plans, Home's card | 7 |  | 5 | 219 | fine |
+| R328 | `GET /personal/summary` | `personal/personal.module.ts:263` summary | Personal plans, Home's card | 6 |  | 8 | 175 | fine |
+| R329 | `POST /personal` | `personal/personal.module.ts:269` create | Personal plans, on action | from the code |  |  |  | fine |
+| R330 | `PATCH /personal/:id` | `personal/personal.module.ts:274` update | Personal plans, on action | from the code |  |  |  | fine |
+| R331 | `DELETE /personal/:id` | `personal/personal.module.ts:283` remove | Personal plans, on action | from the code |  |  |  | fine |
 
 ## portal (2/2)
 
@@ -532,11 +532,11 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R388 | `PUT /programmes/:id` | `programmes/programmes.module.ts:142` replace | A page's programmes | 15 (suite) |  | 14 | 306 | fine: rare; PERF-067 for a meal plan |
 | R389 | `DELETE /programmes/:id` | `programmes/programmes.module.ts:148` remove | A page's programmes | 2 (suite) |  | 3 | 48 | fine: rare; PERF-067 for a meal plan |
 
-## roadmap (0/1)
+## roadmap (1/1)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R390 | `GET /roadmap` | `roadmap/roadmap.module.ts:21` read |  |  |  |  |  | pending |
+| R390 | `GET /roadmap` | `roadmap/roadmap.module.ts:21` read | Admin, Roadmap | 3 |  | 3 | 18818 | fine: owner only |
 
 ## settings (2/2)
 
@@ -563,92 +563,92 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R404 | `GET /social/profiles/:id/food` | `social/social.module.ts:900` foodDiary | A friend's food diary, every 30 s | from the code |  |  |  | PERF-053, PERF-013 |
 | R405 | `PUT /social/connections/:id` | `social/social.module.ts:908` act | Friend request, accept, block | 12–15 (suite) |  | 13 | 16 | fine: rare; PERF-060 |
 
-## spending (0/18)
+## spending (18/18)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R406 | `POST /spending/ingest` | `spending/spending.module.ts:63` ingest |  |  |  |  |  | pending |
-| R407 | `GET /spending` | `spending/spending.module.ts:87` overview |  |  |  |  |  | pending |
-| R408 | `GET /spending/day` | `spending/spending.module.ts:93` day |  |  |  |  |  | pending |
-| R409 | `GET /spending/savings` | `spending/spending.module.ts:99` savings |  |  |  |  |  | pending |
-| R410 | `GET /spending/payments` | `spending/spending.module.ts:109` payments |  |  |  |  |  | pending |
-| R411 | `POST /spending/payments` | `spending/spending.module.ts:119` create |  |  |  |  |  | pending |
-| R412 | `PATCH /spending/payments/:id` | `spending/spending.module.ts:128` update |  |  |  |  |  | pending |
-| R413 | `DELETE /spending/payments/:id` | `spending/spending.module.ts:137` remove |  |  |  |  |  | pending |
-| R414 | `PUT /spending/payments/:id/decision` | `spending/spending.module.ts:142` decide |  |  |  |  |  | pending |
-| R415 | `POST /spending/payments/:id/promote` | `spending/spending.module.ts:152` promote |  |  |  |  |  | pending |
-| R416 | `PUT /spending/order` | `spending/spending.module.ts:169` setOrder |  |  |  |  |  | pending |
-| R417 | `GET /spending/suggestions` | `spending/spending.module.ts:181` suggestions |  |  |  |  |  | pending |
-| R418 | `POST /spending/suggestions/:expenseId/accept` | `spending/spending.module.ts:187` acceptSuggestion |  |  |  |  |  | pending |
-| R419 | `POST /spending/suggestions/:expenseId/dismiss` | `spending/spending.module.ts:197` dismissSuggestion |  |  |  |  |  | pending |
-| R420 | `GET /spending/gaps` | `spending/spending.module.ts:207` gaps |  |  |  |  |  | pending |
-| R421 | `GET /spending/tokens` | `spending/spending.module.ts:214` listTokens |  |  |  |  |  | pending |
-| R422 | `POST /spending/tokens` | `spending/spending.module.ts:220` createToken |  |  |  |  |  | pending |
-| R423 | `DELETE /spending/tokens/:id` | `spending/spending.module.ts:225` revokeToken |  |  |  |  |  | pending |
+| R406 | `POST /spending/ingest` | `spending/spending.module.ts:63` ingest | The owner's phone, each bank message | 7 |  | 290 | 113 | PERF-074 (a slow hash where a fast one is enough) |
+| R407 | `GET /spending` | `spending/spending.module.ts:87` overview | Cash flow | 14 |  | 143 | 106255 | PERF-081 |
+| R408 | `GET /spending/day` | `spending/spending.module.ts:93` day | Cash flow | 12 |  | 118 | 1155 | PERF-081 |
+| R409 | `GET /spending/savings` | `spending/spending.module.ts:99` savings | Cash flow | 23 |  | 114 | 2358 | PERF-081 |
+| R410 | `GET /spending/payments` | `spending/spending.module.ts:109` payments | Cash flow | 4 |  | 47 | 911944 | PERF-081 |
+| R411 | `POST /spending/payments` | `spending/spending.module.ts:119` create | Cash flow, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R412 | `PATCH /spending/payments/:id` | `spending/spending.module.ts:128` update | Cash flow, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R413 | `DELETE /spending/payments/:id` | `spending/spending.module.ts:137` remove | Cash flow, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R414 | `PUT /spending/payments/:id/decision` | `spending/spending.module.ts:142` decide | Cash flow, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R415 | `POST /spending/payments/:id/promote` | `spending/spending.module.ts:152` promote | Cash flow, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R416 | `PUT /spending/order` | `spending/spending.module.ts:169` setOrder | Cash flow, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R417 | `GET /spending/suggestions` | `spending/spending.module.ts:181` suggestions | Cash flow | 16 |  | 113 | 18 | PERF-081 |
+| R418 | `POST /spending/suggestions/:expenseId/accept` | `spending/spending.module.ts:187` acceptSuggestion | Cash flow, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R419 | `POST /spending/suggestions/:expenseId/dismiss` | `spending/spending.module.ts:197` dismissSuggestion | Cash flow, on action | from the code |  |  |  | fine; PERF-081 for what is read after it |
+| R420 | `GET /spending/gaps` | `spending/spending.module.ts:207` gaps | Cash flow | 5 |  | 44 | 2 | fine |
+| R421 | `GET /spending/tokens` | `spending/spending.module.ts:214` listTokens | Settings | 4 |  | 3 | 184 | fine |
+| R422 | `POST /spending/tokens` | `spending/spending.module.ts:220` createToken | Settings, once | 4 |  | 302 | 239 | PERF-074 |
+| R423 | `DELETE /spending/tokens/:id` | `spending/spending.module.ts:225` revokeToken | Settings | 4 |  | 3 | 182 | fine |
 
-## stocks (0/19)
-
-| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| R424 | `GET /stocks` | `stocks/stocks.module.ts:88` overview |  |  |  |  |  | pending |
-| R425 | `GET /stocks/summary` | `stocks/stocks.module.ts:122` summary |  |  |  |  |  | pending |
-| R426 | `GET /stocks/positions` | `stocks/stocks.module.ts:132` positions |  |  |  |  |  | pending |
-| R427 | `GET /stocks/history/:symbol` | `stocks/stocks.module.ts:137` history |  |  |  |  |  | pending |
-| R428 | `POST /stocks/history/:symbol` | `stocks/stocks.module.ts:142` importHistory |  |  |  |  |  | pending |
-| R429 | `POST /stocks/lots` | `stocks/stocks.module.ts:151` createLot |  |  |  |  |  | pending |
-| R430 | `GET /stocks/lots` | `stocks/stocks.module.ts:156` listLots |  |  |  |  |  | pending |
-| R431 | `PATCH /stocks/lots/:id` | `stocks/stocks.module.ts:161` updateLot |  |  |  |  |  | pending |
-| R432 | `POST /stocks/lots/:id/sell` | `stocks/stocks.module.ts:170` sellLot |  |  |  |  |  | pending |
-| R433 | `DELETE /stocks/lots/:id` | `stocks/stocks.module.ts:180` removeLot |  |  |  |  |  | pending |
-| R434 | `GET /stocks/targets` | `stocks/stocks.module.ts:185` listTargets |  |  |  |  |  | pending |
-| R435 | `PUT /stocks/targets` | `stocks/stocks.module.ts:190` upsertTarget |  |  |  |  |  | pending |
-| R436 | `DELETE /stocks/targets/:symbol` | `stocks/stocks.module.ts:198` removeTarget |  |  |  |  |  | pending |
-| R437 | `PUT /stocks/quote` | `stocks/stocks.module.ts:206` setManualQuote |  |  |  |  |  | pending |
-| R438 | `POST /stocks/refresh` | `stocks/stocks.module.ts:212` refresh |  |  |  |  |  | pending |
-| R439 | `POST /stocks/refresh-fundamentals/:symbol` | `stocks/stocks.module.ts:218` refreshFundamentals |  |  |  |  |  | pending |
-| R440 | `GET /stocks/espp` | `stocks/stocks.module.ts:223` listEspp |  |  |  |  |  | pending |
-| R441 | `GET /stocks/espp/projection` | `stocks/stocks.module.ts:228` esppProjection |  |  |  |  |  | pending |
-| R442 | `PUT /stocks/espp` | `stocks/stocks.module.ts:237` upsertEspp |  |  |  |  |  | pending |
-
-## sync-health (0/2)
+## stocks (19/19)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R443 | `GET /sync-health` | `sync-health/sync-health.module.ts:39` report |  |  |  |  |  | pending |
-| R444 | `POST /sync-health/device` | `sync-health/sync-health.module.ts:47` device |  |  |  |  |  | pending |
+| R424 | `GET /stocks` | `stocks/stocks.module.ts:88` overview | Stocks | 20 |  | 10 | 366 | fine; PERF-081 (the same rows more than once) |
+| R425 | `GET /stocks/summary` | `stocks/stocks.module.ts:122` summary | Stocks, Home's card | 12 |  | 9 | 152 | fine |
+| R426 | `GET /stocks/positions` | `stocks/stocks.module.ts:132` positions | Stocks, Home's card | 8 |  | 4 | 2 | fine |
+| R427 | `GET /stocks/history/:symbol` | `stocks/stocks.module.ts:137` history | Stocks, Home's card | from the code |  |  |  | fine |
+| R428 | `POST /stocks/history/:symbol` | `stocks/stocks.module.ts:142` importHistory | Stocks, on action | from the code |  |  |  | fine |
+| R429 | `POST /stocks/lots` | `stocks/stocks.module.ts:151` createLot | Stocks, on action | from the code |  |  |  | fine |
+| R430 | `GET /stocks/lots` | `stocks/stocks.module.ts:156` listLots | Stocks, Home's card | 4 |  | 6 | 2 | fine |
+| R431 | `PATCH /stocks/lots/:id` | `stocks/stocks.module.ts:161` updateLot | Stocks, on action | from the code |  |  |  | fine |
+| R432 | `POST /stocks/lots/:id/sell` | `stocks/stocks.module.ts:170` sellLot | Stocks, on action | from the code |  |  |  | fine |
+| R433 | `DELETE /stocks/lots/:id` | `stocks/stocks.module.ts:180` removeLot | Stocks, on action | from the code |  |  |  | fine |
+| R434 | `GET /stocks/targets` | `stocks/stocks.module.ts:185` listTargets | Stocks, Home's card | 4 |  | 5 | 2 | fine |
+| R435 | `PUT /stocks/targets` | `stocks/stocks.module.ts:190` upsertTarget | Stocks, on action | from the code |  |  |  | fine |
+| R436 | `DELETE /stocks/targets/:symbol` | `stocks/stocks.module.ts:198` removeTarget | Stocks, on action | from the code |  |  |  | fine |
+| R437 | `PUT /stocks/quote` | `stocks/stocks.module.ts:206` setManualQuote | Stocks, on action | from the code |  |  |  | fine |
+| R438 | `POST /stocks/refresh` | `stocks/stocks.module.ts:212` refresh | Stocks, on action | from the code |  |  |  | fine: rare; waits for Finnhub |
+| R439 | `POST /stocks/refresh-fundamentals/:symbol` | `stocks/stocks.module.ts:218` refreshFundamentals | Stocks, on action | from the code |  |  |  | fine: rare; waits for Finnhub |
+| R440 | `GET /stocks/espp` | `stocks/stocks.module.ts:223` listEspp | Stocks, Home's card | 4 |  | 3 | 2 | fine |
+| R441 | `GET /stocks/espp/projection` | `stocks/stocks.module.ts:228` esppProjection | Stocks, Home's card | 4 |  | 5 | 2 | fine |
+| R442 | `PUT /stocks/espp` | `stocks/stocks.module.ts:237` upsertEspp | Stocks, on action | from the code |  |  |  | fine |
 
-## team (0/17)
+## sync-health (2/2)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R445 | `GET /team/board` | `team/team.module.ts:893` board |  |  |  |  |  | pending |
-| R446 | `GET /team/tasks/:ref` | `team/team.module.ts:896` task |  |  |  |  |  | pending |
-| R447 | `POST /team/tasks` | `team/team.module.ts:899` create |  |  |  |  |  | pending |
-| R448 | `POST /team/tasks/:ref/move` | `team/team.module.ts:903` move |  |  |  |  |  | pending |
-| R449 | `PATCH /team/tasks/:ref` | `team/team.module.ts:906` update |  |  |  |  |  | pending |
-| R450 | `DELETE /team/tasks/:ref` | `team/team.module.ts:909` remove |  |  |  |  |  | pending |
-| R451 | `POST /team/tasks/:ref/comments` | `team/team.module.ts:912` comment |  |  |  |  |  | pending |
-| R452 | `POST /team/bugs` | `team/team.module.ts:915` bug |  |  |  |  |  | pending |
-| R453 | `POST /team/epics` | `team/team.module.ts:919` createEpic |  |  |  |  |  | pending |
-| R454 | `PUT /team/epics/:id` | `team/team.module.ts:922` updateEpic |  |  |  |  |  | pending |
-| R455 | `GET /team/integrations` | `team/team.module.ts:926` integrations |  |  |  |  |  | pending |
-| R456 | `POST /team/integrations/github` | `team/team.module.ts:931` connectGithub |  |  |  |  |  | pending |
-| R457 | `DELETE /team/integrations/:which` | `team/team.module.ts:934` disconnect |  |  |  |  |  | pending |
-| R458 | `PUT /team/integrations/render/key` | `team/team.module.ts:938` renderKey |  |  |  |  |  | pending |
-| R459 | `GET /team/integrations/render/services` | `team/team.module.ts:941` renderServices |  |  |  |  |  | pending |
-| R460 | `PUT /team/integrations/render/service` | `team/team.module.ts:944` renderService |  |  |  |  |  | pending |
-| R461 | `POST /team/github` | `team/team.module.ts:953` github |  |  |  |  |  | pending |
+| R443 | `GET /sync-health` | `sync-health/sync-health.module.ts:39` report | Admin | 2 |  | 3 | 236 | fine: owner only |
+| R444 | `POST /sync-health/device` | `sync-health/sync-health.module.ts:47` device | The phone, once a day | 2 (suite) |  | 3 | 0 | fine |
 
-## themes (1/6)
+## team (17/17)
+
+| # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| R445 | `GET /team/board` | `team/team.module.ts:893` board | The team board | 7 |  | 8 | 8769 | fine: team only; reads every task and its commits |
+| R446 | `GET /team/tasks/:ref` | `team/team.module.ts:896` task | The team board, on action | 7 (suite) |  | 7 | 915 | fine: team only |
+| R447 | `POST /team/tasks` | `team/team.module.ts:899` create | The team board, on action | 9 (suite) |  | 8 | 519 | fine: team only |
+| R448 | `POST /team/tasks/:ref/move` | `team/team.module.ts:903` move | The team board, on action | 5–9 (suite) |  | 7 | 11 | fine: team only |
+| R449 | `PATCH /team/tasks/:ref` | `team/team.module.ts:906` update | The team board, on action | 9–12 (suite) |  | 8 | 660 | fine: team only |
+| R450 | `DELETE /team/tasks/:ref` | `team/team.module.ts:909` remove | The team board, on action | from the code |  |  |  | fine: team only |
+| R451 | `POST /team/tasks/:ref/comments` | `team/team.module.ts:912` comment | The team board, on action | 12 (suite) |  | 14 | 765 | fine: team only |
+| R452 | `POST /team/bugs` | `team/team.module.ts:915` bug | The team board, on action | 13 (suite) |  | 10 | 563 | fine: team only |
+| R453 | `POST /team/epics` | `team/team.module.ts:919` createEpic | The team board, on action | from the code |  |  |  | fine: team only |
+| R454 | `PUT /team/epics/:id` | `team/team.module.ts:922` updateEpic | The team board, on action | from the code |  |  |  | fine: team only |
+| R455 | `GET /team/integrations` | `team/team.module.ts:926` integrations | The team board, on action | 2 |  | 3 | 112 | fine: team only |
+| R456 | `POST /team/integrations/github` | `team/team.module.ts:931` connectGithub | The team board, on action | 2 (suite) |  | 18 | 61 | fine: team only |
+| R457 | `DELETE /team/integrations/:which` | `team/team.module.ts:934` disconnect | The team board, on action | from the code |  |  |  | fine: team only |
+| R458 | `PUT /team/integrations/render/key` | `team/team.module.ts:938` renderKey | The team board, on action | from the code |  |  |  | fine: team only |
+| R459 | `GET /team/integrations/render/services` | `team/team.module.ts:941` renderServices | Admin, once | from the code |  |  |  | PERF-083 (no time limit) |
+| R460 | `PUT /team/integrations/render/service` | `team/team.module.ts:944` renderService | The team board, on action | from the code |  |  |  | fine: team only |
+| R461 | `POST /team/github` | `team/team.module.ts:953` github | GitHub, each push and run | 4 (suite) |  | 4 | 11 | fine |
+
+## themes (6/6)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R462 | `GET /themes/active` | `themes/themes.module.ts:239` active | Shell, cold start and every refresh | 2 | 107 | 2 | 2350 | fine (2 queries); part 3: cacheable per theme version |
-| R463 | `GET /themes` | `themes/themes.module.ts:242` list |  |  |  |  |  | pending |
-| R464 | `POST /themes` | `themes/themes.module.ts:245` create |  |  |  |  |  | pending |
-| R465 | `PATCH /themes/:id` | `themes/themes.module.ts:248` update |  |  |  |  |  | pending |
-| R466 | `DELETE /themes/:id` | `themes/themes.module.ts:251` remove |  |  |  |  |  | pending |
-| R467 | `POST /themes/:id/activate` | `themes/themes.module.ts:254` activate |  |  |  |  |  | pending |
+| R463 | `GET /themes` | `themes/themes.module.ts:242` list | Admin, Themes | 3 |  | 3 | 2498 | fine: rare |
+| R464 | `POST /themes` | `themes/themes.module.ts:245` create | Admin, Themes | from the code |  |  |  | fine: rare |
+| R465 | `PATCH /themes/:id` | `themes/themes.module.ts:248` update | Admin, Themes | from the code |  |  |  | fine: rare |
+| R466 | `DELETE /themes/:id` | `themes/themes.module.ts:251` remove | Admin, Themes | from the code |  |  |  | fine: rare |
+| R467 | `POST /themes/:id/activate` | `themes/themes.module.ts:254` activate | Admin, Themes | from the code |  |  |  | fine: rare |
 
 ## tournaments (5/5)
 
@@ -733,23 +733,23 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R539 | `PUT /training/sessions/:id/photo` | `training/workout-photos.ts:103` put | A workout's photo | 5 (suite) |  | 7 | 252 | fine |
 | R540 | `DELETE /training/sessions/:id/photo` | `training/workout-photos.ts:109` remove | A workout's photo | 5 (suite) |  | 6 | 0 | fine |
 
-## usage (0/2)
+## usage (2/2)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R541 | `GET /usage` | `usage/usage.module.ts:305` report |  |  |  |  |  | pending |
-| R542 | `POST /public/visit` | `usage/usage.module.ts:344` visit |  |  |  |  |  | pending |
+| R541 | `GET /usage` | `usage/usage.module.ts:305` report | Admin, Numbers | 12 |  | 8 | 4079 | PERF-075 |
+| R542 | `POST /public/visit` | `usage/usage.module.ts:344` visit | A visitor, once per visit | 1 (suite) |  | 2 | 0 | fine |
 
-## verification (0/6)
+## verification (6/6)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R543 | `GET /verification` | `verification/verification.module.ts:159` mine |  |  |  |  |  | pending |
-| R544 | `POST /verification` | `verification/verification.module.ts:165` request |  |  |  |  |  | pending |
-| R545 | `DELETE /verification` | `verification/verification.module.ts:172` withdraw |  |  |  |  |  | pending |
-| R546 | `GET /verification/admin` | `verification/verification.module.ts:178` pending |  |  |  |  |  | pending |
-| R547 | `PUT /verification/admin/:userId` | `verification/verification.module.ts:184` decide |  |  |  |  |  | pending |
-| R548 | `DELETE /verification/admin/:userId` | `verification/verification.module.ts:190` revoke |  |  |  |  |  | pending |
+| R543 | `GET /verification` | `verification/verification.module.ts:159` mine | Verification | 4 |  | 5 | 30 | fine: rare |
+| R544 | `POST /verification` | `verification/verification.module.ts:165` request | Verification | from the code |  |  |  | fine: rare |
+| R545 | `DELETE /verification` | `verification/verification.module.ts:172` withdraw | Verification | from the code |  |  |  | fine: rare |
+| R546 | `GET /verification/admin` | `verification/verification.module.ts:178` pending | Verification | 2 |  | 2 | 2 | fine: rare |
+| R547 | `PUT /verification/admin/:userId` | `verification/verification.module.ts:184` decide | Verification | from the code |  |  |  | fine: rare |
+| R548 | `DELETE /verification/admin/:userId` | `verification/verification.module.ts:190` revoke | Verification | from the code |  |  |  | fine: rare |
 
 ## widgets (1/1)
 
@@ -757,4 +757,4 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 |---|---|---|---|---|---|---|---|---|
 | R549 | `GET /widgets/today` | `widgets/widgets.module.ts:86` today | Native home-screen widgets, on app foreground and after writes | 25 | 492 | 34 | 2314 | PERF-016, PERF-010, PERF-004, PERF-014 |
 
-Routes: 549. With a verdict: 294. Pending: 255.
+Routes: 549. With a verdict: 549. Pending: 0.

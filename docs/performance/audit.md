@@ -1,16 +1,17 @@
 # Performance audit (LP-357)
 
-**Status: in progress.** Parts 1 to 4 of the playbook (`docs/playbooks/performance-audit.md`)
+**Status: in progress.** Parts 1 to 5 of the playbook (`docs/playbooks/performance-audit.md`)
 are done: the hot endpoints and the three complaints (pull-to-refresh, workout start, saving a meal);
 what every request pays before its own code, with the database under it; the web and phone
-clients; and every route of training, food, posts, messages, social, pages and what hangs on them. What each later part still owes is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
-routes, 294 with a verdict so far); the collections are in [`collections.md`](collections.md);
+clients; every route of every module; and the jobs that run without a request. Only the last part is left:
+one ranked plan. What it should know is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
+routes, all with a verdict); the collections are in [`collections.md`](collections.md);
 every place the client asks for something is in [`client-sources.md`](client-sources.md).
 
 Every number below is marked **measured (where)** or **estimated (how)**. Nothing in the product
 code was changed.
 
-## 1. Summary (provisional: parts 1 to 4)
+## 1. Summary (provisional: parts 1 to 5)
 
 What the measurements say, in one paragraph: **the API does five to ten times more database work
 per screen than it needs, and on the free tier that work is paid for twice.** Each Mongo operation
@@ -65,6 +66,19 @@ built to read one number or one name, and one save at a time in a batch. What st
   (PERF-072).
 - The badge check grows from 14 to 79 operations after ten finished challenges, on every app open
   (PERF-062); open comments cost 70 every 15 seconds (PERF-063); a workout's summary 52 (PERF-065).
+
+Part 5 looked at money, the AI coach, accounts, admin and the work nobody asks for. **Again most of the 255
+routes are fine.** What stands out:
+
+- **One sign-in stops the server for everybody** for about 0.3 s of CPU, 2.2 to 2.7 s in production
+  (PERF-074). It is one library, and no hardware removes it.
+- **Two jobs repeat for ever.** The everyday foods run every hour without an end and put the admin's
+  corrections back to the old text (PERF-077, a bug); the exchange rates of every weekend are asked for again
+  at each start (PERF-078).
+- **The website sends its first 17 requests twice**, because it asks before it has a token (PERF-076).
+- **The admin's Numbers page needs 1.3 GB of memory at 10,000 accounts**; the server has 512 MB (PERF-075).
+- The money page costs about 5 s of CPU in production with a year of payments (PERF-081). Only the owner
+  and the team see it today.
 
 **Before any code: upgrade both free plans together** (PERF-031, PERF-032). It is the largest single
 gain and the only one that needs no release. **Then two one-day fixes part 2 found:** stop reloading
@@ -276,6 +290,11 @@ operations until PERF-001 and PERF-002 land, 1 after.
 | `POST /badges/check`, 10 finished challenges | app open | 79 | — | 18 B | ≤ 15 | PERF-062 |
 | `POST /notifications/activity/seen` | opening Activity | 49 | — | 21 B | ≤ 12 | PERF-022 |
 | `POST /nutrition/meal-plans` | a new meal plan | 15, four diary scans | — | 0.8 KB | ≤ 8, none | PERF-067 |
+| `POST /auth/login` | a sign-in | 7, the server stopped 0.3 s (prod 2.2–2.7 s) | — | 1.1 KB | 7, never stopped over 10 ms | PERF-074 |
+| `POST /ai/chat/messages` | a message to the coach | 42, at most 99, and 3 per 0.9 s of waiting | — | — | ≤ 25, at most 45, 0 | PERF-080 |
+| `GET /cashflow` | the money page | 35, 160 ms of CPU | — | 90 KB | ≤ 15 | PERF-081 |
+| `GET /loans` | three loans | 50 | — | 44 KB | ≤ 12 | PERF-081 |
+| `GET /usage`, 10,000 accounts | admin | 12, 5–7.5 s, 1.3 GB | — | — | ≤ 1 s, +100 MB | PERF-075 |
 
 ### Today and target, per user action
 
@@ -284,6 +303,9 @@ Measured (local browser and tracer), except the targets, which are estimated fro
 | Action | Requests, operations today | Target | Findings |
 |---|---|---|---|
 | Open the app on Home | 19, 222 | ≤ 8, ≤ 80 | PERF-025 and the per-request findings |
+| Open the website on Home (session in a cookie) | 36, of which 17 refused | 0 refused | PERF-076 |
+| Open the coach | 5, 97 | ≤ 3, ≤ 30 | PERF-048, PERF-023 |
+| Open the food camera | 3, 38, 59 KB | 1, ≤ 8 | PERF-071 |
 | Open the app on Training | 38, 488 | ≤ 9, ≤ 70 | PERF-046, PERF-050 |
 | Open the app on Food | 32, 456 | ≤ 8, ≤ 60 | PERF-046 |
 | Pull-to-refresh on Home | 25–26, 334–346 | ≤ 8, ≤ 80 | PERF-020, PERF-025 |
@@ -1229,12 +1251,147 @@ accounts through the traced integration suite. The cause behind many of the coun
 - **PERF-023 (unread):** `markDelivered` runs after the answer, one conversation at a time, so its operations are in no request's count; PERF-060 shows a third way into it.
 - **PERF-037 (indexes):** confirmed on 20,000 posts: the plain "newest public posts" query, with no words at all, reads all 20,000 to return 25 (96 ms inside Mongo, measured, local). It is the query under Explore, search and For You: do this index first.
 
+### Money, the AI coach, accounts, admin, and what runs without a request (part 5)
+
+Measured on the seeded account with `sweep-rest.mjs` (a year of payments added: 1,825), on a throwaway
+database of 10,028 accounts and 1.5 million meals (`fill-accounts.mjs`), in a browser with the website served
+as in production (`cookie-start.mjs`), and in two days of production's own log.
+
+#### PERF-074 One sign-in stops the whole server for everybody
+
+- **Where:** `bcryptjs` (a JavaScript copy of bcrypt) with cost 12: `apps/api/src/auth/auth.service.ts:37` (the cost), `:49`, `:116`, `:141`, `:254`, `:341`, `:346`, `:349`, `:367`, `apps/api/src/auth/password-reset.service.ts:76`, `apps/api/src/account/account.service.ts:323`. The same hash guards the phone's bank-message token: `apps/api/src/spending/ingest-token.service.ts:63` and `:99`.
+- **Evidence:** production (log, 2026-12-11 and 12): all nine sign-ins took **2.2 to 2.7 s**, a wrong password too, and both sign-ups 2.6 and 2.7 s. Measured locally: one password check is 286 ms of CPU on the main thread, in pieces of about 100 ms. Another request normally takes 0.7 ms; during one sign-in it waits up to 203 ms, during five up to 505 ms. Changing a password hashes three times: 918 ms. Every bank message costs the same for its token: about 285 of the 290 ms of CPU of the route (7 operations).
+- **Impact:** every person in the app waits about two seconds behind each sign-in, sign-up or password change in production. The limit of 30 sign-ins per address in 15 minutes still allows about 70 seconds of a frozen server (estimated: 30 × 2.3 s), so wrong passwords alone can slow the app for everyone. **Any hardware:** on one whole core it is still 0.3 to 0.5 s of nothing else.
+- **Fix:** (1) use a native bcrypt that works on another thread (`@node-rs/bcrypt`, or `bcrypt`); it reads the stored `$2b$12$` hashes, so nobody signs in again. All imports go through one `common/password-hash.ts`. Check that Render's build installs the ready-made binary. (2) The bank-message token is 32 random bytes, not a password: store SHA-256 and compare with `timingSafeEqual`, as `auth_sessions` does. Old tokens: on the first correct use, replace the old hash. (3) Optional, a security decision for `docs/DECISIONS.md`: cost 12 → 10, re-hashed at the next sign-in. It takes CPU from 286 to 71 ms (measured, with bcryptjs).
+- **Invariants:** an unknown email costs the same as a wrong password (`:43-49`); the 72-byte rule; all rate limits; hashes stay readable both ways, so the change can be rolled back.
+- **Test:** unit: a hash made by `bcryptjs` passes and the new one's hash passes in `bcryptjs`. A test that starts five checks and asserts that a 10 ms timer is never more than 50 ms late. Integration: an old bank token works and its row then holds the new hash.
+- **Effort / priority:** S / **P0**. Security review.
+
+#### PERF-075 The Numbers and Growth pages would stop the server at 10,000 accounts
+
+- **Where:** `apps/api/src/usage/usage.module.ts:208` (`pairs`), `:250` (`rowsPerDay`), `:282-286`, `apps/api/src/analytics/analytics.module.ts:54-66`.
+- **Evidence (measured, local, 10,028 accounts, 90 days):**
+
+  | | Time | CPU | Memory, from about 320 MB |
+  |---|---|---|---|
+  | `GET /usage?range=30` | 5.1–7.5 s | 4.2 s | 1,357 MB |
+  | `GET /usage?range=90` | 13.6 s | — | — |
+  | `GET /usage/analytics`, 30 days | 6–21.7 s | 4.6 s | 1,256 MB |
+  | `GET /usage/analytics`, 90 days | 10.7 s | — | — |
+
+  Every other request waits up to 1.9 s. Mongo returns one row per person, per day, per kind of activity; the server makes an object of each and counts them in JavaScript. Growth always reads the period before and 37 days more, and allows 400 days. The date filters have no index: all 1.5 million meals are read (658 ms), all 600,000 likes (197 ms).
+- **Impact:** production has 512 MB, so opening the page would kill the process for everybody (estimated from the local memory). Today, with few accounts: 23 operations and 14 ms. It grows with accounts × days. **Any hardware.**
+- **Fix:** (1) now: one run at a time, the answer kept for 5 minutes per range, the range limited to 90 days. (2) Before about 2,000 accounts: one collection `usage_days` with a row per account and day and the kinds they used (`kinds: ['food', 'training']`), written once a night for yesterday with `$merge`, today read live. At most one small row per person a day, and the curves come from `$group` in Mongo. This stores a derived value (principle 3), so it needs a `docs/DECISIONS.md` entry, like `sync_health_daily`, and a line in `ACCOUNT_PLAN`. (3) The page's counts then stay in Mongo; only retention needs rows per person.
+- **Invariants:** counts only, never an id or content in the answer; pages and the team stay out where they are out now; the same numbers as before.
+- **Test:** the existing usage and analytics tests against both ways; a script test on `fill-accounts.mjs` with 10,000 accounts: under 1 s and under 100 MB more.
+- **Effort / priority:** S for (1), M for (2) / P1 for (1), P2 for (2).
+
+#### PERF-076 Opening the website sends its first 17 requests twice
+
+- **Where:** `apps/web/src/lib/api.ts:274-307` (a request without a valid token goes out, is refused, and only then the session is renewed), `:46` (`memoryAccess`: on the website the token lives only in memory, so every page load starts without one).
+- **Evidence (measured, local, the website as production serves it, 130 ms per request):** 36 requests on Home, of which 17 are refused (401), then one renewal, then the same 17 again. The first useful answer comes after 620–680 ms, and the renewal was asked for only at 182–237 ms. Three loads in a row gave the same counts. Production's log shows renewals of 0.4 to 2.9 s, one per page load. The apps do the same whenever they were closed for more than 15 minutes, the token's life (from the code: nothing reads `exp`). Part 3's 19 requests were measured with the token in storage, so they leave this out.
+- **Impact:** one round trip more before anything appears (about 130 ms on the website, plus the wait behind 17 refusals, which cost 0.5 ms of CPU each locally and no database). Every open. **Any hardware.**
+- **Fix:** in `request()`, before sending, when the call is not anonymous and the token is missing or ends within 30 s: wait for the shared `refreshPromise`, then send. The existing 401 path stays for everything else. The clock: compare `exp - iat` with the time since the token was received, never with the phone's own clock. Expected: 36 → 19 requests, first answer one round trip sooner.
+- **Invariants:** exactly one renewal at a time, in all tabs (the Web Lock); no session and no hint → no renewal; offline never signs anybody out; a refused renewal ends the session as now; the renewal token stays in the `HttpOnly` cookie.
+- **Test:** `api-cookie.spec.ts`: no token and a session hint → the first request is the renewal and nothing is refused; six calls at once → one renewal. `cookie-start.mjs`: 0 refused.
+- **Effort / priority:** S / P1. Security-sensitive file: review.
+
+#### PERF-077 The everyday-foods job never finishes, and undoes the admin's corrections every hour (a bug)
+
+- **Where:** `apps/api/src/nutrition/world-foods.ts:512-520` (when it runs again), `:540-590` (`applyEveryday`), `:561` (writes name, "checked" and words every time), `:562` (the photo).
+- **Evidence:** production's log has the same line every hour from 2026-12-10 12:00 to 2026-12-12 09:00: "108 named, 92 with a photo, 1 not found yet". It can never end: it waits until every food has a photo, but 16 of the 109 in the list have none to fetch, and one has no match. Each run reads by a name pattern that no index serves: it walks the basic foods until it finds the name, 109 times (749 ms for 7,800 rows, measured, local), then makes 108 saves. It ran for 2 to 44 s in production.
+- **Impact:** (1) **Bug:** the admin's correction of one of these foods (`curate()`, `:437-466`: its name, its photo, or taking "checked" away) is replaced by the list's version within the hour, as long as the job never ends (from the code). (2) About 220 operations and some 400,000 rows read every hour for nothing (rows estimated: half the list per name). **Any hardware.**
+- **Fix:** (1) run again only for foods that are missing or whose photo can still come (`food.photo && !row.image`), and stop after three runs without progress. (2) Never write over a person's correction: set the name and "checked" only when the row has no `curatedName`, and the photo only when the row has none. (3) One read for all: `{source: 'usda', name: {$in: [...]}}` after normalising, or by `words`, and save only what changed.
+- **Invariants:** a new food in the list still arrives after a deploy or the admin's button; a photo refused today is tried again; the credit stays beside its photo.
+- **Test:** `world-foods.integration.ts`: correct a name, run the job, the correction stays; a second run writes nothing and the status is `done` when only foods without a photo are left.
+- **Effort / priority:** S / **P0** (it loses the admin's work).
+
+#### PERF-078 Every start of the server asks for the same exchange rates again
+
+- **Where:** `apps/api/src/fx/fx.module.ts:186-211` (`onModuleInit`), `:98-122` (`backfill`).
+- **Evidence (production log):** "FX backfill: 18 day(s) added" after every start, about 25 starts in 46 hours. The National Bank answers a Saturday or Sunday with Friday's rate, filed under Friday, so the weekend is never "held" and is asked for again: about 35 requests one after another, then the whole archive is written again. `onModuleInit` also **waits** for today's rate when it is missing: on 2026-12-12 at 05:25 that call ran into its time limit, and the start waited for it.
+- **Impact:** CPU and network during the slowest half minute of the server (PERF-028), on every push; a start that can hang behind an outside service. **Any hardware.**
+- **Fix:** (1) a day is also held when the latest point before it is at most 4 days old and the day is a weekend, or keep `askedThrough` on the archive row and ask only for later days. (2) Do not wait: `void this.fx.ensureRatesFor(today)…`; without today's rate the code already uses the last one before it.
+- **Invariants:** a past figure never moves; gaps in working days are still filled; one request at a time.
+- **Test:** unit, with a fake bank: a second backfill over the same range makes no request; the module starts while the bank does not answer.
+- **Effort / priority:** S / P1.
+
+#### PERF-079 The weekly look-back reads everybody's food profile every hour
+
+- **Where:** `apps/api/src/ai/ai-chat.ts:444-470`.
+- **Evidence (from the code):** every hour, all week, it loads every coach settings row and, for each person who said yes, `nutrition.profile()`, which writes the profile and reads all weigh-ins (PERF-013, PERF-014), only to learn the time zone. Then it finds that it is not Monday morning. The answers are written one after another inside the same loop.
+- **Impact:** today a handful of rows. At 10,000 people with the coach: at least 20,000 operations every hour, over three minutes of M0's whole allowance (estimated). **Grows with users.**
+- **Fix:** (1) return at once when it is Monday 8–12 nowhere on earth: that is all but about 30 hours of the week. (2) One read of `{userId, timeZone}` with `$in`, 500 at a time, instead of `profile()`. (3) Filter `reviewWeek` in the query. (4) At most 3 answers at the same time.
+- **Invariants:** claimed before it is sent, so never twice; only Plus or the free week, with consent, not turned off; a provider error skips to the next week.
+- **Test:** unit on "Monday morning nowhere"; integration: 50 people, a Wednesday → 0 profile reads.
+- **Effort / priority:** S / P2, before the coach is advertised.
+
+#### PERF-080 A coach answer costs about as much in "what is it doing" questions as in work
+
+- **Where:** `apps/web/src/components/ai-chat.tsx:1265-1280` (asks every 0.9 s), `apps/api/src/ai/ai-chat.ts:360` and `:1253` (the answer is in memory, the sign-in and module checks are not). Repeated reads in one answer: `apps/api/src/ai/ai-core.ts:571` (the plan, 3–4 times), `apps/api/src/training/summary.service.ts:57-139`, `apps/api/src/training/plans.service.ts:92-151`, `apps/api/src/training/progress.service.ts:94-113`, `apps/api/src/ai/coach-training.ts:333`, `:366`, `:479`.
+- **Evidence (measured, suite; the waiting time is from the code):** one question about the steps is 3 operations. An answer of 20 to 60 s is about 20 to 60 questions: 60 to 180 operations. The message itself is 42 in the middle and 99 at most; the largest reads the training profile four times, access three times and the training summary once per tool.
+- **Impact:** every message to the coach, on a server that shares 100 operations a second. **Any hardware.**
+- **Fix:** (1) send the steps over the live connection (`LiveHub.publish`, a new event `coachStep`); ask only when it is not connected, at 1, 2, then every 4 s. (2) Let one answer remember what it read: `send()` runs inside the per-request memory (`requestMemo`, GET only today), so the plan, access, training profile, summary and plans are read once; a tool that writes a card clears nothing, because cards write nothing.
+- **Invariants:** the steps go only to the person's own sockets and hold labels, not content; the coach never writes to the diary; tools answer errors as text.
+- **Test:** `ai-chat` integration: budget ≤ 45 operations for the largest answer; web test: live → no `/ai/chat/progress`.
+- **Effort / priority:** S / P2.
+
+#### PERF-081 The money page reads the same rows up to seven times, and all payments ever
+
+- **Where:** `apps/api/src/cashflow/cashflow.module.ts:57` (the parts run side by side and share nothing), `apps/api/src/cashflow/cashflow.service.ts:81` (all payments), `:88`, `:104`, `:138`, `:169`, `:288-310`, `:331-332`, `:382`; `apps/api/src/spending/spending.service.ts:221`, `:373`, `:427-451`, `:474`, `:795`; `apps/api/src/loans/loans.service.ts:260-265`, `:312-346`, `:386` (loans one by one); `apps/api/src/fx/fx.module.ts:47` (the whole archive per question); `apps/web/src/app/cashflow/page.tsx:143-147`, `apps/web/src/components/payments-panel.tsx:186` (the list without dates).
+- **Evidence (measured, local, 3 loans, a year of payments):**
+
+  | Read | Operations | CPU | Bytes |
+  |---|---|---|---|
+  | `GET /cashflow` | 35 (the rates 7 times, the settings saved 5, balances, incomes and expenses 4 each, all payments 2) | 158–167 ms | 90 KB |
+  | `GET /spending` | 14 | 163–180 ms | 106 KB |
+  | `GET /spending/savings`, `/suggestions`, `/day` | 23, 16, 12 | 117, 113, 109 ms | — |
+  | `GET /spending/payments`, no dates | 4 | 47 ms | **912 KB** |
+  | `GET /loans` | 50 for three loans | 45–63 ms | 44 KB |
+
+  The page asks for the first four at once: 88 operations and about 600 ms of CPU here, about 5 s in production (estimated, ×9).
+- **Impact:** the owner and the team only: money is off for everybody else. It grows with each payment. **Any hardware.**
+- **Fix:** (1) settings, rates, items, share lots, balances, incomes and expenses through the per-request memory; the rates archive also in memory until it is saved again. Expected: 35 → about 12. (2) Payments: add them up per day in Mongo for the past and read rows only for the page's month. (3) Loans: payments, plans and linked expenses once for all loans, then group: 50 → about 10. (4) The list asks for one month and loads older ones on scroll.
+- **Invariants:** whole cents; each amount converted at its own day's rate, so sum per day **and currency**; balances stay computed; `loansPriority` order.
+- **Test:** the existing domain tests; integration: the same answer as before on the seeded account, and budgets of 15 for `/cashflow`, 12 for `/loans`.
+- **Effort / priority:** M / P3 while only the team has money, P1 before anybody else gets it.
+
+#### PERF-082 Two timers work when nothing changed
+
+- **Where:** `apps/api/src/team/team.module.ts:581-613` (`pollRender`), `apps/api/src/live/live.ts:199-206` (`recheckSessions`).
+- **Evidence (from the code):** every two minutes the board asks Render for the last 20 deploys and saves all of them, one after another, changed or not: about 22 operations, 15,000 a day. It also runs where schedules are switched off (`disableSchedules`). Every five minutes the live connection asks the database once per open connection, one after another: 1,000 people online are 1,000 reads.
+- **Fix:** (1) keep the last seen state per commit in memory and save only what changed; stop polling while the newest deploy is finished and no push came (the GitHub webhook says so); honour `disableSchedules`. (2) One `find({_id: {$in}})` per 500 sessions.
+- **Invariants:** a signed-out session still closes its connection within five minutes; a failed database read never closes one; the board shows a deploy within two minutes.
+- **Test:** unit: two polls with the same answer → one save; 1,200 sockets → three reads.
+- **Effort / priority:** S / P2.
+
+#### PERF-083 Calls to the photo storage and to Render have no time limit
+
+- **Where:** `apps/api/src/storage/storage.module.ts:83`, `:94`, `:108`, `:118`, `:128`; `apps/api/src/team/team.module.ts:586` and the list of services at `:568`.
+- **Evidence (from the code):** every other outside call has a limit (the AI providers 60 s, Trybe, the food databases, the National Bank). These use `fetch` alone, which waits up to five minutes for an answer.
+- **Impact:** rare. When the storage hangs, saving a post, a profile photo or deleting an account hangs with it, and the phone has no limit of its own either (PERF-054). **Any hardware.**
+- **Fix:** `signal: AbortSignal.timeout(10_000)` for HEAD, COPY and DELETE, 30 s for GET and PUT, 10 s for Render; a time-out answers 503 like any failed storage call.
+- **Invariants:** an upload that timed out is not marked as checked; the hourly clean-up still finds what was left.
+- **Test:** unit with a server that never answers.
+- **Effort / priority:** S / P2.
+
+#### Part 5 notes on earlier findings, and what is fine
+
+- **PERF-013 (settings saved on every read):** five times in one `GET /cashflow`. Same fix.
+- **PERF-025 (cold start):** PERF-076 belongs to the same change; do it first, it is small.
+- **PERF-037 (indexes at 10,000 accounts):** the scans of `users` by group (5 ms), the admin's list (4 ms), pages (4 ms) and `ai_chat_settings` (3 ms) read all 10,000 rows and are rare: fine. Deleting an account: 131 to 261 operations, 135 ms of CPU, its slowest scan 15 ms (`food_posts.linkViewers`): fine, rare.
+- **PERF-028 (starting the server):** add PERF-078. The other work at start (exercise catalogue, team board, AI settings) is 1 to 3 reads each.
+- **PERF-071 (food camera), measured in a browser:** opening it sends 3 requests and 38 operations, of which `GET /nutrition` is 21 and 59 KB.
+- **The coach's screen, measured in a browser:** five requests, about 97 operations: the coach itself is 12; the rest are the chat list (25), friends (41), unread (15) and the portal (4), as on every chat (PERF-048). An idle minute is 14 requests, all the shell's (PERF-023, PERF-053).
+- **Assistants (`/mcp`):** a call that is not on a held connection builds a server with every tool, and the list of tools is 288 KB: 15–29 ms of CPU locally, about 0.2 s in production (estimated). A handful of workers: fine. If there are many, build the list once at start and keep it as text. The sign-in for assistants (OAuth, outside the route list): 1 to 4 operations per step, limited, one password check (PERF-074): fine.
+- **AI providers, Stripe, Paddle, RevenueCat, Trybe:** all waiting is outside the database, with limits: fine.
+
 ## 5. Coverage matrix
 
 - **API routes:** [`routes.md`](routes.md), generated by `scripts/perf/route-matrix.mjs` from the
-  source and [`route-verdicts.json`](route-verdicts.json). 549 routes in 40 modules; 294 have a
-  verdict after part 4; 255 are `pending`, all of them part 5's. Routes mounted outside Nest (the MCP OAuth
-  router) are not in the list and are part 5's.
+  source and [`route-verdicts.json`](route-verdicts.json). 549 routes in 40 modules, all with a
+  verdict after part 5. "from the code" in the list means read, not run. The sign-in router for assistants
+  (MCP OAuth) is mounted outside Nest and not in the list: part 5 notes, fine.
 - **Client request sources (part 3):** [`client-sources.md`](client-sources.md), generated by
   `scripts/perf/client-sources.mjs`: 315 reads and 299 writes in 147 files. What each main screen sends,
   measured with a workout open ("ops" are Mongo operations; "its N reads" is from the code, a dash means
@@ -1283,12 +1440,33 @@ accounts through the traced integration suite. The cause behind many of the coun
   eight roots, food included (`hooks.ts:191`). Owner-only and rare: fine, but it should go through
   PERF-045's `refetch`, which skips what nobody sees. Food: PERF-049. Training: PERF-011. Social: one or
   two keys (`social-offline.ts:21-29`), fine once PERF-045 is fixed.
-- **Background sources (crons, intervals, fire-and-forget, live socket, startup):** part 5. Part 1
-  saw two in the traces: `markDelivered` after message reads (PERF-023) and the sync-health
-  counter after keyed writes (PERF-003). Part 4 found the work after a notification (PERF-060), and read
-  the hourly jobs of two modules: challenges (one profile read, as an upsert, per participant of each
-  running survival challenge, `challenges.module.ts:246-300`) and tournaments (work only when a season
-  closes). Both fine today.
+- **Background sources (part 5; some seen by parts 1 and 4).** Everything that runs without a request. "ops"
+  are Mongo operations.
+
+  | What | When | Costs | Verdict |
+  |---|---|---|---|
+  | Everyday foods (`world-foods.ts:512`) | hourly | about 220 ops, for ever | PERF-077 |
+  | Weekly look-back (`ai-chat.ts:444`) | hourly | 2 ops or more per person with the coach | PERF-079 |
+  | Render's deploys (`team.module.ts:581`) | 2 min | about 22 ops | PERF-082 |
+  | Live connection: is the session still valid (`live.ts:199`) | 5 min | 1 op per connection | PERF-082 |
+  | Live connection: ping (`live.ts:64`) | 30 s | none | fine |
+  | Live event to people (`live.ts:157`) | per event | 1 op | fine |
+  | Page assistant's planned actions (`page-assistant.ts:412`) | 1 min | 2 ops when nothing is due | fine |
+  | Sales to Trybe (`trybe.ts:308`) | 2 min | 1 op when nothing waits | fine |
+  | Photo check, second try (`post-moderation.service.ts:131`) | 10 min | 1 op when nothing waits | fine |
+  | Challenges (`challenges.module.ts:243`) | hourly | 1 profile per participant of a running survival challenge | fine today; PERF-013 |
+  | Tournaments (`tournaments.module.ts:67`) | hourly | work only when a season closes | fine |
+  | Unused uploads (`media.service.ts:441`) | hourly | at most 200 files | fine |
+  | Old coach and scan photos (`ai-chat.ts:601`, `meal-scans.ts:216`) | 3:00 | at most 500 each | fine |
+  | Exchange rates, share prices | 6:00, 22:00 | one answer each | fine |
+  | Held assistant connections (`mcp-protocol.ts:32`) | 1 min | memory only | fine |
+  | Rest alarms (`rest-alarm.service.ts`) | a timer per rest | memory; one push | PERF-060 for the push |
+  | At start: exchange rates | each start | about 35 requests to the bank, and a wait | PERF-078 |
+  | At start: exercises, team board, AI settings | each start | 1–3 ops each | fine |
+  | After the answer: a notification | per notification | 25–32 ops | PERF-060 |
+  | After the answer: messages marked delivered | per read of the chats | 1 op per chat | PERF-023 |
+  | After the answer: sync-health, AI usage, visits, the error log | per event | 1–4 ops | PERF-003; fine |
+
 - **Collections and indexes:** [`collections.md`](collections.md): 133 collections, 425 indexes, each
   with a verdict (PERF-037 adds seven and replaces one, PERF-038 drops 31). Seven collections were never touched by the
   integration suite, so their indexes were only read, not exercised. There is no `populate()`, no
@@ -1331,7 +1509,10 @@ start on what is already certain:
 Where part 4's findings join: PERF-060 (the count; the false "Delivered" is fixed), PERF-061, PERF-066 and PERF-073 are a day
 or less each and can go with step 0. PERF-072 before the app is advertised. PERF-063, PERF-064 and
 PERF-069 share their helper with step 4 and need the same privacy care. PERF-065 goes with step 3.
-PERF-062 goes with PERF-027. PERF-067, PERF-068, PERF-070 and PERF-071 at any time.
+PERF-062 goes with PERF-027. From part 5: PERF-077 (a bug) and PERF-078 today, PERF-074 in the first days
+(security review), PERF-076 with the client fixes, PERF-082 and PERF-083 at any time, PERF-075 step 1 now and
+step 2 before 2,000 accounts, PERF-079 and PERF-080 before the coach is advertised, PERF-081 when money is
+opened to more people. PERF-067, PERF-068, PERF-070 and PERF-071 at any time.
 
 ## 7. Refuted and rejected
 
@@ -1385,3 +1566,12 @@ PERF-062 goes with PERF-027. PERF-067, PERF-068, PERF-070 and PERF-071 at any ti
 - **Saving challenge results so the badges can read them.** Rejected: principle 3. Skipping the work that
   cannot win a badge removes most of it (PERF-062).
 - **Batching the workout import.** Rejected: one file, once.
+- **"Account deletion and the admin's lists need indexes."** Refuted at 10,000 accounts: 3 to 15 ms, rare
+  (part 5 notes).
+- **"Holding assistants' connections uses up the memory."** Already limited to 10 of about 3 MB each.
+- **Sign-in without hashing for an unknown email.** Rejected: the time would tell which emails have an
+  account. The hash must move off the main thread instead (PERF-074).
+- **Keeping the website's token in storage so a page load has one.** Rejected: it is in memory on purpose
+  (issue #29). Renewing first costs the same single round trip without giving that up (PERF-076).
+- **Scans of `world_foods` in food search.** Refuted: search uses the word index. Only the hourly job walks
+  the collection (PERF-077).

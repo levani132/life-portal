@@ -7,7 +7,7 @@ not ticked here, write its findings into `audit.md`, tick it, stop.
 - [x] **Part 2**: per-request overhead (guards, interceptors, middleware) and the database (indexes, pool, `autoIndex`, lean/projection)
 - [x] **Part 3**: clients: every request source per screen, polling, revalidation, IndexedDB writes, images, bundle
 - [x] **Part 4**: training, food, posts, messages, social, notifications, pages, portal, badges, challenges, tournaments and the small modules around them
-- [ ] **Part 5**: the remaining modules (money, AI, accounts, admin) and everything that runs without a request (list at the end)
+- [x] **Part 5**: the remaining modules (money, AI, accounts, admin) and everything that runs without a request
 - [ ] **Last**: verification of all findings in batches, completeness check, fix plan and board slices
 
 ## Part 1 (done 2026-12-12)
@@ -230,3 +230,44 @@ router (not in the route list), and `markDelivered` (PERF-023) as the first back
 - The cost of a message in a group with push on is estimated from the direct chat.
 - M0's speed on the search walk (PERF-064) is estimated; the walk itself was measured locally.
 - Routes marked "from the code" in `routes.md` were read, not run.
+
+## Part 5 (done 2026-12-12)
+
+**What was done**
+
+- The last 255 routes measured or read: all 549 have a verdict in [`routes.md`](routes.md).
+- Every schedule, interval, start-up step and piece of work after an answer, in one table (`audit.md`,
+  section 5), with two days of production's log beside it.
+- 10,028 accounts with 1.5 million meals: the numbers pages, the admin lists, account deletion.
+- The website with its session in a cookie, as production serves it; the coach and the food camera in a browser.
+- Findings PERF-074 … PERF-083, notes on PERF-013, 025, 028, 037 and 071, eight more budgets.
+- New tools: `sweep-rest.mjs`, `fill-accounts.mjs`, `cookie-start.mjs` (`scripts/perf/README.md`).
+
+**What the last part should know**
+
+- *PERF-077 is a bug that loses work*: the hourly food job overwrites the admin's corrections. It can be fixed
+  at once, with PERF-078 (a few lines).
+- *Cold starts of the website in parts 1 and 3 are too low*: they kept the token in storage. Add 17 refused
+  requests and one renewal (PERF-076).
+- *The seeded database* `lp-perf-1` now also has three loans, two incomes, 15 expenses, 10 things to sell, 1,828
+  payments and one board of 40 tasks. The 10,000-account database was dropped; `fill-accounts.mjs` makes it again
+  in a few minutes.
+- *Finding numbers continue at PERF-084.*
+
+**Handed to the last part**
+
+- `docs/DECISIONS.md` entries: PERF-074 (if the cost goes from 12 to 10) and PERF-075 step 2 (a stored row per
+  person and day). Security review: PERF-074 and PERF-076.
+- From part 4, still open: whether `GET /nutrition/summary` has a caller.
+- PERF-075 and PERF-081 have a size that depends on when the app grows or money opens to more people: the owner's
+  question.
+
+**Not verified in part 5**
+
+- 97 of the 255 routes were read, not run (mostly saves in the money and admin modules); `routes.md` marks them
+  "from the code".
+- That the food job undoes a correction, and PERF-079, 082 and 083, are from the code. The job's hourly repeat and
+  PERF-078 are in production's log.
+- Memory of the numbers pages was measured on a laptop, not inside Render's 512 MB.
+- No real AI provider was called: the coach's counts come from the test suite's stand-in, and the number of
+  "what is it doing" questions from an assumed 20 to 60 seconds.
