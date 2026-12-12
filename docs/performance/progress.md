@@ -245,8 +245,8 @@ router (not in the route list), and `markDelivered` (PERF-023) as the first back
 
 **What the last part should know**
 
-- *PERF-077 is a bug that loses work*: the hourly food job overwrites the admin's corrections. It can be fixed
-  at once, with PERF-078 (a few lines).
+- *PERF-077 is a bug that loses work*: the hourly food job overwrites the admin's corrections. Both it
+  and PERF-078 were fixed right after part 5 (LP-370, LP-371).
 - *Cold starts of the website in parts 1 and 3 are too low*: they kept the token in storage. Add 17 refused
   requests and one renewal (PERF-076).
 - *The seeded database* `lp-perf-1` now also has three loans, two incomes, 15 expenses, 10 things to sell, 1,828

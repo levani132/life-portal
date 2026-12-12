@@ -72,7 +72,7 @@ routes are fine.** What stands out:
 
 - **One sign-in stops the server for everybody** for about 0.3 s of CPU, 2.2 to 2.7 s in production
   (PERF-074). It is one library, and no hardware removes it.
-- **Two jobs repeat for ever.** The everyday foods run every hour without an end and put the admin's
+- **Two jobs repeated for ever** (both fixed, LP-370 and LP-371). The everyday foods run every hour without an end and put the admin's
   corrections back to the old text (PERF-077, a bug); the exchange rates of every weekend are asked for again
   at each start (PERF-078).
 - **The website sends its first 17 requests twice**, because it asks before it has a token (PERF-076).
@@ -1298,6 +1298,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 
 #### PERF-077 The everyday-foods job never finishes, and undoes the admin's corrections every hour (a bug)
 
+**Fixed (LP-370, 2026-12-12), with one change from the fix below:** corrections are remembered per field (`byHand`), so one also wins when it clears a name.
+
 - **Where:** `apps/api/src/nutrition/world-foods.ts:512-520` (when it runs again), `:540-590` (`applyEveryday`), `:561` (writes name, "checked" and words every time), `:562` (the photo).
 - **Evidence:** production's log has the same line every hour from 2026-12-10 12:00 to 2026-12-12 09:00: "108 named, 92 with a photo, 1 not found yet". It can never end: it waits until every food has a photo, but 16 of the 109 in the list have none to fetch, and one has no match. Each run reads by a name pattern that no index serves: it walks the basic foods until it finds the name, 109 times (749 ms for 7,800 rows, measured, local), then makes 108 saves. It ran for 2 to 44 s in production.
 - **Impact:** (1) **Bug:** the admin's correction of one of these foods (`curate()`, `:437-466`: its name, its photo, or taking "checked" away) is replaced by the list's version within the hour, as long as the job never ends (from the code). (2) About 220 operations and some 400,000 rows read every hour for nothing (rows estimated: half the list per name). **Any hardware.**
@@ -1308,9 +1310,11 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 
 #### PERF-078 Every start of the server asks for the same exchange rates again
 
+**Fixed (LP-371, 2026-12-12).** Measured with the real bank: a start asks 0 times, after 37 the first time with an old archive. **Correction:** the start waited for the bank only when the archive was empty, that is on a new database; the call that ran into its limit on 2026-12-12 was the detached backfill's.
+
 - **Where:** `apps/api/src/fx/fx.module.ts:186-211` (`onModuleInit`), `:98-122` (`backfill`).
-- **Evidence (production log):** "FX backfill: 18 day(s) added" after every start, about 25 starts in 46 hours. The National Bank answers a Saturday or Sunday with Friday's rate, filed under Friday, so the weekend is never "held" and is asked for again: about 35 requests one after another, then the whole archive is written again. `onModuleInit` also **waits** for today's rate when it is missing: on 2026-12-12 at 05:25 that call ran into its time limit, and the start waited for it.
-- **Impact:** CPU and network during the slowest half minute of the server (PERF-028), on every push; a start that can hang behind an outside service. **Any hardware.**
+- **Evidence (production log):** "FX backfill: 18 day(s) added" after every start, about 25 starts in 46 hours. The National Bank answers a Saturday or Sunday with Friday's rate, filed under Friday, so the weekend is never "held" and is asked for again: about 35 requests one after another, then the whole archive is written again. `onModuleInit` also **waits** for the bank when the archive is empty.
+- **Impact:** CPU and network during the slowest half minute of the server (PERF-028), on every push; a first start that can wait 8 s for an outside service. **Any hardware.**
 - **Fix:** (1) a day is also held when the latest point before it is at most 4 days old and the day is a weekend, or keep `askedThrough` on the archive row and ask only for later days. (2) Do not wait: `void this.fx.ensureRatesFor(today)…`; without today's rate the code already uses the last one before it.
 - **Invariants:** a past figure never moves; gaps in working days are still filled; one request at a time.
 - **Test:** unit, with a fake bank: a second backfill over the same range makes no request; the module starts while the bank does not answer.
@@ -1445,7 +1449,7 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 
   | What | When | Costs | Verdict |
   |---|---|---|---|
-  | Everyday foods (`world-foods.ts:512`) | hourly | about 220 ops, for ever | PERF-077 |
+  | Everyday foods (`world-foods.ts:512`) | hourly | was about 220 ops, for ever; now 2 reads | PERF-077, fixed |
   | Weekly look-back (`ai-chat.ts:444`) | hourly | 2 ops or more per person with the coach | PERF-079 |
   | Render's deploys (`team.module.ts:581`) | 2 min | about 22 ops | PERF-082 |
   | Live connection: is the session still valid (`live.ts:199`) | 5 min | 1 op per connection | PERF-082 |
@@ -1461,7 +1465,7 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
   | Exchange rates, share prices | 6:00, 22:00 | one answer each | fine |
   | Held assistant connections (`mcp-protocol.ts:32`) | 1 min | memory only | fine |
   | Rest alarms (`rest-alarm.service.ts`) | a timer per rest | memory; one push | PERF-060 for the push |
-  | At start: exchange rates | each start | about 35 requests to the bank, and a wait | PERF-078 |
+  | At start: exchange rates | each start | was about 35 requests to the bank; now 0 or 1 | PERF-078, fixed |
   | At start: exercises, team board, AI settings | each start | 1–3 ops each | fine |
   | After the answer: a notification | per notification | 25–32 ops | PERF-060 |
   | After the answer: messages marked delivered | per read of the chats | 1 op per chat | PERF-023 |
@@ -1509,7 +1513,7 @@ start on what is already certain:
 Where part 4's findings join: PERF-060 (the count; the false "Delivered" is fixed), PERF-061, PERF-066 and PERF-073 are a day
 or less each and can go with step 0. PERF-072 before the app is advertised. PERF-063, PERF-064 and
 PERF-069 share their helper with step 4 and need the same privacy care. PERF-065 goes with step 3.
-PERF-062 goes with PERF-027. From part 5: PERF-077 (a bug) and PERF-078 today, PERF-074 in the first days
+PERF-062 goes with PERF-027. From part 5: PERF-077 (a bug) and PERF-078 are fixed, PERF-074 in the first days
 (security review), PERF-076 with the client fixes, PERF-082 and PERF-083 at any time, PERF-075 step 1 now and
 step 2 before 2,000 accounts, PERF-079 and PERF-080 before the coach is advertised, PERF-081 when money is
 opened to more people. PERF-067, PERF-068, PERF-070 and PERF-071 at any time.

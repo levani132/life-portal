@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Corrected everyday foods stay corrected
+
+- A name, photo or "checked" mark the admin or an assistant corrects on an everyday food now stays.
+  Before, an hourly job put the list's own version back (LP-370).
+- The server starts with less to do: it no longer asks for the exchange rates of past weekends each
+  time (LP-371).
+
 ## 2026-12-12: "Delivered" means delivered
 
 - "Delivered" under a message you sent now appears only when the message's own notification went out
