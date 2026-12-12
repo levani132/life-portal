@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: A video viewer for creators
+
+- Tapping a video on Menu → Creator opens it in a viewer: the video in phone proportions with its
+  own numbers (link visits, sign-ups, trials, paying, with the conversion of each step) and its
+  link with Copy; previous and next with the arrows, the keyboard or a swipe. Full screen on a
+  phone, side by side on a wide screen (LP-358).
+- Developer: the same on a creator's Performance page, with revenue, retention and views.
+
 ## 2026-12-12: Creators get one link for their bio
 
 - Every approved creator has a bio link, lifeportal.one/c/<name> (their username unless they

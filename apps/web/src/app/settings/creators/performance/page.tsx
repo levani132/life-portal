@@ -19,6 +19,8 @@ import { EmptyState, ErrorNote, Spinner } from '../../../../components/ui';
 import { useApi } from '../../../../lib/hooks';
 import { todayLocal } from '../../../../lib/local-day';
 import { CreatorVideoSummary } from '../../../../components/creator-video';
+import { CreatorVideoViewer } from '../../../../components/creator-video-viewer';
+import { creatorShareUrl } from '@life-portal/shared-types';
 
 /**
  * LP-332: Menu → Creators → Performance, developer only. One row per creator (named by Trybe) with
@@ -174,11 +176,22 @@ function SortHeader({ label, active, down, numeric, onSort }: { label: string; a
 function CreatorPage({ creatorId }: { creatorId: string }) {
   const detail = useApi<CreatorStatsDetail>(`/creators/admin/performance/${encodeURIComponent(creatorId)}?today=${todayLocal()}`, { revalidateOnFocus: true });
   const data = detail.data;
+  // LP-358: the viewer, with the developer's own figures for each video.
+  const [viewing, setViewing] = useState<number | null>(null);
   if (detail.error) return <ErrorNote message="This creator could not be loaded." />;
   if (!data) return <Spinner label="Counting…" />;
   const { funnel } = data;
+  const viewerVideos = data.submissions.map((item) => ({
+    ...item,
+    key: item.code,
+    shareUrl: creatorShareUrl(item.code),
+    counts: { visits: item.funnel.visits, signups: item.funnel.signups, trials: item.funnel.trials, paying: item.funnel.paying },
+    mediaPath: `/creators/admin/performance/${encodeURIComponent(data.creator.id)}/videos/${encodeURIComponent(item.code)}/media`,
+    extra: { revenue: item.funnel.revenue, month2: item.funnel.month2, month3: item.funnel.month3, ...(item.views !== undefined ? { views: item.views } : {}) },
+  }));
   return (
     <div className="mx-auto max-w-3xl space-y-6 wide:max-w-6xl">
+      {viewing !== null && <CreatorVideoViewer videos={viewerVideos} start={viewing} onClose={() => setViewing(null)} />}
       <PageHeader title={data.creator.name} />
       <p className="-mt-4 break-all text-xs text-ink-faint">
         {data.creator.id}
@@ -264,10 +277,10 @@ function CreatorPage({ creatorId }: { creatorId: string }) {
                     <Cell value={data.bio ? retention(data.bio.month3) : retention({ eligible: 0, retained: 0 })} />
                   </tr>
                 )}
-                {data.submissions.map((item) => (
+                {data.submissions.map((item, index) => (
                   <tr key={item.code}>
                     <td className="w-72 px-3 py-2">
-                      <CreatorVideoSummary video={item} size="sm" mediaPath={`/creators/admin/performance/${encodeURIComponent(data.creator.id)}/videos/${encodeURIComponent(item.code)}/media`}>
+                      <CreatorVideoSummary video={item} size="sm" onOpen={() => setViewing(index)}>
                         {item.videoUrl && (
                           <a href={item.videoUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline">
                             Watch

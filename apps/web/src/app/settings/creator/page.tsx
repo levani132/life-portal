@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorApplication, type MyCreatorBioLink, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { CreatorVideoSummary } from '../../../components/creator-video';
+import { CreatorVideoViewer, type ViewerVideo } from '../../../components/creator-video-viewer';
 import { CreatorChecklist, SHARE_HINT, ShareLink, ShareLinks } from '../../../components/creator-checklist';
 import { PageHeader } from '../../../components/page-header';
 import { Field, Input, Modal, Spinner } from '../../../components/ui';
@@ -98,8 +99,16 @@ function NotLinked({ onLinked }: { onLinked: () => void }) {
 }
 
 function Linked({ data, onChanged }: { data: Extract<MyCreatorStats, { linked: true }>; onChanged: () => void }) {
+  // LP-358: the viewer, opened on one video and moving through the list in its order.
+  const [viewing, setViewing] = useState<number | null>(null);
+  const viewerVideos: ViewerVideo[] = data.videos.map((video, index) => ({
+    ...video,
+    key: video.code ?? `waiting-${index}`,
+    ...(video.code ? { mediaPath: `/creators/me/videos/${encodeURIComponent(video.code)}/media` } : {}),
+  }));
   return (
     <>
+      {viewing !== null && <CreatorVideoViewer videos={viewerVideos} start={viewing} onClose={() => setViewing(null)} />}
       {data.bioLink && <BioLink link={data.bioLink} onChanged={onChanged} />}
       <section aria-labelledby="totals-title" className="space-y-2">
         <h2 id="totals-title" className="text-lg font-semibold tracking-tight">
@@ -124,7 +133,7 @@ function Linked({ data, onChanged }: { data: Extract<MyCreatorStats, { linked: t
                 <li key={video.code ?? `waiting-${index}`} className="px-4 py-3">
                   <CreatorVideoSummary
                     video={video}
-                    mediaPath={video.code ? `/creators/me/videos/${encodeURIComponent(video.code)}/media` : undefined}
+                    onOpen={() => setViewing(index)}
                     below={
                       <>
                         {video.code && <Funnel counts={video.counts} />}

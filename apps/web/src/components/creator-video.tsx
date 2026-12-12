@@ -1,11 +1,8 @@
 'use client';
 
 import { Film, Play } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { CreatorVideoMedia } from '@life-portal/shared-types';
-import { api } from '../lib/api';
+import { useState } from 'react';
 import { platformName } from '../lib/trybe';
-import { Modal, Spinner } from './ui';
 
 /**
  * LP-352: how a creator's video is recognised, on Menu → Creator and the developer's per-creator
@@ -39,7 +36,7 @@ export function VideoThumb({ url, size = 'md', onPlay }: { url?: string; size?: 
   if (!onPlay) return <span className={box}>{picture}</span>;
   // LP-354: the whole frame is the Play button.
   return (
-    <button type="button" className={`${box} portal-press`} onClick={onPlay} aria-label="Play the video">
+    <button type="button" className={`${box} portal-press`} onClick={onPlay} aria-label="Open the video">
       {picture}
       <span className="absolute inset-0 flex items-center justify-center" aria-hidden>
         <span className={`flex items-center justify-center rounded-full bg-accent-solid text-on-accent shadow-lg ${size === 'sm' ? 'h-6 w-6' : 'h-8 w-8'}`}>
@@ -50,45 +47,7 @@ export function VideoThumb({ url, size = 'md', onPlay }: { url?: string; size?: 
   );
 }
 
-/**
- * LP-354: plays one video from a link the API asks Trybe for on every open (it lasts about 20
- * minutes and is never kept). The link is only ever under Trybe's storage folder for our brand,
- * which is all the CSP's `media-src` allows. A file the browser cannot play (often a `.mov`) says so.
- */
-export function VideoPlayer({ mediaPath, title, onClose }: { mediaPath: string; title: string; onClose: () => void }) {
-  const [media, setMedia] = useState<CreatorVideoMedia | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    api
-      .get<CreatorVideoMedia>(mediaPath)
-      .then((answer) => live && setMedia(answer))
-      .catch((error: unknown) => live && setFailed(error instanceof Error && error.message ? error.message : CANT_PLAY));
-    return () => {
-      live = false;
-    };
-  }, [mediaPath]);
-  return (
-    <Modal open onClose={onClose} title={title}>
-      {failed ? (
-        <p className="text-sm text-ink-muted">{failed}</p>
-      ) : !media ? (
-        <Spinner label="Asking Trybe…" />
-      ) : (
-        <video
-          src={media.url}
-          controls
-          playsInline
-          autoPlay
-          preload="metadata"
-          className="mx-auto max-h-[70vh] w-full rounded-xl bg-ink/10"
-          onError={() => setFailed(CANT_PLAY)}
-        />
-      )}
-    </Modal>
-  );
-}
-
+/** LP-354: what the player says when a video cannot play in this browser. */
 export const CANT_PLAY = 'This video can’t play here. Watch it in Trybe.';
 
 /**
@@ -101,21 +60,19 @@ export function CreatorVideoSummary({
   size = 'md',
   children,
   below,
-  mediaPath,
+  onOpen,
 }: {
   video: CreatorVideoFacts;
   size?: 'sm' | 'md';
   children?: React.ReactNode;
   below?: React.ReactNode;
-  /** LP-354: where to ask for a fresh link to play it; no Play button without one. */
-  mediaPath?: string;
+  /** LP-358: opens the video viewer (the thumbnail is then a Play button). */
+  onOpen?: () => void;
 }) {
-  const [playing, setPlaying] = useState(false);
   const meta = [platformName(video.platform), video.submittedAt ? shortDate(video.submittedAt) : undefined].filter(Boolean).join(' · ');
   const row = (
     <div className="flex items-start gap-3">
-      <VideoThumb url={video.thumbnailUrl} size={size} onPlay={mediaPath ? () => setPlaying(true) : undefined} />
-      {playing && mediaPath && <VideoPlayer mediaPath={mediaPath} title={video.title || 'Video'} onClose={() => setPlaying(false)} />}
+      <VideoThumb url={video.thumbnailUrl} size={size} onPlay={onOpen} />
       <div className="min-w-0 flex-1 space-y-1">
         {video.firstLine ? (
           <p className="line-clamp-2 break-words text-sm font-medium">&ldquo;{video.firstLine}&rdquo;</p>

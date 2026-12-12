@@ -428,6 +428,31 @@ it (often a `.mov`) or the API refuses, it says "This video can't play here. Wat
 - The web CSP's `media-src` adds exactly `TRYBE_MEDIA_PREFIX` (host and folder path; shared types,
   so the API and the CSP cannot drift). Why that is narrow enough: `docs/DECISIONS.md`.
 
+## The video viewer (LP-358)
+
+Tapping a video's thumbnail on Menu → Creator, or on the developer's per-creator Performance page,
+opens `CreatorVideoViewer` (`components/creator-video-viewer.tsx`), modelled on Trybe's own
+submission viewer. It is a `FolderSheet` with `layout="viewer"`: grown from the tapped thumbnail
+on `<body>`, full screen on a phone (the player on top, 9:16 and fitting the height, the panel
+scrolling below), a large centred panel on `desk:` (the player on the left, the panel on the
+right).
+
+- **The player** asks the media route (LP-354) for a fresh link for each video shown (keyed by the
+  video, so moving on asks again), with the thumbnail as poster and a sound toggle. If the link is
+  refused or the browser cannot play it, the poster stays with "This video can't play here. Watch
+  it in Trybe." over it, and the panel still shows.
+- **The panel**: the first line quoted (or the title), platform, date and code; link visits,
+  sign-ups, trials and paying, each with its step's conversion; its share link with Copy. On the
+  developer's page only (`extra`): revenue, months 2 and 3 retention, and views when Trybe gives
+  them. There is no bonus owed per video: bonuses are worked out per creator and payment, not per
+  code.
+- **Previous and next** follow the page's list order without wrapping (`stepIndex()`): the arrows
+  at the player's sides, the keyboard's left and right, or a mostly sideways swipe of 60 px or
+  more on a phone (`swipeStep()`), never one starting on the video's own controls bar. The sheet
+  carries `data-no-tab-swipe`, so the tabs never take it. Escape or the close button closes it.
+- Screen test: `e2e/tests/26-creator-viewer.spec.ts` (Trybe's answers are stubbed in the browser,
+  since the test server cannot reach Trybe), phone and desk, light and dark.
+
 ## The bio link (LP-355)
 
 Trybe's codes are per video, so a creator has no single link for a bio. Each approved, linked
