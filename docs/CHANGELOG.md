@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: "Delivered" means delivered
+
+- "Delivered" under a message you sent now appears only once the other person's phone has it. It
+  could appear while their phone was off, as soon as anybody liked one of their posts (LP-367).
+
 ## 2026-12-12: Screens show what is true now, and Home keeps your place
 
 - Liking a post opened from Home shows at once and stays. Before, the heart could jump back.

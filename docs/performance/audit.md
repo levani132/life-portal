@@ -58,7 +58,7 @@ built to read one number or one name, and one save at a time in a batch. What st
 
 - **Part 1 counted messages, likes and comments too low.** With push switched on each costs 25 to 32
   more operations after the answer, because the number on the app icon rebuilds the receiver's whole
-  Activity. The same code marks their messages "Delivered" when nothing was delivered (PERF-060, a bug).
+  Activity. The same code marks their messages "Delivered" when nothing was delivered (PERF-060; that bug is fixed, LP-367).
 - Every message also makes the receiver's open app ask for the bell and friend requests again: about
   50 operations (PERF-061).
 - A visitor without an account can make the server build somebody's whole Home, with no limit
@@ -1079,6 +1079,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 
 #### PERF-060 Every notification rebuilds the receiver's whole Activity, and marks their messages "Delivered" (a bug people see)
 
+**The "Delivered" bug is fixed (LP-367, 2026-12-12): the first step of the fix below. The cost, step 2, is still open.**
+
 - **Where:** `apps/api/src/notifications/notifications.service.ts:455` (`sendToDevices` → `badgeCount`), `:585-591` (`badgeCount` → `activityCount` and every badge source), `apps/api/src/messages/messages.service.ts:210` (the badge source is `unreadCount`), `:1128-1129` (`unreadCount` → `markDelivered`).
 - **Evidence (measured, local, push switched on with a test key and a device that refuses the connection):** after the answer, a message costs 32 more operations, a comment 29, a like 25. About 20 of them compute the number on the app icon. The earlier counts (17 for a message, 24 for a like) were taken with push off, so production pays about twice what part 1 says. In the same trace the push **failed**, and `conversations.updateOne` from `markDelivered` still ran.
 - **Impact:** (1) cost: one per receiver, so a message in a group of 10 with push on is about 9 × 30 operations (estimated from the direct chat), nearly 3 seconds of M0's whole allowance. (2) **Bug:** any notification sent to someone (a like is enough) makes the server set `deliveredAt` on their chats, so the sender sees "Delivered" while the phone is off. `docs/modules/messages.md` says it means the phone has the message. **Any hardware.**
@@ -1326,7 +1328,7 @@ start on what is already certain:
    upgrade), PERF-057, PERF-058.
 8. Home and portal: PERF-013, PERF-014, PERF-010, PERF-012, PERF-015, PERF-025.
 
-Where part 4's findings join: PERF-060 (the false "Delivered"), PERF-061, PERF-066 and PERF-073 are a day
+Where part 4's findings join: PERF-060 (the count; the false "Delivered" is fixed), PERF-061, PERF-066 and PERF-073 are a day
 or less each and can go with step 0. PERF-072 before the app is advertised. PERF-063, PERF-064 and
 PERF-069 share their helper with step 4 and need the same privacy care. PERF-065 goes with step 3.
 PERF-062 goes with PERF-027. PERF-067, PERF-068, PERF-070 and PERF-071 at any time.

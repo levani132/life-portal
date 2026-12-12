@@ -195,7 +195,7 @@ router (not in the route list), and `markDelivered` (PERF-023) as the first back
 **What the next parts should know**
 
 - *PERF-060 is a bug people see*: any notification marks the receiver's messages "Delivered", even when the
-  push failed. It can be fixed at once, without the rest.
+  push failed. Fixed right after part 4 (LP-367); its cost, 25 to 32 operations per push, is still there.
 - *Counts of messages, likes and comments in parts 1 and 3 are without push.* Production pays 25 to 32
   operations more for each.
 - *Run the traced suite one file at a time* (README). In one process it runs out of memory, and a command
