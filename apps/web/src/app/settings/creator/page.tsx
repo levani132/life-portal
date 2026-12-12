@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useCallback, useEffect } from 'react';
 import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorApplication, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { CreatorChecklist, SHARE_HINT, ShareLinks } from '../../../components/creator-checklist';
@@ -40,6 +41,8 @@ const shortDate = (value: string) => new Date(`${value.slice(0, 10)}T12:00:00`).
 function Creator() {
   const stats = useApi<MyCreatorStats>(`/creators/me/stats?today=${todayLocal()}`, { revalidateOnFocus: true });
   const data = stats.data;
+  const { mutate } = stats;
+  const refresh = useCallback(() => void mutate(), [mutate]);
   return (
     <div className="mx-auto max-w-2xl space-y-6 desk:max-w-5xl">
       <PageHeader title="Creator" />
@@ -53,7 +56,7 @@ function Creator() {
       ) : !data ? (
         <Spinner label="Counting…" />
       ) : !data.linked ? (
-        <NotLinked onLinked={() => void stats.mutate()} />
+        <NotLinked onLinked={refresh} />
       ) : (
         <Linked data={data} />
       )}
@@ -72,16 +75,18 @@ function Creator() {
 /** LP-344: until their Trybe creator is linked, the steps to get there, with the link field. */
 function NotLinked({ onLinked }: { onLinked: () => void }) {
   const mine = useApi<MyCreatorApplication>('/creators/me');
+  // LP-349: reading `/creators/me` may link them automatically: then load the numbers.
+  const linkedNow = mine.data?.trybeLink === 'linked';
+  useEffect(() => {
+    if (linkedNow) onLinked();
+  }, [linkedNow, onLinked]);
   return (
     <div className="card space-y-3 p-5 text-sm">
       <p>Your numbers appear here once your account is linked to your Trybe creator.</p>
       {mine.data ? (
         <CreatorChecklist
           application={mine.data}
-          onChange={(next) => {
-            void mine.mutate(next, false);
-            if (next.trybeLink === 'linked') onLinked();
-          }}
+          onChange={(next) => void mine.mutate(next, false)}
         />
       ) : (
         !mine.error && <Spinner />

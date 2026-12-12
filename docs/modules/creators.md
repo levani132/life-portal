@@ -21,59 +21,86 @@
    decision; opens `/creators`, where the next steps are, since LP-344; on approval the text says
    "Next: join our program on Trybe"). The lock-screen text never carries the reason; `/creators`
    shows it.
-4. The creator links themselves to their Trybe creator by pasting a video's link (LP-344, below),
-   or the developer links an approved (or revoked) creator, picked from Trybe's list, and sees
-   Trybe's figures.
+4. An applicant is linked to their Trybe creator **automatically** (LP-349, below), by a pasted
+   link code (LP-344), or by the developer, who picks an approved (or revoked) creator from Trybe's
+   list and sees Trybe's figures.
 
-## Onboarding checklist and self-linking (LP-344)
+## Onboarding checklist and linking to Trybe (LP-344, LP-349)
 
 `components/creator-checklist.tsx`, on the `/creators` status card (pending and approved) and on
 Menu → Creator while `GET /creators/me/stats` says `{ linked: false }`: a progress bar and five
 steps: application sent (approved), **join our program on Trybe** (a primary button to
 `TRYBE.programUrl`, "free for creators"), **submit your first video in Trybe** (it need not be
-posted publicly; once Trybe approves it there is a link), **paste the link of your video in Trybe**
-(its Share or Copy button; a field), and **linked** (once approved: each video's link to share, as
-in Menu → Creator, and "See your results"). Steps 2–4 tick when linked: we cannot see the first
-two.
+posted publicly), **we link you automatically** ("Use the same name on Trybe as in your
+application, or add your Instagram or TikTok to your Trybe profile. If we can't match you within a
+day, we'll link you ourselves.", with a small **Have a code?** disclosure for the paste below), and
+**linked** (once approved: each video's link to share, as in Menu → Creator, and "See your
+results"). Steps 2–4 tick when linked: we cannot see the first two.
+
+**What Trybe gives us** (checked against the brand data, 2026-12-12): a submission is
+`{ id: "submission_<uuid>", trybe_id: <the uuid's last 8 hex characters>, creator: { id:
+"creator_<uuid>", name }, status, … }`; `trybeSubmission()` reads exactly `trybe_id`,
+`creator.id` and `creator.name`. A creator is `{ id, name, instagram, tiktok, … }` (the usernames
+often null; `trybeCreatorOption()` reads them, never returned to a browser). A creator never sees
+their `trybe_id` in Trybe's app, and the `jointrybe.com/s/<id>` page Trybe's Share or Copy button
+gives carries an internal id the Brand API never returns (and needs a Trybe sign-in), so it can
+never be resolved. Hence automatic linking.
+
+### Automatic (LP-349)
+
+`CreatorsService.autoLink()` runs when an unlinked `pending` or `approved` applicant reads
+`GET /creators/me` (the `/creators` page, Menu, Menu → Creator's checklist) and once in
+`approve()`. It reads the program's creators through `TrybeBrandClient.creators()` (cached five
+minutes; a failure is cached too) and only while unlinked, so a page load costs a cached read at
+most. `autoMatch()` (`creator-link-rules.ts`, pure, tested):
+
+- `matchReason()`: Trybe's name equals the application's `trybeName` or `name` (`name`), or Trybe's
+  `instagram` (`instagram`) or `tiktok` (`tiktok`) equals one of the applicant's handles. Equal
+  after `normaliseCreatorName()` (NFKC, lower case, letters and digits only), at least 3
+  characters; never fuzzy.
+- Links only when **exactly one** creator matches, not counting those in the application's
+  `trybeUnlinked`, and that one is not linked to another application (a taken match is never
+  linked, and still counts towards "several"). None or several: nothing; the developer links by
+  hand.
+- Writes `trybeCreatorId` and `trybeSelfLink { kind: 'auto', creatorName, reason, at }`, guarded
+  by "still unlinked and not unlinked from this creator". Never throws: a failure leaves it
+  unlinked.
+
+### A pasted code (LP-344, now the fallback)
 
 `POST /creators/me/trybe { link }` (`CreatorsService.selfLink`, `@AsPerson`):
 
 1. Only a `pending` or `approved` application (else 409 `WRONG_STATUS`), not yet linked (409
    `ALREADY_LINKED`).
-2. `trybeCodeFromPaste()` (`creator-link-rules.ts`, pure, tested) reads what to look up:
-   - **LP-345: Trybe's share link** `https://jointrybe.com/s/<submission id>` (with or without
-     `www.` or the scheme, anywhere in the text; not a subdomain), which is what Trybe's Share or
-     Copy button on a submission gives. It is a page with no redirect and no code, so only the id
-     is read from the text (`TRYBE_SUBMISSION_ID_PATTERN`);
-   - the text itself when it is a code (`cleanTrybeCode`);
-   - a `trybe=` parameter anywhere in it (`https://lifeportal.one/join?trybe=CODE`, or any address
-     carrying it).
-   Anything else is 400 `UNREADABLE_LINK`: **the server never opens a pasted address.**
+2. `trybeCodeFromPaste()` reads the code itself (`cleanTrybeCode`) or a `trybe=` parameter
+   anywhere in the text (`https://lifeportal.one/join?trybe=CODE`). Trybe's share page
+   (`jointrybe.com/s/…`, with or without `www.` or the scheme; not a subdomain) is 400
+   `TRYBE_PAGE_LINK`: "That's Trybe's page for your video; we can't read it. We'll link you
+   automatically, or contact creators@lifeportal.one." Anything else is 400 `UNREADABLE_LINK`.
+   Neither counts as a try. **The server never opens a pasted address.** (LP-345's lookup of
+   `/s/` ids by submission id was removed in LP-349: the ids never match.)
 3. A try is counted: at most `CREATOR_SELF_LINK_PER_DAY` (10) per UTC day (`linkTries`), else 429
    `TOO_MANY_TRIES`.
-4. `codeCreators()` names the Trybe creator: a code through `codes`, a submission id through
-   `submissions` (LP-345: every submission by Trybe's own `id`, `{ code?, creator }`, including one
-   with no `trybe_id` yet, read from List submissions as `uncoded`); a bare token that is not a
-   known code is tried as a submission id. Then: Trybe failing is 503 `TRYBE_UNAVAILABLE`
-   ("Couldn't reach Trybe, try again later."); an unknown code 404 `UNKNOWN_CODE` ("Trybe hasn't
-   approved this video yet. Try again once it has.").
+4. `codeCreators()` names the code's creator: Trybe failing is 503 `TRYBE_UNAVAILABLE` ("Couldn't
+   reach Trybe, try again later."); an unknown code 404 `UNKNOWN_CODE` ("Trybe hasn't approved this
+   video yet. Try again once it has.").
 5. A Trybe creator already linked to another application is 409 `TRYBE_TAKEN` ("This Trybe creator
    is already linked to another account; contact creators@lifeportal.one").
-6. Otherwise it **links right away** (owner, 2026-12-11): `trybeCreatorId`, and `trybeSelfLink`
-   `{ creatorName, code?, submissionId?, at, nameMatches }` (`submissionId` when a share link was
-   pasted; no `code` when that submission has none yet). `nameMatches` (`trybeCreatorMatches()`) is a hint
-   only: Trybe's name, or a handle Trybe sends (`trybeCreatorHandles()`, read only when present),
-   equals the applicant's `trybeName` or a handle after `normaliseCreatorName()` (lower case,
-   letters and digits only), exactly, at least 3 characters. Answers `MyCreatorApplication` with
-   `trybeLink: 'linked'`.
+6. Otherwise it links right away (owner, 2026-12-11): `trybeCreatorId`, and `trybeSelfLink
+   { kind: 'code', creatorName, code, reason?, at }`, `reason` when `matchReason()` also holds (a
+   hint).
 
-Pending creators may link: their numbers still wait for approval (`/creators/me/stats` is
-approved-only). Menu → Creators shows on the row "Linked by the creator on <date>: Trybe creator
-<name> (code …)" with "name matches" or "name differs from the application", and **Unlink**
-(`PUT /creators/admin/:userId/trybe { trybeCreatorId: null }`, which now works at any status and
-clears `trybeSelfLink`); the creator can then paste again. The developer's own link (approved or
-revoked only) replaces a self-made one and clears `trybeSelfLink`; it is not checked for another
-application holding the same creator. Why no confirmation: `docs/DECISIONS.md`.
+### What the developer sees
+
+Pending creators may be linked: their numbers still wait for approval (`/creators/me/stats` is
+approved-only). Menu → Creators shows on the row "Linked automatically on <date>: Trybe creator
+<name>" or "Linked by the creator with code … on <date>: …", with "name matches", "Instagram
+matches", "TikTok matches" or "name differs from the application", and **Unlink**
+(`PUT /creators/admin/:userId/trybe { trybeCreatorId: null }`, any status): it clears
+`trybeSelfLink` and adds the creator to `trybeUnlinked`, so the automatic match never links it
+again (a pasted code still can; no blocklist). The developer's own link (approved or revoked only)
+replaces any other and clears `trybeSelfLink`; it is not checked for another application holding
+the same creator. Why no confirmation: `docs/DECISIONS.md`.
 
 No page-assistant tool, like LP-343: a page is never a creator.
 
@@ -82,8 +109,10 @@ No page-assistant tool, like LP-343: a page is never a creator.
 `creator_applications` (owned; deleted and exported with the account): `userId` (unique),
 `name`, `handles`, `trybeName?` (absent when not given; the admin shows "not given"), `note?`, `status`, `appliedAt`, `decidedAt?`, `decidedBy?`,
 `approvedAt?` (creator Plus began), `reason?`, `plusUntil?` (YYYY-MM-DD), `trybeCreatorId?`,
-`trybeSelfLink?` (`{ creatorName, code?, submissionId?, at, nameMatches }`, LP-344/345: present while the creator's own
-link stands), `linkTries?` (`{ day, count }`, LP-344: self-link attempts that UTC day).
+`trybeSelfLink?` (`{ kind: 'auto' | 'code', creatorName, code?, reason?, at }`, LP-344/349:
+present while a link the developer did not make stands), `trybeUnlinked?` (Trybe creator ids the
+developer unlinked, LP-349: never matched automatically again), `linkTries?` (`{ day, count }`,
+LP-344: pasted-code attempts that UTC day).
 `GET /creators/me` adds `trybeLink` (`none` | `linked`) for a pending or approved application;
 `GET /creators/admin` adds `trybeSelfLink` (with `at` as ISO) while linked.
 The grant itself is in `entitlements` (owned too), so deleting the account removes both.
@@ -306,7 +335,8 @@ page shows the whole result.
 
 - **Not an approved creator** (no application, pending, declined, revoked): 404 `NOT_A_CREATOR`.
 - **Approved, no `trybeCreatorId` yet**: `{ linked: false }`; the page shows the onboarding
-  checklist with the link field (LP-344).
+  checklist (LP-344); reading `/creators/me` there may link them automatically (LP-349), and the
+  page then loads the numbers.
 - **Linked**: `MyCreatorStats`, built by `CreatorStatsService.creatorView()`, the very code path the
   developer's `GET /creators/admin/performance/:creatorId` uses, for their `trybeCreatorId` only,
   then narrowed by `myCreatorStats()` (pure, tested):
@@ -316,7 +346,8 @@ page shows the whole result.
   - LP-345: each such video's **link to share**, `shareUrl` = `https://lifeportal.one/join?trybe=<code>`
     (`creatorShareUrl()`, shared types), shown with a Copy button and "Put this link in your bio or
     caption. Every sign-up through it counts for you." Trybe's own share link (`jointrybe.com/s/…`)
-    carries no code, so this is where a creator gets the link that counts. Their submissions Trybe
+    carries no code and a creator never sees their `trybe_id`, so this is where a creator gets the
+    link that counts. Their submissions Trybe
     has not given a code yet (`CreatorStatsDetail.uncoded`, theirs only) are listed after them with
     no `code`, no link and zero counts: "Trybe hasn't given this video its code yet." Trybe's
     submission id is never in the creator's answer.
@@ -355,8 +386,9 @@ LP-331, developer only, `@AsPerson`:
   `GET /creators/admin/performance/:creatorId?today=` → `CreatorStatsDetail` (404 `NO_CREATOR`).
 - LP-343, the signed-in approved creator, `@AsPerson`: `GET /creators/me/stats?today=` →
   `MyCreatorStats` (`{ linked: false }` before the Trybe link; 404 `NOT_A_CREATOR` otherwise).
+- `GET /creators/me` links an unlinked pending or approved applicant automatically first (LP-349).
 - LP-344, the signed-in applicant (pending or approved), `@AsPerson`: `POST /creators/me/trybe`
-  `{ link }` → `MyCreatorApplication`; 400 `UNREADABLE_LINK`, 404 `UNKNOWN_CODE`, 409
+  `{ link }` → `MyCreatorApplication`; 400 `UNREADABLE_LINK` / `TRYBE_PAGE_LINK`, 404 `UNKNOWN_CODE`, 409
   `WRONG_STATUS` / `ALREADY_LINKED` / `TRYBE_TAKEN`, 429 `TOO_MANY_TRIES`, 503 `TRYBE_UNAVAILABLE`.
 - LP-333, any signed-in person, `@AsPerson`: `POST /creators/click` `{ code, clickedAt? }` → 204,
   always (a bad code records nothing).

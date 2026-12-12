@@ -33,9 +33,12 @@ test('explains the program, takes an application and shows it waiting', async ({
   // LP-344: the next steps, with progress, a big button to the program on Trybe and the link field.
   await expect(page.getByText('1 of 5 done')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Join on Trybe' })).toHaveAttribute('href', process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com/auth/program-invite/cmxegj61g00050wlh5g67rmmo');
-  await page.getByLabel('Your Trybe link').fill('https://jointrybe.com/r/abc');
+  // LP-349: linking is automatic; a code is a fallback, and Trybe's own share page is explained.
+  await expect(page.getByText('We link you automatically')).toBeVisible();
+  await page.getByRole('button', { name: 'Have a code?' }).click();
+  await page.getByLabel('Your code').fill('https://jointrybe.com/s/cmxj7q18000040wi0jlu4d9rm');
   await page.getByRole('button', { name: 'Link', exact: true }).click();
-  await expect(page.getByText(/We can’t read that link/)).toBeVisible();
+  await expect(page.getByText(/That’s Trybe’s page for your video; we can’t read it/)).toBeVisible();
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await snap(page, colorScheme === 'light' ? '25-creators-pending' : '25-creators-pending-dark');

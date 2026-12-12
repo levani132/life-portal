@@ -1,8 +1,8 @@
 /**
- * LP-344: a creator links their own application to their Trybe creator by pasting a video's link.
- * It links right away; the developer sees whether the name matched and can unlink. One Trybe
- * creator is never linked to two applications this way; attempts are limited per day. Trybe's
- * Brand API is stubbed.
+ * LP-344 / LP-349: an applicant is linked to their Trybe creator automatically when exactly one of
+ * the program's creators matches their name or a handle, or by pasting a link code. The developer
+ * sees how and can unlink; an unlinked creator is not matched again. One Trybe creator is never
+ * linked to two applications this way; pasting is limited per day. Trybe's Brand API is stubbed.
  */
 import type { CreatorReview, MyCreatorApplication, MyCreatorStats } from '@life-portal/shared-types';
 import { CREATOR_SELF_LINK_PER_DAY } from '@life-portal/shared-types';
@@ -12,8 +12,12 @@ import { startApi, type TestApi } from './harness';
 
 const ANA = { id: 'creator_0f8fad5b-d9cb-469f-a165-70867728950e', name: 'Ana Eats' };
 const BEN = { id: 'creator_7c9e6679-7425-40de-944b-e07fc1f90ae7', name: 'Benjamin Lifts' };
-const HAN = { id: 'creator_3d1a5b2c-2222-4b3c-9d4e-0123456789ab', name: 'Hanna Moves' };
-const IDA = { id: 'creator_4e2b6c3d-3333-4c4d-8e5f-0123456789ab', name: 'Ida' };
+const KIM = { id: 'creator_3d1a5b2c-2222-4b3c-9d4e-0123456789ab', name: 'Kim Moves' };
+const LEO = { id: 'creator_4e2b6c3d-3333-4c4d-8e5f-0123456789ab', name: 'Leonardo', tiktok: 'leo_lifts' };
+const MAX1 = { id: 'creator_5f3c7d4e-4444-4d5e-9f60-0123456789ab', name: 'Max Power' };
+const MAX2 = { id: 'creator_6a4d8e5f-5555-4e6f-8a71-0123456789ab', name: 'max power' };
+const OSCAR = { id: 'creator_7b5e9f60-6666-4f70-9b82-0123456789ab', name: 'Oscar Rides' };
+const listed: { id: string; name: string; instagram?: string; tiktok?: string }[] = [];
 const CAT = { id: 'creator_9b2e4c1a-1111-4a2b-8c3d-0123456789ab', name: 'Cat' };
 
 let api: TestApi;
@@ -29,11 +33,10 @@ beforeAll(async () => {
           body: {
             codes: { AnaVid01: ANA, BenVid01: BEN, CatVid01: CAT },
             partial: false,
-            // LP-345: by Trybe's own submission id too; the last one has no code yet.
-            submissions: { cmxhanna0000000000000001: { code: 'HanVid01', creator: HAN }, cmxhanna0000000000000002: { creator: IDA } },
           },
         };
-  trybe.creators = async () => ({ ok: true, body: [{ ...ANA }, { ...BEN, handles: ['@ben.lifts'] }, CAT] });
+  listed.push({ ...ANA }, { ...BEN, instagram: 'ben.lifts' }, CAT, KIM, LEO, MAX1, MAX2);
+  trybe.creators = async () => ({ ok: true, body: [...listed] });
   trybe.submissions = async () => ({ ok: true, body: { items: [], partial: false } });
   trybe.performance = async (_id, start, end) => ({ ok: true, body: { figures: { startDate: start, endDate: end, earningsCents: 0, trybeConversions: 0, trybeGmvCents: 0, newSubmissions: 0 } } });
 });
@@ -59,7 +62,8 @@ it('links a creator whose name matches, while pending; numbers only once approve
   const linked = await api.call<MyCreatorApplication>(ana, 'POST', '/creators/me/trybe', { link: 'https://lifeportal.one/join?trybe=AnaVid01' });
   expect(linked.status).toBe(200);
   expect(linked.body).toMatchObject({ status: 'pending', trybeLink: 'linked' });
-  expect(await row(owner, ana.id)).toMatchObject({ trybeCreatorId: ANA.id, trybeSelfLink: { creatorName: 'Ana Eats', code: 'AnaVid01', nameMatches: true } });
+  expect(await row(owner, ana.id)).toMatchObject({ trybeCreatorId: ANA.id, trybeSelfLink: { kind: 'code', creatorName: 'Ana Eats', code: 'AnaVid01' } });
+  expect((await row(owner, ana.id))?.trybeSelfLink).not.toHaveProperty('reason');
   // Pending: still no numbers.
   expect((await api.call(ana, 'GET', '/creators/me/stats')).status).toBe(404);
   expect((await api.call(ana, 'POST', '/creators/me/trybe', { link: 'BenVid01' })).body).toMatchObject({ code: 'ALREADY_LINKED' });
@@ -74,7 +78,7 @@ it('links a mismatch too, flags it for the developer, who can unlink; then the c
   // A handle from Trybe's creator list counts as a match; the name here does not.
   const linked = await api.call<MyCreatorApplication>(dan, 'POST', '/creators/me/trybe', { link: 'CatVid01' });
   expect(linked.body.trybeLink).toBe('linked');
-  expect((await row(owner, dan.id))?.trybeSelfLink).toMatchObject({ creatorName: 'Cat', nameMatches: false });
+  expect((await row(owner, dan.id))?.trybeSelfLink).toMatchObject({ kind: 'code', creatorName: 'Cat' });
 
   // The developer unlinks (pending: unlinking works at any status).
   expect((await api.call(owner, 'PUT', `/creators/admin/${dan.id}/trybe`, { trybeCreatorId: null })).status).toBe(200);
@@ -87,7 +91,7 @@ it('links a mismatch too, flags it for the developer, who can unlink; then the c
   // A handle Trybe's creator list carries matches.
   const ben = await applicant('ben', { name: 'Ben', handles: { instagram: 'Ben.Lifts' } });
   await api.call(ben, 'POST', '/creators/me/trybe', { link: 'BenVid01' });
-  expect((await row(owner, ben.id))?.trybeSelfLink?.nameMatches).toBe(true);
+  expect((await row(owner, ben.id))?.trybeSelfLink).toMatchObject({ kind: 'code', reason: 'instagram' });
 
   // The developer's own link replaces a self-made one.
   expect((await api.call(owner, 'POST', `/creators/admin/${ben.id}/approve`, {})).status).toBe(200);
@@ -129,25 +133,46 @@ it(`allows ${CREATOR_SELF_LINK_PER_DAY} tries a day`, async () => {
   expect(limited.body).toMatchObject({ code: 'TOO_MANY_TRIES' });
 });
 
-it('links by the submission link Trybe’s Share or Copy button gives (LP-345)', async () => {
-  const owner = await setup();
-  const hanna = await applicant('hanna', { name: 'Hanna', handles: { instagram: 'hanna.moves' } });
-  const unknown = await api.call(hanna, 'POST', '/creators/me/trybe', { link: 'https://jointrybe.com/s/cmxunknown00000000000000' });
-  expect(unknown.status).toBe(404);
-  expect(unknown.body).toMatchObject({ code: 'UNKNOWN_CODE', message: 'Trybe hasn’t approved this video yet. Try again once it has.' });
-  const linked = await api.call<MyCreatorApplication>(hanna, 'POST', '/creators/me/trybe', { link: 'https://www.jointrybe.com/s/cmxhanna0000000000000001' });
-  expect(linked.status).toBe(200);
-  expect(linked.body.trybeLink).toBe('linked');
-  expect(await row(owner, hanna.id)).toMatchObject({ trybeCreatorId: HAN.id, trybeSelfLink: { creatorName: 'Hanna Moves', code: 'HanVid01', submissionId: 'cmxhanna0000000000000001', nameMatches: true } });
-
-  // A submission with no code yet still names its creator.
-  const ida = await applicant('ida', { name: 'Ida', handles: { tiktok: 'ida_lifts' } });
-  expect((await api.call<MyCreatorApplication>(ida, 'POST', '/creators/me/trybe', { link: 'jointrybe.com/s/cmxhanna0000000000000002' })).body.trybeLink).toBe('linked');
-  const idaRow = await row(owner, ida.id);
-  expect(idaRow).toMatchObject({ trybeCreatorId: IDA.id, trybeSelfLink: { submissionId: 'cmxhanna0000000000000002', nameMatches: false } });
-  expect(idaRow?.trybeSelfLink).not.toHaveProperty('code');
-  // The same Trybe creator by another of its links: refused for someone else.
-  const jo = await applicant('jo', { name: 'Jo', handles: { tiktok: 'jo' } });
-  expect((await api.call(jo, 'POST', '/creators/me/trybe', { link: 'https://jointrybe.com/s/cmxhanna0000000000000001' })).body).toMatchObject({ code: 'TRYBE_TAKEN' });
+it('refuses Trybe’s share page, which cannot be resolved, without counting a try (LP-349)', async () => {
+  await setup();
+  const hal = await applicant('hal', { name: 'Hal', handles: { tiktok: 'hal' } });
+  const page = await api.call<{ code: string; message: string }>(hal, 'POST', '/creators/me/trybe', { link: 'https://jointrybe.com/s/cmxj7q18000040wi0jlu4d9rm' });
+  expect(page.status).toBe(400);
+  expect(page.body).toMatchObject({ code: 'TRYBE_PAGE_LINK', message: 'That’s Trybe’s page for your video; we can’t read it. We’ll link you automatically, or contact creators@lifeportal.one.' });
+  expect((await api.db.collection('creator_applications').findOne({ userId: hal.id }))?.['linkTries']).toBeUndefined();
 });
 
+it('links automatically on exactly one name or handle match, never a taken or unlinked creator, and once on approval (LP-349)', async () => {
+  const owner = await setup();
+  const kim = await applicant('kim', { name: 'Kim Moves', handles: { tiktok: 'kim' } });
+  expect((await api.call<MyCreatorApplication>(kim, 'GET', '/creators/me')).body.trybeLink).toBe('linked');
+  expect(await row(owner, kim.id)).toMatchObject({ trybeCreatorId: KIM.id, trybeSelfLink: { kind: 'auto', creatorName: 'Kim Moves', reason: 'name' } });
+
+  // A handle: Trybe's TikTok equals the applicant's.
+  const leo = await applicant('leo', { name: 'Leo', handles: { tiktok: '@Leo.Lifts' } });
+  expect((await api.call<MyCreatorApplication>(leo, 'GET', '/creators/me')).body.trybeLink).toBe('linked');
+  expect((await row(owner, leo.id))?.trybeSelfLink).toMatchObject({ kind: 'auto', reason: 'tiktok' });
+
+  // Two matches: nothing. A taken creator: nothing.
+  const max = await applicant('max', { name: 'Max Power', handles: { tiktok: 'max' } });
+  expect((await api.call<MyCreatorApplication>(max, 'GET', '/creators/me')).body.trybeLink).toBe('none');
+  const kim2 = await applicant('kim2', { name: 'Kim  Moves!', handles: { tiktok: 'kim2' } });
+  expect((await api.call<MyCreatorApplication>(kim2, 'GET', '/creators/me')).body.trybeLink).toBe('none');
+
+  // Unlinked by the developer: not linked to that creator again.
+  expect((await api.call(owner, 'PUT', `/creators/admin/${kim.id}/trybe`, { trybeCreatorId: null })).status).toBe(200);
+  expect((await api.call<MyCreatorApplication>(kim, 'GET', '/creators/me')).body.trybeLink).toBe('none');
+  expect((await api.call(owner, 'POST', `/creators/admin/${kim.id}/approve`, {})).status).toBe(200);
+  expect((await row(owner, kim.id))?.trybeCreatorId).toBeUndefined();
+  // The developer can still link it by hand.
+  expect((await api.call(owner, 'PUT', `/creators/admin/${kim.id}/trybe`, { trybeCreatorId: KIM.id })).status).toBe(200);
+  expect((await row(owner, kim.id))?.trybeSelfLink).toBeUndefined();
+
+  // Once on approval: Oscar joins Trybe after applying.
+  const oscar = await applicant('oscar', { name: 'Oscar Rides', handles: { instagram: 'oscar' } });
+  expect((await api.call<MyCreatorApplication>(oscar, 'GET', '/creators/me')).body.trybeLink).toBe('none');
+  listed.push(OSCAR);
+  const approved = await api.call<MyCreatorApplication>(owner, 'POST', `/creators/admin/${oscar.id}/approve`, {});
+  expect(approved.body).toMatchObject({ status: 'approved', trybeLink: 'linked' });
+  expect((await row(owner, oscar.id))?.trybeCreatorId).toBe(OSCAR.id);
+});

@@ -51,6 +51,17 @@ export interface MyCreatorApplication {
   trybeLink?: CreatorTrybeLinkState;
 }
 
+/** LP-349: what matched a Trybe creator to an application. */
+export type CreatorLinkReason = 'name' | 'instagram' | 'tiktok';
+export interface CreatorSelfLink {
+  kind: 'auto' | 'code';
+  creatorName: string;
+  /** The code pasted (`code` only). */
+  code?: string;
+  reason?: CreatorLinkReason;
+  at: string;
+}
+
 export const CREATOR_TRYBE_LINK_STATES = ['none', 'linked'] as const;
 export type CreatorTrybeLinkState = (typeof CREATOR_TRYBE_LINK_STATES)[number];
 
@@ -62,7 +73,7 @@ export const CREATOR_SELF_LINK_MAX = 500;
 /** Link attempts a person may make per UTC day. */
 export const CREATOR_SELF_LINK_PER_DAY = 10;
 /** Error codes `POST /creators/me/trybe` answers with. */
-export const CREATOR_SELF_LINK_CODES = ['UNREADABLE_LINK', 'UNKNOWN_CODE', 'TRYBE_UNAVAILABLE', 'TRYBE_TAKEN', 'ALREADY_LINKED', 'WRONG_STATUS', 'TOO_MANY_TRIES'] as const;
+export const CREATOR_SELF_LINK_CODES = ['UNREADABLE_LINK', 'TRYBE_PAGE_LINK', 'UNKNOWN_CODE', 'TRYBE_UNAVAILABLE', 'TRYBE_TAKEN', 'ALREADY_LINKED', 'WRONG_STATUS', 'TOO_MANY_TRIES'] as const;
 /** Where the creator program is reached by email. */
 export const CREATOR_CONTACT = 'creators@lifeportal.one';
 
@@ -84,11 +95,11 @@ export interface CreatorReview {
   plus?: { active: boolean; since?: string; until?: string };
   trybeCreatorId?: string;
   /**
-   * LP-344: present when the creator linked themselves by pasting a link: Trybe's name for the
-   * creator, the code (or, LP-345, the submission id of a `jointrybe.com/s/` link), when, and
-   * whether that name or a handle matched their application (a hint).
+   * Present when the link was not made by the developer: `auto` (LP-349, an exact match of name or
+   * handle, `reason` says which) or `code` (LP-344, the creator pasted a link code; `reason` when
+   * Trybe's name or a handle also matches, absent when it differs). Trybe's name, and when.
    */
-  trybeSelfLink?: { creatorName: string; code?: string; submissionId?: string; at: string; nameMatches: boolean };
+  trybeSelfLink?: CreatorSelfLink;
 }
 
 export interface CreatorApproveInput {

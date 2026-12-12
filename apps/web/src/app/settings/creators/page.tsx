@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import {
   CREATOR_REASON_MAX,
   TRYBE_UNAVAILABLE_TEXT,
+  type CreatorLinkReason,
   type CreatorPerformance,
   type CreatorReview,
   type CreatorStatus,
@@ -42,6 +43,9 @@ const FILTERS = [
 
 const longDate = (day: string) => new Date(`${day.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const dollars = (cents: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(cents / 100);
+
+/** LP-349: what matched an automatic (or pasted-code) link. */
+const REASON_TEXT: Record<CreatorLinkReason, string> = { name: 'name matches', instagram: 'Instagram matches', tiktok: 'TikTok matches' };
 
 type Dialog = { kind: 'approve' | 'decline' | 'revoke' | 'link'; review: CreatorReview };
 
@@ -190,9 +194,10 @@ function TrybeSection({ review, onLink, onUnlinked }: { review: CreatorReview; o
       </div>
       {self && (
         <p className="text-xs text-ink-muted">
-          Linked by the creator on {longDate(self.at)}: Trybe creator <span className="font-medium text-ink">{self.creatorName}</span> ({self.code ? `code ${self.code}` : `Trybe submission ${self.submissionId ?? ''}`}) ·{' '}
-          <span className={`rounded-full px-1.5 py-0.5 font-semibold ${self.nameMatches ? 'bg-success-solid/15 text-success' : 'bg-warning-solid/15 text-warning'}`}>
-            {self.nameMatches ? 'name matches' : 'name differs from the application'}
+          {self.kind === 'auto' ? 'Linked automatically' : `Linked by the creator with code ${self.code ?? ''}`} on {longDate(self.at)}: Trybe creator{' '}
+          <span className="font-medium text-ink">{self.creatorName}</span> ·{' '}
+          <span className={`rounded-full px-1.5 py-0.5 font-semibold ${self.reason ? 'bg-success-solid/15 text-success' : 'bg-warning-solid/15 text-warning'}`}>
+            {self.reason ? REASON_TEXT[self.reason] : 'name differs from the application'}
           </span>
         </p>
       )}

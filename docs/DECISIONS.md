@@ -4610,3 +4610,24 @@ link of one of their approved videos (or its code) on /creators or Menu → Crea
 - **Handles from Trybe are read only when present** (`trybeCreatorHandles()`): Trybe documents a
   creator's `id` and `name` only, so the name is what normally matches.
 
+## 2026-12-12: Creators are linked to Trybe automatically, by an exact and unique match (LP-349)
+
+LP-344/345 asked the creator to paste a link, but a creator never sees their videos' `trybe_id` in
+Trybe's app, and the `jointrybe.com/s/<id>` page Trybe's Share or Copy button gives carries an
+internal id the Brand API never returns. So the normal path is automatic, and pasting a code is a
+fallback.
+
+- **Exact, never fuzzy.** Trybe's name against the application's Trybe name or name; Trybe's
+  Instagram or TikTok against the applicant's handles; after lower-casing and dropping everything
+  but letters and digits, at least 3 characters.
+- **Unique or nothing.** Two matches (two "Max Power"s) or a match already linked to another
+  account link nothing: the developer links by hand. A taken match still counts as a match, so a
+  taken twin never makes the other one look unique.
+- **An unlink sticks.** The developer's unlink is remembered on the application (`trybeUnlinked`),
+  or the next page load would link the same creator again.
+- **No confirmation**, as in LP-344: the money always goes to the real Trybe creator through
+  Trybe, so a wrong link exposes only that creator's counts and bonus amounts to the applicant, and
+  the developer sees every automatic link with what matched and can undo it.
+- **Cheap.** Only while unlinked, through the Brand client's five-minute cache of `/creators`; a
+  failure leaves the person unlinked and is never shown to them.
+

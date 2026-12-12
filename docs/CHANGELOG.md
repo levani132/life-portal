@@ -2,6 +2,19 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Creators are linked to Trybe automatically
+
+- An applicant (waiting or approved) is linked to their Trybe creator on their own when exactly
+  one creator in our Trybe program has the name they applied with (or their Trybe name), or one of
+  their Instagram or TikTok handles; checked when they open /creators or Menu → Creator, and when
+  they are approved (LP-349).
+- The checklist's fourth step is now "We link you automatically", saying how to be matched. Pasting
+  is a small "Have a code?" fallback for a lifeportal.one/join?trybe=… link or the 8-character
+  code; Trybe's own video page (jointrybe.com/s/…) cannot be read, and the reply says so.
+- Developer: Menu → Creators shows "Linked automatically" with what matched (name, Instagram,
+  TikTok), and Unlink; an unlinked creator is not matched again.
+- The privacy policy says how the match is made and what is kept (in force from 2027-01-07).
+
 ## 2026-12-11: Creators get their link to share from us, and link with Trybe's share link
 
 - Menu → Creator shows, for each of the creator's own videos, its link to share

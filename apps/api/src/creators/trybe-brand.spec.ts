@@ -127,7 +127,7 @@ describe('Trybe Brand API client (LP-279)', () => {
                 submission('First001', 'creator_a', 'Ana'),
                 submission('Other002', 'creator_b', 'Ben'),
                 { trybe_id: 'NoCreator' },
-                // LP-345: approved but no code yet: known by its id only.
+                // LP-345: no code: listed as waiting for one, never as a code.
                 { object: 'submission', id: 'cmxj7q18000040wi0jlu4d9rm', status: 'pending', creator: { id: 'creator_b', name: 'Ben' }, title: 'Leg day' },
               ],
               has_more: true,
@@ -138,16 +138,7 @@ describe('Trybe Brand API client (LP-279)', () => {
       const ben = { id: 'creator_b', name: 'Ben' };
       expect(await trybe.codeCreators()).toEqual({
         ok: true,
-        body: {
-          codes: { First001: ana, Other002: ben, Third003: ana },
-          partial: false,
-          submissions: {
-            sub_First001: { code: 'First001', creator: ana },
-            sub_Other002: { code: 'Other002', creator: ben },
-            sub_Third003: { code: 'Third003', creator: ana },
-            cmxj7q18000040wi0jlu4d9rm: { creator: ben },
-          },
-        },
+        body: { codes: { First001: ana, Other002: ben, Third003: ana }, partial: false },
       });
       const listed = await trybe.submissions();
       expect(!listed.ok || listed.body.uncoded).toEqual([{ id: 'cmxj7q18000040wi0jlu4d9rm', creator: ben, title: 'Leg day' }]);
@@ -161,7 +152,7 @@ describe('Trybe Brand API client (LP-279)', () => {
       const { trybe } = client((url) => (url.includes('after=') ? json(503, {}) : json(200, { data: [submission('First001', 'creator_a', 'Ana')], has_more: true, next_cursor: 'p2' })));
       expect(await trybe.codeCreators()).toEqual({
         ok: true,
-        body: { codes: { First001: { id: 'creator_a', name: 'Ana' } }, partial: true, submissions: { sub_First001: { code: 'First001', creator: { id: 'creator_a', name: 'Ana' } } } },
+        body: { codes: { First001: { id: 'creator_a', name: 'Ana' } }, partial: true },
       });
     });
 

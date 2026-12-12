@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { TrybeCreatorOption, TrybeFigures, TrybeUnavailable } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
-import { trybeCreatorHandles } from './creator-link-rules';
 
 /**
  * LP-279 (spec 063): Trybe's read-only Brand API, for the creators' commission figures in
@@ -79,21 +78,23 @@ export function trybeFigures(row: unknown): TrybeFigures | undefined {
 }
 
 /** A `creator` object (or a performance row's `creator`) as an option to link. */
-export function trybeCreatorOption(value: unknown): (TrybeCreatorOption & { joinedAt?: string; handles?: string[] }) | undefined {
+export function trybeCreatorOption(value: unknown): (TrybeCreatorOption & { joinedAt?: string; instagram?: string; tiktok?: string }) | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const creator = value as Record<string, unknown>;
   const id = text(creator['id']);
   if (!id) return undefined;
   const avatarUrl = text(creator['avatar_url']);
   const joinedAt = text(creator['joined_at']);
-  // LP-344: handles, only when Trybe sends them, for matching a creator who links themselves; never returned.
-  const handles = trybeCreatorHandles(creator);
+  // LP-349: Trybe's `instagram` and `tiktok` usernames (often null), for matching an applicant; never returned.
+  const instagram = text(creator['instagram']);
+  const tiktok = text(creator['tiktok']);
   return {
     id,
     name: text(creator['name']) ?? id,
     ...(avatarUrl && /^https:\/\//.test(avatarUrl) ? { avatarUrl } : {}),
     ...(joinedAt ? { joinedAt } : {}),
-    ...(handles.length ? { handles } : {}),
+    ...(instagram && instagram.length <= 100 ? { instagram } : {}),
+    ...(tiktok && tiktok.length <= 100 ? { tiktok } : {}),
   };
 }
 
@@ -101,8 +102,6 @@ export function trybeCreatorOption(value: unknown): (TrybeCreatorOption & { join
 export interface TrybeCodeCreator {
   id: string;
   name: string;
-  /** LP-344: handles, when the submission's creator object carries any. */
-  handles?: string[];
 }
 
 /**
@@ -116,7 +115,7 @@ export function trybeSubmission(value: unknown): { code: string; creator: TrybeC
   const code = text(item['trybe_id']);
   const creator = trybeCreatorOption(item['creator']);
   if (!code || !creator) return undefined;
-  return { code, creator: { id: creator.id, name: creator.name, ...(creator.handles ? { handles: creator.handles } : {}) } };
+  return { code, creator: { id: creator.id, name: creator.name } };
 }
 
 /**
@@ -182,9 +181,9 @@ export function trybeSubmissionInfo(value: unknown): TrybeSubmissionInfo | undef
 }
 
 /**
- * LP-345: a submission Trybe has not given a link code yet (no `trybe_id`), by its own id: its
- * creator is known, so a creator pasting its share link (`jointrybe.com/s/<id>`) can still link,
- * and their page says the video has no code yet.
+ * LP-345: a submission without a link code (no `trybe_id`), by its own id: the creator's page says
+ * the video has no code yet. Trybe gives every submission one (the last 8 hex characters of its
+ * `submission_<uuid>` id, LP-349), so this is a guard more than a case.
  */
 export interface TrybeUncodedSubmission {
   id: string;
@@ -205,18 +204,12 @@ export function trybeUncodedSubmission(value: unknown): TrybeUncodedSubmission |
   const info = trybeSubmissionInfo({ ...item, trybe_id: 'placeholder' });
   return {
     id,
-    creator: { id: creator.id, name: creator.name, ...(creator.handles ? { handles: creator.handles } : {}) },
+    creator: { id: creator.id, name: creator.name },
     ...(info?.videoUrl ? { videoUrl: info.videoUrl } : {}),
     ...(info?.title ? { title: info.title } : {}),
     ...(info?.platform ? { platform: info.platform } : {}),
     ...(info?.submittedAt ? { submittedAt: info.submittedAt } : {}),
   };
-}
-
-/** LP-345: a submission by its own id, as self-linking needs it: its code when it has one, and its creator. */
-export interface TrybeSubmissionRef {
-  code?: string;
-  creator: TrybeCodeCreator;
 }
 
 /**
@@ -342,19 +335,13 @@ export class TrybeBrandClient {
    * There is no lookup from a code alone. A page that fails after the first leaves the map
    * `partial`: codes it would have held show as unknown, and nothing is paid for them.
    */
-  async codeCreators(): Promise<TrybeAnswer<{ codes: Record<string, TrybeCodeCreator>; partial: boolean; submissions?: Record<string, TrybeSubmissionRef> }>> {
+  async codeCreators(): Promise<TrybeAnswer<{ codes: Record<string, TrybeCodeCreator>; partial: boolean }>> {
     const answer = await this.submissions();
     if (trybeFailed(answer)) return answer;
-    const { items, partial, uncoded } = (answer as { body: { items: TrybeSubmissionInfo[]; partial: boolean; uncoded?: TrybeUncodedSubmission[] } }).body;
+    const { items, partial } = (answer as { body: { items: TrybeSubmissionInfo[]; partial: boolean } }).body;
     const codes: Record<string, TrybeCodeCreator> = {};
-    // LP-345: also by the submission's own id (the `jointrybe.com/s/<id>` share link), coded or not.
-    const submissions: Record<string, TrybeSubmissionRef> = {};
-    for (const item of items) {
-      codes[item.code] = item.creator;
-      if (item.id) submissions[item.id] = { code: item.code, creator: item.creator };
-    }
-    for (const item of uncoded ?? []) submissions[item.id] = { creator: item.creator };
-    return { ok: true, body: { codes, partial, submissions } };
+    for (const item of items) codes[item.code] = item.creator;
+    return { ok: true, body: { codes, partial } };
   }
 
   /** One creator's row for a range: the row, or `not_found` when Trybe does not list them. */

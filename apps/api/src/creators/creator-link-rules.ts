@@ -1,50 +1,90 @@
-import { CREATOR_SELF_LINK_MAX, type CreatorHandles } from '@life-portal/shared-types';
+import { CREATOR_SELF_LINK_MAX, type CreatorHandles, type CreatorLinkReason } from '@life-portal/shared-types';
 import { cleanTrybeCode } from '../billing/trybe-rules';
 
 /**
- * LP-344: the rules for a creator linking their own application to their Trybe creator, pure so
- * they are tested on their own. A creator link's code is public (anyone who saw the video has it),
- * so a code proves nothing about who pastes it: only an exact match of names links without the
- * developer.
+ * LP-344 / LP-349: the rules for linking a creator's application to their Trybe creator, pure so
+ * they are tested on their own. Trybe's creator object has `id`, `name` and `instagram` and
+ * `tiktok` usernames (often null); a creator never sees their videos' codes in Trybe, and Trybe's
+ * `jointrybe.com/s/…` share link carries an id the Brand API never returns. So the normal way is
+ * automatic: an exact match of names or handles (`autoMatch`).
  */
 
 /** A name or handle for comparing: lower case, without `@`, spaces, punctuation or symbols. */
-export function normaliseCreatorName(value: string | undefined): string {
+export function normaliseCreatorName(value: string | null | undefined): string {
   return (value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 /** Shorter than this after normalising, a name never matches (too easy to share by chance). */
 export const MATCH_MIN_LENGTH = 3;
 
-/**
- * Whether Trybe's creator is the applicant: the creator's name or one of their handles equals the
- * applicant's Trybe name or one of their handles, after `normaliseCreatorName`. Exact equality,
- * never fuzzy; the applicant's own name is not compared (names are shared by many people).
- */
-export function trybeCreatorMatches(applicant: { trybeName?: string; handles?: CreatorHandles }, creator: { name: string; handles?: string[] }): boolean {
-  const theirs = new Set(
-    [applicant.trybeName, applicant.handles?.instagram, applicant.handles?.tiktok, applicant.handles?.youtube]
-      .map(normaliseCreatorName)
-      .filter((value) => value.length >= MATCH_MIN_LENGTH),
-  );
-  return [creator.name, ...(creator.handles ?? [])].map(normaliseCreatorName).some((value) => value.length >= MATCH_MIN_LENGTH && theirs.has(value));
+const usable = (value: string | null | undefined) => {
+  const clean = normaliseCreatorName(value);
+  return clean.length >= MATCH_MIN_LENGTH ? clean : undefined;
+};
+
+export interface LinkApplicant {
+  name?: string;
+  trybeName?: string;
+  handles?: CreatorHandles;
+}
+export interface LinkCandidate {
+  id: string;
+  name: string;
+  instagram?: string;
+  tiktok?: string;
 }
 
-/** LP-345: what a Trybe submission id may look like (Trybe's are 25-character cuids). */
-export const TRYBE_SUBMISSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+/**
+ * Why a Trybe creator is this applicant, or undefined: Trybe's name equals the application's
+ * Trybe name or name (`name`), or Trybe's Instagram (`instagram`) or TikTok (`tiktok`) username
+ * equals one of the applicant's handles. Exact equality after `normaliseCreatorName`, never fuzzy.
+ */
+export function matchReason(applicant: LinkApplicant, creator: LinkCandidate): CreatorLinkReason | undefined {
+  const names = new Set([applicant.trybeName, applicant.name].map(usable).filter((value): value is string => !!value));
+  const handles = new Set(
+    [applicant.handles?.instagram, applicant.handles?.tiktok, applicant.handles?.youtube].map(usable).filter((value): value is string => !!value),
+  );
+  const name = usable(creator.name);
+  if (name && names.has(name)) return 'name';
+  const instagram = usable(creator.instagram);
+  if (instagram && handles.has(instagram)) return 'instagram';
+  const tiktok = usable(creator.tiktok);
+  if (tiktok && handles.has(tiktok)) return 'tiktok';
+  return undefined;
+}
 
 /**
- * What the creator pasted, as something to look up: a link code itself (`AbCd1234`), a `trybe=`
- * parameter anywhere in it (`https://lifeportal.one/join?trybe=AbCd1234`, or any address that
- * carries it), or (LP-345) the submission id of Trybe's share link
- * (`https://jointrybe.com/s/<id>`, with or without `www.` or the scheme). `unreadable`: any other
- * link (the server never opens one), or nothing that looks like a code.
+ * LP-349: the Trybe creator to link automatically, or undefined. Only when **exactly one** of the
+ * program's creators matches (`matchReason`), not counting the ones this application was unlinked
+ * from (`skip`, so an unlink is not undone), and that one is not linked to another account
+ * (`taken`). Several matches, a taken match or none: the developer links by hand.
  */
-export function trybeCodeFromPaste(value: unknown): { code: string } | { submissionId: string } | { unreadable: true } {
+export function autoMatch(
+  applicant: LinkApplicant,
+  creators: LinkCandidate[],
+  options: { taken: ReadonlySet<string>; skip: ReadonlySet<string> },
+): { creator: LinkCandidate; reason: CreatorLinkReason } | undefined {
+  const matches = creators.flatMap((creator) => {
+    if (options.skip.has(creator.id)) return [];
+    const reason = matchReason(applicant, creator);
+    return reason ? [{ creator, reason }] : [];
+  });
+  const ids = new Set(matches.map((match) => match.creator.id));
+  if (ids.size !== 1) return undefined;
+  const [match] = matches;
+  return options.taken.has(match.creator.id) ? undefined : match;
+}
+
+/**
+ * What the creator pasted (the fallback behind "Have a code?"): a link code itself
+ * (`AbCd1234`), or a `trybe=` parameter anywhere in it (`https://lifeportal.one/join?trybe=…`).
+ * `trybePage`: Trybe's share page (`jointrybe.com/s/…`), which carries no code and an id the
+ * Brand API never returns (LP-349). `unreadable`: anything else. The server never opens a link.
+ */
+export function trybeCodeFromPaste(value: unknown): { code: string } | { trybePage: true } | { unreadable: true } {
   if (typeof value !== 'string') return { unreadable: true };
   const text = value.trim().slice(0, CREATOR_SELF_LINK_MAX);
-  const shared = /(?:^|[\s/(<"'])(?:https?:\/\/)?(?:www\.)?jointrybe\.com\/s\/([^/?#\s]+)/i.exec(text)?.[1];
-  if (shared) return TRYBE_SUBMISSION_ID_PATTERN.test(shared) ? { submissionId: shared } : { unreadable: true };
+  if (/(?:^|[\s/(<"'])(?:https?:\/\/)?(?:www\.)?jointrybe\.com\/s\//i.test(text)) return { trybePage: true };
   const bare = cleanTrybeCode(text);
   if (bare) return { code: bare };
   const param = /[?&#]trybe=([^&#\s]+)/i.exec(text)?.[1];
@@ -59,32 +99,4 @@ export function trybeCodeFromPaste(value: unknown): { code: string } | { submiss
     if (code) return { code };
   }
   return { unreadable: true };
-}
-
-/** Handle-like fields a Trybe creator object may carry. Trybe documents `id` and `name` only. */
-export const TRYBE_HANDLE_FIELDS = ['handle', 'username', 'instagram', 'instagram_handle', 'tiktok', 'tiktok_handle', 'youtube', 'youtube_handle'];
-
-/**
- * The handles on a Trybe creator object, read only when present: the fields above, and
- * `socials`/`social_handles` as an object of strings or a list of `{ handle | username }`.
- */
-export function trybeCreatorHandles(value: unknown): string[] {
-  if (!value || typeof value !== 'object') return [];
-  const creator = value as Record<string, unknown>;
-  const out: string[] = [];
-  const add = (item: unknown) => {
-    if (typeof item === 'string' && item.trim() && item.length <= 200) out.push(item.trim());
-  };
-  for (const field of TRYBE_HANDLE_FIELDS) add(creator[field]);
-  for (const field of ['socials', 'social_handles']) {
-    const nested = creator[field];
-    if (Array.isArray(nested)) {
-      for (const item of nested.slice(0, 20)) {
-        if (!item || typeof item !== 'object') continue;
-        add((item as Record<string, unknown>)['handle']);
-        add((item as Record<string, unknown>)['username']);
-      }
-    } else if (nested && typeof nested === 'object') for (const item of Object.values(nested).slice(0, 20)) add(item);
-  }
-  return [...new Set(out)];
 }

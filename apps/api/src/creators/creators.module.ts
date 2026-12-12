@@ -17,6 +17,7 @@ import {
   type CreatorPerformance,
   type CreatorReview,
   type CreatorStatus,
+  type CreatorLinkReason,
   type CreatorTrybeLinkState,
   type MyCreatorApplication,
   type TrybeCreatorList,
@@ -33,8 +34,8 @@ import { SocialModule, SocialService } from '../social/social.module';
 import { BillingModule } from '../billing/billing';
 import { TrybeService } from '../billing/trybe';
 import { CreatorBonusesController, CreatorBonusesService, CreatorBonusRow, CreatorBonusSchema, CreatorSettingsRow, CreatorSettingsSchema } from './creator-bonuses';
-import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeCodeCreator, type TrybeSubmissionRef } from './trybe-brand';
-import { trybeCodeFromPaste, trybeCreatorMatches } from './creator-link-rules';
+import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeCodeCreator } from './trybe-brand';
+import { autoMatch, matchReason, trybeCodeFromPaste, type LinkCandidate } from './creator-link-rules';
 import { CreatorStatsController, CreatorStatsService, MyCreatorStatsController } from './creator-stats';
 import { UsageModule } from '../usage/usage.module';
 
@@ -68,14 +69,16 @@ export class CreatorApplicationRow {
   @Prop() reason?: string;
   /** The last day of creator Plus (YYYY-MM-DD), when the approval set one. */
   @Prop() plusUntil?: string;
-  /** Trybe's `creator_<uuid>`, linked by the developer, or by the creator on a match (LP-344). */
+  /** Trybe's `creator_<uuid>`: linked by the developer, automatically (LP-349) or by a pasted code (LP-344). */
   @Prop() trybeCreatorId?: string;
   /**
-   * LP-344: set when the creator linked themselves (`trybeCreatorId` above): Trybe's name for that
-   * creator, the code they pasted, when, and whether the name matched their application (a hint for
-   * the developer). Cleared when the developer links or unlinks.
+   * Set when the developer did not make the link: `auto` (LP-349, `reason` is what matched) or
+   * `code` (LP-344, a pasted link code; `reason` when Trybe's name or a handle also matches).
+   * Trybe's name for the creator and when. Cleared when the developer links or unlinks.
    */
-  @Prop({ type: Object }) trybeSelfLink?: { creatorName: string; code?: string; submissionId?: string; at: Date; nameMatches: boolean };
+  @Prop({ type: Object }) trybeSelfLink?: { kind: 'auto' | 'code'; creatorName: string; code?: string; reason?: CreatorLinkReason; at: Date };
+  /** LP-349: Trybe creators the developer unlinked from this application: never matched automatically again. */
+  @Prop({ type: [String], default: undefined }) trybeUnlinked?: string[];
   /** LP-344: link attempts on one UTC day (YYYY-MM-DD), at most `CREATOR_SELF_LINK_PER_DAY`. */
   @Prop({ type: Object }) linkTries?: { day: string; count: number };
 }
@@ -151,9 +154,11 @@ export class CreatorsService implements OnModuleInit {
     });
   }
 
-  async mine(userId: string): Promise<MyCreatorApplication> {
-    const row = await this.rows.findOne({ userId }).lean();
+  /** `auto`: an unlinked pending or approved applicant opening their page is linked if they match (LP-349). */
+  async mine(userId: string, options: { auto?: boolean } = {}): Promise<MyCreatorApplication> {
+    let row = await this.rows.findOne({ userId }).lean();
     if (!row) return { status: 'none' };
+    if (options.auto && (await this.autoLink(row))) row = (await this.rows.findOne({ userId }).lean()) ?? row;
     return {
       status: row.status,
       name: row.name,
@@ -169,51 +174,65 @@ export class CreatorsService implements OnModuleInit {
   }
 
   /**
-   * LP-344: the creator links their own application to their Trybe creator by pasting a link of
-   * one of their approved videos (or its code). The code names a Trybe creator through List
-   * submissions (`codeCreators()`); never by opening the pasted address. It links right away
+   * LP-349: links an unlinked pending or approved application to the one Trybe creator of the
+   * program whose name or Instagram/TikTok matches it exactly (`autoMatch`), unless that creator is
+   * linked to another account or was unlinked from this one. Reads Trybe's creator list through the
+   * client's cache, and only while unlinked, so opening a page costs a lookup at most. Never throws:
+   * a failure just leaves it unlinked. True when it linked.
+   */
+  async autoLink(row: CreatorApplicationRow, now = new Date()): Promise<boolean> {
+    if (row.trybeCreatorId || !SELF_LINK_STATUSES.includes(row.status)) return false;
+    try {
+      const listed = await this.trybe.creators();
+      if (trybeFailed(listed)) return false;
+      const creators = (listed as { body: LinkCandidate[] }).body;
+      const possible = creators.filter((creator) => matchReason(row, creator)).map((creator) => creator.id);
+      if (!possible.length) return false;
+      const taken = await this.rows.find({ userId: { $ne: row.userId }, trybeCreatorId: { $in: possible } }).select('trybeCreatorId').lean();
+      const match = autoMatch(row, creators, { taken: new Set(taken.flatMap((item) => (item.trybeCreatorId ? [item.trybeCreatorId] : []))), skip: new Set(row.trybeUnlinked ?? []) });
+      if (!match) return false;
+      const done = await this.rows.updateOne(
+        { userId: row.userId, status: { $in: SELF_LINK_STATUSES }, trybeCreatorId: { $exists: false }, trybeUnlinked: { $ne: match.creator.id } },
+        { $set: { trybeCreatorId: match.creator.id, trybeSelfLink: { kind: 'auto', creatorName: match.creator.name.slice(0, 200), reason: match.reason, at: now } } },
+      );
+      return done.modifiedCount > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * LP-344, the fallback behind "Have a code?" since LP-349: the creator pastes a
+   * `lifeportal.one/join?trybe=CODE` link or the code. The code names a Trybe creator through List
+   * submissions (`codeCreators()`); a pasted address is never opened, and Trybe's
+   * `jointrybe.com/s/…` page is refused (its id is not in the Brand API). It links right away
    * (owner, 2026-12-11): the money always goes to the real Trybe creator, so a wrong link shows
-   * only counts and amounts, and the developer sees every self-made link, with whether the name
-   * matched (`trybeCreatorMatches`, a hint only), and can unlink it. Allowed while pending: the
-   * numbers stay approved-only (`GET /creators/me/stats`). One Trybe creator is never linked to two
-   * applications this way.
+   * only counts and amounts, and the developer sees every link not their own, with whether the name
+   * or a handle matched, and can unlink it. One Trybe creator is never linked to two applications.
    */
   async selfLink(userId: string, link: string, now = new Date()): Promise<MyCreatorApplication> {
     const row = await this.rows.findOne({ userId }).lean();
     if (!row || !SELF_LINK_STATUSES.includes(row.status)) throw new ConflictException({ code: 'WRONG_STATUS', message: 'Only a creator who has applied, or been approved, links to Trybe.' });
     if (row.trybeCreatorId) throw new ConflictException({ code: 'ALREADY_LINKED', message: 'Your account is already linked to Trybe.' });
     const pasted = trybeCodeFromPaste(link);
+    if ('trybePage' in pasted) {
+      throw new BadRequestException({ code: 'TRYBE_PAGE_LINK', message: `That’s Trybe’s page for your video; we can’t read it. We’ll link you automatically, or contact ${CREATOR_CONTACT}.` });
+    }
     if ('unreadable' in pasted) {
-      throw new BadRequestException({
-        code: 'UNREADABLE_LINK',
-        message: 'We can’t read that link. Paste the link of your video in Trybe (its Share or Copy button), or a lifeportal.one link with “trybe=” in it.',
-      });
+      throw new BadRequestException({ code: 'UNREADABLE_LINK', message: 'We can’t read that. Paste a lifeportal.one link with “trybe=” in it, or the 8-character code after it.' });
     }
     await this.countTry(userId, now);
     const answer = await this.trybe.codeCreators();
     if (trybeFailed(answer)) throw new ServiceUnavailableException({ code: 'TRYBE_UNAVAILABLE', message: 'Couldn’t reach Trybe, try again later.' });
-    const known = (answer as { body: { codes: Record<string, TrybeCodeCreator>; submissions?: Record<string, TrybeSubmissionRef> } }).body;
-    // LP-345: a share link names the submission by its own id; a bare token may be either.
-    const found: { code?: string; submissionId?: string; creator: TrybeCodeCreator } | undefined =
-      'submissionId' in pasted
-        ? known.submissions?.[pasted.submissionId] && { ...known.submissions[pasted.submissionId], submissionId: pasted.submissionId }
-        : known.codes[pasted.code]
-          ? { code: pasted.code, creator: known.codes[pasted.code] }
-          : known.submissions?.[pasted.code] && { ...known.submissions[pasted.code], submissionId: pasted.code };
-    const creator = found?.creator;
-    if (!found || !creator) throw new NotFoundException({ code: 'UNKNOWN_CODE', message: 'Trybe hasn’t approved this video yet. Try again once it has.' });
+    const creator = (answer as { body: { codes: Record<string, TrybeCodeCreator> } }).body.codes[pasted.code];
+    if (!creator) throw new NotFoundException({ code: 'UNKNOWN_CODE', message: 'Trybe hasn’t approved this video yet. Try again once it has.' });
     await this.refuseTaken(userId, creator.id);
     const listed = await this.trybe.creators();
-    const handles = [...(creator.handles ?? []), ...((!trybeFailed(listed) && (listed as { body: { id: string; handles?: string[] }[] }).body.find((item) => item.id === creator.id)?.handles) || [])];
-    const nameMatches = trybeCreatorMatches(row, { name: creator.name, handles });
+    const profile = (!trybeFailed(listed) && (listed as { body: LinkCandidate[] }).body.find((item) => item.id === creator.id)) || { id: creator.id, name: creator.name };
+    const reason = matchReason(row, { ...profile, name: creator.name });
     const done = await this.rows.updateOne(
       { userId, status: { $in: SELF_LINK_STATUSES }, trybeCreatorId: { $exists: false } },
-      {
-        $set: {
-          trybeCreatorId: creator.id,
-          trybeSelfLink: { creatorName: creator.name.slice(0, 200), ...(found.code ? { code: found.code } : {}), ...(found.submissionId ? { submissionId: found.submissionId } : {}), at: now, nameMatches },
-        },
-      },
+      { $set: { trybeCreatorId: creator.id, trybeSelfLink: { kind: 'code', creatorName: creator.name.slice(0, 200), code: pasted.code, ...(reason ? { reason } : {}), at: now } } },
     );
     if (!done.matchedCount) throw new ConflictException({ code: 'ALREADY_LINKED', message: 'Your account is already linked to Trybe.' });
     return this.mine(userId);
@@ -294,11 +313,11 @@ export class CreatorsService implements OnModuleInit {
         ...(row.trybeCreatorId && row.trybeSelfLink
           ? {
               trybeSelfLink: {
+                kind: row.trybeSelfLink.kind ?? 'code',
                 creatorName: row.trybeSelfLink.creatorName,
                 ...(row.trybeSelfLink.code ? { code: row.trybeSelfLink.code } : {}),
-                ...(row.trybeSelfLink.submissionId ? { submissionId: row.trybeSelfLink.submissionId } : {}),
+                ...(row.trybeSelfLink.reason ? { reason: row.trybeSelfLink.reason } : {}),
                 at: new Date(row.trybeSelfLink.at).toISOString(),
-                nameMatches: row.trybeSelfLink.nameMatches,
               },
             }
           : {}),
@@ -324,7 +343,8 @@ export class CreatorsService implements OnModuleInit {
     await this.decide(developerId, userId, 'pending', { status: 'approved', approvedAt: new Date(), ...(input.plusUntil ? { plusUntil: input.plusUntil } : {}) }, ['reason', ...(input.plusUntil ? [] : ['plusUntil'])]);
     await this.ai.setCreatorPlus(userId, input.plusUntil ? { until: input.plusUntil } : {});
     void this.notifications.remind({ type: 'creatorProgram', recipientId: userId, targetId: 'approved' });
-    return this.mine(userId);
+    // LP-349: once on approval, the automatic link.
+    return this.mine(userId, { auto: true });
   }
 
   /** Pending → declined, with an optional short reason shown to the applicant. */
@@ -352,7 +372,13 @@ export class CreatorsService implements OnModuleInit {
     // LP-344: unlinking works at any status (a pending creator may have linked themselves); linking
     // is for an approved or revoked creator. Either way the developer's choice replaces a self-made link.
     if (trybeCreatorId && row.status !== 'approved' && row.status !== 'revoked') throw new ConflictException({ code: 'WRONG_STATUS', message: 'Only an approved creator is linked to Trybe.' });
-    await this.rows.updateOne({ userId }, trybeCreatorId ? { $set: { trybeCreatorId }, $unset: { trybeSelfLink: '' } } : { $unset: { trybeCreatorId: '', trybeSelfLink: '' } });
+    // LP-349: an unlinked creator is remembered, so the automatic match never links it again.
+    await this.rows.updateOne(
+      { userId },
+      trybeCreatorId
+        ? { $set: { trybeCreatorId }, $unset: { trybeSelfLink: '' } }
+        : { $unset: { trybeCreatorId: '', trybeSelfLink: '' }, ...(row.trybeCreatorId ? { $addToSet: { trybeUnlinked: row.trybeCreatorId } } : {}) },
+    );
     return trybeCreatorId ? { trybeCreatorId } : {};
   }
 
@@ -401,7 +427,7 @@ export class CreatorsController {
     await this.trybeOrders.recordClick(userId, dto.code, dto.clickedAt);
   }
   @Get('me') mine(@CurrentUser('userId') userId: string) {
-    return this.creators.mine(userId);
+    return this.creators.mine(userId, { auto: true });
   }
   @Post('me') @HttpCode(200) apply(@CurrentUser('userId') userId: string, @Body() dto: ApplyDto) {
     return this.creators.apply(userId, dto);

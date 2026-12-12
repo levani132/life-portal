@@ -57,8 +57,8 @@ const STEPS: { title: string; text: ReactNode }[] = [
       </>
     ),
   },
-  { title: 'Submit a video in Trybe', text: 'It doesn’t have to be posted publicly. Once Trybe approves it, you get your link.' },
-  { title: 'Paste your link here, then share it', text: 'Pasting it links your account, so your results show here. Each sign-up through your link counts for you.' },
+  { title: 'Submit a video in Trybe', text: 'It doesn’t have to be posted publicly.' },
+  { title: 'Share your link', text: 'We link your account to Trybe, and your link to share appears in Menu → Creator. Each sign-up through it counts for you.' },
 ];
 
 const NETWORKS: { key: keyof CreatorHandles; label: string }[] = [

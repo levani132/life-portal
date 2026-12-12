@@ -41,12 +41,20 @@ export function CreatorChecklist({ application, onChange }: { application: MyCre
     {
       title: 'Submit your first video in Trybe',
       done: linked,
-      body: linked ? undefined : <p>It doesn&rsquo;t have to be posted publicly. Once Trybe approves it, you get your link.</p>,
+      body: linked ? undefined : <p>It doesn&rsquo;t have to be posted publicly. Once Trybe approves it, your link to share appears in Menu → Creator.</p>,
     },
     {
-      title: 'Paste the link of your video in Trybe',
+      title: 'We link you automatically',
       done: linked,
-      body: linked ? undefined : <PasteLink onLinked={onChange} />,
+      body: linked ? undefined : (
+        <div className="space-y-2">
+          <p>
+            Use the same name on Trybe as in your application, or add your Instagram or TikTok to your Trybe profile. If we can&rsquo;t match you within a day,
+            we&rsquo;ll link you ourselves.
+          </p>
+          <HaveACode onLinked={onChange} />
+        </div>
+      ),
     },
     {
       title: linked ? 'Linked to Trybe' : 'Linked',
@@ -106,6 +114,19 @@ export function CreatorChecklist({ application, onChange }: { application: MyCre
   );
 }
 
+/** LP-349: the fallback for a creator who has a link code: a small disclosure, closed at first. */
+function HaveACode({ onLinked }: { onLinked: (next: MyCreatorApplication) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button type="button" className="text-sm font-medium text-accent hover:underline" aria-expanded={false} onClick={() => setOpen(true)}>
+        Have a code?
+      </button>
+    );
+  }
+  return <PasteLink onLinked={onLinked} />;
+}
+
 function PasteLink({ onLinked }: { onLinked: (next: MyCreatorApplication) => void }) {
   const [link, setLink] = useState('');
   const action = useAction();
@@ -118,12 +139,12 @@ function PasteLink({ onLinked }: { onLinked: (next: MyCreatorApplication) => voi
   };
   return (
     <form onSubmit={submit} className="space-y-2">
-      <p>In Trybe, open your video and use its Share or Copy button, then paste the link here.</p>
+      <p>A lifeportal.one link with &ldquo;trybe=&rdquo; in it, or the 8-character code after it.</p>
       <div className="flex gap-2">
         <Input
-          aria-label="Your Trybe link"
+          aria-label="Your code"
           className="min-w-0 flex-1"
-          placeholder="jointrybe.com/s/…"
+          placeholder="lifeportal.one/join?trybe=…"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
