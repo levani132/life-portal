@@ -229,8 +229,11 @@ function Status({ application, onChange }: { application: MyCreatorApplication; 
         <>
           <h2 className="text-lg font-semibold tracking-tight">You&rsquo;re a {APP_WORDMARK} creator</h2>
           <p className="text-sm text-ink-muted">
-            Plus is on{application.plusUntil ? ` until ${longDate(application.plusUntil)}` : ' while you are a creator'}. Link people to lifeportal.one/join with your
-            Trybe link so each sign-up counts for you.
+            Plus is on{application.plusUntil ? ` until ${longDate(application.plusUntil)}` : ' while you are a creator'}. Share each video&rsquo;s link from{' '}
+            <Link href="/settings/creator" className="underline">
+              Menu → Creator
+            </Link>{' '}
+            so each sign-up counts for you.
           </p>
           <CreatorChecklist application={application} onChange={onChange} />
           <a href="/settings/ai-usage" className="btn w-full">
