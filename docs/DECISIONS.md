@@ -4654,3 +4654,27 @@ minutes). Checked against a real submission (2026-12-12), the link is path-style
 - A `.mov` that a browser cannot decode fires `error` on the `<video>`; the player then says so
   rather than showing a broken frame.
 
+## 2026-12-12: The bio link is a 302 from a web route handler, through a narrow public read (LP-355)
+
+`lifeportal.one/c/<name>` must leave the visitor on `/join?trybe=<code>&via=bio` with the code in
+the address before Trybe's pixel, the visit beacon and the sign-up read it.
+
+- **A server redirect on the website** (`apps/web/src/app/c/[name]/route.web.ts`, Vercel). A 302
+  happens before any page loads, so nothing reads `/join` without its code; a client-side
+  `location.replace` would load a page first and leave a history entry. `no-store`, because the
+  newest video changes. The native build has no server, but `/c/` is not among the app's links, so
+  it always opens on the website; no client fallback is needed.
+- **One more open read**, `GET /public/creators/bio/:name`, because the route handler has no
+  session. It answers a video code or nothing: the code is already public (it is in every link of
+  that video), and no account, creator id, Trybe name or LifePortal name comes back. Not a page or a
+  profile: `/public/portals/:username` and the post preview stay the only open reads of people's
+  content.
+- **Fails to `/join`.** An unknown name, a creator without an approved video, or an API that does
+  not answer in 5 s still lands on the sign-up page, so a bio link is never a dead end.
+- **Names**: the username by default, changed once, unique among current names and names left
+  under 90 days ago, which keep redirecting, so a changed name does not break a bio for a while
+  and cannot be taken over at once.
+- **Counting apart, not twice.** A bio visit and a bio sign-up still count on the video they led to
+  (the same row, `trybe_link_visits.bio` beside `count`; `users.attribution.via` beside the code),
+  so totals stay one number and the bio figures are a part of them.
+

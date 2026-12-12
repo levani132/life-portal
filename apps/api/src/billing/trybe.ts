@@ -187,12 +187,15 @@ export class TrybeService implements OnModuleInit {
    * (or, LP-341, kept) Plus payments (gross, and what was refunded of each), for the creators' performance counts.
    * Pages are left out. Account ids never leave the API: the caller turns these into counts.
    */
-  async codeAccounts(): Promise<{ userId: string; code: string; payments: { paidAt: string; amountCents: number; refundedCents: number; currency: string }[] }[]> {
+  async codeAccounts(): Promise<{ userId: string; code: string; bio?: boolean; payments: { paidAt: string; amountCents: number; refundedCents: number; currency: string }[] }[]> {
     const users = await this.users
       .find({ 'attribution.trybeCode': { $exists: true }, kind: { $ne: 'page' } })
       .select('attribution')
-      .lean<{ _id: unknown; attribution?: { trybeCode?: string } }[]>();
-    const accounts = users.flatMap((user) => (user.attribution?.trybeCode ? [{ userId: String(user._id), code: user.attribution.trybeCode }] : []));
+      .lean<{ _id: unknown; attribution?: { trybeCode?: string; via?: string } }[]>();
+    // LP-355: `bio` when the sign-up's click came through the creator's bio link.
+    const accounts = users.flatMap((user) =>
+      user.attribution?.trybeCode ? [{ userId: String(user._id), code: user.attribution.trybeCode, ...(user.attribution.via === 'bio' ? { bio: true } : {}) }] : [],
+    );
     if (!accounts.length) return [];
     // LP-341: with the payments kept for accounts with no visitor ID, which Trybe never heard of.
     const rows = await this.paymentsOf(accounts.map((account) => account.userId));

@@ -74,6 +74,8 @@ export class LinkVisitRow {
   @Prop({ required: true }) day!: string;
   @Prop({ required: true }) code!: string;
   @Prop({ required: true, default: 0 }) count!: number;
+  /** LP-355: of `count`, the opens that came through the creator's bio link (`via=bio`). */
+  @Prop() bio?: number;
 }
 export const LinkVisitSchema = SchemaFactory.createForClass(LinkVisitRow);
 LinkVisitSchema.index({ day: 1, code: 1 }, { unique: true });
@@ -109,7 +111,7 @@ export class SiteCountsService {
    * LP-332: one open of `/join?trybe=<code>`. Only a code that looks like one, not from a crawler,
    * at most `LINK_CODES_PER_DAY` distinct codes a day. Never awaited, never throws.
    */
-  linkVisit(code: unknown, userAgent: string | undefined, now = new Date()): void {
+  linkVisit(code: unknown, userAgent: string | undefined, now = new Date(), via?: unknown): void {
     const clean = cleanTrybeCode(code);
     if (!clean || !userAgent || BOT.test(userAgent)) return;
     const day = usageDay(now);
@@ -118,12 +120,16 @@ export class SiteCountsService {
       if (this.linkCodes.codes.size >= LINK_CODES_PER_DAY) return;
       this.linkCodes.codes.add(clean);
     }
-    void this.links.updateOne({ day, code: clean }, { $inc: { count: 1 } }, { upsert: true }).catch((error: unknown) => this.logger.warn(`could not count a link visit: ${(error as Error).message}`));
+    // LP-355: a bio-link open counts for the video too, and separately as `bio`.
+    void this.links.updateOne({ day, code: clean }, { $inc: { count: 1, ...(via === 'bio' ? { bio: 1 } : {}) } }, { upsert: true }).catch((error: unknown) => this.logger.warn(`could not count a link visit: ${(error as Error).message}`));
   }
 
   /** LP-332: every link code's opens, all days together (optionally only these codes). */
-  async linkVisits(codes?: string[]): Promise<Record<string, number>> {
-    const rows = await this.links.aggregate<{ _id: string; count: number }>([...(codes ? [{ $match: { code: { $in: codes } } }] : []), { $group: { _id: '$code', count: { $sum: '$count' } } }]);
+  async linkVisits(codes?: string[], options: { bio?: boolean } = {}): Promise<Record<string, number>> {
+    const rows = await this.links.aggregate<{ _id: string; count: number }>([
+      ...(codes ? [{ $match: { code: { $in: codes } } }] : []),
+      { $group: { _id: '$code', count: { $sum: options.bio ? { $ifNull: ['$bio', 0] } : '$count' } } },
+    ]);
     return Object.fromEntries(rows.map((row) => [row._id, row.count]));
   }
 
@@ -318,6 +324,8 @@ class VisitDto {
   @IsOptional() @IsString() @MaxLength(100) campaign?: string;
   /** LP-332: on `join`, the creator link's code (`?trybe=`), counted per day and code only. */
   @IsOptional() @IsString() @MaxLength(40) trybe?: string;
+  /** LP-355: `bio` when `/join` was opened through a creator's bio link (`/c/<name>`). */
+  @IsOptional() @IsString() @MaxLength(20) via?: string;
 }
 
 /**
@@ -347,7 +355,7 @@ export class VisitController {
       })
       .filter(Boolean);
     this.counts.visit(dto.page, dto.from, dto.landing === true, userAgent, own, { source: dto.source, medium: dto.medium, campaign: dto.campaign });
-    if (dto.page === 'join' && dto.trybe) this.counts.linkVisit(dto.trybe, userAgent);
+    if (dto.page === 'join' && dto.trybe) this.counts.linkVisit(dto.trybe, userAgent, new Date(), dto.via);
   }
 }
 

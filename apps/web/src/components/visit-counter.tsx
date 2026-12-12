@@ -73,9 +73,12 @@ export function VisitCounter() {
     }
     // LP-332: on `/join`, the creator link's code, counted per day and code only (no person).
     const trybe = page === 'join' ? new URLSearchParams(window.location.search).get('trybe')?.trim().slice(0, 40) : undefined;
+    // LP-355: opened through a creator's bio link (`/c/<name>`), counted apart too.
+    const bio = !!trybe && new URLSearchParams(window.location.search).get('via') === 'bio';
     const body = {
       page,
       ...(trybe ? { trybe } : {}),
+      ...(bio ? { via: 'bio' } : {}),
       ...(from ? { from } : {}),
       ...(!landed ? { landing: true } : {}),
       ...Object.fromEntries(Object.entries(tags).filter(([, value]) => value)),

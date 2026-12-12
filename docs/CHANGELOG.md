@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Creators get one link for their bio
+
+- Every approved creator has a bio link, lifeportal.one/c/<name> (their username unless they
+  change it, once), which always leads to the sign-up page with their newest approved video's code.
+  An old name keeps working for 90 days; an unknown name opens the plain sign-up page (LP-355).
+- Menu → Creator starts with a "Your bio link" card: the link with Copy, what came through it
+  (visits, sign-ups, trials, paying) and "Change name".
+- Developer: Performance shows each creator's bio-link counts, and a "Bio link" row on a creator.
+- The privacy policy says what the bio link keeps (in force from 2027-01-09).
+
 ## 2026-12-12: Creators can play their videos in the app
 
 - Menu → Creator: a Play button on each video's thumbnail plays it in a window, from a fresh link

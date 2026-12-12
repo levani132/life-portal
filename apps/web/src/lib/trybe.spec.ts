@@ -92,6 +92,23 @@ describe('the creator link click (LP-331)', () => {
     expect(trybeSignupFields()).toEqual({});
   });
 
+  it('LP-355: keeps via=bio with the click, through storage and into the sign-up and Google’s start', () => {
+    const at = '2026-12-12T10:00:00.000Z';
+    expect(trybeClickFrom('/join', '?trybe=AbCd1234&via=bio', at)).toEqual({ code: 'AbCd1234', at, via: 'bio' });
+    expect(trybeClickFrom('/join', '?trybe=AbCd1234&via=ads', at)).toEqual({ code: 'AbCd1234', at });
+    expect(signedInClickFrom('?trybe=AbCd1234&via=bio', at)).toEqual({ code: 'AbCd1234', at, via: 'bio' });
+    window.history.replaceState(null, '', '/join?trybe=AbCd1234&via=bio');
+    expect(trybeSignupFields()).toMatchObject({ trybeCode: 'AbCd1234', trybeVia: 'bio' });
+    const query = new URLSearchParams();
+    trybeStartParams(query);
+    expect(query.get('trybeVia')).toBe('bio');
+    setConsent(true);
+    rememberTrybeClick();
+    window.history.replaceState(null, '', '/join');
+    expect(trybeSignupFields()).toMatchObject({ trybeCode: 'AbCd1234', trybeVia: 'bio' });
+    forgetHeldTrybeVid();
+  });
+
   it('LP-341: goes with a sign-up from the address without consent, and is stored nowhere', () => {
     window.history.replaceState(null, '', '/join?trybe=AbCd1234');
     rememberTrybeClick();

@@ -353,6 +353,8 @@ export interface CreatorStatsRow {
   /** Submissions (videos) of theirs we know a code of. */
   submissions: number;
   funnel: CreatorFunnel;
+  /** LP-355: of `funnel`, what came through their bio link (`via=bio`). */
+  bio?: CreatorFunnel;
   bonus: CreatorBonusTotals;
   trybe: CreatorTrybeCredit;
 }
@@ -386,6 +388,9 @@ export interface CreatorSubmissionStats {
 export interface CreatorStatsDetail {
   creator: { id: string; name: string; avatarUrl?: string; joinedAt?: string };
   funnel: CreatorFunnel;
+  /** LP-355: of `funnel`, what came through their bio link, and its name when they have one. */
+  bio?: CreatorFunnel;
+  bioName?: string;
   bonus: CreatorBonusTotals;
   trybe: CreatorTrybeCredit;
   /** Their bonuses marked as sent, newest first. */
@@ -445,6 +450,8 @@ export type MyCreatorStats =
   | { linked: false }
   | {
       linked: true;
+      /** LP-355: their bio link and what came through it (part of `totals`). */
+      bioLink?: MyCreatorBioLink;
       totals: MyCreatorCounts;
       videos: MyCreatorVideo[];
       bonuses: {
@@ -482,4 +489,30 @@ export interface CreatorVideoMedia {
   url: string;
   /** ISO; Trybe's links last about 20 minutes. */
   expiresAt?: string;
+}
+
+// ---- LP-355: the creator's bio link -----------------------------------------------------------
+
+/** `https://lifeportal.one/c/<name>`: one link for a bio, to the creator's newest approved video's code. */
+export const CREATOR_BIO_BASE = 'https://lifeportal.one/c/';
+export const CREATOR_BIO_NAME_PATTERN = /^[a-z0-9_]{3,30}$/;
+/** A changed name keeps working this long. */
+export const CREATOR_BIO_OLD_NAME_DAYS = 90;
+
+export interface MyCreatorBioLink {
+  name: string;
+  url: string;
+  /** The name may be changed once. */
+  canChange: boolean;
+  counts: MyCreatorCounts;
+}
+
+/** `PUT /creators/me/bio-name`. */
+export interface CreatorBioNameInput {
+  name: string;
+}
+
+/** `GET /public/creators/bio/:name`: the code to send a visitor to /join with, if any. */
+export interface CreatorBioTarget {
+  code?: string;
 }

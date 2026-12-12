@@ -1,14 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect } from 'react';
-import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorApplication, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorApplication, type MyCreatorBioLink, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { CreatorVideoSummary } from '../../../components/creator-video';
-import { CreatorChecklist, SHARE_HINT, ShareLinks } from '../../../components/creator-checklist';
+import { CreatorChecklist, SHARE_HINT, ShareLink, ShareLinks } from '../../../components/creator-checklist';
 import { PageHeader } from '../../../components/page-header';
-import { Spinner } from '../../../components/ui';
-import { useApi } from '../../../lib/hooks';
+import { Field, Input, Modal, Spinner } from '../../../components/ui';
+import { api } from '../../../lib/api';
+import { useAction, useApi } from '../../../lib/hooks';
 import { todayLocal } from '../../../lib/local-day';
 
 /**
@@ -59,7 +60,7 @@ function Creator() {
       ) : !data.linked ? (
         <NotLinked onLinked={refresh} />
       ) : (
-        <Linked data={data} />
+        <Linked data={data} onChanged={refresh} />
       )}
       <HowItWorks rateBp={data && data.linked ? data.rateBp : 2000} />
       <p className="text-sm text-ink-muted">
@@ -96,9 +97,10 @@ function NotLinked({ onLinked }: { onLinked: () => void }) {
   );
 }
 
-function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
+function Linked({ data, onChanged }: { data: Extract<MyCreatorStats, { linked: true }>; onChanged: () => void }) {
   return (
     <>
+      {data.bioLink && <BioLink link={data.bioLink} onChanged={onChanged} />}
       <section aria-labelledby="totals-title" className="space-y-2">
         <h2 id="totals-title" className="text-lg font-semibold tracking-tight">
           All your videos
@@ -184,6 +186,64 @@ function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
         </section>
       </div>
     </>
+  );
+}
+
+/**
+ * LP-355: the one link for a bio, `lifeportal.one/c/<name>`: it always leads to the creator's newest
+ * approved video, so it never goes stale. Its own counts are part of the totals below. The name
+ * may be changed once; the old one keeps working for 90 days.
+ */
+function BioLink({ link, onChanged }: { link: MyCreatorBioLink; onChanged: () => void }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <section aria-labelledby="bio-title" className="card space-y-3 p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="bio-title" className="text-lg font-semibold tracking-tight">
+          Your bio link
+        </h2>
+        {link.canChange && (
+          <button type="button" className="shrink-0 text-sm font-medium text-accent hover:underline" onClick={() => setEditing(true)}>
+            Change name
+          </button>
+        )}
+      </div>
+      <p className="text-sm text-ink-muted">Put it in your bio. It always leads to your newest approved video&rsquo;s link, so it never needs changing.</p>
+      <ShareLink url={link.url} />
+      <Funnel counts={link.counts} />
+      {editing && <BioNameDialog current={link.name} onClose={() => setEditing(false)} onSaved={onChanged} />}
+    </section>
+  );
+}
+
+function BioNameDialog({ current, onClose, onSaved }: { current: string; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(current);
+  const action = useAction();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run(() => api.put('/creators/me/bio-name', { name: name.trim().toLowerCase() }), { revalidate: false }).then((ok) => {
+      if (!ok) return;
+      onSaved();
+      onClose();
+    });
+  };
+  return (
+    <Modal open onClose={onClose} title="Change your link’s name" onSubmit={submit} submitLabel="Save" pending={action.pending} error={action.error}>
+      <p className="text-sm text-ink-muted">You can change it once. Your old link keeps working for 90 days.</p>
+      <Field label="lifeportal.one/c/" hint="3 to 30 lowercase letters, digits or _.">
+        <Input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          minLength={3}
+          maxLength={30}
+          pattern="[a-z0-9_]{3,30}"
+          required
+        />
+      </Field>
+    </Modal>
   );
 }
 

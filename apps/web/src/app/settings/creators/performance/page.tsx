@@ -130,6 +130,12 @@ function CreatorList() {
                     <Link href={`/settings/creators/performance?creator=${encodeURIComponent(row.creatorId)}`} className="font-medium text-accent hover:underline">
                       {row.name}
                     </Link>
+                    {row.bio && (
+                      // LP-355: what came through their bio link, part of the row's counts.
+                      <span className="block text-xs text-ink-faint">
+                        bio link: {count(row.bio.visits)} visits · {count(row.bio.signups)} sign-ups · {count(row.bio.paying)} paying
+                      </span>
+                    )}
                   </td>
                   {COLUMNS.map((column) => (
                     <td key={column.key} className="tabular whitespace-nowrap px-3 py-2 text-right">
@@ -241,6 +247,23 @@ function CreatorPage({ creatorId }: { creatorId: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
+                {(data.bio || data.bioName) && (
+                  // LP-355: the bio link, `lifeportal.one/c/<name>`: part of the videos' counts below, shown apart.
+                  <tr className="bg-ink/5">
+                    <td className="w-72 px-3 py-2">
+                      <span className="block text-sm font-medium">Bio link</span>
+                      <span className="block truncate font-mono text-xs text-ink-faint">{data.bioName ? `lifeportal.one/c/${data.bioName}` : 'no name yet'}</span>
+                    </td>
+                    <td className="px-3 py-2" />
+                    <Cell value={count(data.bio?.visits ?? 0)} />
+                    <Cell value={count(data.bio?.signups ?? 0)} note={data.bio ? share(data.bio.signups, data.bio.visits) : undefined} />
+                    <Cell value={count(data.bio?.trials ?? 0)} note={data.bio ? share(data.bio.trials, data.bio.signups) : undefined} />
+                    <Cell value={count(data.bio?.paying ?? 0)} note={data.bio ? share(data.bio.paying, data.bio.signups) : undefined} />
+                    <Cell value={data.bio ? moneyList(data.bio.revenue) : moneyList([])} />
+                    <Cell value={data.bio ? retention(data.bio.month2) : retention({ eligible: 0, retained: 0 })} />
+                    <Cell value={data.bio ? retention(data.bio.month3) : retention({ eligible: 0, retained: 0 })} />
+                  </tr>
+                )}
                 {data.submissions.map((item) => (
                   <tr key={item.code}>
                     <td className="w-72 px-3 py-2">
@@ -268,7 +291,8 @@ function CreatorPage({ creatorId }: { creatorId: string }) {
         )}
         <p className="text-xs text-ink-faint">
           Under each count, the step&rsquo;s conversion: sign-ups of link visits, trials and paying of sign-ups. Month 2 and 3: of the paying customers whose renewal was due,
-          the share who paid it (a yearly plan counts as paying). Views come from Trybe when it gives them.
+          the share who paid it (a yearly plan counts as paying). Views come from Trybe when it gives them. The bio link&rsquo;s visits and
+          sign-ups are also counted on the video it led to.
         </p>
       </section>
     </div>

@@ -10,6 +10,8 @@ export interface UserAttribution {
   at?: Date;
   trybeCode?: string;
   clickedAt?: Date;
+  /** LP-355: `bio` when that click came through the creator's bio link (`/c/<name>`). */
+  via?: 'bio';
   /**
    * LP-333: creator links opened while signed in, with marketing consent, as spans of clicks of
    * one code (`addLaterClick()`): at most 20, none older than 400 days. Used only so a creator's

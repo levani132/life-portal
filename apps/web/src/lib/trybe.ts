@@ -192,14 +192,20 @@ export interface TrybeClickRecord {
   code: string;
   /** ISO 8601. */
   at: string;
+  /** LP-355: the click came through the creator's bio link (`/c/<name>` → `/join?…&via=bio`). */
+  via?: 'bio';
 }
+
+/** LP-355: `via=bio` in an address, the only `via` kept. */
+const viaFrom = (params: URLSearchParams): { via?: 'bio' } => (params.get('via') === 'bio' ? { via: 'bio' } : {});
 
 /** The click a `/join` address records: its `trybe` code, if it looks like one. */
 export function trybeClickFrom(pathname: string, search: string, at: string): TrybeClickRecord | undefined {
   const path = pathname.replace(/\/+$/, '');
   if (path !== '/join' && !path.startsWith('/join/')) return undefined;
-  const code = new URLSearchParams(search).get('trybe')?.trim();
-  return code && CODE.test(code) && Number.isFinite(Date.parse(at)) ? { code, at } : undefined;
+  const params = new URLSearchParams(search);
+  const code = params.get('trybe')?.trim();
+  return code && CODE.test(code) && Number.isFinite(Date.parse(at)) ? { code, at, ...viaFrom(params) } : undefined;
 }
 
 /** Of two clicks, the later one. */
@@ -212,7 +218,9 @@ export function laterClick(a: TrybeClickRecord | undefined, b: TrybeClickRecord 
 function storedClick(): TrybeClickRecord | undefined {
   try {
     const value = JSON.parse(window.localStorage.getItem(CLICK) ?? 'null') as Partial<TrybeClickRecord> | null;
-    return value && typeof value.code === 'string' && CODE.test(value.code) && typeof value.at === 'string' && Number.isFinite(Date.parse(value.at)) ? { code: value.code, at: value.at } : undefined;
+    return value && typeof value.code === 'string' && CODE.test(value.code) && typeof value.at === 'string' && Number.isFinite(Date.parse(value.at))
+      ? { code: value.code, at: value.at, ...(value.via === 'bio' ? { via: 'bio' as const } : {}) }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -263,19 +271,21 @@ export function trybeStartParams(query: URLSearchParams): void {
   if (!click) return;
   query.set('trybe', click.code);
   query.set('trybeAt', click.at);
+  if (click.via) query.set('trybeVia', click.via);
 }
 
 /**
  * What goes with a sign-up. Always: the link click in this page's address (LP-341). With marketing
  * consent also the visitor ID and the click kept on the device; of the two clicks, the later.
  */
-export function trybeSignupFields(): { trybeVid?: string; trybeCode?: string; trybeClickedAt?: string } {
+export function trybeSignupFields(): { trybeVid?: string; trybeCode?: string; trybeClickedAt?: string; trybeVia?: string } {
   if (typeof window === 'undefined') return {};
   const fromUrl = trybeUrlClick();
-  if (!marketingAllowed()) return fromUrl ? { trybeCode: fromUrl.code, trybeClickedAt: fromUrl.at } : {};
+  const fields = (click: TrybeClickRecord) => ({ trybeCode: click.code, trybeClickedAt: click.at, ...(click.via ? { trybeVia: click.via } : {}) });
+  if (!marketingAllowed()) return fromUrl ? fields(fromUrl) : {};
   const vid = trybeVidForSignup();
   const click = laterClick(storedClick(), fromUrl);
-  return { ...(vid ? { trybeVid: vid } : {}), ...(click ? { trybeCode: click.code, trybeClickedAt: click.at } : {}) };
+  return { ...(vid ? { trybeVid: vid } : {}), ...(click ? fields(click) : {}) };
 }
 
 // ---- LP-333: a creator link opened while signed in ------------------------------------------
@@ -285,8 +295,9 @@ const REPORTED = 'lp.trybe.reported';
 
 /** The click any address with `?trybe=<code>` records, on any page. */
 export function signedInClickFrom(search: string, at: string): TrybeClickRecord | undefined {
-  const code = new URLSearchParams(search).get('trybe')?.trim();
-  return code && CODE.test(code) && Number.isFinite(Date.parse(at)) ? { code, at } : undefined;
+  const params = new URLSearchParams(search);
+  const code = params.get('trybe')?.trim();
+  return code && CODE.test(code) && Number.isFinite(Date.parse(at)) ? { code, at, ...viaFrom(params) } : undefined;
 }
 
 /**

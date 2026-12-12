@@ -31,16 +31,16 @@ export const isBindingHash = (value: unknown): value is string => typeof value =
  * LP-341: the creator link's click a round trip carries, from `?trybe=` and `trybeAt` on `start`
  * (the page's own address, read by the browser without any storage). Checked like a sign-up's.
  */
-export function flowClick(code: unknown, clickedAt: unknown, now = new Date()): { trybeCode?: string; trybeClickedAt?: string } {
-  const click = cleanTrybeClick(code, clickedAt, now);
-  return click ? { trybeCode: click.code, trybeClickedAt: click.clickedAt } : {};
+export function flowClick(code: unknown, clickedAt: unknown, now = new Date(), via?: unknown): { trybeCode?: string; trybeClickedAt?: string; trybeVia?: string } {
+  const click = cleanTrybeClick(code, clickedAt, now, via);
+  return click ? { trybeCode: click.code, trybeClickedAt: click.clickedAt, ...(click.via ? { trybeVia: click.via } : {}) } : {};
 }
 
 /** LP-341: the click for a new account after Google or Apple: the carried one or the sent one, the later. */
 export function signupFlowClick(
-  flow: { trybeCode?: string; trybeClickedAt?: string },
-  sent: { trybeCode?: string; trybeClickedAt?: string },
+  flow: { trybeCode?: string; trybeClickedAt?: string; trybeVia?: string },
+  sent: { trybeCode?: string; trybeClickedAt?: string; trybeVia?: string },
   now = new Date(),
 ): TrybeClick | undefined {
-  return latestClick(cleanTrybeClick(flow.trybeCode, flow.trybeClickedAt, now), cleanTrybeClick(sent.trybeCode, sent.trybeClickedAt, now));
+  return latestClick(cleanTrybeClick(flow.trybeCode, flow.trybeClickedAt, now, flow.trybeVia), cleanTrybeClick(sent.trybeCode, sent.trybeClickedAt, now, sent.trybeVia));
 }

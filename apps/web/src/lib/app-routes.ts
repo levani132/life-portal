@@ -6,7 +6,7 @@
  * sign-in: only the screen itself can tell what exists there.
  */
 export const APP_ROUTE_ROOTS: readonly string[] = [
-  'activity', 'app-version', 'auth', 'boards', 'cashflow', 'creators', 'delete-account',
+  'activity', 'app-version', 'auth', 'boards', 'c', 'cashflow', 'creators', 'delete-account',
   'for-trainers', 'forgot-password', 'friends', 'items', 'join', 'library', 'loans', 'log',
   'login', 'menu', 'messages', 'new', 'nutrition', 'people', 'personal', 'posts', 'pricing',
   'privacy', 'profile', 'projects', 'refunds', 'register', 'reset-password', 'rules', 'search',

@@ -105,6 +105,8 @@ export class OAuthFlow {
    */
   @Prop() trybeCode?: string;
   @Prop() trybeClickedAt?: string;
+  /** LP-355: `bio` when that click came through a creator's bio link. */
+  @Prop() trybeVia?: string;
 
   @Prop({ required: true, expires: 0 })
   expiresAt!: Date;

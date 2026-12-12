@@ -67,7 +67,7 @@ export class GoogleAuthService {
 
   /** Returns where to send the browser: Google, or straight back to the web app with an error. */
   async start(
-    input: { binding?: unknown; intent?: unknown; ticket?: unknown; returnTo?: unknown; app?: unknown; trybe?: unknown; trybeAt?: unknown },
+    input: { binding?: unknown; intent?: unknown; ticket?: unknown; returnTo?: unknown; app?: unknown; trybe?: unknown; trybeAt?: unknown; trybeVia?: unknown },
     ctx: RequestContext,
   ): Promise<string> {
     this.requireEnabled();
@@ -95,7 +95,7 @@ export class GoogleAuthService {
       userId,
       returnTo: safeReturnTo(input.returnTo),
       app: input.app === '1' || undefined,
-      ...(intent === 'signin' ? flowClick(input.trybe, input.trybeAt) : {}),
+      ...(intent === 'signin' ? flowClick(input.trybe, input.trybeAt, new Date(), input.trybeVia) : {}),
       expiresAt: new Date(Date.now() + START_TTL),
     });
     return this.oidc.authorizationUrl({ state, nonce, codeChallenge: codeChallenge(codeVerifier) });
@@ -137,7 +137,7 @@ export class GoogleAuthService {
    * native app when it started there, else to the website.
    */
   async finish(
-    flow: { bindingHash?: string; returnTo?: string; provider?: 'apple'; app?: boolean; trybeCode?: string; trybeClickedAt?: string },
+    flow: { bindingHash?: string; returnTo?: string; provider?: 'apple'; app?: boolean; trybeCode?: string; trybeClickedAt?: string; trybeVia?: string },
     outcome: GoogleOutcome,
   ): Promise<string> {
     const code = secret();
@@ -149,7 +149,7 @@ export class GoogleAuthService {
       returnTo: flow.returnTo,
       provider: flow.provider,
       // LP-341: only a new account can use the click, and only `needs_invite` makes one.
-      ...(outcome.kind === 'needs_invite' && flow.trybeCode ? { trybeCode: flow.trybeCode, trybeClickedAt: flow.trybeClickedAt } : {}),
+      ...(outcome.kind === 'needs_invite' && flow.trybeCode ? { trybeCode: flow.trybeCode, trybeClickedAt: flow.trybeClickedAt, ...(flow.trybeVia ? { trybeVia: flow.trybeVia } : {}) } : {}),
       expiresAt: new Date(Date.now() + RESULT_TTL),
     });
     return `${flow.app ? APP_RETURN_URL : `${this.config.webBaseUrl}/auth/google`}#code=${code}`;
@@ -185,7 +185,7 @@ export class GoogleAuthService {
           outcome,
           returnTo,
           provider: row.provider,
-          ...(row.trybeCode ? { trybeCode: row.trybeCode, trybeClickedAt: row.trybeClickedAt } : {}),
+          ...(row.trybeCode ? { trybeCode: row.trybeCode, trybeClickedAt: row.trybeClickedAt, ...(row.trybeVia ? { trybeVia: row.trybeVia } : {}) } : {}),
           expiresAt: new Date(Date.now() + RESULT_TTL),
         });
         return { kind: outcome.kind, email: outcome.email, ticket, ...(outcome.kind === 'needs_invite' ? { inviteRequired: this.auth.inviteRequired } : {}) } as GoogleExchangeResult;
@@ -217,7 +217,7 @@ export class GoogleAuthService {
   }
 
   /** A new account through Google on a server whose sign-up needs an invite code. */
-  async completeSignup(input: { ticket: string; binding: string; inviteCode?: string; agreed?: boolean; adult?: boolean; trybeVid?: string; trybeCode?: string; trybeClickedAt?: string }, device: string, ctx: RequestContext): Promise<GoogleExchangeResult> {
+  async completeSignup(input: { ticket: string; binding: string; inviteCode?: string; agreed?: boolean; adult?: boolean; trybeVid?: string; trybeCode?: string; trybeClickedAt?: string; trybeVia?: string }, device: string, ctx: RequestContext): Promise<GoogleExchangeResult> {
     await this.security.hit(RATE_RULES.registerByIp, ctx.ip, ctx);
     if (input.agreed !== true || input.adult !== true) {
       throw new BadRequestException({ code: 'AGREEMENT_REQUIRED', message: 'Tick both boxes to create your account: LifePortal is for people 16 or older.' });
@@ -234,7 +234,7 @@ export class GoogleAuthService {
     const click = signupFlowClick(pending, input);
     const session = await this.createAccount(outcome.subject, outcome.email, outcome.name, device, ctx, outcome.provider ?? 'google', outcome.grant, {
       trybeVid: input.trybeVid,
-      ...(click ? { trybeCode: click.code, trybeClickedAt: click.clickedAt } : {}),
+      ...(click ? { trybeCode: click.code, trybeClickedAt: click.clickedAt, ...(click.via ? { trybeVia: click.via } : {}) } : {}),
     });
     return { kind: 'session', session, returnTo: pending.returnTo ?? '/' };
   }
@@ -327,7 +327,7 @@ export class GoogleAuthService {
     ctx: RequestContext,
     provider: SignInProvider = 'google',
     grant?: ProviderGrant,
-    trybe: { trybeVid?: string; trybeCode?: string; trybeClickedAt?: string } = {},
+    trybe: { trybeVid?: string; trybeCode?: string; trybeClickedAt?: string; trybeVia?: string } = {},
   ): Promise<AuthSession> {
     if (await this.users.exists({ email })) {
       throw new ConflictException({ code: 'EMAIL_TAKEN', message: `An account with this email was just created. Start again to link ${provider === 'apple' ? 'Apple' : 'Google'} to it.` });

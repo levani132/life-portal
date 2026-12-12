@@ -39,20 +39,25 @@ export function cleanTrybeCode(value: unknown): string | undefined {
 export interface TrybeClick {
   code: string;
   clickedAt: string;
+  /** LP-355: the click came through the creator's bio link (`/c/<name>` → `/join?…&via=bio`). */
+  via?: 'bio';
 }
+
+/** LP-355: the only `via` a click may carry. */
+export const cleanTrybeVia = (value: unknown): 'bio' | undefined => (value === 'bio' ? 'bio' : undefined);
 
 /**
  * LP-331: the click a browser sent with a sign-up, as kept. The time is the browser's, so it is
  * never later than `now` (the account's creation) and never more than a year before it; a time
  * that cannot be read is `now`. No code, no click.
  */
-export function cleanTrybeClick(code: unknown, clickedAt: unknown, now: Date): TrybeClick | undefined {
+export function cleanTrybeClick(code: unknown, clickedAt: unknown, now: Date, via?: unknown): TrybeClick | undefined {
   const clean = cleanTrybeCode(code);
   if (!clean) return undefined;
   const parsed = typeof clickedAt === 'string' && clickedAt.length <= 40 ? Date.parse(clickedAt) : NaN;
   const earliest = now.getTime() - 366 * 86_400_000;
   const at = Number.isFinite(parsed) ? Math.min(Math.max(parsed, earliest), now.getTime()) : now.getTime();
-  return { code: clean, clickedAt: new Date(at).toISOString() };
+  return { code: clean, clickedAt: new Date(at).toISOString(), ...(cleanTrybeVia(via) ? { via: 'bio' as const } : {}) };
 }
 
 /** Of two clicks, the later one: Trybe credits the last click, and so do we. */

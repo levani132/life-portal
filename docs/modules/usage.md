@@ -62,11 +62,12 @@ Our own counter, not an outside analytics service (the privacy page says there i
 - **LP-332: creator link visits.** On `join`, the beacon may also carry `trybe` (the link's
   `?trybe=` code, at most 40 characters). `SiteCountsService.linkVisit()` keeps it only when
   `cleanTrybeCode()` accepts it and the browser is not a crawler, and adds one to
-  **`trybe_link_visits`** (`LinkVisitRow`: `day`, `code`, `count`; unique per day and code; no TTL;
+  **`trybe_link_visits`** (`LinkVisitRow`: `day`, `code`, `count`, and LP-355's `bio`, how many of
+  `count` came with `via=bio` from a creator's bio link; unique per day and code; no TTL;
   `ACCOUNT_PLAN` `noPerson`). At most `LINK_CODES_PER_DAY` (500) distinct codes are counted a day,
   so a flood of made-up codes stops there. No route of its own: the public write is the existing
   visit beacon, which already answers 204 to anything. Counted whatever the cookie choice: it holds
-  no person and sets nothing on the device. `linkVisits(codes?)` (exported) sums all days per code
+  no person and sets nothing on the device. `linkVisits(codes?, { bio? })` (exported) sums all days per code (or only the bio opens)
   for Menu → Creators → Performance (`docs/modules/creators.md`).
 - **The web** (`components/visit-counter.tsx`, in the root layout) sends one per view of a public
   page (`visitPage()` decides which paths are; the app's own screens never are), never from the

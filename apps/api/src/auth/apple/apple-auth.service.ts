@@ -74,7 +74,7 @@ export class AppleAuthService {
   }
 
   /** The website or the Android app: where to send the browser (Apple's page, or back with an error). */
-  async start(input: { binding?: unknown; returnTo?: unknown; app?: unknown; trybe?: unknown; trybeAt?: unknown }, ctx: RequestContext): Promise<string> {
+  async start(input: { binding?: unknown; returnTo?: unknown; app?: unknown; trybe?: unknown; trybeAt?: unknown; trybeVia?: unknown }, ctx: RequestContext): Promise<string> {
     const config = this.apple();
     const web = config.web;
     if (!web || !this.config.webBaseUrl) throw unavailable();
@@ -92,7 +92,7 @@ export class AppleAuthService {
       app: input.app === '1' || undefined,
       returnTo: safeReturnTo(input.returnTo),
       // LP-341: the creator link's code on the starting page, for a new account.
-      ...flowClick(input.trybe, input.trybeAt),
+      ...flowClick(input.trybe, input.trybeAt, new Date(), input.trybeVia),
       expiresAt: new Date(Date.now() + START_TTL),
     });
     const query = new URLSearchParams({

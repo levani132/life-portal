@@ -1,4 +1,4 @@
-import { creatorShareUrl, type CreatorFunnel, type CreatorMoney, type CreatorStatsDetail, type MyCreatorCounts, type MyCreatorStats, type TrybeUnavailable } from '@life-portal/shared-types';
+import { CREATOR_BIO_BASE, creatorShareUrl, type CreatorFunnel, type CreatorMoney, type CreatorStatsDetail, type MyCreatorCounts, type MyCreatorStats, type TrybeUnavailable } from '@life-portal/shared-types';
 
 /**
  * LP-332: how a creator's videos perform, from link visit to money. Pure: every input is plain
@@ -136,10 +136,14 @@ const counts = (funnel: CreatorFunnel): MyCreatorCounts => ({ visits: funnel.vis
  * the same numbers, narrowed to counts per video, their bonuses and Trybe's own credit. Revenue,
  * retention, views, held reasons and payment counts stay the developer's.
  */
-export function myCreatorStats(detail: CreatorStatsDetail, rateBp: number, unavailable?: TrybeUnavailable): MyCreatorStats {
+export function myCreatorStats(detail: CreatorStatsDetail, rateBp: number, unavailable?: TrybeUnavailable, bio?: { canChange: boolean }): MyCreatorStats {
   const { trybe } = detail;
   return {
     linked: true,
+    // LP-355: their bio link, with what came through it (counts only).
+    ...(detail.bioName
+      ? { bioLink: { name: detail.bioName, url: `${CREATOR_BIO_BASE}${detail.bioName}`, canChange: bio?.canChange ?? false, counts: counts(detail.bio ?? emptyFunnel()) } }
+      : {}),
     totals: counts(detail.funnel),
     // LP-345: each own video's link to share; one with no code yet is listed without counts.
     videos: [

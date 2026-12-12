@@ -114,7 +114,8 @@ No page-assistant tool, like LP-343: a page is never a creator.
 `name`, `handles`, `trybeName?` (absent when not given; the admin shows "not given"), `note?`, `status`, `appliedAt`, `decidedAt?`, `decidedBy?`,
 `approvedAt?` (creator Plus began), `reason?`, `plusUntil?` (YYYY-MM-DD), `trybeCreatorId?`,
 `trybeSelfLink?` (`{ kind: 'auto' | 'code', creatorName, code?, reason?, at }`, LP-344/349:
-present while a link the developer did not make stands), `trybeUnlinked?` (Trybe creator ids the
+present while a link the developer did not make stands), `bioName?`, `bioNameChangedAt?`, `bioOldNames?` (`{ name, until }`, LP-355: the bio link),
+`trybeUnlinked?` (Trybe creator ids the
 developer unlinked, LP-349: never matched automatically again), `linkTries?` (`{ day, count }`,
 LP-344: pasted-code attempts that UTC day).
 `GET /creators/me` adds `trybeLink` (`none` | `linked`) for a pending or approved application;
@@ -427,6 +428,47 @@ it (often a `.mov`) or the API refuses, it says "This video can't play here. Wat
 - The web CSP's `media-src` adds exactly `TRYBE_MEDIA_PREFIX` (host and folder path; shared types,
   so the API and the CSP cannot drift). Why that is narrow enough: `docs/DECISIONS.md`.
 
+## The bio link (LP-355)
+
+Trybe's codes are per video, so a creator has no single link for a bio. Each approved, linked
+creator gets `https://lifeportal.one/c/<name>`, which always leads to their **newest approved
+video's** code. Code: `apps/api/src/creators/creator-bio.ts` (`CreatorBioService`, routes, pure
+rules) and the web's `apps/web/src/app/c/[name]/route.web.ts`.
+
+- **The name** (`creator_applications.bioName`, unique, sparse index): given the first time their
+  stats are read (`nameOf()`), from their LifePortal username (`defaultBioName()`: lower case,
+  `[a-z0-9_]`, 3–30), else the name they applied with, else `creator`; taken or reserved, then
+  `name2`…`name9`, then `name_<4 digits>` (`bioNameCandidates()`). Reserved words
+  (`BIO_RESERVED`: pages, roles, ours) are never a name.
+- **Changed once**: `PUT /creators/me/bio-name { name }` (approved and linked, else 404
+  `NOT_A_CREATOR`): 409 `BAD_NAME` (not 3–30 of `[a-z0-9_]`), `NAME_TAKEN` (reserved, or another
+  creator's current name or one they left under 90 days ago), `ALREADY_CHANGED`. The name left
+  goes to `bioOldNames` `{ name, until }` and keeps redirecting for `CREATOR_BIO_OLD_NAME_DAYS`
+  (90); `bioNameChangedAt` records the change.
+- **The redirect**: `GET /c/<name>` on the website is a Next route handler (`route.web.ts`: the
+  website only; the native build has no server and `/c/` is not one of the app's links, so it
+  always opens in a browser on the website). It asks `GET /public/creators/bio/:name` and answers
+  **302, `Cache-Control: no-store`** to `/join?trybe=<code>&via=bio` (campaign tags `utm_*` ride
+  along), so the code is in `/join`'s address before Trybe's pixel, the visit beacon and the sign-up
+  read it. An unknown or malformed name, a creator not approved or not linked, no approved video,
+  or an API that does not answer in 5 s: plain `/join`, never an error page.
+- **The open read** `GET /public/creators/bio/:name` (`@Public`, `@AsPerson`, `no-store`) answers
+  `{ code? }` only: the code of the newest approved submission (`latestApprovedCode()`: that
+  creator's, `status` approved when Trybe gives one, newest `submittedAt`) from the cached List
+  submissions. A video code is public (it is in every link of that video); no account, creator id
+  or name leaves it. Why a public read: `docs/DECISIONS.md`.
+- **Counting**: `/join` with `via=bio` sends `via: 'bio'` in the visit beacon; `linkVisit()` adds
+  one to that code's `count` and to its `bio` (so the video's own visits still include it). A
+  sign-up's click keeps `via: 'bio'` (`users.attribution.via`, see `docs/modules/account.md`), and
+  `TrybeService.codeAccounts()` reports it. `CreatorStatsService` builds `bioFunnels` with
+  `funnelsByCode()` over bio visits and bio sign-ups only; a creator's `bio` funnel is their codes'
+  sum (also part of `funnel`).
+- **Menu → Creator**: a "Your bio link" card at the top (`MyCreatorStats.bioLink`: `name`, `url`,
+  `canChange`, `counts`), with Copy, its own visits, sign-ups, trials and paying, and "Change name"
+  (a `Modal`) while it can be changed. **Performance**: a "bio link" line under each creator in
+  the list (`CreatorStatsRow.bio`) and a "Bio link" row on the creator's table (`CreatorStatsDetail
+  .bio`, `bioName`).
+
 ## Endpoints
 
 See the spec. All `@AsPerson` (a page is not a creator); everything under `admin` calls
@@ -448,6 +490,9 @@ LP-331, developer only, `@AsPerson`:
 - LP-344, the signed-in applicant (pending or approved), `@AsPerson`: `POST /creators/me/trybe`
   `{ link }` → `MyCreatorApplication`; 400 `UNREADABLE_LINK` / `TRYBE_PAGE_LINK`, 404 `UNKNOWN_CODE`, 409
   `WRONG_STATUS` / `ALREADY_LINKED` / `TRYBE_TAKEN`, 429 `TOO_MANY_TRIES`, 503 `TRYBE_UNAVAILABLE`.
+- LP-355: `PUT /creators/me/bio-name` `{ name }` → `{ name, url }` (approved, linked creator;
+  404 `NOT_A_CREATOR`, 409 `BAD_NAME` / `NAME_TAKEN` / `ALREADY_CHANGED`); `GET
+  /public/creators/bio/:name` (open, `no-store`) → `CreatorBioTarget` `{ code? }`.
 - LP-354: `GET /creators/me/videos/:code/media` (approved, linked creator, own videos) and
   `GET /creators/admin/performance/:creatorId/videos/:code/media` (developer) → `CreatorVideoMedia`
   `{ url, expiresAt? }`, `no-store`; 404 `NOT_A_CREATOR` / `NO_VIDEO` / `NO_MEDIA`, 503

@@ -37,6 +37,7 @@ import { CreatorBonusesController, CreatorBonusesService, CreatorBonusRow, Creat
 import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeCodeCreator } from './trybe-brand';
 import { autoMatch, matchReason, trybeCodeFromPaste, type LinkCandidate } from './creator-link-rules';
 import { CreatorStatsController, CreatorStatsService, MyCreatorStatsController, MyCreatorVideosController } from './creator-stats';
+import { CreatorBioService, MyCreatorBioController, PublicCreatorBioController } from './creator-bio';
 import { UsageModule } from '../usage/usage.module';
 
 /**
@@ -79,10 +80,18 @@ export class CreatorApplicationRow {
   @Prop({ type: Object }) trybeSelfLink?: { kind: 'auto' | 'code'; creatorName: string; code?: string; reason?: CreatorLinkReason; at: Date };
   /** LP-349: Trybe creators the developer unlinked from this application: never matched automatically again. */
   @Prop({ type: [String], default: undefined }) trybeUnlinked?: string[];
+  /** LP-355: the bio link's name (`/c/<name>`), their username by default (`CreatorBioService.nameOf`). */
+  @Prop() bioName?: string;
+  /** LP-355: when they changed it (once only). */
+  @Prop() bioNameChangedAt?: Date;
+  /** LP-355: the name they changed away from, still redirecting until `until` (90 days). */
+  @Prop({ type: [{ name: String, until: Date, _id: false }], default: undefined }) bioOldNames?: { name: string; until: Date }[];
   /** LP-344: link attempts on one UTC day (YYYY-MM-DD), at most `CREATOR_SELF_LINK_PER_DAY`. */
   @Prop({ type: Object }) linkTries?: { day: string; count: number };
 }
 export const CreatorApplicationSchema = SchemaFactory.createForClass(CreatorApplicationRow);
+CreatorApplicationSchema.index({ bioName: 1 }, { unique: true, sparse: true });
+CreatorApplicationSchema.index({ 'bioOldNames.name': 1 });
 
 class HandlesDto implements CreatorHandles {
   @IsOptional() @IsString() @MaxLength(CREATOR_HANDLE_MAX) instagram?: string;
@@ -473,7 +482,7 @@ export class CreatorsController {
     UsageModule,
   ],
   // LP-331: the bonus routes come first, so `admin/bonuses` is never read as `admin/:userId`.
-  controllers: [CreatorBonusesController, CreatorStatsController, MyCreatorStatsController, MyCreatorVideosController, CreatorsController],
-  providers: [CreatorsService, CreatorBonusesService, CreatorStatsService, TrybeBrandClient],
+  controllers: [CreatorBonusesController, CreatorStatsController, MyCreatorStatsController, MyCreatorVideosController, MyCreatorBioController, PublicCreatorBioController, CreatorsController],
+  providers: [CreatorsService, CreatorBonusesService, CreatorStatsService, CreatorBioService, TrybeBrandClient],
 })
 export class CreatorsModule {}

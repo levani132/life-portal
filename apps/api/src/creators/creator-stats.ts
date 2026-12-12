@@ -13,6 +13,7 @@ import { Today } from '../common/today';
 import { SiteCountsService } from '../usage/usage.module';
 import { CreatorBonusesService } from './creator-bonuses';
 import { emptyFunnel, funnelsByCode, myCreatorStats, ownSubmissions, sumFunnels } from './creator-stats-rules';
+import { CreatorBioService, type BioRow } from './creator-bio';
 import { TrybeBrandClient, trybeFailed, trybeRanges, type TrybeSubmissionInfo, type TrybeUncodedSubmission } from './trybe-brand';
 
 /** Submissions looked up one by one (Get a submission) on a creator's page, at most. */
@@ -20,6 +21,8 @@ const SUBMISSION_LOOKUPS = 30;
 
 type Facts = {
   funnels: Record<string, CreatorFunnel>;
+  /** LP-355: per code, what came through a bio link (`via=bio`): its visits and the sign-ups whose click had it. */
+  bioFunnels: Record<string, CreatorFunnel>;
   submissions: TrybeSubmissionInfo[];
   /** LP-345: submissions without a code yet. */
   uncoded: TrybeUncodedSubmission[];
@@ -27,6 +30,12 @@ type Facts = {
   codesUnavailable?: TrybeUnavailable;
   codesPartial?: boolean;
 };
+
+/** LP-355: a creator's bio-link funnel over their codes, when anything came through it. */
+function bioOf(codes: string[], facts: Facts): { bio?: CreatorFunnel } {
+  const bio = sumFunnels(codes.map((code) => facts.bioFunnels[code] ?? emptyFunnel()));
+  return bio.visits || bio.signups ? { bio } : {};
+}
 
 /**
  * LP-332: Menu → Creators → Performance, developer only. How each creator, and each of their
@@ -49,24 +58,33 @@ export class CreatorStatsService {
     private readonly bonuses: CreatorBonusesService,
     private readonly trybe: TrybeBrandClient,
     /** `CreatorApplicationRow` (creators.module.ts), named so this file does not import that one back. */
-    @InjectModel('CreatorApplicationRow') private readonly applications: Model<{ userId: string; status: string; trybeCreatorId?: string }>,
+    @InjectModel('CreatorApplicationRow') private readonly applications: Model<BioRow>,
+    private readonly bio: CreatorBioService,
   ) {}
 
   private async facts(now: Date): Promise<Facts> {
-    const [accounts, visits, submissions, listed] = await Promise.all([this.orders.codeAccounts(), this.counts.linkVisits(), this.trybe.submissions(), this.trybe.creators()]);
+    const [accounts, visits, bioVisits, submissions, listed] = await Promise.all([
+      this.orders.codeAccounts(),
+      this.counts.linkVisits(),
+      this.counts.linkVisits(undefined, { bio: true }),
+      this.trybe.submissions(),
+      this.trybe.creators(),
+    ]);
     const ids = accounts.map((account) => account.userId);
     const [trials, yearly] = await Promise.all([this.ai.trialStartedAmong(ids), this.billing.yearlyAmong(ids)]);
-    const funnels = funnelsByCode(
-      accounts.map((account) => ({ code: account.code, trial: trials.has(account.userId), yearly: yearly.has(account.userId), payments: account.payments })),
-      visits,
+    const funnelAccounts = accounts.map((account) => ({ code: account.code, bio: !!account.bio, trial: trials.has(account.userId), yearly: yearly.has(account.userId), payments: account.payments }));
+    const funnels = funnelsByCode(funnelAccounts, visits, now);
+    const bioFunnels = funnelsByCode(
+      funnelAccounts.filter((account) => account.bio),
+      Object.fromEntries(Object.entries(bioVisits).filter(([, count]) => count > 0)),
       now,
     );
     const creators = new Map<string, TrybeCreatorOption & { joinedAt?: string }>();
     if (!trybeFailed(listed)) for (const creator of (listed as { body: (TrybeCreatorOption & { joinedAt?: string })[] }).body) creators.set(creator.id, creator);
-    if (trybeFailed(submissions)) return { funnels, submissions: [], uncoded: [], creators, codesUnavailable: submissions.reason };
+    if (trybeFailed(submissions)) return { funnels, bioFunnels, submissions: [], uncoded: [], creators, codesUnavailable: submissions.reason };
     const body = (submissions as { body: { items: TrybeSubmissionInfo[]; partial: boolean; uncoded?: TrybeUncodedSubmission[] } }).body;
     for (const item of body.items) if (!creators.has(item.creator.id)) creators.set(item.creator.id, { id: item.creator.id, name: item.creator.name });
-    return { funnels, submissions: body.items, uncoded: body.uncoded ?? [], creators, ...(body.partial ? { codesPartial: true } : {}) };
+    return { funnels, bioFunnels, submissions: body.items, uncoded: body.uncoded ?? [], creators, ...(body.partial ? { codesPartial: true } : {}) };
   }
 
   /** Trybe's credit since the creator joined (at most 365 days), or the last 30 days without a join date. */
@@ -94,6 +112,7 @@ export class CreatorStatsService {
           ...(creator.avatarUrl ? { avatarUrl: creator.avatarUrl } : {}),
           submissions: codes.length,
           funnel: sumFunnels(codes.map((code) => facts.funnels[code] ?? emptyFunnel())),
+          ...bioOf(codes, facts),
           bonus: totals[creator.id] ?? { owed: [], waiting: [], sent: [] },
           trybe: await this.credit(creator, today),
         };
@@ -110,7 +129,9 @@ export class CreatorStatsService {
 
   async detail(developerId: string, creatorId: string, today: string, now = new Date()): Promise<CreatorStatsDetail> {
     this.access.requireDeveloper(developerId);
-    const found = await this.creatorView(creatorId, today, now);
+    // LP-355: the bio link's name of the creator linked to it, as it stands (never assigned here).
+    const linked = await this.applications.findOne({ trybeCreatorId: creatorId, status: 'approved' }).select('bioName').lean();
+    const found = await this.creatorView(creatorId, today, now, false, linked?.bioName);
     if (!found) throw new NotFoundException({ code: 'NO_CREATOR', message: 'Trybe does not list that creator.' });
     return found.detail;
   }
@@ -121,13 +142,15 @@ export class CreatorStatsService {
    * `linked: false` until the developer links them to Trybe.
    */
   async mine(userId: string, today: string, now = new Date()): Promise<MyCreatorStats> {
-    const application = await this.applications.findOne({ userId, status: 'approved' }).select('trybeCreatorId').lean();
+    const application = await this.applications.findOne({ userId, status: 'approved' }).lean();
     if (!application) throw new NotFoundException({ code: 'NOT_A_CREATOR', message: 'This is for approved creators.' });
     if (!application.trybeCreatorId) return { linked: false };
-    const [found, rateBp] = await Promise.all([this.creatorView(application.trybeCreatorId, today, now, true), this.bonuses.rateBp()]);
+    // LP-355: their bio link's name, given its default the first time.
+    const bioName = await this.bio.nameOf(application, now);
+    const [found, rateBp] = await Promise.all([this.creatorView(application.trybeCreatorId, today, now, true, bioName), this.bonuses.rateBp()]);
     // `creatorView` always answers with a fallback; the check keeps the types honest.
     if (!found) return { linked: false };
-    return myCreatorStats(found.detail, rateBp, found.codesUnavailable);
+    return myCreatorStats(found.detail, rateBp, found.codesUnavailable, application.bioNameChangedAt ? { canChange: false } : { canChange: true });
   }
 
   /**
@@ -168,7 +191,7 @@ export class CreatorStatsService {
    * creator, unless `fallback`: then their own page still shows what is known (bonuses, visits of
    * no video yet), for a linked creator Trybe no longer lists or could not be read.
    */
-  private async creatorView(creatorId: string, today: string, now: Date, fallback = false): Promise<{ detail: CreatorStatsDetail; codesUnavailable?: TrybeUnavailable } | undefined> {
+  private async creatorView(creatorId: string, today: string, now: Date, fallback = false, bioName?: string): Promise<{ detail: CreatorStatsDetail; codesUnavailable?: TrybeUnavailable } | undefined> {
     const facts = await this.facts(now);
     const creator = facts.creators.get(creatorId) ?? (fallback ? { id: creatorId, name: '' } : undefined);
     if (!creator) return undefined;
@@ -214,6 +237,11 @@ export class CreatorStatsService {
       detail: {
         creator: { id: creator.id, name: creator.name, ...(creator.avatarUrl ? { avatarUrl: creator.avatarUrl } : {}), ...(creator.joinedAt ? { joinedAt: creator.joinedAt } : {}) },
         funnel: sumFunnels(submissions.map((item) => item.funnel)),
+        ...bioOf(
+          submissions.map((item) => item.code),
+          facts,
+        ),
+        ...(bioName ? { bioName } : {}),
         bonus: totals[creatorId] ?? { owed: [], waiting: [], sent: [] },
         trybe,
         history,

@@ -65,12 +65,12 @@ export function assertPasswordPolicy(password: string, email?: string): void {
 export function attribution(vid: string | undefined, click?: TrybeClick, now = new Date()): { attribution?: UserAttribution } {
   const trybeVid = cleanTrybeVid(vid);
   if (!trybeVid && !click) return {};
-  return { attribution: { ...(trybeVid ? { trybeVid } : {}), at: now, ...(click ? { trybeCode: click.code, clickedAt: new Date(click.clickedAt) } : {}) } };
+  return { attribution: { ...(trybeVid ? { trybeVid } : {}), at: now, ...(click ? { trybeCode: click.code, clickedAt: new Date(click.clickedAt), ...(click.via ? { via: click.via } : {}) } : {}) } };
 }
 
 /** LP-331: the click a sign-up form sent, checked; a wrong one is dropped, never a refusal. */
-export function signupClick(dto: { trybeCode?: string; trybeClickedAt?: string }, now = new Date()): TrybeClick | undefined {
-  return cleanTrybeClick(dto.trybeCode, dto.trybeClickedAt, now);
+export function signupClick(dto: { trybeCode?: string; trybeClickedAt?: string; trybeVia?: string }, now = new Date()): TrybeClick | undefined {
+  return cleanTrybeClick(dto.trybeCode, dto.trybeClickedAt, now, dto.trybeVia);
 }
 
 @Injectable()
@@ -165,11 +165,11 @@ export class AuthService {
             ...(dto.agreed ? { agreedVersion: LEGAL_VERSION } : {}),
             adult: true,
             ...(vid ? { trybeVid: vid } : {}),
-            ...(click ? { trybeCode: click.code, trybeClickedAt: new Date(click.clickedAt) } : {}),
+            ...(click ? { trybeCode: click.code, trybeClickedAt: new Date(click.clickedAt), ...(click.via ? { trybeVia: click.via } : {}) } : {}),
           },
-          ...(dto.agreed && vid && click
+          ...(dto.agreed && vid && click?.via
             ? {}
-            : { $unset: { ...(dto.agreed ? {} : { agreedVersion: 1 }), ...(vid ? {} : { trybeVid: 1 }), ...(click ? {} : { trybeCode: 1, trybeClickedAt: 1 }) } }),
+            : { $unset: { ...(dto.agreed ? {} : { agreedVersion: 1 }), ...(vid ? {} : { trybeVid: 1 }), ...(click ? {} : { trybeCode: 1, trybeClickedAt: 1 }), ...(click?.via ? {} : { trybeVia: 1 }) } }),
         },
         { upsert: true },
       );
@@ -216,7 +216,10 @@ export class AuthService {
         // LP-331: of the click sent now and the one sent with the form, the later.
         ...attribution(
           dto.trybeVid ?? spent.trybeVid,
-          latestClick(spent.trybeCode && spent.trybeClickedAt ? { code: spent.trybeCode, clickedAt: spent.trybeClickedAt.toISOString() } : undefined, signupClick(dto)),
+          latestClick(
+            spent.trybeCode && spent.trybeClickedAt ? { code: spent.trybeCode, clickedAt: spent.trybeClickedAt.toISOString(), ...(spent.trybeVia === 'bio' ? { via: 'bio' as const } : {}) } : undefined,
+            signupClick(dto),
+          ),
         ),
       });
     } catch {
@@ -460,7 +463,7 @@ export class AuthService {
   }
 
   /** A new account without a password, for Continue with Google (#28). The caller checked the invite. */
-  async createPasswordless(input: { email: string; name: string; emailVerifiedAt: Date; trybeVid?: string; trybeCode?: string; trybeClickedAt?: string }, ctx: RequestContext): Promise<UserDocument> {
+  async createPasswordless(input: { email: string; name: string; emailVerifiedAt: Date; trybeVid?: string; trybeCode?: string; trybeClickedAt?: string; trybeVia?: string }, ctx: RequestContext): Promise<UserDocument> {
     const created = await this.userModel.create({
       email: input.email.toLowerCase().trim(),
       name: input.name.trim().slice(0, 120) || input.email.split('@')[0],

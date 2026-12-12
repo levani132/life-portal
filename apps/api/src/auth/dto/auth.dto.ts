@@ -54,6 +54,12 @@ export class RegisterDto {
   @IsString()
   @MaxLength(40)
   trybeClickedAt?: string;
+
+  /** LP-355: `bio` when the click came through a creator's bio link; anything else is dropped. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  trybeVia?: string;
 }
 
 /** LP-48: the code emailed by sign-up. */
@@ -88,6 +94,12 @@ export class ConfirmSignupDto {
   @IsString()
   @MaxLength(40)
   trybeClickedAt?: string;
+
+  /** LP-355: `bio` when the click came through a creator's bio link; anything else is dropped. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  trybeVia?: string;
 }
 
 export class LoginDto {
@@ -210,6 +222,12 @@ export class GoogleSignupDto {
   @IsString()
   @MaxLength(40)
   trybeClickedAt?: string;
+
+  /** LP-355: `bio` when the click came through a creator's bio link; anything else is dropped. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  trybeVia?: string;
 }
 
 /** Spec 039: why an account is suspended, for the reviewer's own record. */

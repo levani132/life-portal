@@ -97,7 +97,10 @@ account with a link code and no visitor ID, kept for the creator's bonus). What 
 ("Creator attribution: Trybe").
 
 **LP-331: the link click.** `users.attribution` may also hold `trybeCode` (the `?trybe=<code>` of the
-creator link, one approved video) and `clickedAt` (when it was opened), sent as `trybeCode` and
+creator link, one approved video) and `clickedAt` (when it was opened), and (LP-355) `via: 'bio'`
+when that click came through the creator's bio link (`trybeVia` beside the other two everywhere
+they travel: the sign-up forms, `signup_codes`, `oauth_flows`, `trybeVia` on Google's and Apple's
+start; `cleanTrybeClick()` keeps only `bio`), sent as `trybeCode` and
 `trybeClickedAt` on the same three routes: from the page's own address with or without consent
 (LP-341; through Google and Apple the click rides in `oauth_flows`, `trybeCode` / `trybeClickedAt`
 on the start and result rows, and the later of it and the one sent to `complete-signup` is kept),

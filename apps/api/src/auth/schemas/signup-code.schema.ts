@@ -41,6 +41,10 @@ export class SignupCode {
   @Prop()
   trybeClickedAt?: Date;
 
+  /** LP-355: `bio` when that click came through a creator's bio link. */
+  @Prop()
+  trybeVia?: string;
+
   @Prop({ required: true })
   createdAt!: Date;
 

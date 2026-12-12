@@ -196,7 +196,7 @@ export function ShareLinks({ videos, hint = true }: { videos: MyCreatorVideo[]; 
   );
 }
 
-function ShareLink({ url }: { url: string }) {
+export function ShareLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
   const copy = useAction();
   return (
