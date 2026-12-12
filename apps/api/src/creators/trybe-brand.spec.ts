@@ -81,6 +81,18 @@ describe('Trybe Brand API client (LP-279)', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('keeps a partial list of creators, but not when the whole list is needed (LP-351)', async () => {
+    const page1 = json(200, { data: [{ id: 'creator_z', name: 'Zoe' }], has_more: true, next_cursor: 'c1' });
+    const failing = client((url) => (url.includes('after=c1') ? json(500, {}) : page1));
+    expect(await failing.trybe.creators()).toEqual({ ok: true, body: [{ id: 'creator_z', name: 'Zoe' }] });
+    expect(await failing.trybe.creators({ complete: true })).toEqual({ ok: false, reason: 'error' });
+    let n = 0;
+    const endless = client(() => json(200, { data: [{ id: `creator_${n}`, name: `C${n++}` }], has_more: true, next_cursor: `c${n}` }));
+    const capped = await endless.trybe.creators({ complete: true });
+    expect(capped).toEqual({ ok: false, reason: 'error' });
+    expect(endless.calls).toHaveLength(5);
+  });
+
   it('reads one creator’s figures, Trybe’s own only, and says when Trybe does not list them', async () => {
     const { trybe, calls } = client((url) => (url.includes(CREATOR) ? json(200, { data: [row], has_more: false }) : json(200, { data: [], has_more: false })));
     const answer = await trybe.performance(CREATOR, '2026-11-08', '2026-12-07');

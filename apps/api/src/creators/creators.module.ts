@@ -177,13 +177,15 @@ export class CreatorsService implements OnModuleInit {
    * LP-349: links an unlinked pending or approved application to the one Trybe creator of the
    * program whose name or Instagram/TikTok matches it exactly (`autoMatch`), unless that creator is
    * linked to another account or was unlinked from this one. Reads Trybe's creator list through the
-   * client's cache, and only while unlinked, so opening a page costs a lookup at most. Never throws:
+   * client's cache, and only while unlinked, so opening a page costs a lookup at most. Only a
+   * complete list counts (LP-351): a page that failed, or more than 500 creators, links nobody. Never throws:
    * a failure just leaves it unlinked. True when it linked.
    */
   async autoLink(row: CreatorApplicationRow, now = new Date()): Promise<boolean> {
     if (row.trybeCreatorId || !SELF_LINK_STATUSES.includes(row.status)) return false;
     try {
-      const listed = await this.trybe.creators();
+      // LP-351: only on the whole list, or a twin on a missing page would go unseen.
+      const listed = await this.trybe.creators({ complete: true });
       if (trybeFailed(listed)) return false;
       const creators = (listed as { body: LinkCandidate[] }).body;
       const possible = creators.filter((creator) => matchReason(row, creator)).map((creator) => creator.id);

@@ -62,6 +62,10 @@ most. `autoMatch()` (`creator-link-rules.ts`, pure, tested):
   `trybeUnlinked`, and that one is not linked to another application (a taken match is never
   linked, and still counts towards "several"). None or several: nothing; the developer links by
   hand.
+- Only on the **whole** list (LP-351): it asks `creators({ complete: true })`, which fails when a
+  page after the first fails or there are more than 500 creators, so a same-named creator on a
+  page that was not read can never be missed. Nothing is linked then; the next read tries again.
+  The developer's picker keeps the partial list.
 - Writes `trybeCreatorId` and `trybeSelfLink { kind: 'auto', creatorName, reason, at }`, guarded
   by "still unlinked and not unlinked from this creator". Never throws: a failure leaves it
   unlinked.
