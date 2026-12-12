@@ -28,6 +28,7 @@ import { useAuth } from '../lib/auth-context';
 import { overlayComments, overlayEngagement, type ShownComment } from '../lib/offline/social-overlay';
 import { socialWrites, useOffline, useSocialWrites } from '../lib/social-offline';
 import { useInView } from '../lib/in-view';
+import { engagementKey, onTheMinute } from '../lib/engagement';
 
 export function PostEngagement({
   post,
@@ -52,11 +53,13 @@ export function PostEngagement({
   const inView = useInView(box);
   // LP-156: a feed page brings the counts with it; the card asks again only after a minute on
   // screen, when focused, or after a like or comment changed them.
-  const stats = useApi<Engagement>(`/posts/${post.id}/engagement`, {
-    refreshInterval: inView ? 60_000 : 0,
+  const stats = useApi<Engagement>(engagementKey(post.id), {
+    // Every card on the same minute, so they share one request (`readEngagement`).
+    refreshInterval: inView ? onTheMinute : 0,
     revalidateOnFocus: inView,
     // LP-364: opening the tab again does not ask for every loaded card; the minute's read does.
-    onReturn: 'keep',
+    // LP-373: nor does a pull: the feed it refreshes brings the counts. A post's own page asks.
+    onReturn: post.engagement ? 'keep' : 'refresh',
     ...(post.engagement ? { fallbackData: post.engagement, revalidateOnMount: false } : {}),
   });
   const [busy, setBusy] = useState(false);

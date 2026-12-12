@@ -4764,3 +4764,17 @@ code ran, and that the same few answers were read again and again.
 - **Training progress is shared, not copied.** Copying each answer was a quarter of the API's CPU. The
   type is read-only instead, so code that would change it does not compile.
 - **Settings and the food profile are read, not upserted.** Only an account without one costs a write.
+
+## 2026-12-12: A page of posts reads its people once (LP-373)
+
+- **The facts are batched, the decision is not.** A page reads its authors' connections, switches and
+  names together, and then asks the same `readable()` about every post. No list has its own shorter
+  version of the rule, so a new audience or a new kind of hold still has one place.
+- **Counts come with the feed.** A card shows what its page brought; a fresh page corrects the cards on
+  screen. A like made here in the last 15 seconds wins over a page that was already on its way. A pull
+  no longer asks for each card, and the cards in view refresh together on the whole minute.
+- **Who engaged with a post is counted in the database** for For You's ranking; reading every like of
+  400 posts grew with both. The rule is the same: each member once, never the author, the viewer or
+  someone the viewer hid.
+- **Pages' ids are kept in memory for a minute.** They are public. A page made a moment ago may be
+  ranked as a person for that minute.

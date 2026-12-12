@@ -542,6 +542,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-017 Feed cards check each author with four single reads
 
+**Fixed (LP-373, 2026-12-12).** Wall is 13–14 database operations whatever the number of authors (27 before); Explore 14 (41).
+
 - **Where:** `apps/api/src/posts/posts.service.ts:404-436` (`readableAuthor`: `graph.between`, `enabled` → `access.forUser`, `social.postAuthor` at `social/social.module.ts:434`); `posts/posts.service.ts:377-402` (`readable`), `posts/posts.service.ts:893` (`forYouCard`), `posts/posts.service.ts:757-790` (`scanPublic`); `posts/post-engagement.service.ts:383-385` (comment authors).
 - **Evidence (measured, local):** per distinct author: `social_connections.findOne {pair}`, `users.findOne`, `feature_policies.findOne`, `social_profiles.findOne`. For You: 12 authors → 48 of 84 operations. Explore: 10 authors → 40 of 53. The LP-156 cache shares them per author within a request but still reads one author at a time. `forYouEligible` has already read the same accounts in batch (`access.forUsers` at `posts/posts.service.ts:878`) a few lines earlier.
 - **Impact:** the largest single block in every feed. **Any hardware.**
@@ -551,6 +553,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** M / P0. **Privacy-sensitive: audience checks.**
 
 #### PERF-018 Every first page of For You rebuilds the whole candidate pool
+
+**Fixed (LP-373, 2026-12-12).** For You's first page is 28 operations (73–91 before). The pool is read with the ranking's fields only and engaged members are counted in the database.
 
 - **Where:** `apps/api/src/posts/for-you.service.ts:73-85` (`page`: no cursor → `build`), `:130-203` (`build`: filter, 400 newest public posts as full documents, every page id via `social.allPageIds` at `social/social.module.ts:322` with `limit(5000)`, 100 people's posts, eligibility, preferences, interactions, likes/comments/reposts of every candidate, the previous session, `replaceOne`); `posts/for-you.service.ts:277-314` (`serve`: the filter, preferences and eligibility again).
 - **Evidence (measured, local):** 80–96 operations, about 25 rounds in sequence, 1,238 ms at 45 ms per round trip, 37–56 ms of CPU, with only 170 posts in the database. `post_likes.find {postId: {$in: [162]}}` returns every like on every candidate. Production: 80–115 operations, 3–25 s.
@@ -562,6 +566,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-019 The friends feed asks "did I report this post" once per post
 
+**Fixed (LP-373, 2026-12-12).** the viewer's reports among a page's posts and its reposts' originals are one read.
+
 - **Where:** `apps/api/src/posts/posts.service.ts:908` (`card` calls `readable(viewerId, row, cache)` without `reportedIds`), `:388-399` (the per-post `reports.exists`), `:660-676` (`list`).
 - **Evidence (measured, local):** 12 × `post_reports.findOne {userId, postId}` in one `GET /posts` (31 operations).
 - **Impact:** 12–25 operations per feed page. **Any hardware.**
@@ -571,6 +577,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** S / P1.
 
 #### PERF-020 Each post on screen fetches its own engagement, on refresh and every minute
+
+**Fixed (LP-373, 2026-12-12).** `GET /posts/engagement?ids=`; a feed page corrects the cards, a pull leaves them alone, and the cards in view share one request a minute.
 
 - **Where:** `apps/web/src/components/post-engagement.tsx:56` (`refreshInterval: inView ? 60_000 : 0` on `/posts/:id/engagement`); `apps/api/src/posts/post-engagement.service.ts:233` (`counts`: 5 operations) behind `posts.service.ts:441-449` (the readable check: 4) and the guards.
 - **Evidence (measured, local browser):** a pull-to-refresh on Home sent 10 `GET /posts/:id/engagement` requests, 14 operations each (140 of the refresh's 346), although the feed response it refetched in the same refresh already carries each card's counts (`PostEngagementService.attach` at `posts/post-engagement.service.ts:249`: 5 operations for all 10 posts).
@@ -582,6 +590,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** M / P1.
 
 #### PERF-021 A like is 24 operations
+
+**Fixed (LP-373, 2026-12-12).** a like, a comment and the likers list read the post's row (`assertReadable`), not the whole post with its signed photos.
 
 - **Where:** `apps/api/src/posts/post-engagement.service.ts:315` (`setLike` → `posts.detail` at `posts.service.ts:466` → `read` `:446` → `readable`), `:318` (the upsert), `:233` (`counts`: 5 operations), plus the access pair five times (PERF-002) and the idempotency three (PERF-003).
 - **Evidence (measured, local):** 24 operations, 676 ms at 45 ms per round trip, for one upsert and a 78-byte answer.
@@ -758,6 +768,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 - **Effort / priority:** S / P2.
 
 #### PERF-037 Seven queries have no index that fits them
+
+**Fixed (LP-373, 2026-12-12).** the seven indexes are in the schemas. The old `{audience, deleted, createdAt, _id}` index stays in production until it is dropped by hand or by PERF-034.
 
 - **Where, and the index to add:**
 
@@ -1107,6 +1119,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 
 #### PERF-063 The comments of a post ask about each person separately, every 15 seconds
 
+**Fixed (LP-373, 2026-12-12).** 13 operations for a page of comments (70 before), the same with 3 people or 8.
+
 - **Where:** `apps/api/src/posts/post-engagement.service.ts:399-427` (`list`: the newest replies of each comment are their own query, `:417`; then `visibleTo` is awaited once per comment, in order, `:424`), `:373-390` (`visibleTo`: `graph.between` per row, `:385`), `:352-371` (`commentDto`: `postAuthor` per row, `:357`); the same in `replies` (`:441`) and `thread` (`:515`, `:527`).
 - **Evidence (measured, local):** 70 operations and 30 ms of CPU for 10 comments with one reply each, all by two people; 22 for 4 comments. One comment's page (`GET …/comments/:commentId`) is 13.
 - **Impact:** polled every 15 s while a post is open (PERF-053): 280 operations a minute for one reader, nearly three seconds of M0's allowance. Grows with the comments shown, up to the page size. **Any hardware.**
@@ -1116,6 +1130,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 - **Effort / priority:** S / P1.
 
 #### PERF-064 Post search reads its authors one by one, some twice, and a rare word walks every public post
+
+**Fixed (LP-373, 2026-12-12).** step 1 (authors together). Step 2, the word index, waits until the numbers ask for it.
 
 - **Where:** `apps/api/src/posts/posts.service.ts:709-737` (`search`: one `RegExp` over nine fields, joined by `$or`), `:742-817` (`scanPublic`; the parallel `readable()` calls at `:787` share an `AuthorFactsCache` that is still empty when they start, so an author with two posts in the batch is read twice), `:801` (`dto` awaited one post at a time).
 - **Evidence (measured, local):** 53 operations for a one-letter search, 81 for a filter that keeps reading; 7 when nothing matches. On 20,000 copied public posts a word that nobody used examined all 20,000 documents in 167 ms inside Mongo (measured, local; temporary database, removed).
@@ -1166,6 +1182,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 - **Effort / priority:** S / P2.
 
 #### PERF-069 People lists read one connection per person
+
+**Fixed (LP-373, 2026-12-12).** likers 12 operations, people search 4, whatever the number of people.
 
 - **Where:** `apps/api/src/posts/post-engagement.service.ts:292` (`likers`: `between()` per liker, up to 50), `:279` (the whole post with its signed photos, for `isOwner`); `apps/api/src/social/social.module.ts:712-719` (`search`: access and connection per person, then `person()` with a signed photo).
 - **Evidence (measured, local):** likers 22 operations for 12 people, so about 60 for a full page of 50 (estimated); people search 9 for one result, about 3 more per person (from the code), for each pause in typing and every 30 s while open (PERF-053).

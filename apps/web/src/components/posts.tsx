@@ -46,6 +46,7 @@ import {
   PostRelativeTime,
 } from './post-header-controls';
 import { PostEngagement } from './post-engagement';
+import { bringEngagement } from '../lib/engagement';
 import { PostMediaCarousel } from './post-media';
 import { METRICS_KEY } from './for-you-preferences';
 import { MacroRings } from './macro-rings';
@@ -188,6 +189,10 @@ export function PostsList({
       ?.put(feedKey, { posts: loaded } satisfies PostPage)
       .catch(() => undefined);
   }, [inApp, home, freshFirst, loaded, feedKey]);
+  // LP-373: a fresh page corrects the counts already on screen, so no card asks for its own.
+  useEffect(() => {
+    if (freshFirst) bringEngagement(freshFirst.posts);
+  }, [freshFirst]);
   // For You measurement (#11): only when the API says it is on and not opted out.
   const metrics = useApi<FeedMetricsStatus>(
     feed === 'forYou' ? METRICS_KEY : null,
@@ -222,6 +227,7 @@ export function PostsList({
         return;
       }
       if (startedFrom.current === undefined) startedFrom.current = firstCursor;
+      bringEngagement(page.posts);
       setMore((rows) => [...rows, ...page.posts]);
       setNext(page.nextCursor ?? null);
     } catch (caught) {

@@ -7,6 +7,9 @@ User-visible changes. Newest first.
 - Every request is lighter: the sign-in check, the feature switches, settings and the food profile no
   longer cost database work each time, and training figures are no longer copied for every reader.
   Signing out, on one device or all of them, still works at once (LP-372).
+- For You, Following, Explore, search, comments and the list of who liked a post ask the database two
+  to five times less, however many people wrote them. The counts under posts arrive with the feed and
+  are refreshed together, once a minute, instead of each card asking for its own (LP-373).
 
 ## 2026-12-12: Food → Today reads better on a phone
 

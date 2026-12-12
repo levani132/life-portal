@@ -22,6 +22,7 @@ import {
   Query,
   UseInterceptors,
   HttpCode,
+  BadRequestException,
 } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { RequireModule } from '../access/access.module';
@@ -218,6 +219,15 @@ class PostsController {
   }
   @Delete(':id/pin') unpin(@CurrentUser('userId') userId: string, @Param('id') id: string) {
     return this.posts.setPinned(userId, id, false);
+  }
+  /**
+   * LP-373: the counts of the cards on screen, at most 30 posts, in one request. A post the viewer
+   * may not read is left out. Before `:id`, like for-you.
+   */
+  @Get('engagement') engagementOf(@CurrentUser('userId') userId: string, @Query('ids') ids?: string) {
+    const asked = typeof ids === 'string' ? ids.split(',').filter(Boolean) : [];
+    if (!asked.length || asked.length > 30) throw new BadRequestException('Ask for 1 to 30 posts.');
+    return this.engagement.statsOf(userId, asked);
   }
   /** LP-40: who liked it, as this viewer may see them. */
   @Get(':id/likes') likers(

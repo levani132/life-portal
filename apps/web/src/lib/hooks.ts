@@ -164,7 +164,10 @@ export function useDefaultCurrency(): Currency {
  */
 export function refreshAll(): Promise<unknown> {
   return globalMutate((key) => {
-    if (typeof key !== 'string' || onScreen(key)) return true;
+    if (typeof key !== 'string') return true;
+    // LP-373: a feed card's counts come with the feed this same pull refreshes.
+    if (keepsItself(key)) return false;
+    if (onScreen(key)) return true;
     markSkipped(key);
     return false;
   });
