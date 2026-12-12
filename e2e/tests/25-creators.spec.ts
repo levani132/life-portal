@@ -35,7 +35,7 @@ test('explains the program, takes an application and shows it waiting', async ({
   await expect(page.getByRole('link', { name: 'Join on Trybe' })).toHaveAttribute('href', process.env.NEXT_PUBLIC_TRYBE_PROGRAM_URL || 'https://jointrybe.com/auth/program-invite/cmxegj61g00050wlh5g67rmmo');
   // LP-349: linking is automatic; a code is a fallback, and Trybe's own share page is explained.
   await expect(page.getByText('We link you automatically')).toBeVisible();
-  await page.getByRole('button', { name: 'Have a code?' }).click();
+  await page.getByRole('button', { name: 'Did we send you a code?' }).click();
   await page.getByLabel('Your code').fill('https://jointrybe.com/s/cmxj7q18000040wi0jlu4d9rm');
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await expect(page.getByText(/That’s Trybe’s page for your video; we can’t read it/)).toBeVisible();

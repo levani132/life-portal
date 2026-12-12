@@ -33,7 +33,7 @@ steps: application sent (approved), **join our program on Trybe** (a primary but
 `TRYBE.programUrl`, "free for creators"), **submit your first video in Trybe** (it need not be
 posted publicly), **we link you automatically** ("Use the same name on Trybe as in your
 application, or add your Instagram or TikTok to your Trybe profile. If we can't match you within a
-day, we'll link you ourselves.", with a small **Have a code?** disclosure for the paste below), and
+day, we'll link you ourselves.", with a small **Did we send you a code?** disclosure (LP-350: only a code we sent; nothing else shows one before linking) for the paste below), and
 **linked** (once approved: each video's link to share, as in Menu → Creator, and "See your
 results"). Steps 2–4 tick when linked: we cannot see the first two.
 

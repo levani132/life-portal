@@ -76,7 +76,7 @@ export function autoMatch(
 }
 
 /**
- * What the creator pasted (the fallback behind "Have a code?"): a link code itself
+ * What the creator pasted (the fallback behind "Did we send you a code?"): a link code itself
  * (`AbCd1234`), or a `trybe=` parameter anywhere in it (`https://lifeportal.one/join?trybe=…`).
  * `trybePage`: Trybe's share page (`jointrybe.com/s/…`), which carries no code and an id the
  * Brand API never returns (LP-349). `unreadable`: anything else. The server never opens a link.

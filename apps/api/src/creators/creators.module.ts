@@ -202,7 +202,7 @@ export class CreatorsService implements OnModuleInit {
   }
 
   /**
-   * LP-344, the fallback behind "Have a code?" since LP-349: the creator pastes a
+   * LP-344, the fallback behind "Did we send you a code?" since LP-349: the creator pastes a
    * `lifeportal.one/join?trybe=CODE` link or the code. The code names a Trybe creator through List
    * submissions (`codeCreators()`); a pasted address is never opened, and Trybe's
    * `jointrybe.com/s/…` page is refused (its id is not in the Brand API). It links right away

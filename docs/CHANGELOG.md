@@ -11,6 +11,8 @@ User-visible changes. Newest first.
 - The checklist's fourth step is now "We link you automatically", saying how to be matched. Pasting
   is a small "Have a code?" fallback for a lifeportal.one/join?trybe=… link or the 8-character
   code; Trybe's own video page (jointrybe.com/s/…) cannot be read, and the reply says so.
+- The checklist's fallback now reads "Did we send you a code?", and step 3 says the link to share
+  appears once you are linked, since an unlinked creator has nowhere else to get a code (LP-350).
 - Developer: Menu → Creators shows "Linked automatically" with what matched (name, Instagram,
   TikTok), and Unlink; an unlinked creator is not matched again.
 - The privacy policy says how the match is made and what is kept (in force from 2027-01-07).
