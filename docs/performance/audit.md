@@ -1,16 +1,16 @@
 # Performance audit (LP-357)
 
-**Status: in progress.** Parts 1, 2 and 3 of the playbook (`docs/playbooks/performance-audit.md`)
+**Status: in progress.** Parts 1 to 4 of the playbook (`docs/playbooks/performance-audit.md`)
 are done: the hot endpoints and the three complaints (pull-to-refresh, workout start, saving a meal);
-what every request pays before its own code, with the database under it; and the web and phone
-clients. What each later part still owes is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
-routes, 41 with a verdict so far); the collections are in [`collections.md`](collections.md);
+what every request pays before its own code, with the database under it; the web and phone
+clients; and every route of training, food, posts, messages, social, pages and what hangs on them. What each later part still owes is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
+routes, 294 with a verdict so far); the collections are in [`collections.md`](collections.md);
 every place the client asks for something is in [`client-sources.md`](client-sources.md).
 
 Every number below is marked **measured (where)** or **estimated (how)**. Nothing in the product
 code was changed.
 
-## 1. Summary (provisional: parts 1 to 3)
+## 1. Summary (provisional: parts 1 to 4)
 
 What the measurements say, in one paragraph: **the API does five to ten times more database work
 per screen than it needs, and on the free tier that work is paid for twice.** Each Mongo operation
@@ -51,6 +51,20 @@ answer anyway**. Four results matter most:
 | Log one food, then open Home | 7, then 28 | 77, then 480 |
 
 All measured (local browser and tracer).
+
+Part 4 looked at the 253 other routes people reach. **Most of them are fine** (under 10 operations, or
+rare). The expensive ones repeat three mistakes: one query per person in a list, the whole answer
+built to read one number or one name, and one save at a time in a batch. What stands out:
+
+- **Part 1 counted messages, likes and comments too low.** With push switched on each costs 25 to 32
+  more operations after the answer, because the number on the app icon rebuilds the receiver's whole
+  Activity. The same code marks their messages "Delivered" when nothing was delivered (PERF-060, a bug).
+- Every message also makes the receiver's open app ask for the bell and friend requests again: about
+  50 operations (PERF-061).
+- A visitor without an account can make the server build somebody's whole Home, with no limit
+  (PERF-072).
+- The badge check grows from 14 to 79 operations after ten finished challenges, on every app open
+  (PERF-062); open comments cost 70 every 15 seconds (PERF-063); a workout's summary 52 (PERF-065).
 
 **Before any code: upgrade both free plans together** (PERF-031, PERF-032). It is the largest single
 gain and the only one that needs no release. **Then two one-day fixes part 2 found:** stop reloading
@@ -181,6 +195,15 @@ Part 2 added `mongo-plans.mjs` (every command's plan, from the database's own lo
 - *Part 3, production:* 12 requests each to three public pages, a static file and `/api/health`, on one
   open connection, and the sizes of the files `/login` loads.
 
+- *Part 4, the other modules:* `sweep.mjs` asks for every read of these modules and `sweep-writes.mjs`
+  makes every everyday save, once each, on the seeded account; the integration suite (77 files,
+  309 tests, all passing, 4,346 requests), under the same tracer, gives the rest on accounts a second old, so those counts are the least a route costs
+  (`routes.md` marks them "suite"). Routes marked "from the code" were read, not run. The 45 ms column is
+  empty for part 4: it was not emulated again.
+- *Part 4, push:* a second local API with a throwaway push key and one device whose address refuses the
+  connection. Parts 1 and 3 ran without a push key, so their counts for messages, likes and comments
+  leave out the work after the answer (PERF-060).
+
 **What was estimated, and how**
 
 - *Seconds on the free tier* (part 1; **too low**, PERF-031 replaces it: 5–9 ms of CPU per operation): local CPU ms × 2 (assumed: Render's shared core is half as fast as an
@@ -240,6 +263,19 @@ operations until PERF-001 and PERF-002 land, 1 after.
 | `PUT /posts/:id/like` (keyed) | like | 24 | 676 ms | 78 B | ≤ 10 | PERF-021 |
 | `POST /badges/check` | every cold start and focus | 14 (29 the first time) | 349 ms | 18 B | ≤ 6, once a day | PERF-027 |
 | `GET /pages` | cold start, refresh | 8 | 213 ms | 44 B | ≤ 3 | PERF-029 |
+| `GET /training/sessions/:id/recap` (5 lifts) | after every workout | 52 | — | 0.5 KB | ≤ 14 | PERF-065 |
+| `POST …/pause`, `…/resume` | a pause | 29 each | — | 8.4 KB | ≤ 6 | PERF-066 |
+| `POST /training/live-workout/sets` | a set on the lock screen | about 37 (from the code) | — | — | ≤ 10 | PERF-073 |
+| `GET /posts/:id/comments` (10, each with a reply) | an open post, every 15 s | 70 | — | 5.3 KB | ≤ 14 | PERF-063 |
+| `GET /posts/:id/likes` (12 people) | the likes list | 22 | — | 1.3 KB | ≤ 10 | PERF-069 |
+| `GET /posts/search` | each search | 53–81 | — | 5.1 KB | ≤ 16 | PERF-064 |
+| `GET /social/profiles/:id` (a friend who shares everything) | a friend's portal, every 30 s | 53 | — | 6.7 KB | ≤ 20 | PERF-012, PERF-053 |
+| `GET /public/portals/:username` (modules public) | a visitor | 65–89 (suite) | — | 1.7 KB | ≤ 20, once a minute | PERF-072 |
+| After a message, push on | each receiver | 32 more | — | — | ≤ 12 | PERF-060 |
+| After a like / a comment, push on | the author | 25 / 29 more | — | — | ≤ 12 | PERF-060 |
+| `POST /badges/check`, 10 finished challenges | app open | 79 | — | 18 B | ≤ 15 | PERF-062 |
+| `POST /notifications/activity/seen` | opening Activity | 49 | — | 21 B | ≤ 12 | PERF-022 |
+| `POST /nutrition/meal-plans` | a new meal plan | 15, four diary scans | — | 0.8 KB | ≤ 8, none | PERF-067 |
 
 ### Today and target, per user action
 
@@ -1035,12 +1071,168 @@ are at commit `227d72ec`.
 - **PERF-043 (own portal every 30 s), confirmed.** Nothing on it needs the timer (PERF-053). An idle minute on the portal: 14 requests, 300 operations, of which the portal's own reads are 122. `/social/profiles/:id` and the diary use the same hook and get the same change. Their first cause may be PERF-046.
 - **The website through Vercel (133 ms against 73 ms), decision: keep it.** A direct call would need an API address under `lifeportal.one` for the session cookie, and each new address a preflight of its own, about what it saves. PERF-056 is the part worth fixing.
 
+### Remaining modules (part 4: training, food, posts, messages, social, pages and what hangs on them)
+
+Measured on the seeded account with `sweep.mjs` (reads) and `sweep-writes.mjs` (saves), and on small
+accounts through the traced integration suite. The cause behind many of the counts below is an earlier finding
+(PERF-002 on every save, PERF-017 on every author); only what is new is listed.
+
+#### PERF-060 Every notification rebuilds the receiver's whole Activity, and marks their messages "Delivered" (a bug people see)
+
+- **Where:** `apps/api/src/notifications/notifications.service.ts:455` (`sendToDevices` → `badgeCount`), `:585-591` (`badgeCount` → `activityCount` and every badge source), `apps/api/src/messages/messages.service.ts:210` (the badge source is `unreadCount`), `:1128-1129` (`unreadCount` → `markDelivered`).
+- **Evidence (measured, local, push switched on with a test key and a device that refuses the connection):** after the answer, a message costs 32 more operations, a comment 29, a like 25. About 20 of them compute the number on the app icon. The earlier counts (17 for a message, 24 for a like) were taken with push off, so production pays about twice what part 1 says. In the same trace the push **failed**, and `conversations.updateOne` from `markDelivered` still ran.
+- **Impact:** (1) cost: one per receiver, so a message in a group of 10 with push on is about 9 × 30 operations (estimated from the direct chat), nearly 3 seconds of M0's whole allowance. (2) **Bug:** any notification sent to someone (a like is enough) makes the server set `deliveredAt` on their chats, so the sender sees "Delivered" while the phone is off. `docs/modules/messages.md` says it means the phone has the message. **Any hardware.**
+- **Fix:** (1) the badge source asks a quiet count: split `unreadCount` into `countUnread(userId)`, with no side effect, used by the badge source, and the route's `unreadCount`, which also calls `markDelivered`. `onDelivered` keeps marking after a push is accepted. (2) Keep each receiver's Activity count in memory for 60 s (`Map<userId, {count, at}>`, at most 5,000), cleared for the receiver by `notify()` for every type except `message`, and by `markSeen`. A message does not change Activity, so a conversation computes it once a minute and not per message. (3) With PERF-022 step 1 and PERF-002's policy cache, a message's push is about 12 operations (estimated).
+- **Invariants:** the icon's number may be up to 60 s old when something other than a notification changes it (a block, a deleted post); the app corrects it on opening. `notify()` is never awaited and never throws. "Delivered" moves only on the three events the module doc names.
+- **Test:** integration (`android-push`): a like sent to B leaves `deliveredAt` unset on A's chat with B; a failed push leaves it unset; an accepted one sets it. Unit: two messages in a row call the Activity sources once.
+- **Effort / priority:** S / P0 (the bug), P1 (the count).
+
+#### PERF-061 Each message received also refetches the bell and the friend requests
+
+- **Where:** `apps/api/src/notifications/notifications.service.ts:314` (`notify` publishes `{type: 'activity'}` for every type, `message` included); `apps/web/src/components/app-shell.tsx:161-167` (on `activity`: every `/notifications*` read, `/social/requests*`, and the counts and comments of posts on screen).
+- **Evidence:** code path (verified by reading both ends); the reads it starts are measured: `activity/unseen` 38, `requests/count` 11, `notifications/config` 1. The chat itself is refreshed by the separate `chat` event.
+- **Impact:** 3 requests and about 50 operations for each message that arrives while the app is open, for a bell that does not count messages. A conversation of 20 messages is 1,000 operations on the receiver's side. It also undoes part of what the live connection saves (PERF-053). **Any hardware.**
+- **Fix:** in `notify()`, publish `activity` only when the type is shown in Activity, that is not for `message`. The one thing on that answer a message does change is the app icon's number: let the client set it as the bell's count plus `/messages/unread`, which the `chat` event already refreshes, instead of the server's `badge`. On the client, split the branch: `activity` re-reads `/notifications/activity*` only (not `config`, which never changes while the app runs), and `/social/requests` only for a friend event: add `kind?: 'friend' | 'post'` to the live event, absent means both.
+- **Invariants:** a new like, comment or request still moves the bell at once (LP-156); an old client that gets the event without `kind` behaves as today.
+- **Test:** `live.integration.ts`: a message publishes `chat` and no `activity` to the receiver; a like publishes `activity`.
+- **Effort / priority:** S / P1.
+
+#### PERF-062 The badge check scores every finished challenge of everybody in it, again, on each app open
+
+- **Where:** `apps/api/src/challenges/challenges.module.ts:307-322` (`badgeDays`: up to 200 challenges, one after another, each with one `facts()` per participant), `:329-339` (`facts`), `apps/api/src/nutrition/nutrition.service.ts:865-898` (`challengeDays`: entries, then profile, weigh-ins and plans), called from `apps/api/src/badges/badges.service.ts:168`.
+- **Evidence (measured, local):** `POST /badges/check` is 14 operations with no finished challenge and 79 with ten finished ones of five people. Four of the five had logged nothing; each person who logs food adds 3 more operations per food challenge. The same work runs for `GET /badges/me`.
+- **Impact:** on every cold start and, until PERF-027's client fix, several times in a session. It stops only when somebody has finished 25 challenges and won 10. A person in a lively group has that cost for ever: 50 challenges of 10 people is over 500 operations per app open (estimated). **Any hardware.**
+- **Fix:** (1) `check` needs only new awards: if the number of ended challenges is below the next tier not yet earned, for both badges, skip the scoring (somebody with 6 finished challenges has nothing to win before the tenth). `mine` still scores, for the progress shown. (2) Score a challenge with one query for all participants: `challengeDays(userIds, from, to)` with `userId: {$in}`, and the same for `workoutsPerDay`. (3) Keep the outcome of a challenge that ended more than two days ago in memory for an hour (`Map<challengeId, outcome>`, like the `cards` map already there). Ten challenges: 79 → 15 when skipped, about 25 when something must be scored (estimated).
+- **Invariants:** principle 3: nothing is stored, a memory copy that expires is not persistence; a day corrected after the end may take an hour to count; awards are never revoked (CLAUDE.md), so a late correction can only add one.
+- **Test:** `challenges` unit: with 3 ended challenges and tier 1 earned, `facts` is not called; growth check: the same count with 2 and 10 participants.
+- **Effort / priority:** M / P1, after PERF-027 step 1.
+
+#### PERF-063 The comments of a post ask about each person separately, every 15 seconds
+
+- **Where:** `apps/api/src/posts/post-engagement.service.ts:399-427` (`list`: the newest replies of each comment are their own query, `:417`; then `visibleTo` is awaited once per comment, in order, `:424`), `:373-390` (`visibleTo`: `graph.between` per row, `:385`), `:352-371` (`commentDto`: `postAuthor` per row, `:357`); the same in `replies` (`:441`) and `thread` (`:515`, `:527`).
+- **Evidence (measured, local):** 70 operations and 30 ms of CPU for 10 comments with one reply each, all by two people; 22 for 4 comments. One comment's page (`GET …/comments/:commentId`) is 13.
+- **Impact:** polled every 15 s while a post is open (PERF-053): 280 operations a minute for one reader, nearly three seconds of M0's allowance. Grows with the comments shown, up to the page size. **Any hardware.**
+- **Fix:** load once, then build. `blockedUserIds(userId)` is already read in `list` and answers what every `between()` asks: pass it to `visibleTo` and drop the per-row read. Authors: `social.authors([...ids])` in one read, used by the likers list already. Newest replies: one aggregation (`$match {postId, parentId: {$in}, deleted: false}`, `$sort {parentId: 1, _id: -1}`, `$group` with `$firstN` of `REPLIES_FIRST`). Then run `visibleTo` once for all comments and replies together. Expected: about 12 whatever the number of comments.
+- **Invariants:** someone blocked either way is never shown nor counted (LP-235); "Former member" when the profile is gone; a page's `byPerson` mark stays. **Privacy-sensitive:** the blocked rule moves from one check per row to one set; keep the block test and add one for a reply inside someone else's comment.
+- **Test:** `replies.integration.ts` and `comment-likes.integration.ts` stay green; growth check: the same count with 2 and 10 comments.
+- **Effort / priority:** S / P1.
+
+#### PERF-064 Post search reads its authors one by one, some twice, and a rare word walks every public post
+
+- **Where:** `apps/api/src/posts/posts.service.ts:709-737` (`search`: one `RegExp` over nine fields, joined by `$or`), `:742-817` (`scanPublic`; the parallel `readable()` calls at `:787` share an `AuthorFactsCache` that is still empty when they start, so an author with two posts in the batch is read twice), `:801` (`dto` awaited one post at a time).
+- **Evidence (measured, local):** 53 operations for a one-letter search, 81 for a filter that keeps reading; 7 when nothing matches. On 20,000 copied public posts a word that nobody used examined all 20,000 documents in 167 ms inside Mongo (measured, local; temporary database, removed).
+- **Impact:** on every search, for each word typed after the client's delay. The reading of authors matters **on any hardware** now; the walk is harmless at today's few hundred posts and a second or more on a small shared database at 20,000 (estimated: M0's CPU is far below a laptop's). PERF-037's index removes the sort, not the walk.
+- **Fix:** (1) Authors as in PERF-017: facts for the batch's distinct authors in one go (`access.forUsers`, one connections read, one profiles read), before the rows are checked; if that waits, put the *promise* in the cache, not the value, which alone removes the double reads. (2) The words, when there are more than about 5,000 public posts: a `searchText` array on the post, written by create and update from the same nine fields, lower case, split into words, with the index `{audience: 1, searchText: 1, createdAt: -1}`; match the start of a word (`^term`). It finds "chicken" from "chick", not from "icken".
+- **Invariants:** every row still passes `readable()`; held and link-only posts never appear; step 2 changes what a search finds, which is a product decision, and adds a derived field: needs a `docs/DECISIONS.md` entry.
+- **Test:** `post-search.integration.ts`; growth check on distinct authors.
+- **Effort / priority:** S (step 1, with PERF-017) / P1; M (step 2) / P3, when the numbers ask for it.
+
+#### PERF-065 The workout summary reads each exercise's history again, and all weigh-ins once per exercise
+
+- **Where:** `apps/api/src/training/recap.service.ts:25-45` (`sessions.detail`, then `ranks.aroundSession` per exercise), `apps/api/src/training/rank.service.ts:155-206` (`aroundSession` → catalogue row, profile, `load`: sets, exercises, sessions, `weighInsUpTo`), `apps/api/src/training/level.service.ts:36-43`.
+- **Evidence (measured, local):** `GET /training/sessions/:id/recap` is 52 operations and 34 ms of CPU for a five-exercise workout, for 534 bytes; 20 for one exercise. The detail alone is 24. That makes it the most expensive read in Training, twice the open workout.
+- **Impact:** shown after every finish (27 more operations), again each time an old workout is opened, and again after each save while it is on screen, because it is a `/training*` key (PERF-011). Grows with the number of exercises and with the account's history. **Any hardware.**
+- **Fix:** `aroundSession(userId, exercises[], session, loaded)`: take the `ExerciseProgress` map the detail has just loaded (sets, sessions and weigh-ins of exactly these exercises), read the catalogue rows with one `$in` and the profile once. `sessions.detail` must hand the map over: give the service an internal `detailWithProgress()` returning both. `previousSets` is not needed by a summary: skip it (PERF-005). Expected: 52 → about 12, and no growth with exercises. On the client, read it once per finished workout: `{ revalidateIfStale: false }`, refetched only after an edit of that workout.
+- **Invariants:** issue #25: only sessions finished by then count, a later workout on the same day is left out, imported ones never count (`NOT_IMPORTED`); the benchmark is the one of that day. `ExerciseProgress` includes imported sets: filter them where the rank needs it. Ranks are computed on the server only (spec 028).
+- **Test:** `rank.service.spec.ts`: the same before and after from the loaded map as from the queries, with an imported session and two workouts on one day; budget ≤ 14.
+- **Effort / priority:** M / P1.
+
+#### PERF-066 Pausing a workout answers with the whole workout, and nobody reads it
+
+- **Where:** `apps/api/src/training/sessions.service.ts:387-403` (`pause`, `resume` end in `this.detail`), `:311-340` (`update`: note or day). Client: `apps/web/src/lib/training-offline.ts:598`, `:603` (through the outbox; `:60` refetches everything and ignores the body).
+- **Evidence (measured, local):** pause 29 operations, 8.4 KB, 32 ms of CPU; resume 29; a note 26. The write itself is 3. With a key the 8 KB are also stored in the idempotency collection.
+- **Impact:** two per pause, then the refetches of PERF-011 on top. **Any hardware.**
+- **Fix:** the controller answers with what changed: `{ id, version, pauses }` for pause and resume, `{ id, version, day, notes }` for an edit. The service keeps `detail` for its other callers (the coach tools) as a separate call. A conflict (409 `STALE_EDIT`) must still carry the full `current`: that path stays. Expected: 29 → 5.
+- **Invariants:** specs 028 and 030: repeated pause or resume changes nothing and succeeds; a build of the app already on a phone ignores the body too (checked: no caller reads it), so nothing breaks before an update.
+- **Test:** `workout-pause.integration.ts` reads the workout with a GET after each call; budget ≤ 6.
+- **Effort / priority:** S / P1.
+
+#### PERF-067 Showing the name of a food counts the whole diary
+
+- **Where:** `apps/api/src/nutrition/nutrition.service.ts:219-266` (`listFoods` always adds `usageByFood`), `:268-291` (an aggregation over every meal entry of the account). Callers that use only names and facts: `:1321` (`listSavedMeals`), `:1542` (`cheatInfo`), `apps/api/src/nutrition/meal-plans.ts:227` (`library`, beside `listSavedMeals`, so twice), and one food by id: `apps/api/src/ai/coach-edits.ts:150`, `:184`, `:332`.
+- **Evidence (measured, local, 1,080 entries):** `GET /nutrition/meal-plans` runs the food list and the count twice (9 operations); creating a plan four times (15), logging a plan's day 15; `GET /nutrition/cheat` 11 operations for 124 bytes, `GET /nutrition/meals` 6. The count scans every entry the person ever logged.
+- **Impact:** grows with the diary: about 3,300 rows per call after a year. CPU in Mongo and in Node. **Any hardware.**
+- **Fix:** `foodsById(userId, ids?)`: the same `foods.find`, no count, no signed photo links unless asked, `lean()`. Use it in the five places above; `library` passes its map to `listSavedMeals(userId, foods)`. `listFoods` with the count stays for the food list itself (PERF-026 covers that one). Expected: meal plans 9 → 6, create 15 → 8, no diary scans.
+- **Invariants:** an archived food still shows its name and "missing"; a food's storage key never leaves the API.
+- **Test:** `meal-plans.integration.ts`; growth check is not a count but the plan: no `meal_entries` command in `GET /nutrition/meal-plans`.
+- **Effort / priority:** S / P2.
+
+#### PERF-068 Batches are saved one row at a time
+
+- **Where:** `apps/api/src/posts/page-insights.service.ts:93-110` (views: an insert and an update per post), `apps/api/src/posts/feed-metrics.service.ts:140` and `:199-201` (an upsert per event, an `exists` per like, comment or repost), `apps/api/src/training/external-workouts.ts:80-89` (an upsert per workout), `apps/api/src/nutrition/health.service.ts:207` (an update per day), `apps/api/src/training/workout-import.ts:84-137` (per workout: a check, a session, then per exercise a row and its sets).
+- **Evidence:** measured, local: `POST /posts/views` with 10 posts, 6 of them by pages, is 12 operations when all were counted before and up to 18 the first time (6 + 2 per new view, from the code). The rest from the code.
+- **Impact:** views are the one that matters: sent 2 s after a new post is seen, all the way down the feed. Feed measurement runs every 15 s while it is switched on. The others are rare: the first Health sync (90 days is 90 updates in a row), a file import. **Any hardware.**
+- **Fix:** views: `insertMany(keys, {ordered: false})`, take the duplicate errors as "already counted", then one `bulkWrite` of `$inc`. Events the same way. Health and other workouts: one `bulkWrite`. On the client, send views every 15 s or when the page hides, not 2 s after each post. Import: leave it, it is done once; `insertMany` for the exercises if it is ever touched.
+- **Invariants:** a view counts once per person, post and day (the unique key decides, as now); no viewer is stored; health hours sent again replace themselves.
+- **Test:** `page-insights.integration.ts`: the same posts twice count once; budget ≤ 8 for 10 posts.
+- **Effort / priority:** S / P2.
+
+#### PERF-069 People lists read one connection per person
+
+- **Where:** `apps/api/src/posts/post-engagement.service.ts:292` (`likers`: `between()` per liker, up to 50), `:279` (the whole post with its signed photos, for `isOwner`); `apps/api/src/social/social.module.ts:712-719` (`search`: access and connection per person, then `person()` with a signed photo).
+- **Evidence (measured, local):** likers 22 operations for 12 people, so about 60 for a full page of 50 (estimated); people search 9 for one result, about 3 more per person (from the code), for each pause in typing and every 30 s while open (PERF-053).
+- **Impact:** small today. **Any hardware.**
+- **Fix:** `graph.betweenMany(userId, ids)`: one `find({pair: {$in}})` returning a map. Use it here, in PERF-017 and in PERF-024. `likers` reads only the owner's id with `assertReadable`. Search uses `access.forUsers`. Expected: likers about 10, search about 8, whatever the number.
+- **Invariants:** a blocked person is never named; likers hides who is not discoverable unless the viewer owns the post.
+- **Test:** `post-likers.integration.ts`; growth check with 2 and 12 likers.
+- **Effort / priority:** S / P2, with PERF-017.
+
+#### PERF-070 Three answers have no upper limit
+
+- **Where:** `apps/api/src/nutrition/nutrition.module.ts:194-202` → `nutrition.service.ts:1133-1150` (`GET /nutrition/entries`: no day, or a range of any length); `apps/api/src/posts/page-insights.service.ts:129`, `:139-141` (the ids of every post the page ever made, sent back in three `$in` filters); `GET /nutrition/weigh-ins` (PERF-014).
+- **Evidence (measured, local):** `GET /nutrition/entries` over 120 days is 506 KB and 39 ms of CPU. No screen asks for a range today (searched in the web app and both native projects), so it is a door left open, not a cost.
+- **Impact:** one careless client, or someone with a valid sign-in, can ask for years at a time. On 0.15 CPU a year is seconds for everyone else. **Free tier** mostly.
+- **Fix:** entries: with neither `day` nor `from`, the last 31 days; a range over 92 days is a 400. Insights: use the newest 1,000 posts for the three counts of the last 30 days instead of all of them.
+- **Invariants:** a page with more than 1,000 posts misses new likes on its oldest ones, so say so in `docs/modules/pages.md`; check `docs/runbooks/` and the connector's tools before refusing a range: `mcp` reads days one by one (`get_nutrition_day`).
+- **Test:** integration: a two-year range is refused, a month is not.
+- **Effort / priority:** S / P3.
+
+#### PERF-071 Opening the food camera asks for the plan three times
+
+- **Where:** `apps/api/src/nutrition/meal-guess.ts:509-511` (`usageMe`, then `grant`), `apps/api/src/ai/ai-core.ts:571`, `:793-817`, `:878`, `:1048` (each reads `entitlements` and `ai_usage` itself).
+- **Evidence (measured, local):** `GET /nutrition/meal-guess` is 13 operations for 69 bytes: the plan is read three times and the usage three times.
+- **Impact:** each opening of the camera, the food form and the leftovers sheet. **Any hardware**, small.
+- **Fix:** put `facts(userId)` and the month's usage read through `perRequest` (`common/request-memo.ts`), as the access check already is (it applies to GET only, so a guess itself still reads fresh). Expected: 13 → 8.
+- **Invariants:** an allowance is checked again, uncached, when the guess is made (spec 053).
+- **Test:** `meal-guess.integration.ts`; budget ≤ 9.
+- **Effort / priority:** S / P3.
+
+#### PERF-072 A visitor without an account can make the server build somebody's whole dashboard, as often as they like
+
+- **Where:** `apps/api/src/posts/posts.module.ts:429-435` (`GET /public/portals/:username`, `@Public()`), `apps/api/src/social/social.module.ts:460` (`publicPortal` → `shared.forViewer`), `apps/api/src/social/shared-widgets.service.ts:62` (→ the owner's dashboard cards, money included, then filtered); nothing in front of it limits requests (the limits in `auth/security` are for signing in). Called once per visit by `components/public-portal.tsx:30`.
+- **Evidence (measured, integration suite, a small account with several modules public):** 65 to 89 operations and 1 to 1.7 KB in 16 answers; 10 operations for an account that shares nothing with everyone.
+- **Impact:** at 5 to 9 ms of CPU per operation and 15 ms in every 100 (PERF-031), one such visit holds the production server for about 2 to 5 seconds (estimated). A shared link that does well, a crawler, or one person holding "reload" is enough to stop the app for all signed-in people. **Free tier** first; on any hardware it is the dearest thing a stranger can ask for.
+- **Fix:** (1) keep the answer in memory for 60 s per username and day (at most 500 usernames), with one shared promise while it is being built, so a hundred visitors cost one build. (2) PERF-012 makes the build itself small: only the modules set to public, without the dashboard. (3) A per-address limit on the three `@Public()` reads (30 a minute), reusing `auth/security`'s counter, or the rule in front of the API at Cloudflare if the plan has it.
+- **Invariants:** **privacy-sensitive:** making a module or the portal private must show at once, so a change of sharing, of `discoverable`, a suspension and a deletion clear the copy; the answer stays `no-store` in browsers and proxies; no new field.
+- **Test:** `public-portal` integration: two reads build once; switching a module to private is seen by the next read.
+- **Effort / priority:** S / P1.
+
+#### PERF-073 "Is this workout open?" loads the whole workout
+
+- **Where:** `apps/api/src/training/live-workout.ts:81` (the lock-screen key) and `:93` (each set logged on the lock screen: `sessions.detail` before `addSet`), `apps/api/src/ai/coach-training.ts:389`.
+- **Evidence (measured, local):** `POST /training/live-workout/key` is 24 operations and 21 ms of CPU for 117 bytes. A lock-screen set is 16 in an almost empty workout (measured, suite) and about 24 + 13 in a full one (from the code), three times what the phone's own set should cost (PERF-005).
+- **Impact:** every workout on an iPhone with the lock-screen card, once per start and once per set logged there. **Any hardware.**
+- **Fix:** `sessions.assertOpen(userId, sessionId)`: one `findOne({_id, userId, status: 'open'}).select('_id').lean()`. Expected: key 24 → 4, set 37 → 14, and 9 with PERF-005.
+- **Invariants:** somebody else's workout and a finished one answer 404 as now; `addSet` keeps its own checks and `requestId`.
+- **Test:** `live-workout.integration.ts`; budget ≤ 5 for the key.
+- **Effort / priority:** S / P1.
+
+#### Part 4 notes on earlier findings
+
+- **PERF-002 (access check), the weight of it in saves.** A repost is 23 operations and undoing one 27, "not interested" and "hide this person" 18, a comment 19, a like on a comment 19, a post's edit 20. In each, 10 to 16 are the same two reads, repeated per module and per account, because a save shares nothing. Step (b) of PERF-002 (share the caller's access in saves too) is worth as much as any single finding here.
+- **PERF-007 (workout start):** 38 here. `addExercise`, `swap` and `reorder` are 9, 11 and 6: fine.
+- **PERF-012 (portals):** somebody else's portal is the same work: 53 operations, 105 ms of CPU and 6.7 KB for a friend who may see everything (measured, local), 10 when nothing is shared, 65 to 89 for a stranger looking at a portal with public modules (PERF-072). Its budget is the same as your own portal's. The food diary adds 8 or more.
+- **PERF-021 (like) and the counts of part 1 and part 3 for messages, likes and comments** leave out what PERF-060 found. The target of PERF-021 stands for the answer; the work after it is PERF-060's.
+- **PERF-022 (the bell), step 2, decided: do not write a count per source.** `groupActivity` merges "Ana and 2 others liked", and a count made in Mongo would have to group the same way in eight places. Step 1, PERF-060's memory copy and PERF-061 take away most of the calls instead. `POST /notifications/activity/seen` is the same double build (49 operations): after marking seen the answer is known, so return `{count: 0, badge: unread}` and skip the Activity read altogether: 49 → about 12.
+- **PERF-023 (unread):** `markDelivered` runs after the answer, one conversation at a time, so its operations are in no request's count; PERF-060 shows a third way into it.
+- **PERF-037 (indexes):** confirmed on 20,000 posts: the plain "newest public posts" query, with no words at all, reads all 20,000 to return 25 (96 ms inside Mongo, measured, local). It is the query under Explore, search and For You: do this index first.
+
 ## 5. Coverage matrix
 
 - **API routes:** [`routes.md`](routes.md), generated by `scripts/perf/route-matrix.mjs` from the
-  source and [`route-verdicts.json`](route-verdicts.json). 549 routes in 40 modules; 41 have a
-  verdict after part 1; 508 are `pending`. Routes mounted outside Nest (the MCP OAuth router) are
-  not in the list and are part 4's.
+  source and [`route-verdicts.json`](route-verdicts.json). 549 routes in 40 modules; 294 have a
+  verdict after part 4; 255 are `pending`, all of them part 5's. Routes mounted outside Nest (the MCP OAuth
+  router) are not in the list and are part 5's.
 - **Client request sources (part 3):** [`client-sources.md`](client-sources.md), generated by
   `scripts/perf/client-sources.mjs`: 315 reads and 299 writes in 147 files. What each main screen sends,
   measured with a workout open ("ops" are Mongo operations; "its N reads" is from the code, a dash means
@@ -1089,9 +1281,12 @@ are at commit `227d72ec`.
   eight roots, food included (`hooks.ts:191`). Owner-only and rare: fine, but it should go through
   PERF-045's `refetch`, which skips what nobody sees. Food: PERF-049. Training: PERF-011. Social: one or
   two keys (`social-offline.ts:21-29`), fine once PERF-045 is fixed.
-- **Background sources (crons, intervals, fire-and-forget, live socket, startup):** part 4. Part 1
+- **Background sources (crons, intervals, fire-and-forget, live socket, startup):** part 5. Part 1
   saw two in the traces: `markDelivered` after message reads (PERF-023) and the sync-health
-  counter after keyed writes (PERF-003).
+  counter after keyed writes (PERF-003). Part 4 found the work after a notification (PERF-060), and read
+  the hourly jobs of two modules: challenges (one profile read, as an upsert, per participant of each
+  running survival challenge, `challenges.module.ts:246-300`) and tournaments (work only when a season
+  closes). Both fine today.
 - **Collections and indexes:** [`collections.md`](collections.md): 133 collections, 425 indexes, each
   with a verdict (PERF-037 adds seven and replaces one, PERF-038 drops 31). Seven collections were never touched by the
   integration suite, so their indexes were only read, not exercised. There is no `populate()`, no
@@ -1130,6 +1325,11 @@ start on what is already certain:
 7. The rest of the clients: PERF-053, PERF-052, PERF-059, PERF-051, PERF-054 (after PERF-003 and the
    upgrade), PERF-057, PERF-058.
 8. Home and portal: PERF-013, PERF-014, PERF-010, PERF-012, PERF-015, PERF-025.
+
+Where part 4's findings join: PERF-060 (the false "Delivered"), PERF-061, PERF-066 and PERF-073 are a day
+or less each and can go with step 0. PERF-072 before the app is advertised. PERF-063, PERF-064 and
+PERF-069 share their helper with step 4 and need the same privacy care. PERF-065 goes with step 3.
+PERF-062 goes with PERF-027. PERF-067, PERF-068, PERF-070 and PERF-071 at any time.
 
 ## 7. Refuted and rejected
 
@@ -1174,3 +1374,12 @@ start on what is already certain:
   cache, pages from the network first, `/api` is never kept.
 - **Unmounting hidden tabs.** Rejected: they are mounted on purpose (scroll position, instant switch);
   pausing their reads is enough.
+- **"`GET /training/sessions/:id/recap` is 28 operations"** (part 3's journey). True for a short workout
+  only; it is 52 with five exercises (PERF-065).
+- **A count in Mongo for each Activity source.** Rejected: see the part 4 notes (PERF-022, step 2).
+- **"The workout list, the plans, exercise history and rank are slow."** Refuted: 7 to 9 operations each
+  and at most 21 KB on the seeded account. What they need is PERF-002, PERF-004 and PERF-014, not their own
+  fix.
+- **Saving challenge results so the badges can read them.** Rejected: principle 3. Skipping the work that
+  cannot win a badge removes most of it (PERF-062).
+- **Batching the workout import.** Rejected: one file, once.

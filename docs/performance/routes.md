@@ -100,14 +100,14 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R066 | `POST /sync/device-key` | `auth/outbox-sync.ts:74` deviceKey |  |  |  |  |  | pending |
 | R067 | `POST /sync/token` | `auth/outbox-sync.ts:82` token |  |  |  |  |  | pending |
 
-## badges (2/4)
+## badges (4/4)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R068 | `GET /badges/me` | `badges/badges.module.ts:60` mine | Profile, badges screen | 13 | 406 | 14 | 1525 | PERF-027 |
 | R069 | `POST /badges/check` | `badges/badges.module.ts:64` check | Every cold start (after nutrition/profile) and again on focus | 14 | 349 | 15 | 18 | PERF-027 |
-| R070 | `PUT /badges/me/equipped` | `badges/badges.module.ts:68` equip |  |  |  |  |  | pending |
-| R071 | `GET /badges/people/:id` | `badges/badges.module.ts:72` person |  |  |  |  |  | pending |
+| R070 | `PUT /badges/me/equipped` | `badges/badges.module.ts:68` equip | Badges, on action | 7 |  | 6 | 15 | fine: rare |
+| R071 | `GET /badges/people/:id` | `badges/badges.module.ts:72` person | A person's portal | 7 |  | 5 | 15 | fine |
 
 ## billing (0/10)
 
@@ -170,16 +170,16 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R116 | `PATCH /cashflow/expenses/:id` | `cashflow/cashflow.module.ts:154` updateExpense |  |  |  |  |  | pending |
 | R117 | `DELETE /cashflow/expenses/:id` | `cashflow/cashflow.module.ts:163` removeExpense |  |  |  |  |  | pending |
 
-## challenges (0/6)
+## challenges (6/6)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R118 | `POST /challenges` | `challenges/challenges.module.ts:383` create |  |  |  |  |  | pending |
-| R119 | `GET /challenges` | `challenges/challenges.module.ts:386` list |  |  |  |  |  | pending |
-| R120 | `GET /challenges/:id` | `challenges/challenges.module.ts:389` one |  |  |  |  |  | pending |
-| R121 | `POST /challenges/:id/join` | `challenges/challenges.module.ts:392` join |  |  |  |  |  | pending |
-| R122 | `DELETE /challenges/:id/join` | `challenges/challenges.module.ts:395` leave |  |  |  |  |  | pending |
-| R123 | `POST /challenges/:id/share` | `challenges/challenges.module.ts:398` share |  |  |  |  |  | pending |
+| R118 | `POST /challenges` | `challenges/challenges.module.ts:383` create | A group, on action | 19 |  | 13 | 1324 | fine: rare; PERF-002 |
+| R119 | `GET /challenges` | `challenges/challenges.module.ts:386` list | A group's challenges, on opening | 8 |  | 6 | 793 | fine: grows with the people in it (facts per participant, PERF-062) |
+| R120 | `GET /challenges/:id` | `challenges/challenges.module.ts:389` one | A group's challenges, on opening | 9 |  | 6 | 791 | fine: grows with the people in it (facts per participant, PERF-062) |
+| R121 | `POST /challenges/:id/join` | `challenges/challenges.module.ts:392` join | A challenge, on action | 11 |  | 8 | 791 | fine |
+| R122 | `DELETE /challenges/:id/join` | `challenges/challenges.module.ts:395` leave | A challenge, on action | 10 |  | 6 | 559 | fine |
+| R123 | `POST /challenges/:id/share` | `challenges/challenges.module.ts:398` share | A challenge, on action | 16 |  | 10 | 977 | fine: rare; PERF-002 |
 
 ## creators (0/21)
 
@@ -207,15 +207,15 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R143 | `PUT /creators/admin/:userId/trybe` | `creators/creators.module.ts:464` link |  |  |  |  |  | pending |
 | R144 | `GET /creators/admin/:userId/trybe` | `creators/creators.module.ts:467` performance |  |  |  |  |  | pending |
 
-## dashboard (1/5)
+## dashboard (5/5)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R145 | `GET /dashboard` | `dashboard/dashboard.module.ts:80` build | Home, cold start and refresh; after every write (revalidateLinked) | 21 | 522 | 36 | 4449 | PERF-015, PERF-010, PERF-004, PERF-013, PERF-014 |
-| R146 | `PUT /dashboard/order` | `dashboard/dashboard.module.ts:86` reorder |  |  |  |  |  | pending |
-| R147 | `PUT /portal/arrangement` | `dashboard/dashboard.module.ts:96` arrangePortal |  |  |  |  |  | pending |
-| R148 | `PUT /dashboard/size` | `dashboard/dashboard.module.ts:103` resize |  |  |  |  |  | pending |
-| R149 | `GET /health` | `dashboard/dashboard.module.ts:118` health |  |  |  |  |  | pending |
+| R146 | `PUT /dashboard/order` | `dashboard/dashboard.module.ts:86` reorder | Home, after moving a card | 2 |  | 3 | 12 | fine |
+| R147 | `PUT /portal/arrangement` | `dashboard/dashboard.module.ts:96` arrangePortal | Portal, after moving a widget | 2 |  | 3 | 23 | fine |
+| R148 | `PUT /dashboard/size` | `dashboard/dashboard.module.ts:103` resize | Home, after moving a card | 3 |  | 7 | 30 | fine |
+| R149 | `GET /health` | `dashboard/dashboard.module.ts:118` health | Render's check, the pinger | 0 |  | 0 | 74 | fine: no query |
 
 ## errors (0/2)
 
@@ -295,159 +295,159 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R196 | `PUT /page-assistant/official` | `mcp/mcp.module.ts:221` officialAll |  |  |  |  |  | pending |
 | R197 | `GET /page-assistant/activity/:pageId` | `mcp/mcp.module.ts:226` activity |  |  |  |  |  | pending |
 
-## media (1/2)
+## media (2/2)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R198 | `GET /media/config` | `media/media.module.ts:15` config | Composer | 3 | 150 | 2 | 54 | fine |
-| R199 | `POST /media` | `media/media.module.ts:18` upload |  |  |  |  |  | pending |
+| R199 | `POST /media` | `media/media.module.ts:18` upload | Photo upload, reserve | 7 (suite) |  | 10 | 323 | fine |
 
-## messages (5/22)
+## messages (22/22)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R200 | `GET /messages/conversations` | `messages/messages.module.ts:49` inbox | Messages inbox, polled | 14 | 353 | 7 | 1885 | PERF-023 |
 | R201 | `GET /messages/presence` | `messages/messages.module.ts:57` presence | Shell, cold start | 6 | 271 | 4 | 43 | part 3 (6 queries) |
-| R202 | `PUT /messages/online` | `messages/messages.module.ts:61` online |  |  |  |  |  | pending |
-| R203 | `PUT /messages/typing` | `messages/messages.module.ts:65` typing |  |  |  |  |  | pending |
+| R202 | `PUT /messages/online` | `messages/messages.module.ts:61` online | Settings, on action | 9 |  | 10 | 43 | fine: tells friends at once |
+| R203 | `PUT /messages/typing` | `messages/messages.module.ts:65` typing | Settings (show typing), on action | 8 |  | 5 | 43 | fine: rare |
 | R204 | `GET /messages/unread` | `messages/messages.module.ts:68` unread | Shell, cold start, refresh, every 15 s | 12–15 | 269 | 5 | 11 | PERF-023 |
-| R205 | `POST /messages/groups` | `messages/messages.module.ts:72` createGroup |  |  |  |  |  | pending |
-| R206 | `PATCH /messages/groups/:id` | `messages/messages.module.ts:76` updateGroup |  |  |  |  |  | pending |
-| R207 | `POST /messages/groups/:id/members` | `messages/messages.module.ts:80` addMembers |  |  |  |  |  | pending |
-| R208 | `DELETE /messages/groups/:id/members/:userId` | `messages/messages.module.ts:84` removeMember |  |  |  |  |  | pending |
-| R209 | `POST /messages/conversations` | `messages/messages.module.ts:87` open |  |  |  |  |  | pending |
-| R210 | `GET /messages/conversations/:id` | `messages/messages.module.ts:93` view |  |  |  |  |  | pending |
+| R205 | `POST /messages/groups` | `messages/messages.module.ts:72` createGroup | A group, on action | 14 |  | 11 | 33 | fine: rare; one check per person added (PERF-069) |
+| R206 | `PATCH /messages/groups/:id` | `messages/messages.module.ts:76` updateGroup | A group, on action | 11 |  | 7 | 461 | fine: rare; one check per person added (PERF-069) |
+| R207 | `POST /messages/groups/:id/members` | `messages/messages.module.ts:80` addMembers | A group, on action | 16 (suite) |  | 20 | 753 | fine: rare; one check per person added (PERF-069) |
+| R208 | `DELETE /messages/groups/:id/members/:userId` | `messages/messages.module.ts:84` removeMember | A group, on action | 11 |  | 8 | 368 | fine: rare; one check per person added (PERF-069) |
+| R209 | `POST /messages/conversations` | `messages/messages.module.ts:87` open | Opening a chat with someone | 11 (suite) |  | 13 | 33 | fine; PERF-002 |
+| R210 | `GET /messages/conversations/:id` | `messages/messages.module.ts:93` view | A chat, on opening | 9 |  | 6 | 233 | fine; PERF-048 |
 | R211 | `GET /messages/conversations/:id/messages` | `messages/messages.module.ts:99` page | Open chat | 5 | 255 | 5 | 3294 | fine (5 queries); chat sync is part 3 |
-| R212 | `POST /messages/conversations/:id/sync` | `messages/messages.module.ts:106` sync |  |  |  |  |  | pending |
+| R212 | `POST /messages/conversations/:id/sync` | `messages/messages.module.ts:106` sync | An open chat, every 3 s (10 s live) | 12 |  | 7 | 155 | keep: it is the presence signal; PERF-023, PERF-048 |
 | R213 | `POST /messages/conversations/:id/messages` | `messages/messages.module.ts:115` send | Send a message | 17 | 680 | 24 | 169 | part 3/4 (17 queries, 13 round trips) |
-| R214 | `POST /messages/conversations/:id/messages/:messageId/forward` | `messages/messages.module.ts:124` forward |  |  |  |  |  | pending |
-| R215 | `POST /messages/conversations/:id/scans` | `messages/messages.module.ts:133` shareScan |  |  |  |  |  | pending |
-| R216 | `DELETE /messages/conversations/:id/messages/:messageId` | `messages/messages.module.ts:140` unsend |  |  |  |  |  | pending |
-| R217 | `PUT /messages/conversations/:id/quick-reaction` | `messages/messages.module.ts:148` quickReaction |  |  |  |  |  | pending |
-| R218 | `GET /messages/conversations/:id/shared` | `messages/messages.module.ts:156` shared |  |  |  |  |  | pending |
-| R219 | `PUT /messages/conversations/:id/messages/:messageId/reaction` | `messages/messages.module.ts:164` react |  |  |  |  |  | pending |
-| R220 | `DELETE /messages/conversations/:id/messages/:messageId/reaction` | `messages/messages.module.ts:172` unreact |  |  |  |  |  | pending |
-| R221 | `PUT /messages/conversations/:id/mute` | `messages/messages.module.ts:179` mute |  |  |  |  |  | pending |
+| R214 | `POST /messages/conversations/:id/messages/:messageId/forward` | `messages/messages.module.ts:124` forward | A chat, on action | 20–31 (suite) |  | 18 | 344 | fine: rare; PERF-002, PERF-060 |
+| R215 | `POST /messages/conversations/:id/scans` | `messages/messages.module.ts:133` shareScan | Sharing a meal scan, on action | 30 (suite) |  | 43 | 370 | fine: rare; PERF-060 |
+| R216 | `DELETE /messages/conversations/:id/messages/:messageId` | `messages/messages.module.ts:140` unsend | A chat, on action | 8 |  | 6 | 16 | fine |
+| R217 | `PUT /messages/conversations/:id/quick-reaction` | `messages/messages.module.ts:148` quickReaction | A chat's details, on action | 5 (suite) |  | 8 | 24 | fine |
+| R218 | `GET /messages/conversations/:id/shared` | `messages/messages.module.ts:156` shared | A chat's details, on action | 5 |  | 4 | 15 | fine |
+| R219 | `PUT /messages/conversations/:id/messages/:messageId/reaction` | `messages/messages.module.ts:164` react | A chat, on action | 8 |  | 7 | 204 | fine; PERF-060 after a reaction |
+| R220 | `DELETE /messages/conversations/:id/messages/:messageId/reaction` | `messages/messages.module.ts:172` unreact | A chat, on action | 5 |  | 4 | 16 | fine; PERF-060 after a reaction |
+| R221 | `PUT /messages/conversations/:id/mute` | `messages/messages.module.ts:179` mute | A chat's details, on action | 5 |  | 6 | 15 | fine |
 
-## notifications (3/13)
+## notifications (13/13)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R222 | `GET /notifications/config` | `notifications/notifications.module.ts:64` config | Shell, cold start and refresh | 1 | 54 | 2 | 19 | fine (static config); part 3: fetch once |
-| R223 | `GET /notifications/preferences` | `notifications/notifications.module.ts:69` preferences |  |  |  |  |  | pending |
-| R224 | `PUT /notifications/preferences` | `notifications/notifications.module.ts:74` updatePreferences |  |  |  |  |  | pending |
-| R225 | `POST /notifications/offer/dismiss` | `notifications/notifications.module.ts:82` dismissOffer |  |  |  |  |  | pending |
-| R226 | `POST /notifications/devices` | `notifications/notifications.module.ts:89` registerDevice |  |  |  |  |  | pending |
-| R227 | `POST /notifications/devices/native` | `notifications/notifications.module.ts:104` registerNativeDevice |  |  |  |  |  | pending |
-| R228 | `PUT /notifications/pages/:pageId` | `notifications/notifications.module.ts:120` pageMode |  |  |  |  |  | pending |
-| R229 | `GET /notifications/devices` | `notifications/notifications.module.ts:129` devices |  |  |  |  |  | pending |
-| R230 | `POST /notifications/devices/unregister` | `notifications/notifications.module.ts:134` unregister |  |  |  |  |  | pending |
-| R231 | `DELETE /notifications/devices/:id` | `notifications/notifications.module.ts:142` removeDevice |  |  |  |  |  | pending |
+| R223 | `GET /notifications/preferences` | `notifications/notifications.module.ts:69` preferences | Settings, and the app registering its device | 4 |  | 3 | 502 | fine |
+| R224 | `PUT /notifications/preferences` | `notifications/notifications.module.ts:74` updatePreferences | Settings, and the app registering its device | 4 |  | 4 | 501 | fine |
+| R225 | `POST /notifications/offer/dismiss` | `notifications/notifications.module.ts:82` dismissOffer | Settings, and the app registering its device | from the code |  |  |  | fine |
+| R226 | `POST /notifications/devices` | `notifications/notifications.module.ts:89` registerDevice | Settings, and the app registering its device | from the code |  |  |  | fine |
+| R227 | `POST /notifications/devices/native` | `notifications/notifications.module.ts:104` registerNativeDevice | Settings, and the app registering its device | 6 (suite) |  | 9 | 33 | fine |
+| R228 | `PUT /notifications/pages/:pageId` | `notifications/notifications.module.ts:120` pageMode | Settings, and the app registering its device | 3 (suite) |  | 5 | 527 | fine |
+| R229 | `GET /notifications/devices` | `notifications/notifications.module.ts:129` devices | Settings, and the app registering its device | 4 |  | 3 | 2 | fine |
+| R230 | `POST /notifications/devices/unregister` | `notifications/notifications.module.ts:134` unregister | Settings, and the app registering its device | 2 (suite) |  | 4 | 16 | fine |
+| R231 | `DELETE /notifications/devices/:id` | `notifications/notifications.module.ts:142` removeDevice | Settings, and the app registering its device | from the code |  |  |  | fine |
 | R232 | `GET /notifications/activity` | `notifications/notifications.module.ts:151` activity | Activity screen | 16 | 438 | 8 | 6718 | PERF-022 (same sources, once) |
 | R233 | `GET /notifications/activity/unseen` | `notifications/notifications.module.ts:163` unseen | Shell bell: after notifications/config, on focus, every 60 s (5 min with live up) | 38 | 481 | 17 | 23 | PERF-022, PERF-023 |
-| R234 | `POST /notifications/activity/seen` | `notifications/notifications.module.ts:169` seen |  |  |  |  |  | pending |
+| R234 | `POST /notifications/activity/seen` | `notifications/notifications.module.ts:169` seen | Opening Activity | 49–52 |  | 20 | 21 | PERF-022 (part 4 note): builds Activity twice for a known answer |
 
-## nutrition (3/72)
+## nutrition (72/72)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R235 | `GET /nutrition/brands` | `nutrition/brands.ts:250` list |  |  |  |  |  | pending |
-| R236 | `POST /nutrition/brands` | `nutrition/brands.ts:253` create |  |  |  |  |  | pending |
-| R237 | `PATCH /nutrition/brands/:id` | `nutrition/brands.ts:256` update |  |  |  |  |  | pending |
-| R238 | `DELETE /nutrition/brands/:id` | `nutrition/brands.ts:259` remove |  |  |  |  |  | pending |
-| R239 | `POST /nutrition/brands/:id/publish` | `nutrition/brands.ts:262` publish |  |  |  |  |  | pending |
-| R240 | `GET /nutrition/health` | `nutrition/health.service.ts:264` status |  |  |  |  |  | pending |
-| R241 | `DELETE /nutrition/health` | `nutrition/health.service.ts:272` revoke |  |  |  |  |  | pending |
-| R242 | `POST /nutrition/health/device-key` | `nutrition/health.service.ts:282` deviceKey |  |  |  |  |  | pending |
-| R243 | `POST /nutrition/health/device-upload` | `nutrition/health.service.ts:293` deviceUpload |  |  |  |  |  | pending |
-| R244 | `POST /nutrition/health/native` | `nutrition/health.service.ts:299` native |  |  |  |  |  | pending |
-| R245 | `GET /nutrition/meal-guess` | `nutrition/meal-guess.ts:830` status |  |  |  |  |  | pending |
-| R246 | `POST /nutrition/meal-guess` | `nutrition/meal-guess.ts:835` guess |  |  |  |  |  | pending |
-| R247 | `POST /nutrition/meal-guess/label` | `nutrition/meal-guess.ts:841` readLabel |  |  |  |  |  | pending |
-| R248 | `POST /nutrition/meal-guess/leftovers` | `nutrition/meal-guess.ts:847` leftovers |  |  |  |  |  | pending |
-| R249 | `POST /nutrition/meal-guess/answer` | `nutrition/meal-guess.ts:853` followUp |  |  |  |  |  | pending |
-| R250 | `GET /nutrition/meal-guess/admin` | `nutrition/meal-guess.ts:860` admin |  |  |  |  |  | pending |
-| R251 | `GET /nutrition/meal-guess/admin/runs` | `nutrition/meal-guess.ts:866` runs |  |  |  |  |  | pending |
-| R252 | `DELETE /nutrition/meal-guess/admin/runs/:batchId` | `nutrition/meal-guess.ts:872` removeBatch |  |  |  |  |  | pending |
-| R253 | `POST /nutrition/meal-guess/admin/compare` | `nutrition/meal-guess.ts:878` compare |  |  |  |  |  | pending |
-| R254 | `GET /nutrition/meal-plans` | `nutrition/meal-plans.ts:497` list |  |  |  |  |  | pending |
-| R255 | `POST /nutrition/meal-plans` | `nutrition/meal-plans.ts:503` create |  |  |  |  |  | pending |
-| R256 | `GET /nutrition/meal-plans/following` | `nutrition/meal-plans.ts:509` following |  |  |  |  |  | pending |
-| R257 | `PUT /nutrition/meal-plans/:id/follow` | `nutrition/meal-plans.ts:515` follow |  |  |  |  |  | pending |
-| R258 | `DELETE /nutrition/meal-plans/:id/follow` | `nutrition/meal-plans.ts:520` unfollow |  |  |  |  |  | pending |
-| R259 | `PUT /nutrition/meal-plans/:id/day` | `nutrition/meal-plans.ts:527` chooseDay |  |  |  |  |  | pending |
-| R260 | `PUT /nutrition/meal-plans/:id` | `nutrition/meal-plans.ts:533` replace |  |  |  |  |  | pending |
-| R261 | `DELETE /nutrition/meal-plans/:id` | `nutrition/meal-plans.ts:539` remove |  |  |  |  |  | pending |
-| R262 | `POST /nutrition/meal-plans/:id/days/:dayId/log` | `nutrition/meal-plans.ts:545` log |  |  |  |  |  | pending |
-| R263 | `GET /nutrition/meal-scans` | `nutrition/meal-scans.ts:276` list |  |  |  |  |  | pending |
-| R264 | `GET /nutrition/meal-scans/:id` | `nutrition/meal-scans.ts:281` get |  |  |  |  |  | pending |
-| R265 | `POST /nutrition/meal-scans/:id/logged` | `nutrition/meal-scans.ts:286` logged |  |  |  |  |  | pending |
-| R266 | `DELETE /nutrition/meal-scans/:id` | `nutrition/meal-scans.ts:293` remove |  |  |  |  |  | pending |
+| R235 | `GET /nutrition/brands` | `nutrition/brands.ts:250` list | Food form, 1 per open | 4 |  | 4 | 2713 | fine |
+| R236 | `POST /nutrition/brands` | `nutrition/brands.ts:253` create | Brands, on action | 6 |  | 5 | 89 | fine: rare |
+| R237 | `PATCH /nutrition/brands/:id` | `nutrition/brands.ts:256` update | Brands, on action | 7 |  | 9 | 89 | fine: rare |
+| R238 | `DELETE /nutrition/brands/:id` | `nutrition/brands.ts:259` remove | Brands, on action | 5 |  | 7 | 16 | fine: rare |
+| R239 | `POST /nutrition/brands/:id/publish` | `nutrition/brands.ts:262` publish | Brands, on action | from the code |  |  |  | fine: rare |
+| R240 | `GET /nutrition/health` | `nutrition/health.service.ts:264` status | Settings, Apple Health | 4 |  | 4 | 16 | fine; PERF-068 for the first sync |
+| R241 | `DELETE /nutrition/health` | `nutrition/health.service.ts:272` revoke | Settings, Apple Health | 7 (suite) |  | 9 | 36 | fine; PERF-068 for the first sync |
+| R242 | `POST /nutrition/health/device-key` | `nutrition/health.service.ts:282` deviceKey | Settings, Apple Health | 4 (suite) |  | 5 | 53 | fine; PERF-068 for the first sync |
+| R243 | `POST /nutrition/health/device-upload` | `nutrition/health.service.ts:293` deviceUpload | The phone's Health sync | 4 (suite) |  | 4 | 27 | PERF-037 (no index on the key), PERF-068 |
+| R244 | `POST /nutrition/health/native` | `nutrition/health.service.ts:299` native | Settings, Apple Health | 6 (suite) |  | 10 | 27 | fine; PERF-068 for the first sync |
+| R245 | `GET /nutrition/meal-guess` | `nutrition/meal-guess.ts:830` status | Food camera, food form, leftovers | 13 |  | 7 | 69 | PERF-071 |
+| R246 | `POST /nutrition/meal-guess` | `nutrition/meal-guess.ts:835` guess | Food camera, on action | 16–22 (suite) |  | 17 | 1611 | fine beside the seconds the model takes; PERF-071 |
+| R247 | `POST /nutrition/meal-guess/label` | `nutrition/meal-guess.ts:841` readLabel | Food camera, on action | 9 (suite) |  | 8 | 313 | fine beside the seconds the model takes; PERF-071 |
+| R248 | `POST /nutrition/meal-guess/leftovers` | `nutrition/meal-guess.ts:847` leftovers | Food camera, on action | 8 (suite) |  | 10 | 46 | fine beside the seconds the model takes; PERF-071 |
+| R249 | `POST /nutrition/meal-guess/answer` | `nutrition/meal-guess.ts:853` followUp | Food camera, on action | 14–19 (suite) |  | 14 | 1308 | fine beside the seconds the model takes; PERF-071 |
+| R250 | `GET /nutrition/meal-guess/admin` | `nutrition/meal-guess.ts:860` admin | Admin | 5 (suite) |  | 5 | 1005 | fine: owner only |
+| R251 | `GET /nutrition/meal-guess/admin/runs` | `nutrition/meal-guess.ts:866` runs | Admin | 4 (suite) |  | 30 | 1584 | fine: owner only |
+| R252 | `DELETE /nutrition/meal-guess/admin/runs/:batchId` | `nutrition/meal-guess.ts:872` removeBatch | Admin | 4 (suite) |  | 5 | 13 | fine: owner only |
+| R253 | `POST /nutrition/meal-guess/admin/compare` | `nutrition/meal-guess.ts:878` compare | Admin | 19 (suite) |  | 78 | 2632 | fine: owner only |
+| R254 | `GET /nutrition/meal-plans` | `nutrition/meal-plans.ts:497` list | Meal plans | 9 |  | 8 | 2 | PERF-067 |
+| R255 | `POST /nutrition/meal-plans` | `nutrition/meal-plans.ts:503` create | Meal plans | 15 |  | 24 | 847 | PERF-067 |
+| R256 | `GET /nutrition/meal-plans/following` | `nutrition/meal-plans.ts:509` following | Food | 10 (suite) |  | 9 | 3151 | fine |
+| R257 | `PUT /nutrition/meal-plans/:id/follow` | `nutrition/meal-plans.ts:515` follow | Meal plans, on action | 12 |  | 13 | 1453 | PERF-067 on follow; otherwise fine |
+| R258 | `DELETE /nutrition/meal-plans/:id/follow` | `nutrition/meal-plans.ts:520` unfollow | Meal plans, on action | 11 (suite) |  | 11 | 1581 | PERF-067 on follow; otherwise fine |
+| R259 | `PUT /nutrition/meal-plans/:id/day` | `nutrition/meal-plans.ts:527` chooseDay | Meal plans, on action | 12 (suite) |  | 11 | 1588 | PERF-067 on follow; otherwise fine |
+| R260 | `PUT /nutrition/meal-plans/:id` | `nutrition/meal-plans.ts:533` replace | Meal plans, on action | from the code |  |  |  | PERF-067 |
+| R261 | `DELETE /nutrition/meal-plans/:id` | `nutrition/meal-plans.ts:539` remove | Meal plans, on action | 4 |  | 4 | 48 | fine |
+| R262 | `POST /nutrition/meal-plans/:id/days/:dayId/log` | `nutrition/meal-plans.ts:545` log | Meal plans, log a day | 15 |  | 15 | 12 | PERF-067 |
+| R263 | `GET /nutrition/meal-scans` | `nutrition/meal-scans.ts:276` list | AI coach, scans | 4 |  | 4 | 28 | fine |
+| R264 | `GET /nutrition/meal-scans/:id` | `nutrition/meal-scans.ts:281` get | AI coach, scans | 4 (suite) |  | 4 | 705 | fine |
+| R265 | `POST /nutrition/meal-scans/:id/logged` | `nutrition/meal-scans.ts:286` logged | AI coach, scans | 6 (suite) |  | 8 | 721 | fine |
+| R266 | `DELETE /nutrition/meal-scans/:id` | `nutrition/meal-scans.ts:293` remove | AI coach, scans | 5 (suite) |  | 11 | 0 | fine |
 | R267 | `GET /nutrition` | `nutrition/nutrition.module.ts:81` overview | Food tab, Home food card, log sheet; refetched after every food write | 21 | 427 | 28 | 47989 | PERF-026, PERF-014 |
-| R268 | `GET /nutrition/summary` | `nutrition/nutrition.module.ts:90` summary |  |  |  |  |  | pending |
-| R269 | `GET /nutrition/foods` | `nutrition/nutrition.module.ts:98` listFoods |  |  |  |  |  | pending |
-| R270 | `GET /nutrition/foods/lookup` | `nutrition/nutrition.module.ts:114` lookup |  |  |  |  |  | pending |
-| R271 | `GET /nutrition/foods/lookup/barcode/:code` | `nutrition/nutrition.module.ts:120` lookupBarcode |  |  |  |  |  | pending |
-| R272 | `POST /nutrition/foods/world/:id` | `nutrition/nutrition.module.ts:127` addWorldFood |  |  |  |  |  | pending |
-| R273 | `POST /nutrition/foods/import` | `nutrition/nutrition.module.ts:133` importFood |  |  |  |  |  | pending |
-| R274 | `GET /nutrition/foods/public` | `nutrition/nutrition.module.ts:144` listPublicFoods |  |  |  |  |  | pending |
-| R275 | `POST /nutrition/foods/import-public/:id` | `nutrition/nutrition.module.ts:159` importPublicFood |  |  |  |  |  | pending |
-| R276 | `POST /nutrition/foods` | `nutrition/nutrition.module.ts:168` createFood |  |  |  |  |  | pending |
-| R277 | `PATCH /nutrition/foods/:id` | `nutrition/nutrition.module.ts:177` updateFood |  |  |  |  |  | pending |
-| R278 | `DELETE /nutrition/foods/:id` | `nutrition/nutrition.module.ts:187` removeFood |  |  |  |  |  | pending |
-| R279 | `GET /nutrition/entries` | `nutrition/nutrition.module.ts:194` listEntries |  |  |  |  |  | pending |
+| R268 | `GET /nutrition/summary` | `nutrition/nutrition.module.ts:90` summary | No screen (Home uses `/dashboard`) | 8 |  | 8 | 3136 | PERF-014; check whether it can go |
+| R269 | `GET /nutrition/foods` | `nutrition/nutrition.module.ts:98` listFoods | Pickers, meal plans | 5 |  | 5 | 20654 | PERF-026, PERF-067 (counts the whole diary) |
+| R270 | `GET /nutrition/foods/lookup` | `nutrition/nutrition.module.ts:114` lookup | Food search, barcode | 7 (suite) |  | 10 | 5925 | fine; an outside service answers when the catalogue cannot (part 5: `world_foods`) |
+| R271 | `GET /nutrition/foods/lookup/barcode/:code` | `nutrition/nutrition.module.ts:120` lookupBarcode | Food search, barcode | 6 (suite) |  | 7 | 364 | fine; an outside service answers when the catalogue cannot (part 5: `world_foods`) |
+| R272 | `POST /nutrition/foods/world/:id` | `nutrition/nutrition.module.ts:127` addWorldFood | Food, on action | 12 (suite) |  | 15 | 810 | fine: rare |
+| R273 | `POST /nutrition/foods/import` | `nutrition/nutrition.module.ts:133` importFood | Food, on action | 10 (suite) |  | 12 | 680 | fine: rare |
+| R274 | `GET /nutrition/foods/public` | `nutrition/nutrition.module.ts:144` listPublicFoods | Food search | 8 |  | 5 | 22 | fine |
+| R275 | `POST /nutrition/foods/import-public/:id` | `nutrition/nutrition.module.ts:159` importPublicFood | Food, on action | from the code |  |  |  | fine: rare |
+| R276 | `POST /nutrition/foods` | `nutrition/nutrition.module.ts:168` createFood | Food, on action | 5 |  | 6 | 404 | fine: rare |
+| R277 | `PATCH /nutrition/foods/:id` | `nutrition/nutrition.module.ts:177` updateFood | Food, on action | 6–9 |  | 7 | 408 | fine; PERF-067 for the one food it returns |
+| R278 | `DELETE /nutrition/foods/:id` | `nutrition/nutrition.module.ts:187` removeFood | Food, on action | 8 |  | 6 | 49 | fine: rare |
+| R279 | `GET /nutrition/entries` | `nutrition/nutrition.module.ts:194` listEntries | No screen with a range | 4 |  | 38 | 506407 | PERF-070 |
 | R280 | `POST /nutrition/entries` | `nutrition/nutrition.module.ts:204` createEntry | Log food: 5 queries online, 9 through the outbox (keyed) | 9 | 449 | 12 | 470 | PERF-003; the handler itself is fine |
-| R281 | `POST /nutrition/entries/repeat` | `nutrition/nutrition.module.ts:212` repeatMeal |  |  |  |  |  | pending |
-| R282 | `PATCH /nutrition/entries/:id` | `nutrition/nutrition.module.ts:220` updateEntry |  |  |  |  |  | pending |
-| R283 | `DELETE /nutrition/entries/:id` | `nutrition/nutrition.module.ts:229` removeEntry |  |  |  |  |  | pending |
-| R284 | `GET /nutrition/meals` | `nutrition/nutrition.module.ts:237` listMeals |  |  |  |  |  | pending |
-| R285 | `POST /nutrition/meals` | `nutrition/nutrition.module.ts:243` createMeal |  |  |  |  |  | pending |
-| R286 | `POST /nutrition/meals/from-day` | `nutrition/nutrition.module.ts:251` saveSlotAsMeal |  |  |  |  |  | pending |
-| R287 | `PATCH /nutrition/meals/:id` | `nutrition/nutrition.module.ts:260` updateMeal |  |  |  |  |  | pending |
-| R288 | `DELETE /nutrition/meals/:id` | `nutrition/nutrition.module.ts:270` removeMeal |  |  |  |  |  | pending |
-| R289 | `POST /nutrition/meals/:id/log` | `nutrition/nutrition.module.ts:275` logMeal |  |  |  |  |  | pending |
+| R281 | `POST /nutrition/entries/repeat` | `nutrition/nutrition.module.ts:212` repeatMeal | Food diary, on action | 6 |  | 6 | 492 | fine; PERF-003, PERF-049 (what follows the save) |
+| R282 | `PATCH /nutrition/entries/:id` | `nutrition/nutrition.module.ts:220` updateEntry | Food diary, on action | 5 |  | 4 | 502 | fine; PERF-003, PERF-049 (what follows the save) |
+| R283 | `DELETE /nutrition/entries/:id` | `nutrition/nutrition.module.ts:229` removeEntry | Food diary, on action | 4 |  | 3 | 48 | fine; PERF-003, PERF-049 (what follows the save) |
+| R284 | `GET /nutrition/meals` | `nutrition/nutrition.module.ts:237` listMeals | Pickers, meal plans | 6 |  | 6 | 2 | PERF-067 |
+| R285 | `POST /nutrition/meals` | `nutrition/nutrition.module.ts:243` createMeal | Recipes, on action | 8 |  | 8 | 666 | fine; PERF-067 |
+| R286 | `POST /nutrition/meals/from-day` | `nutrition/nutrition.module.ts:251` saveSlotAsMeal | Recipes, on action | 8 |  | 8 | 2501 | fine; PERF-067 |
+| R287 | `PATCH /nutrition/meals/:id` | `nutrition/nutrition.module.ts:260` updateMeal | Recipes, on action | 7 |  | 7 | 670 | fine; PERF-067 |
+| R288 | `DELETE /nutrition/meals/:id` | `nutrition/nutrition.module.ts:270` removeMeal | Recipes, on action | 4 |  | 4 | 48 | fine; PERF-067 |
+| R289 | `POST /nutrition/meals/:id/log` | `nutrition/nutrition.module.ts:275` logMeal | Recipes, on action | 8 |  | 8 | 1156 | fine; PERF-067 |
 | R290 | `GET /nutrition/profile` | `nutrition/nutrition.module.ts:286` profile | Shell (badge check waits for it), Home, Food | 7 | 257 | 9 | 4932 | PERF-013, PERF-014 |
-| R291 | `PUT /nutrition/profile` | `nutrition/nutrition.module.ts:295` updateProfile |  |  |  |  |  | pending |
-| R292 | `GET /nutrition/weigh-ins` | `nutrition/nutrition.module.ts:306` listWeighIns |  |  |  |  |  | pending |
-| R293 | `PUT /nutrition/weigh-ins` | `nutrition/nutrition.module.ts:311` upsertWeighIn |  |  |  |  |  | pending |
-| R294 | `DELETE /nutrition/weigh-ins/:id` | `nutrition/nutrition.module.ts:320` removeWeighIn |  |  |  |  |  | pending |
-| R295 | `GET /nutrition/cheat` | `nutrition/nutrition.module.ts:330` cheat |  |  |  |  |  | pending |
-| R296 | `POST /nutrition/cheat` | `nutrition/nutrition.module.ts:335` createCheat |  |  |  |  |  | pending |
-| R297 | `POST /nutrition/cheat/order` | `nutrition/nutrition.module.ts:345` reorderCheat |  |  |  |  |  | pending |
-| R298 | `PATCH /nutrition/cheat/:id` | `nutrition/nutrition.module.ts:354` updateCheat |  |  |  |  |  | pending |
-| R299 | `DELETE /nutrition/cheat/:id` | `nutrition/nutrition.module.ts:364` removeCheat |  |  |  |  |  | pending |
-| R300 | `POST /nutrition/cheat/:id/log` | `nutrition/nutrition.module.ts:369` logCheat |  |  |  |  |  | pending |
-| R301 | `GET /nutrition/world/stats` | `nutrition/world-foods.ts:674` stats |  |  |  |  |  | pending |
-| R302 | `POST /nutrition/world/usda` | `nutrition/world-foods.ts:679` usda |  |  |  |  |  | pending |
-| R303 | `POST /nutrition/world/usda/restart` | `nutrition/world-foods.ts:684` restart |  |  |  |  |  | pending |
-| R304 | `POST /nutrition/world/everyday` | `nutrition/world-foods.ts:690` everyday |  |  |  |  |  | pending |
-| R305 | `GET /nutrition/world/curate` | `nutrition/world-foods.ts:696` needingPhotos |  |  |  |  |  | pending |
-| R306 | `PATCH /nutrition/world/:id` | `nutrition/world-foods.ts:702` curate |  |  |  |  |  | pending |
+| R291 | `PUT /nutrition/profile` | `nutrition/nutrition.module.ts:295` updateProfile | Settings, food profile | 9 |  | 10 | 4932 | PERF-013, PERF-014 |
+| R292 | `GET /nutrition/weigh-ins` | `nutrition/nutrition.module.ts:306` listWeighIns | Progress, onboarding, Health | 4 |  | 4 | 11941 | PERF-014, PERF-070 |
+| R293 | `PUT /nutrition/weigh-ins` | `nutrition/nutrition.module.ts:311` upsertWeighIn | Weigh-in, on action | 4 |  | 5 | 198 | fine |
+| R294 | `DELETE /nutrition/weigh-ins/:id` | `nutrition/nutrition.module.ts:320` removeWeighIn | Weigh-in, on action | 4 |  | 4 | 48 | fine |
+| R295 | `GET /nutrition/cheat` | `nutrition/nutrition.module.ts:330` cheat | Cheat meals | 11 |  | 15 | 359 | PERF-067, PERF-014 |
+| R296 | `POST /nutrition/cheat` | `nutrition/nutrition.module.ts:335` createCheat | Cheat meals | 15 |  | 22 | 618 | PERF-067, PERF-014 |
+| R297 | `POST /nutrition/cheat/order` | `nutrition/nutrition.module.ts:345` reorderCheat | Cheat meals | 14 |  | 14 | 633 | PERF-067, PERF-014 |
+| R298 | `PATCH /nutrition/cheat/:id` | `nutrition/nutrition.module.ts:354` updateCheat | Cheat meals | 14 |  | 15 | 633 | PERF-067, PERF-014 |
+| R299 | `DELETE /nutrition/cheat/:id` | `nutrition/nutrition.module.ts:364` removeCheat | Cheat meals, on action | 4 |  | 4 | 48 | fine |
+| R300 | `POST /nutrition/cheat/:id/log` | `nutrition/nutrition.module.ts:369` logCheat | Cheat meals | 16 |  | 24 | 1342 | PERF-067, PERF-014 |
+| R301 | `GET /nutrition/world/stats` | `nutrition/world-foods.ts:674` stats | Admin | 6 (suite) |  | 5 | 1375 | fine: owner only; scans are part 5's |
+| R302 | `POST /nutrition/world/usda` | `nutrition/world-foods.ts:679` usda | Admin | from the code |  |  |  | fine: owner only; scans are part 5's |
+| R303 | `POST /nutrition/world/usda/restart` | `nutrition/world-foods.ts:684` restart | Admin | from the code |  |  |  | fine: owner only; scans are part 5's |
+| R304 | `POST /nutrition/world/everyday` | `nutrition/world-foods.ts:690` everyday | Admin, starts an import | 9 (suite) |  | 6 | 192 | fine: owner only; its background work is part 5's |
+| R305 | `GET /nutrition/world/curate` | `nutrition/world-foods.ts:696` needingPhotos | Admin | 2 (suite) |  | 3 | 173 | fine: owner only; scans are part 5's |
+| R306 | `PATCH /nutrition/world/:id` | `nutrition/world-foods.ts:702` curate | Admin | 4 (suite) |  | 4 | 369 | fine: owner only; scans are part 5's |
 
-## pages (2/20)
+## pages (20/20)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R307 | `GET /pages` | `pages/pages.module.ts:651` mine | Shell, cold start and refresh | 8 | 213 | 4 | 44 | PERF-029 |
-| R308 | `POST /pages` | `pages/pages.module.ts:656` create |  |  |  |  |  | pending |
-| R309 | `PATCH /pages/:id` | `pages/pages.module.ts:661` update |  |  |  |  |  | pending |
-| R310 | `PUT /pages/:id/disabled` | `pages/pages.module.ts:667` disabled |  |  |  |  |  | pending |
-| R311 | `PUT /pages/assistant` | `pages/pages.module.ts:673` assistant |  |  |  |  |  | pending |
-| R312 | `DELETE /pages/:id` | `pages/pages.module.ts:678` remove |  |  |  |  |  | pending |
-| R313 | `GET /pages/invites/mine` | `pages/pages.module.ts:685` myInvites |  |  |  |  |  | pending |
-| R314 | `PUT /pages/invites/:inviteId` | `pages/pages.module.ts:691` answer |  |  |  |  |  | pending |
-| R315 | `GET /pages/:id/managers` | `pages/pages.module.ts:697` managers |  |  |  |  |  | pending |
-| R316 | `POST /pages/:id/managers` | `pages/pages.module.ts:703` invite |  |  |  |  |  | pending |
-| R317 | `DELETE /pages/:id/managers/:personId` | `pages/pages.module.ts:708` removeManager |  |  |  |  |  | pending |
-| R318 | `PUT /pages/:id/owner` | `pages/pages.module.ts:715` owner |  |  |  |  |  | pending |
-| R319 | `DELETE /pages/:id/invites/:inviteId` | `pages/pages.module.ts:720` cancelInvite |  |  |  |  |  | pending |
-| R320 | `GET /people-admin` | `pages/pages.module.ts:745` list |  |  |  |  |  | pending |
-| R321 | `PUT /people-admin/:id/page-limit` | `pages/pages.module.ts:751` pageLimit |  |  |  |  |  | pending |
-| R322 | `PUT /pages/:id/official` | `pages/pages.module.ts:766` official |  |  |  |  |  | pending |
+| R308 | `POST /pages` | `pages/pages.module.ts:656` create | Page settings, on action | 11 (suite) |  | 15 | 174 | fine: rare |
+| R309 | `PATCH /pages/:id` | `pages/pages.module.ts:661` update | Page settings, on action | 11 (suite) |  | 21 | 152 | fine: rare |
+| R310 | `PUT /pages/:id/disabled` | `pages/pages.module.ts:667` disabled | Page settings, on action | 5 (suite) |  | 7 | 158 | fine: rare |
+| R311 | `PUT /pages/assistant` | `pages/pages.module.ts:673` assistant | Page settings, on action | 4 (suite) |  | 6 | 19 | fine: rare |
+| R312 | `DELETE /pages/:id` | `pages/pages.module.ts:678` remove | Page settings, once | 128–132 (suite) |  | 107 | 16 | fine: deletes everything the page has, rare |
+| R313 | `GET /pages/invites/mine` | `pages/pages.module.ts:685` myInvites | Profile switcher | 2 |  | 2 | 2 | fine |
+| R314 | `PUT /pages/invites/:inviteId` | `pages/pages.module.ts:691` answer | Page settings, on action | 14 (suite) |  | 16 | 218 | fine: rare |
+| R315 | `GET /pages/:id/managers` | `pages/pages.module.ts:697` managers | Page settings, on action | 4 (suite) |  | 7 | 267 | fine: rare |
+| R316 | `POST /pages/:id/managers` | `pages/pages.module.ts:703` invite | Page settings, on action | 13 (suite) |  | 15 | 294 | fine: rare |
+| R317 | `DELETE /pages/:id/managers/:personId` | `pages/pages.module.ts:708` removeManager | Page settings, on action | 6 (suite) |  | 8 | 144 | fine: rare |
+| R318 | `PUT /pages/:id/owner` | `pages/pages.module.ts:715` owner | Page settings, on action | 6 (suite) |  | 7 | 267 | fine: rare |
+| R319 | `DELETE /pages/:id/invites/:inviteId` | `pages/pages.module.ts:720` cancelInvite | Page settings, on action | from the code |  |  |  | fine: rare |
+| R320 | `GET /people-admin` | `pages/pages.module.ts:745` list | Admin, People | 6 (suite) |  | 7 | 790 | fine: owner only; one follower count per page listed |
+| R321 | `PUT /people-admin/:id/page-limit` | `pages/pages.module.ts:751` pageLimit | Admin, People | 2 (suite) |  | 3 | 18 | fine: owner only; one follower count per page listed |
+| R322 | `PUT /pages/:id/official` | `pages/pages.module.ts:766` official | Page settings, on action | from the code |  |  |  | fine: rare |
 | R323 | `GET /follows/suggested` | `pages/pages.module.ts:786` suggested | Home, cold start and refresh | 9 | 421 | 6 | 157 | PERF-030 |
-| R324 | `PUT /follows/:pageId` | `pages/pages.module.ts:798` follow |  |  |  |  |  | pending |
-| R325 | `DELETE /follows/:pageId` | `pages/pages.module.ts:803` unfollow |  |  |  |  |  | pending |
-| R326 | `GET /identity` | `pages/pages.module.ts:815` identity |  |  |  |  |  | pending |
+| R324 | `PUT /follows/:pageId` | `pages/pages.module.ts:798` follow | A page, on action | 7 |  | 5 | 18 | fine |
+| R325 | `DELETE /follows/:pageId` | `pages/pages.module.ts:803` unfollow | A page, on action | 7 (suite) |  | 8 | 19 | fine |
+| R326 | `GET /identity` | `pages/pages.module.ts:815` identity | Profile switcher | 6 (suite) |  | 8 | 267 | fine |
 
 ## personal (0/5)
 
@@ -459,78 +459,78 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R330 | `PATCH /personal/:id` | `personal/personal.module.ts:274` update |  |  |  |  |  | pending |
 | R331 | `DELETE /personal/:id` | `personal/personal.module.ts:283` remove |  |  |  |  |  | pending |
 
-## portal (1/2)
+## portal (2/2)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R332 | `GET /portal` | `portal/portal.module.ts:226` get | Shell and Home, twice per cold start and refresh | 4 | 218 | 5 | 746 | PERF-002, PERF-013, PERF-025 |
-| R333 | `PUT /portal` | `portal/portal.module.ts:230` update |  |  |  |  |  | pending |
+| R333 | `PUT /portal` | `portal/portal.module.ts:230` update | Settings, on action | 17 (suite) |  | 32 | 801 | fine: rare; PERF-002 |
 
-## posts (9/52)
+## posts (52/52)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R334 | `POST /posts/preview` | `posts/posts.module.ts:89` preview |  |  |  |  |  | pending |
-| R335 | `POST /posts` | `posts/posts.module.ts:97` create |  |  |  |  |  | pending |
+| R334 | `POST /posts/preview` | `posts/posts.module.ts:89` preview | The composer, before posting | 12–18 (suite) |  | 17 | 810 | fine; PERF-002 |
+| R335 | `POST /posts` | `posts/posts.module.ts:97` create | The composer | 18–40 (suite) |  | 22 | 1270 | fine: rare; PERF-002 |
 | R336 | `GET /posts` | `posts/posts.module.ts:104` list | Friends feed, profile post lists | 31 | 480 | 11 | 5198 | PERF-019, PERF-017 |
 | R337 | `GET /posts/for-you` | `posts/posts.module.ts:114` forYou | Home feed, cold start and every refresh; next pages on scroll | 80–96 | 1238 | 37 | 5984 | PERF-018, PERF-017 |
 | R338 | `GET /posts/explore` | `posts/posts.module.ts:125` explore | Search tab grid | 53 | 511 | 17 | 5140 | PERF-017 |
-| R339 | `GET /posts/search` | `posts/posts.module.ts:132` search |  |  |  |  |  | pending |
-| R340 | `GET /posts/for-you/preferences` | `posts/posts.module.ts:139` forYouPreferences |  |  |  |  |  | pending |
-| R341 | `PUT /posts/for-you/preferences` | `posts/posts.module.ts:142` setForYouPreferences |  |  |  |  |  | pending |
-| R342 | `POST /posts/for-you/reset` | `posts/posts.module.ts:149` resetForYou |  |  |  |  |  | pending |
+| R339 | `GET /posts/search` | `posts/posts.module.ts:132` search | Search, each search | 7–81 |  | 14 | 5089 | PERF-064, PERF-037 |
+| R340 | `GET /posts/for-you/preferences` | `posts/posts.module.ts:139` forYouPreferences | Feed settings | 4 |  | 4 | 16 | fine |
+| R341 | `PUT /posts/for-you/preferences` | `posts/posts.module.ts:142` setForYouPreferences | Feed settings, on action | 13 |  | 12 | 16 | fine: rare; PERF-002 |
+| R342 | `POST /posts/for-you/reset` | `posts/posts.module.ts:149` resetForYou | Feed settings, on action | 14 |  | 9 | 68 | fine: rare; PERF-002 |
 | R343 | `GET /posts/for-you/metrics` | `posts/posts.module.ts:153` metricsStatus | Home, cold start and refresh | 4 | 215 | 3 | 49 | fine (4 queries); part 3: fetch once per session |
-| R344 | `PUT /posts/for-you/metrics` | `posts/posts.module.ts:156` setMetricsOptOut |  |  |  |  |  | pending |
-| R345 | `POST /posts/for-you/metrics/events` | `posts/posts.module.ts:163` recordMetrics |  |  |  |  |  | pending |
-| R346 | `GET /posts/for-you/metrics/report` | `posts/posts.module.ts:170` metricsReport |  |  |  |  |  | pending |
-| R347 | `GET /posts/moderation` | `posts/posts.module.ts:177` moderationQueue |  |  |  |  |  | pending |
-| R348 | `GET /posts/moderation/checks` | `posts/posts.module.ts:180` moderationChecks |  |  |  |  |  | pending |
-| R349 | `POST /posts/moderation/:postId/keep` | `posts/posts.module.ts:183` moderationKeep |  |  |  |  |  | pending |
-| R350 | `POST /posts/moderation/matches/:id/reported` | `posts/posts.module.ts:190` moderationMatchReported |  |  |  |  |  | pending |
-| R351 | `DELETE /posts/moderation/:postId` | `posts/posts.module.ts:196` moderationRemove |  |  |  |  |  | pending |
-| R352 | `GET /posts/reports` | `posts/posts.module.ts:202` reports |  |  |  |  |  | pending |
-| R353 | `DELETE /posts/reports/:id/post` | `posts/posts.module.ts:205` moderate |  |  |  |  |  | pending |
-| R354 | `POST /posts/views` | `posts/posts.module.ts:212` views |  |  |  |  |  | pending |
-| R355 | `PUT /posts/:id/pin` | `posts/posts.module.ts:216` pin |  |  |  |  |  | pending |
-| R356 | `DELETE /posts/:id/pin` | `posts/posts.module.ts:219` unpin |  |  |  |  |  | pending |
-| R357 | `GET /posts/:id/likes` | `posts/posts.module.ts:223` likers |  |  |  |  |  | pending |
+| R344 | `PUT /posts/for-you/metrics` | `posts/posts.module.ts:156` setMetricsOptOut | Feed settings, on action | 23 |  | 10 | 49 | fine: rare; PERF-002 |
+| R345 | `POST /posts/for-you/metrics/events` | `posts/posts.module.ts:163` recordMetrics | The feed, every 15 s while measured | 14 |  | 11 | 27 | PERF-068 |
+| R346 | `GET /posts/for-you/metrics/report` | `posts/posts.module.ts:170` metricsReport | Admin | from the code |  |  |  | fine: owner only |
+| R347 | `GET /posts/moderation` | `posts/posts.module.ts:177` moderationQueue | Admin, Reports | from the code |  |  |  | fine: owner only |
+| R348 | `GET /posts/moderation/checks` | `posts/posts.module.ts:180` moderationChecks | Admin, Reports | from the code |  |  |  | fine: owner only |
+| R349 | `POST /posts/moderation/:postId/keep` | `posts/posts.module.ts:183` moderationKeep | Admin, Reports | from the code |  |  |  | fine: owner only |
+| R350 | `POST /posts/moderation/matches/:id/reported` | `posts/posts.module.ts:190` moderationMatchReported | Admin, Reports | from the code |  |  |  | fine: owner only |
+| R351 | `DELETE /posts/moderation/:postId` | `posts/posts.module.ts:196` moderationRemove | Admin, Reports | from the code |  |  |  | fine: owner only |
+| R352 | `GET /posts/reports` | `posts/posts.module.ts:202` reports | Admin, Reports | from the code |  |  |  | fine: owner only |
+| R353 | `DELETE /posts/reports/:id/post` | `posts/posts.module.ts:205` moderate | Admin, Reports | from the code |  |  |  | fine: owner only |
+| R354 | `POST /posts/views` | `posts/posts.module.ts:212` views | The feed, 2 s after a new post is seen | 12–16 |  | 10 | 13 | PERF-068 |
+| R355 | `PUT /posts/:id/pin` | `posts/posts.module.ts:216` pin | A page's post, on action | 10 (suite) |  | 12 | 15 | fine: rare |
+| R356 | `DELETE /posts/:id/pin` | `posts/posts.module.ts:219` unpin | A page's post, on action | 9 (suite) |  | 9 | 16 | fine: rare |
+| R357 | `GET /posts/:id/likes` | `posts/posts.module.ts:223` likers | The likes list | 22 |  | 8 | 1298 | PERF-069 |
 | R358 | `GET /posts/:id/engagement` | `posts/posts.module.ts:230` engagementStats | Each post on screen: on refresh and every 60 s while in view | 14 | 360 | 6 | 78 | PERF-020 |
 | R359 | `PUT /posts/:id/like` | `posts/posts.module.ts:236` like | Like a post | 24 | 676 | 11 | 78 | PERF-021 |
 | R360 | `DELETE /posts/:id/like` | `posts/posts.module.ts:242` unlike | Unlike a post | 24 | 667 | 10 | 79 | PERF-021 |
-| R361 | `PUT /posts/:id/repost` | `posts/posts.module.ts:248` repost |  |  |  |  |  | pending |
-| R362 | `DELETE /posts/:id/repost` | `posts/posts.module.ts:254` unrepost |  |  |  |  |  | pending |
+| R361 | `PUT /posts/:id/repost` | `posts/posts.module.ts:248` repost | A post, on action | 23 |  | 11 | 78 | fine: rare; PERF-002 is most of it |
+| R362 | `DELETE /posts/:id/repost` | `posts/posts.module.ts:254` unrepost | A post, on action | 27 |  | 11 | 79 | fine: rare; PERF-002 is most of it |
 | R363 | `GET /posts/:id/comments` | `posts/posts.module.ts:260` comments | Open a post; polled every 15 s | 22 | 595 | 9 | 1166 | PERF-017 (per comment author); poll is part 3 |
-| R364 | `GET /posts/:id/comments/:commentId` | `posts/posts.module.ts:269` commentThread |  |  |  |  |  | pending |
-| R365 | `GET /posts/:id/comments/:commentId/replies` | `posts/posts.module.ts:276` replies |  |  |  |  |  | pending |
-| R366 | `POST /posts/:id/comments` | `posts/posts.module.ts:285` addComment |  |  |  |  |  | pending |
-| R367 | `PUT /posts/:id/comments/:commentId/like` | `posts/posts.module.ts:292` likeComment |  |  |  |  |  | pending |
-| R368 | `DELETE /posts/:id/comments/:commentId/like` | `posts/posts.module.ts:299` unlikeComment |  |  |  |  |  | pending |
-| R369 | `DELETE /posts/:id/comments/:commentId` | `posts/posts.module.ts:306` removeComment |  |  |  |  |  | pending |
-| R370 | `PATCH /posts/:id/audience` | `posts/posts.module.ts:313` audience |  |  |  |  |  | pending |
+| R364 | `GET /posts/:id/comments/:commentId` | `posts/posts.module.ts:269` commentThread | A comment opened from Activity | 13 |  | 8 | 287 | PERF-063 |
+| R365 | `GET /posts/:id/comments/:commentId/replies` | `posts/posts.module.ts:276` replies | "More replies" | 6 |  | 4 | 15 | PERF-063 |
+| R366 | `POST /posts/:id/comments` | `posts/posts.module.ts:285` addComment | A post, on action | 17–21 |  | 12 | 206 | PERF-002, PERF-060 |
+| R367 | `PUT /posts/:id/comments/:commentId/like` | `posts/posts.module.ts:292` likeComment | A comment, on action | 19 |  | 11 | 28 | PERF-002, PERF-060 |
+| R368 | `DELETE /posts/:id/comments/:commentId/like` | `posts/posts.module.ts:299` unlikeComment | A comment, on action | 18 |  | 12 | 29 | PERF-002, PERF-060 |
+| R369 | `DELETE /posts/:id/comments/:commentId` | `posts/posts.module.ts:306` removeComment | A comment, on action | 16 |  | 11 | 16 | fine: rare; PERF-002 |
+| R370 | `PATCH /posts/:id/audience` | `posts/posts.module.ts:313` audience | Your own post, on action | 10 |  | 7 | 21 | fine: rare; PERF-002 |
 | R371 | `GET /posts/:id` | `posts/posts.module.ts:321` detail | Open a post | 5 | 262 | 4 | 412 | fine (5 queries) |
-| R372 | `PATCH /posts/:id` | `posts/posts.module.ts:328` update |  |  |  |  |  | pending |
-| R373 | `DELETE /posts/:id` | `posts/posts.module.ts:335` remove |  |  |  |  |  | pending |
-| R374 | `GET /posts/:id/import` | `posts/posts.module.ts:341` importPreview |  |  |  |  |  | pending |
-| R375 | `POST /posts/:id/import` | `posts/posts.module.ts:347` import |  |  |  |  |  | pending |
-| R376 | `GET /posts/:id/training-copy` | `posts/posts.module.ts:355` trainingCopyPreview |  |  |  |  |  | pending |
-| R377 | `POST /posts/:id/training-copy` | `posts/posts.module.ts:361` trainingCopy |  |  |  |  |  | pending |
-| R378 | `PUT /posts/:id/not-interested` | `posts/posts.module.ts:369` notInterested |  |  |  |  |  | pending |
-| R379 | `DELETE /posts/:id/not-interested` | `posts/posts.module.ts:375` undoNotInterested |  |  |  |  |  | pending |
-| R380 | `PUT /posts/:id/hide-author` | `posts/posts.module.ts:381` hideAuthor |  |  |  |  |  | pending |
-| R381 | `DELETE /posts/:id/hide-author` | `posts/posts.module.ts:387` unhideAuthor |  |  |  |  |  | pending |
-| R382 | `POST /posts/:id/report` | `posts/posts.module.ts:393` report |  |  |  |  |  | pending |
-| R383 | `GET /page-insights/:pageId` | `posts/posts.module.ts:411` get |  |  |  |  |  | pending |
-| R384 | `GET /public/portals/:username` | `posts/posts.module.ts:430` portal |  |  |  |  |  | pending |
-| R385 | `GET /public/posts/:id/preview` | `posts/posts.module.ts:443` preview |  |  |  |  |  | pending |
+| R372 | `PATCH /posts/:id` | `posts/posts.module.ts:328` update | Your own post, on action | 20 |  | 9 | 332 | fine: rare; PERF-002 |
+| R373 | `DELETE /posts/:id` | `posts/posts.module.ts:335` remove | Your own post, on action | 12 |  | 7 | 16 | fine: rare; PERF-002 |
+| R374 | `GET /posts/:id/import` | `posts/posts.module.ts:341` importPreview | Copying from a post | 10 (suite) |  | 8 | 195 | fine: rare; PERF-002 |
+| R375 | `POST /posts/:id/import` | `posts/posts.module.ts:347` import | Copying from a post | 20–24 (suite) |  | 19 | 92 | fine: rare; PERF-002 |
+| R376 | `GET /posts/:id/training-copy` | `posts/posts.module.ts:355` trainingCopyPreview | Copying from a post | from the code |  |  |  | fine: rare; PERF-002 |
+| R377 | `POST /posts/:id/training-copy` | `posts/posts.module.ts:361` trainingCopy | Copying from a post | 30 (suite) |  | 29 | 74 | fine: rare; PERF-002 |
+| R378 | `PUT /posts/:id/not-interested` | `posts/posts.module.ts:369` notInterested | A post's menu, on action | 18 |  | 8 | 16 | fine: rare; PERF-002 |
+| R379 | `DELETE /posts/:id/not-interested` | `posts/posts.module.ts:375` undoNotInterested | A post's menu, on action | 18 |  | 11 | 16 | fine: rare; PERF-002 |
+| R380 | `PUT /posts/:id/hide-author` | `posts/posts.module.ts:381` hideAuthor | A post's menu, on action | 18 |  | 8 | 16 | fine: rare; PERF-002 |
+| R381 | `DELETE /posts/:id/hide-author` | `posts/posts.module.ts:387` unhideAuthor | A post's menu, on action | 18 |  | 8 | 16 | fine: rare; PERF-002 |
+| R382 | `POST /posts/:id/report` | `posts/posts.module.ts:393` report | A post's menu, on action | from the code |  |  |  | fine: rare |
+| R383 | `GET /page-insights/:pageId` | `posts/posts.module.ts:411` get | Page settings | 18 (suite) |  | 15 | 1292 | PERF-070 (all post ids); otherwise fine |
+| R384 | `GET /public/portals/:username` | `posts/posts.module.ts:430` portal | A visitor without an account, once per visit | 65–89 (suite) |  | 55 | 1651 | PERF-072, PERF-012 |
+| R385 | `GET /public/posts/:id/preview` | `posts/posts.module.ts:443` preview | Link previews | 4 |  | 4 | 173 | fine; no limit on how often (PERF-072) |
 
-## programmes (0/4)
+## programmes (4/4)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R386 | `GET /programmes` | `programmes/programmes.module.ts:130` list |  |  |  |  |  | pending |
-| R387 | `POST /programmes` | `programmes/programmes.module.ts:136` create |  |  |  |  |  | pending |
-| R388 | `PUT /programmes/:id` | `programmes/programmes.module.ts:142` replace |  |  |  |  |  | pending |
-| R389 | `DELETE /programmes/:id` | `programmes/programmes.module.ts:148` remove |  |  |  |  |  | pending |
+| R386 | `GET /programmes` | `programmes/programmes.module.ts:130` list | A page's programmes | 13 (suite) |  | 8 | 449 | fine: rare; PERF-067 for a meal plan |
+| R387 | `POST /programmes` | `programmes/programmes.module.ts:136` create | A page's programmes | 23 (suite) |  | 27 | 420 | fine: rare; PERF-067 for a meal plan |
+| R388 | `PUT /programmes/:id` | `programmes/programmes.module.ts:142` replace | A page's programmes | 15 (suite) |  | 14 | 306 | fine: rare; PERF-067 for a meal plan |
+| R389 | `DELETE /programmes/:id` | `programmes/programmes.module.ts:148` remove | A page's programmes | 2 (suite) |  | 3 | 48 | fine: rare; PERF-067 for a meal plan |
 
 ## roadmap (0/1)
 
@@ -538,30 +538,30 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 |---|---|---|---|---|---|---|---|---|
 | R390 | `GET /roadmap` | `roadmap/roadmap.module.ts:21` read |  |  |  |  |  | pending |
 
-## settings (1/2)
+## settings (2/2)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R391 | `GET /settings` | `settings/settings.module.ts:262` get | Settings, money screens | 2 | 107 | 2 | 568 | PERF-013 |
-| R392 | `PUT /settings` | `settings/settings.module.ts:267` update |  |  |  |  |  | pending |
+| R392 | `PUT /settings` | `settings/settings.module.ts:267` update | Settings, on action | 2 |  | 5 | 568 | fine |
 
-## social (3/13)
+## social (13/13)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
 | R393 | `GET /social/me` | `social/social.module.ts:834` me | Home (widgets=none: 5 queries), own portal and profile (full: 51), polled 30 s by useSocialApi | 51 | 1208 | 79 | 7091 | PERF-012, PERF-010, PERF-013, PERF-004 |
-| R394 | `PUT /social/me` | `social/social.module.ts:841` update |  |  |  |  |  | pending |
-| R395 | `PUT /social/me/avatar` | `social/social.module.ts:847` setAvatar |  |  |  |  |  | pending |
-| R396 | `DELETE /social/me/avatar` | `social/social.module.ts:853` removeAvatar |  |  |  |  |  | pending |
-| R397 | `PUT /social/me/wallpaper` | `social/social.module.ts:856` setWallpaper |  |  |  |  |  | pending |
-| R398 | `DELETE /social/me/wallpaper` | `social/social.module.ts:862` removeWallpaper |  |  |  |  |  | pending |
-| R399 | `GET /social/search` | `social/social.module.ts:865` search |  |  |  |  |  | pending |
+| R394 | `PUT /social/me` | `social/social.module.ts:841` update | Profile settings, on action | 9 (suite) |  | 11 | 16 | fine: rare |
+| R395 | `PUT /social/me/avatar` | `social/social.module.ts:847` setAvatar | Profile settings, on action | from the code |  |  |  | fine: rare |
+| R396 | `DELETE /social/me/avatar` | `social/social.module.ts:853` removeAvatar | Profile settings, on action | from the code |  |  |  | fine: rare |
+| R397 | `PUT /social/me/wallpaper` | `social/social.module.ts:856` setWallpaper | Profile settings, on action | 8 (suite) |  | 11 | 33 | fine: rare |
+| R398 | `DELETE /social/me/wallpaper` | `social/social.module.ts:862` removeWallpaper | Profile settings, on action | 5 (suite) |  | 6 | 16 | fine: rare |
+| R399 | `GET /social/search` | `social/social.module.ts:865` search | People search, each search, every 30 s | 9 |  | 7 | 196 | PERF-069, PERF-053 |
 | R400 | `GET /social/requests/count` | `social/social.module.ts:871` requestCount | Shell, cold start, refresh, every 30 s (5 min with live up) | 11 | 432 | 6 | 24 | PERF-024 |
 | R401 | `GET /social/connections` | `social/social.module.ts:882` connections | Friends list | 65 | 494 | 18 | 2065 | PERF-024, PERF-013 |
-| R402 | `GET /social/usernames/:username` | `social/social.module.ts:890` byUsername |  |  |  |  |  | pending |
-| R403 | `GET /social/profiles/:id` | `social/social.module.ts:893` profile |  |  |  |  |  | pending |
-| R404 | `GET /social/profiles/:id/food` | `social/social.module.ts:900` foodDiary |  |  |  |  |  | pending |
-| R405 | `PUT /social/connections/:id` | `social/social.module.ts:908` act |  |  |  |  |  | pending |
+| R402 | `GET /social/usernames/:username` | `social/social.module.ts:890` byUsername | Opening a portal's address | 4 |  | 3 | 37 | fine |
+| R403 | `GET /social/profiles/:id` | `social/social.module.ts:893` profile | A friend's portal, every 30 s | 10–53 |  | 7 | 238 | PERF-012, PERF-053 |
+| R404 | `GET /social/profiles/:id/food` | `social/social.module.ts:900` foodDiary | A friend's food diary, every 30 s | from the code |  |  |  | PERF-053, PERF-013 |
+| R405 | `PUT /social/connections/:id` | `social/social.module.ts:908` act | Friend request, accept, block | 12–15 (suite) |  | 13 | 16 | fine: rare; PERF-060 |
 
 ## spending (0/18)
 
@@ -614,8 +614,8 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R443 | `GET /sync-health` | `sync-health/sync-health.module.ts:38` report |  |  |  |  |  | pending |
-| R444 | `POST /sync-health/device` | `sync-health/sync-health.module.ts:46` device |  |  |  |  |  | pending |
+| R443 | `GET /sync-health` | `sync-health/sync-health.module.ts:39` report |  |  |  |  |  | pending |
+| R444 | `POST /sync-health/device` | `sync-health/sync-health.module.ts:47` device |  |  |  |  |  | pending |
 
 ## team (0/17)
 
@@ -650,88 +650,88 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R466 | `DELETE /themes/:id` | `themes/themes.module.ts:251` remove |  |  |  |  |  | pending |
 | R467 | `POST /themes/:id/activate` | `themes/themes.module.ts:254` activate |  |  |  |  |  | pending |
 
-## tournaments (0/5)
+## tournaments (5/5)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R468 | `GET /tournaments` | `tournaments/tournaments.module.ts:40` overview |  |  |  |  |  | pending |
-| R469 | `POST /tournaments/entries` | `tournaments/tournaments.module.ts:43` join |  |  |  |  |  | pending |
-| R470 | `DELETE /tournaments/entries/:id` | `tournaments/tournaments.module.ts:46` withdraw |  |  |  |  |  | pending |
-| R471 | `POST /tournaments/entries/:id/void` | `tournaments/tournaments.module.ts:50` voidEntry |  |  |  |  |  | pending |
-| R472 | `GET /tournaments/groups/:id` | `tournaments/tournaments.module.ts:53` group |  |  |  |  |  | pending |
+| R468 | `GET /tournaments` | `tournaments/tournaments.module.ts:40` overview | Tournaments | 4 |  | 3 | 54 | fine |
+| R469 | `POST /tournaments/entries` | `tournaments/tournaments.module.ts:43` join | Tournaments, on action | from the code |  |  |  | fine: rare |
+| R470 | `DELETE /tournaments/entries/:id` | `tournaments/tournaments.module.ts:46` withdraw | Tournaments, on action | from the code |  |  |  | fine: rare |
+| R471 | `POST /tournaments/entries/:id/void` | `tournaments/tournaments.module.ts:50` voidEntry | Tournaments, on action | from the code |  |  |  | fine: rare |
+| R472 | `GET /tournaments/groups/:id` | `tournaments/tournaments.module.ts:53` group | A tournament group, on opening | from the code |  |  |  | fine: rare; scores each member again while the month runs (PERF-004's shape), frozen after it closes |
 
-## training (6/68)
+## training (68/68)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R473 | `GET /training/catalogue-admin/exercises` | `training/catalogue-admin.ts:84` list |  |  |  |  |  | pending |
-| R474 | `PATCH /training/catalogue-admin/exercises/:id` | `training/catalogue-admin.ts:87` rename |  |  |  |  |  | pending |
-| R475 | `GET /training/external-workouts` | `training/external-workouts.ts:115` list |  |  |  |  |  | pending |
-| R476 | `POST /training/external-workouts/sync` | `training/external-workouts.ts:122` sync |  |  |  |  |  | pending |
-| R477 | `DELETE /training/external-workouts` | `training/external-workouts.ts:127` remove |  |  |  |  |  | pending |
-| R478 | `POST /training/live-workout/key` | `training/live-workout.ts:79` key |  |  |  |  |  | pending |
-| R479 | `POST /training/live-workout/sets` | `training/live-workout.ts:89` set |  |  |  |  |  | pending |
-| R480 | `GET /training/progress` | `training/progress-photos.ts:386` view |  |  |  |  |  | pending |
-| R481 | `GET /training/progress/photos/:id` | `training/progress-photos.ts:392` one |  |  |  |  |  | pending |
-| R482 | `POST /training/progress/consent` | `training/progress-photos.ts:398` consent |  |  |  |  |  | pending |
-| R483 | `PUT /training/progress/angles` | `training/progress-photos.ts:404` angles |  |  |  |  |  | pending |
-| R484 | `PUT /training/progress/photos` | `training/progress-photos.ts:409` put |  |  |  |  |  | pending |
-| R485 | `POST /training/progress/assign` | `training/progress-photos.ts:416` assignAll |  |  |  |  |  | pending |
-| R486 | `PATCH /training/progress/photos/:id` | `training/progress-photos.ts:422` assignOne |  |  |  |  |  | pending |
-| R487 | `GET /training/progress/analysis` | `training/progress-photos.ts:429` analysisAccess |  |  |  |  |  | pending |
-| R488 | `GET /training/progress/analyses` | `training/progress-photos.ts:434` analyses |  |  |  |  |  | pending |
-| R489 | `POST /training/progress/analyses` | `training/progress-photos.ts:440` analyze |  |  |  |  |  | pending |
-| R490 | `DELETE /training/progress/analyses/:id` | `training/progress-photos.ts:447` removeAnalysis |  |  |  |  |  | pending |
-| R491 | `DELETE /training/progress/photos/:id` | `training/progress-photos.ts:453` remove |  |  |  |  |  | pending |
+| R473 | `GET /training/catalogue-admin/exercises` | `training/catalogue-admin.ts:84` list | Admin | from the code |  |  |  | fine: owner only |
+| R474 | `PATCH /training/catalogue-admin/exercises/:id` | `training/catalogue-admin.ts:87` rename | Admin | from the code |  |  |  | fine: owner only |
+| R475 | `GET /training/external-workouts` | `training/external-workouts.ts:115` list | Training, Apple Health | 4 |  | 4 | 2 | fine |
+| R476 | `POST /training/external-workouts/sync` | `training/external-workouts.ts:122` sync | The phone's Health sync | 4–13 |  | 6 | 24 | PERF-068 |
+| R477 | `DELETE /training/external-workouts` | `training/external-workouts.ts:127` remove | Training, Apple Health | 4 (suite) |  | 54 | 13 | fine |
+| R478 | `POST /training/live-workout/key` | `training/live-workout.ts:79` key | The lock-screen card | 24 |  | 21 | 117 | PERF-073 |
+| R479 | `POST /training/live-workout/sets` | `training/live-workout.ts:89` set | The lock-screen card | 16 (suite) |  | 18 | 33 | PERF-073 |
+| R480 | `GET /training/progress` | `training/progress-photos.ts:386` view | Progress photos | 7 |  | 5 | 71 | fine |
+| R481 | `GET /training/progress/photos/:id` | `training/progress-photos.ts:392` one | Progress photos | from the code |  |  |  | fine |
+| R482 | `POST /training/progress/consent` | `training/progress-photos.ts:398` consent | Progress photos | 4 (suite) |  | 71 | 0 | fine |
+| R483 | `PUT /training/progress/angles` | `training/progress-photos.ts:404` angles | Progress photos | 5 (suite) |  | 8 | 27 | fine |
+| R484 | `PUT /training/progress/photos` | `training/progress-photos.ts:409` put | Progress photos | 6 (suite) |  | 10 | 335 | fine |
+| R485 | `POST /training/progress/assign` | `training/progress-photos.ts:416` assignAll | Progress photos | 5 (suite) |  | 7 | 14 | fine |
+| R486 | `PATCH /training/progress/photos/:id` | `training/progress-photos.ts:422` assignOne | Progress photos | 10 (suite) |  | 11 | 336 | fine |
+| R487 | `GET /training/progress/analysis` | `training/progress-photos.ts:429` analysisAccess | Progress photos | 7 |  | 5 | 66 | fine |
+| R488 | `GET /training/progress/analyses` | `training/progress-photos.ts:434` analyses | Progress photos | 4 |  | 4 | 2 | fine |
+| R489 | `POST /training/progress/analyses` | `training/progress-photos.ts:440` analyze | Progress photos, on action | 12 (suite) |  | 25 | 394 | fine beside the seconds the model takes |
+| R490 | `DELETE /training/progress/analyses/:id` | `training/progress-photos.ts:447` removeAnalysis | Progress photos | from the code |  |  |  | fine |
+| R491 | `DELETE /training/progress/photos/:id` | `training/progress-photos.ts:453` remove | Progress photos | 6 (suite) |  | 7 | 0 | fine |
 | R492 | `GET /training/summary` | `training/training.module.ts:126` summary | Training tab; refetched per acknowledged training write | 15 | 480 | 19 | 228 | PERF-010, PERF-004 |
-| R493 | `GET /training/level` | `training/training.module.ts:132` level |  |  |  |  |  | pending |
+| R493 | `GET /training/level` | `training/training.module.ts:132` level | Training, the rank badge | 5 |  | 5 | 78 | fine; PERF-004 |
 | R494 | `GET /training/profile` | `training/training.module.ts:139` profile | Shell, cold start and refresh | 4 | 203 | 4 | 121 | PERF-002; otherwise fine |
-| R495 | `PUT /training/profile` | `training/training.module.ts:144` updateProfile |  |  |  |  |  | pending |
-| R496 | `GET /training/exercises` | `training/training.module.ts:152` exercises |  |  |  |  |  | pending |
-| R497 | `GET /training/exercises/offline` | `training/training.module.ts:170` offlineExercises |  |  |  |  |  | pending |
-| R498 | `GET /training/exercises/:id` | `training/training.module.ts:176` exercise |  |  |  |  |  | pending |
-| R499 | `GET /training/exercises/:id/history` | `training/training.module.ts:182` exerciseHistory |  |  |  |  |  | pending |
-| R500 | `GET /training/exercises/:id/progress` | `training/training.module.ts:192` exerciseProgress |  |  |  |  |  | pending |
-| R501 | `GET /training/exercises/:id/rank` | `training/training.module.ts:206` exerciseRank |  |  |  |  |  | pending |
-| R502 | `GET /training/ranks` | `training/training.module.ts:212` rankBadges |  |  |  |  |  | pending |
-| R503 | `POST /training/exercises` | `training/training.module.ts:218` createExercise |  |  |  |  |  | pending |
-| R504 | `PATCH /training/exercises/:id` | `training/training.module.ts:225` updateExercise |  |  |  |  |  | pending |
-| R505 | `DELETE /training/exercises/:id` | `training/training.module.ts:235` deleteExercise |  |  |  |  |  | pending |
-| R506 | `GET /training/plans` | `training/training.module.ts:243` listPlans |  |  |  |  |  | pending |
-| R507 | `GET /training/plans/suggested` | `training/training.module.ts:250` suggestedPlans |  |  |  |  |  | pending |
-| R508 | `GET /training/plans/:id` | `training/training.module.ts:256` plan |  |  |  |  |  | pending |
-| R509 | `POST /training/plans` | `training/training.module.ts:262` createPlan |  |  |  |  |  | pending |
-| R510 | `PUT /training/plans/:id` | `training/training.module.ts:268` replacePlan |  |  |  |  |  | pending |
-| R511 | `POST /training/plans/:id/copy` | `training/training.module.ts:274` copyPlan |  |  |  |  |  | pending |
-| R512 | `DELETE /training/plans/:id` | `training/training.module.ts:280` removePlan |  |  |  |  |  | pending |
-| R513 | `GET /training/weigh-ins/recent` | `training/training.module.ts:293` recentWeighIns |  |  |  |  |  | pending |
-| R514 | `PUT /training/weigh-in` | `training/training.module.ts:298` weighIn |  |  |  |  |  | pending |
+| R495 | `PUT /training/profile` | `training/training.module.ts:144` updateProfile | Training settings | 4 |  | 4 | 121 | fine |
+| R496 | `GET /training/exercises` | `training/training.module.ts:152` exercises | Exercises | 5 |  | 9 | 5001 | fine |
+| R497 | `GET /training/exercises/offline` | `training/training.module.ts:170` offlineExercises | The phone's copy of the exercises | 7 |  | 6 | 9442 | fine on the server; PERF-050 |
+| R498 | `GET /training/exercises/:id` | `training/training.module.ts:176` exercise | Exercises | 4 |  | 4 | 200 | fine |
+| R499 | `GET /training/exercises/:id/history` | `training/training.module.ts:182` exerciseHistory | An exercise's page | 7 |  | 9 | 20832 | fine; PERF-004, PERF-014 |
+| R500 | `GET /training/exercises/:id/progress` | `training/training.module.ts:192` exerciseProgress | An exercise's page | 8 |  | 8 | 5000 | fine; PERF-004, PERF-014 |
+| R501 | `GET /training/exercises/:id/rank` | `training/training.module.ts:206` exerciseRank | An exercise's page | 9 |  | 7 | 159 | fine; PERF-004, PERF-014 |
+| R502 | `GET /training/ranks` | `training/training.module.ts:212` rankBadges | Exercise picker | 4 |  | 3 | 2 | fine; PERF-004 |
+| R503 | `POST /training/exercises` | `training/training.module.ts:218` createExercise | Exercises | 4 |  | 6 | 196 | fine |
+| R504 | `PATCH /training/exercises/:id` | `training/training.module.ts:225` updateExercise | Exercises | 6 |  | 7 | 200 | fine |
+| R505 | `DELETE /training/exercises/:id` | `training/training.module.ts:235` deleteExercise | Exercises | 7 |  | 13 | 48 | fine |
+| R506 | `GET /training/plans` | `training/training.module.ts:243` listPlans | Plans | 8 |  | 6 | 1413 | fine; PERF-052 |
+| R507 | `GET /training/plans/suggested` | `training/training.module.ts:250` suggestedPlans | Training with no plan | 8 |  | 6 | 202 | fine |
+| R508 | `GET /training/plans/:id` | `training/training.module.ts:256` plan | Plans | 7 |  | 6 | 6441 | fine; PERF-052 |
+| R509 | `POST /training/plans` | `training/training.module.ts:262` createPlan | Plans, on action | 11 |  | 10 | 617 | fine: rare |
+| R510 | `PUT /training/plans/:id` | `training/training.module.ts:268` replacePlan | Plans, on action | 10 |  | 12 | 621 | fine: rare |
+| R511 | `POST /training/plans/:id/copy` | `training/training.module.ts:274` copyPlan | Plans, on action | 11 |  | 12 | 703 | fine: rare |
+| R512 | `DELETE /training/plans/:id` | `training/training.module.ts:280` removePlan | Plans, on action | 5 |  | 4 | 48 | fine: rare |
+| R513 | `GET /training/weigh-ins/recent` | `training/training.module.ts:293` recentWeighIns | The finish sheet | 4 |  | 4 | 184 | fine |
+| R514 | `PUT /training/weigh-in` | `training/training.module.ts:298` weighIn | The finish sheet, on action | 6–9 (suite) |  | 13 | 216 | fine |
 | R515 | `POST /training/sessions` | `training/training.module.ts:305` start | Start a workout (always through the outbox) | 41 | 1050 | 26 | 7675 | PERF-007, PERF-005, PERF-003 |
 | R516 | `GET /training/sessions/current` | `training/training.module.ts:312` current | Shell and Training; every 10 s while a workout is open | 24 | 422 | 24 | 9362 | PERF-006, PERF-005, PERF-004 |
-| R517 | `GET /training/sessions` | `training/training.module.ts:322` list |  |  |  |  |  | pending |
-| R518 | `GET /training/sessions/:id` | `training/training.module.ts:327` detail |  |  |  |  |  | pending |
-| R519 | `PATCH /training/sessions/:id` | `training/training.module.ts:332` update |  |  |  |  |  | pending |
-| R520 | `POST /training/sessions/:id/pause` | `training/training.module.ts:342` pause |  |  |  |  |  | pending |
-| R521 | `POST /training/sessions/:id/resume` | `training/training.module.ts:348` resume |  |  |  |  |  | pending |
+| R517 | `GET /training/sessions` | `training/training.module.ts:322` list | Training, History | 8 |  | 11 | 9051 | fine; PERF-011 |
+| R518 | `GET /training/sessions/:id` | `training/training.module.ts:327` detail | One workout | 12–27 |  | 16 | 5502 | PERF-004, PERF-005 |
+| R519 | `PATCH /training/sessions/:id` | `training/training.module.ts:332` update | Workout notes or day | 26 |  | 20 | 7298 | PERF-066 |
+| R520 | `POST /training/sessions/:id/pause` | `training/training.module.ts:342` pause | A pause | 29 |  | 32 | 8456 | PERF-066 |
+| R521 | `POST /training/sessions/:id/resume` | `training/training.module.ts:348` resume | A pause | 29 |  | 25 | 8491 | PERF-066 |
 | R522 | `POST /training/sessions/:id/finish` | `training/training.module.ts:354` finish | Finish a workout | 27 | 821 | 24 | 6863 | PERF-009, PERF-005, PERF-004 |
-| R523 | `GET /training/sessions/:id/recap` | `training/training.module.ts:367` recap |  |  |  |  |  | pending |
-| R524 | `GET /training/sessions/:id/plan-update` | `training/training.module.ts:373` planUpdate |  |  |  |  |  | pending |
-| R525 | `POST /training/sessions/:id/plan-update` | `training/training.module.ts:379` applyPlanUpdate |  |  |  |  |  | pending |
-| R526 | `POST /training/sessions/:id/plan-save` | `training/training.module.ts:386` savePlan |  |  |  |  |  | pending |
-| R527 | `DELETE /training/sessions/:id` | `training/training.module.ts:392` remove |  |  |  |  |  | pending |
-| R528 | `PUT /training/sessions/:id/rest-alarm` | `training/training.module.ts:400` restAlarm |  |  |  |  |  | pending |
-| R529 | `POST /training/sessions/:id/exercises` | `training/training.module.ts:412` addExercise |  |  |  |  |  | pending |
-| R530 | `POST /training/sessions/:id/exercises/order` | `training/training.module.ts:421` reorder |  |  |  |  |  | pending |
-| R531 | `PATCH /training/sessions/:id/exercises/:weId` | `training/training.module.ts:431` updateSessionExercise |  |  |  |  |  | pending |
-| R532 | `POST /training/sessions/:id/exercises/:weId/swap` | `training/training.module.ts:442` swapExercise |  |  |  |  |  | pending |
-| R533 | `DELETE /training/sessions/:id/exercises/:weId` | `training/training.module.ts:452` removeExercise |  |  |  |  |  | pending |
+| R523 | `GET /training/sessions/:id/recap` | `training/training.module.ts:367` recap | After every workout, and on each opening of one | 20–52 |  | 26 | 408 | PERF-065 |
+| R524 | `GET /training/sessions/:id/plan-update` | `training/training.module.ts:373` planUpdate | The finish sheet | 8 |  | 8 | 2909 | fine |
+| R525 | `POST /training/sessions/:id/plan-update` | `training/training.module.ts:379` applyPlanUpdate | The finish sheet, on action | from the code |  |  |  | fine: rare |
+| R526 | `POST /training/sessions/:id/plan-save` | `training/training.module.ts:386` savePlan | The finish sheet, on action | from the code |  |  |  | fine: rare |
+| R527 | `DELETE /training/sessions/:id` | `training/training.module.ts:392` remove | The open workout, on action | 7 |  | 8 | 48 | fine; PERF-003, PERF-011 |
+| R528 | `PUT /training/sessions/:id/rest-alarm` | `training/training.module.ts:400` restAlarm | The open workout, on action | 4 |  | 4 | 0 | fine; PERF-003, PERF-011 |
+| R529 | `POST /training/sessions/:id/exercises` | `training/training.module.ts:412` addExercise | The open workout, on action | 9 |  | 6 | 280 | fine; PERF-003, PERF-011 |
+| R530 | `POST /training/sessions/:id/exercises/order` | `training/training.module.ts:421` reorder | The open workout, on action | 6 |  | 7 | 163 | fine; PERF-003, PERF-011 |
+| R531 | `PATCH /training/sessions/:id/exercises/:weId` | `training/training.module.ts:431` updateSessionExercise | The open workout, on action | 7 |  | 4 | 775 | fine; PERF-003, PERF-011 |
+| R532 | `POST /training/sessions/:id/exercises/:weId/swap` | `training/training.module.ts:442` swapExercise | The open workout, on action | 11 |  | 12 | 280 | fine; PERF-003, PERF-011 |
+| R533 | `DELETE /training/sessions/:id/exercises/:weId` | `training/training.module.ts:452` removeExercise | The open workout, on action | 6 |  | 4 | 48 | fine; PERF-003, PERF-011 |
 | R534 | `POST /training/sessions/:id/exercises/:weId/sets` | `training/training.module.ts:463` addSet | Every set: 11 queries online, 16 through the outbox | 16 | 765 | 19 | 248 | PERF-008, PERF-004, PERF-003 |
-| R535 | `PATCH /training/sets/:setId` | `training/training.module.ts:473` updateSet |  |  |  |  |  | pending |
-| R536 | `DELETE /training/sets/:setId` | `training/training.module.ts:482` removeSet |  |  |  |  |  | pending |
-| R537 | `POST /training/import/match` | `training/workout-import.ts:149` match |  |  |  |  |  | pending |
-| R538 | `POST /training/import` | `training/workout-import.ts:152` import |  |  |  |  |  | pending |
-| R539 | `PUT /training/sessions/:id/photo` | `training/workout-photos.ts:103` put |  |  |  |  |  | pending |
-| R540 | `DELETE /training/sessions/:id/photo` | `training/workout-photos.ts:109` remove |  |  |  |  |  | pending |
+| R535 | `PATCH /training/sets/:setId` | `training/training.module.ts:473` updateSet | The open workout, on action | 10 |  | 12 | 282 | PERF-005, PERF-008 |
+| R536 | `DELETE /training/sets/:setId` | `training/training.module.ts:482` removeSet | The open workout, on action | 4 |  | 3 | 48 | PERF-005, PERF-008 |
+| R537 | `POST /training/import/match` | `training/workout-import.ts:149` match | Importing workouts, once | 4 (suite) |  | 46 | 609 | fine: one-off; a file of many workouts is saved one by one |
+| R538 | `POST /training/import` | `training/workout-import.ts:152` import | Importing workouts, once | 12–15 (suite) |  | 19 | 34 | fine: one-off; a file of many workouts is saved one by one |
+| R539 | `PUT /training/sessions/:id/photo` | `training/workout-photos.ts:103` put | A workout's photo | 5 (suite) |  | 7 | 252 | fine |
+| R540 | `DELETE /training/sessions/:id/photo` | `training/workout-photos.ts:109` remove | A workout's photo | 5 (suite) |  | 6 | 0 | fine |
 
 ## usage (0/2)
 
@@ -757,4 +757,4 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 |---|---|---|---|---|---|---|---|---|
 | R549 | `GET /widgets/today` | `widgets/widgets.module.ts:86` today | Native home-screen widgets, on app foreground and after writes | 25 | 492 | 34 | 2314 | PERF-016, PERF-010, PERF-004, PERF-014 |
 
-Routes: 549. With a verdict: 41. Pending: 508.
+Routes: 549. With a verdict: 294. Pending: 255.

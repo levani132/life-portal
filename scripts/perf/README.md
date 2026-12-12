@@ -43,6 +43,9 @@ refuses a workout older than 14 days and more than 30 messages a minute.
 | `LP_API=… LP_CREDS=… node scripts/perf/measure.mjs --runs 5 [--only reads\|writes]` | The hot reads and writes, one at a time, tagged `m:<name>` in the trace. Ends with a workout open. |
 | `node scripts/perf/trace-report.mjs <trace> [--tag m:] [--md\|--json]` | Per tag and route: requests, status, operations, operations after the response, median ms, CPU ms, bytes. |
 | `node scripts/perf/trace-report.mjs <trace> --ops 'GET /api/dashboard' [--nth 2]` | One request's operations: collection, method, filter shape, when it started, and the app code that asked (`file:line Class.method`). |
+| `LP_CREDS=… node scripts/perf/sweep.mjs [--runs 3]` | About 75 reads of the people-facing modules, tagged `s:<name>`. Read it with `trace-report.mjs <trace> --tag s:`. |
+| `LP_CREDS=… node scripts/perf/sweep-writes.mjs` | Every everyday save of the same modules once, tagged `w:<name>` (foods, plans, a whole workout, posts, chats, a challenge, settings), removing what it made. It finishes a workout that is open. |
+| `node scripts/perf/suite-routes.mjs <trace> [--json]` | One line per route from any trace: answers, operations (middle and highest), operations after the answer, biggest answer. Made for the integration suite's trace (below). |
 | `LP_WEB=http://localhost:4241 LP_CREDS=… node scripts/perf/ui-requests.mjs --out ui.json --idle 60` | The built web app in a 390×844 Chromium: every API request on cold start, pull-to-refresh and an idle minute, tagged `ui:<step>`. Counts only: do not use its times. |
 | `LP_WEB=http://localhost:4241 LP_CREDS=… node scripts/perf/ui-journey.mjs --out journey.json [--native] [--live off] [--latency 500] [--cpu 4] [--only cold-home,log-set] [--idle 60] [--shots dir]` | An evening in the app, step by step: 32 screens and actions, each with its requests (and when each started), bytes, IndexedDB reads and writes, and script time; tagged `uj:<step>`, so `trace-report.mjs <trace> --tag uj:` gives the operations. `--native` makes the page believe it runs in the iPhone app (no plugins), so it keeps its offline copies. It writes (a message, a like, a food, sets, a workout), so only on the seeded database. |
 | `node scripts/perf/client-sources.mjs [--json]` | Every read and write in `apps/web/src`, with its address, when it runs and its `file:line`; rewrites `docs/performance/client-sources.md`. |
@@ -68,6 +71,26 @@ node scripts/perf/mongo-plans.mjs tmp/perf-audit/mongo.log --bad
 Collection scans on a database that was just created are often only its indexes still being built:
 check the shape against the index list before believing one. `indexes.json` for `--unused` is
 `[{ "c": "<collection>", "ix": [{ "k": { "userId": 1 }, "u": true }] }]`, from `getIndexes()`.
+
+The integration suite under the per-request tracer, for routes the sweeps do not reach. Run each file in
+its own process: the whole suite in one runs out of memory after about ten minutes with the tracer on.
+
+```bash
+mkdir -p tmp/perf-audit/suite
+for f in integration/*.integration.ts; do
+  LP_PERF_TRACE=$PWD/tmp/perf-audit/suite/$(basename "$f" .integration.ts).ndjson \
+  INTEGRATION_MONGODB_URI=mongodb://127.0.0.1:27041 \
+    npx jest -c scripts/perf/jest.trace.config.cjs --runInBand "$f" || echo "FAILED $f"
+done
+cat tmp/perf-audit/suite/*.ndjson > tmp/perf-audit/suite-all.ndjson
+node scripts/perf/suite-routes.mjs tmp/perf-audit/suite-all.ndjson
+```
+
+The tracer writes a request's line 1.5 seconds after its answer; `jest.trace.wait.cjs` keeps each file open
+until the last one is written. Its accounts are a second old, so its counts are the least a route costs. **Nothing here has a push key**,
+so `notify()` stops at once and messages, likes and comments look cheaper than in production (PERF-060).
+To see the rest, start `api.sh` with a throwaway VAPID key pair in the environment and register a device
+whose endpoint is a local address; delete both afterwards.
 
 For the web app: `NEXT_PUBLIC_API_URL=http://localhost:3341/api npx nx build web`, then
 `npx next start apps/web -p 4241`, and start the API with

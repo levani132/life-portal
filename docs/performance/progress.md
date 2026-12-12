@@ -6,7 +6,8 @@ not ticked here, write its findings into `audit.md`, tick it, stop.
 - [x] **Part 1**: hot paths: the endpoints and actions in "What is known", measured, traced, findings written
 - [x] **Part 2**: per-request overhead (guards, interceptors, middleware) and the database (indexes, pool, `autoIndex`, lean/projection)
 - [x] **Part 3**: clients: every request source per screen, polling, revalidation, IndexedDB writes, images, bundle
-- [ ] **Part 4…**: the remaining modules in light passes, a few per session (list below)
+- [x] **Part 4**: training, food, posts, messages, social, notifications, pages, portal, badges, challenges, tournaments and the small modules around them
+- [ ] **Part 5**: the remaining modules (money, AI, accounts, admin) and everything that runs without a request (list at the end)
 - [ ] **Last**: verification of all findings in batches, completeness check, fix plan and board slices
 
 ## Part 1 (done 2026-12-12)
@@ -178,3 +179,54 @@ router (not in the route list), and `markDelivered` (PERF-023) as the first back
   photos kept on disk and the request timeout (PERF-054, 058, 059) rest on the code.
 - Photo sizes in the feed are estimated (PERF-057): the local stack has no file storage.
 - The gain of PERF-056 is the difference between two measured routes, not a test of the change.
+
+## Part 4 (done 2026-12-12)
+
+**What was done**
+
+- The 253 routes of 15 modules measured or read, each with a verdict in [`routes.md`](routes.md): 294 of 549
+  are done, 255 are part 5's.
+- Findings PERF-060 … PERF-073, notes on PERF-002, 007, 012, 021, 022, 023 and 037, and budgets for 14 more
+  requests in section 3 of `audit.md`. PERF-022 step 2 (a count per Activity source) is decided: not worth it.
+- What a notification costs after the answer, measured with push switched on locally.
+- New tools: `sweep.mjs`, `sweep-writes.mjs`, `suite-routes.mjs`, `jest.trace.config.cjs`
+  (`scripts/perf/README.md`).
+
+**What the next parts should know**
+
+- *PERF-060 is a bug people see*: any notification marks the receiver's messages "Delivered", even when the
+  push failed. It can be fixed at once, without the rest.
+- *Counts of messages, likes and comments in parts 1 and 3 are without push.* Production pays 25 to 32
+  operations more for each.
+- *Run the traced suite one file at a time* (README). In one process it runs out of memory, and a command
+  that ends in `wc` or `tail` hides that (it did once here): look at each file's own exit code.
+- `lp-perf-1` now also has a few more badge awards, two small groups and one more finished workout than
+  after part 1. The counts of the seeded reads did not change.
+- *Finding numbers continue at PERF-074.*
+
+**Handed to part 5**
+
+- Modules (routes): auth 36, boards 23, ai 21, creators 21, stocks 19, spending 18, team 17, mcp 16, loans 15,
+  cashflow 13, billing 10, items 7, verification 6, feedback 5, personal 5, themes 5, access 4, account 3,
+  fx 3, errors 2, sync-health 2, usage 2, analytics 1, roadmap 1. The traced suite already covers many:
+  start from it.
+- The MCP OAuth router (not in the route list), the AI coach's screen and the food camera as journeys, and
+  `POST /errors/client`.
+- Everything without a request: schedules, intervals, work after an answer, the live socket, startup. Read
+  here: the hourly jobs of challenges and tournaments (fine).
+- From part 2, still open: what the scans of `world_foods`, `users` by cohort, analytics and usage cost at
+  10,000 accounts; account deletion without indexes.
+
+**Handed to the last part**
+
+- `GET /nutrition/summary` has no caller in the web app or the native projects: check the connector, then
+  remove it or leave it.
+- PERF-072 (cached public portals) and PERF-064 step 2 (search by word) need `docs/DECISIONS.md` entries, and
+  PERF-063, 064, 069 and 072 move privacy checks: stronger model or a person's review.
+
+**Not verified in part 4**
+
+- The 45 ms emulation was not repeated, and no times are used: other programs kept the machine busy.
+- The cost of a message in a group with push on is estimated from the direct chat.
+- M0's speed on the search walk (PERF-064) is estimated; the walk itself was measured locally.
+- Routes marked "from the code" in `routes.md` were read, not run.
