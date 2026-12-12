@@ -4,12 +4,12 @@ import Link from 'next/link';
 import { useCallback, useEffect } from 'react';
 import { TRYBE_CREDIT_DAYS, type CreatorMoney, type MyCreatorApplication, type MyCreatorCounts, type MyCreatorStats } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
+import { CreatorVideoSummary } from '../../../components/creator-video';
 import { CreatorChecklist, SHARE_HINT, ShareLinks } from '../../../components/creator-checklist';
 import { PageHeader } from '../../../components/page-header';
 import { Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
 import { todayLocal } from '../../../lib/local-day';
-import { platformName } from '../../../lib/trybe';
 
 /**
  * LP-343: Menu → Creator, for an approved creator. Their videos from link visit to paying, the
@@ -119,20 +119,16 @@ function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
           ) : (
             <ul className="card divide-y divide-border">
               {data.videos.map((video, index) => (
-                <li key={video.code ?? `waiting-${index}`} className="space-y-2 px-4 py-3">
-                  <div className="flex items-baseline gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{video.title || video.code || 'Your video'}</p>
-                      <p className="truncate text-xs text-ink-faint">{[platformName(video.platform), video.submittedAt ? shortDate(video.submittedAt) : undefined, video.title ? video.code : undefined].filter(Boolean).join(' · ')}</p>
-                    </div>
+                <li key={video.code ?? `waiting-${index}`} className="px-4 py-3">
+                  <CreatorVideoSummary video={video}>
                     {video.videoUrl && (
-                      <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 text-sm text-accent hover:underline">
+                      <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-accent hover:underline">
                         Watch
                       </a>
                     )}
-                  </div>
-                  {video.code && <Funnel counts={video.counts} />}
-                  <ShareLinks videos={[video]} hint={false} />
+                    {video.code && <Funnel counts={video.counts} />}
+                    <ShareLinks videos={[video]} hint={false} />
+                  </CreatorVideoSummary>
                 </li>
               ))}
             </ul>

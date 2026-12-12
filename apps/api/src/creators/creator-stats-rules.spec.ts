@@ -116,7 +116,7 @@ describe("a creator's own page (LP-343)", () => {
       bonus: { owed: [{ currency: 'GEL', cents: 600 }], waiting: [{ currency: 'USD', cents: 240 }], sent: [{ currency: 'USD', cents: 480 }] },
       trybe: { start: '2026-06-01', end: '2026-12-11', earningsCents: 500, trybeConversions: 2, trybeGmvCents: 2398 },
       history: [{ id: 'b1', creatorId: 'creator_ana', creatorName: 'Ana', period: '2026-11', currency: 'USD', amountCents: 480, payments: 2, sentAt: '2026-11-03T10:00:00.000Z', heldWhy: 'gmv' }],
-      submissions: [{ code: 'AnaVid01', videoUrl: 'https://example.com/v/1', views: 1000, status: 'approved', funnel }],
+      submissions: [{ code: 'AnaVid01', videoUrl: 'https://example.com/v/1', views: 1000, status: 'approved', thumbnailUrl: 'https://cdn.jointrybe.com/t.jpg', firstLine: 'Hi.', funnel }],
       uncoded: [{ id: 'cmxj7q18000040wi0jlu4d9rm', title: 'Leg day' }],
       codesPartial: true,
     };
@@ -125,7 +125,7 @@ describe("a creator's own page (LP-343)", () => {
       linked: true,
       totals: { visits: 9, signups: 3, trials: 2, paying: 1 },
       videos: [
-        { code: 'AnaVid01', shareUrl: 'https://lifeportal.one/join?trybe=AnaVid01', videoUrl: 'https://example.com/v/1', counts: { visits: 9, signups: 3, trials: 2, paying: 1 } },
+        { code: 'AnaVid01', shareUrl: 'https://lifeportal.one/join?trybe=AnaVid01', videoUrl: 'https://example.com/v/1', thumbnailUrl: 'https://cdn.jointrybe.com/t.jpg', firstLine: 'Hi.', counts: { visits: 9, signups: 3, trials: 2, paying: 1 } },
         // LP-345: no code yet: no link, no counts, and not its Trybe id.
         { title: 'Leg day', counts: { visits: 0, signups: 0, trials: 0, paying: 0 } },
       ],

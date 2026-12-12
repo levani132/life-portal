@@ -18,7 +18,7 @@ import { AppShell, PageHeader } from '../../../../components/app-shell';
 import { EmptyState, ErrorNote, Spinner } from '../../../../components/ui';
 import { useApi } from '../../../../lib/hooks';
 import { todayLocal } from '../../../../lib/local-day';
-import { platformName } from '../../../../lib/trybe';
+import { CreatorVideoSummary } from '../../../../components/creator-video';
 
 /**
  * LP-332: Menu → Creators → Performance, developer only. One row per creator (named by Trybe) with
@@ -243,18 +243,14 @@ function CreatorPage({ creatorId }: { creatorId: string }) {
               <tbody className="divide-y divide-border">
                 {data.submissions.map((item) => (
                   <tr key={item.code}>
-                    <td className="px-3 py-2">
-                      <span className="font-mono text-xs">{item.code}</span>
-                      {item.videoUrl && (
-                        <a href={item.videoUrl} target="_blank" rel="noopener noreferrer" className="ml-2 text-accent hover:underline">
-                          Watch
-                        </a>
-                      )}
-                      {(item.title || item.platform || item.submittedAt) && (
-                        <span className="block max-w-[16rem] truncate text-xs text-ink-faint">
-                          {[platformName(item.platform), item.submittedAt ? shortDate(item.submittedAt) : undefined, item.title].filter(Boolean).join(' · ')}
-                        </span>
-                      )}
+                    <td className="w-72 px-3 py-2">
+                      <CreatorVideoSummary video={item} size="sm">
+                        {item.videoUrl && (
+                          <a href={item.videoUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline">
+                            Watch
+                          </a>
+                        )}
+                      </CreatorVideoSummary>
                     </td>
                     <td className="tabular whitespace-nowrap px-3 py-2 text-right">{item.views !== undefined ? count(item.views) : <span className="text-ink-faint">not available</span>}</td>
                     <Cell value={count(item.funnel.visits)} />

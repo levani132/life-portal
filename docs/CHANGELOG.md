@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Creators see which video each link belongs to
+
+- Menu → Creator shows each video with its thumbnail from Trybe and its first spoken line, quoted,
+  beside the date; the link code is small secondary text, and the link to share and Copy stay
+  under it (LP-352).
+- Developer: the per-creator Performance page shows the same thumbnail and line for each video.
+
 ## 2026-12-12: Creators are linked to Trybe automatically
 
 - An applicant (waiting or approved) is linked to their Trybe creator on their own when exactly

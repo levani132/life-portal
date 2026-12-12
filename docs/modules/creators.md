@@ -351,6 +351,9 @@ page shows the whole result.
     has not given a code yet (`CreatorStatsDetail.uncoded`, theirs only) are listed after them with
     no `code`, no link and zero counts: "Trybe hasn't given this video its code yet." Trybe's
     submission id is never in the creator's answer.
+  - LP-352: each video's **thumbnail** (`thumbnailUrl`) and **first spoken line** (`firstLine`), so a
+    creator can tell which link is which (the code alone, `1e7a7b09`, says nothing). See
+    "Thumbnails and first lines" below.
   - `bonuses`: `sent` (date, amount, currency, newest first, from `historyOf`), `owed` and
     `waiting` per currency (`CreatorBonusesService.totals()`; a held line counts as owed and is
     never called held).
@@ -368,6 +371,34 @@ The privacy policy says creators see these counts and amounts.
 **No page-assistant tool.** This is a person's own earnings as a creator, not something a page can
 do or publish (a page is never a creator, and the route is `@AsPerson`), so there is nothing for the
 page assistant to act on.
+
+## Thumbnails and first lines (LP-352)
+
+What Trybe gives (checked against the brand data, 2026-12-12): every List submissions item has
+`thumbnail_url`, a public poster frame on `https://cdn.jointrybe.com/brands/<brand>/submissions/<uuid>/thumbnail_<uuid>.jpg`
+that never expires, and `created_at`. Get a submission (`GET /submissions/{submission_<uuid>}`,
+`TrybeBrandClient.submission()`, cached five minutes like every read) adds
+`transcript: { language, text }` and `asset: { url, expires_at }`, a signed download link valid
+about 20 minutes.
+
+- `trybeThumbnailUrl()` keeps a thumbnail only when it is `https:` on exactly `cdn.jointrybe.com`
+  (no port, no credentials, at most 500 characters); that host is already in the web CSP's
+  `img-src`. It is read from Trybe, never accepted from a browser, and never stored.
+- `transcriptFirstLine()` reads the transcript defensively (`transcript.text`, a plain string, or
+  segments `[{ text }]` under `transcript`, `transcript.segments` or `segments`), drops control
+  characters and runs of spaces, takes the first sentence and cuts it at a word to 120 characters
+  with an ellipsis. It is creator-written, so the web renders it as plain text (React text, quoted,
+  two lines at most).
+- The first line comes only from the submission itself, so `creatorView()` now also looks a
+  submission up when it has no line yet (still at most 30 lookups per page load, cached).
+- **`asset.url` is never read or passed on.** No Play button: the link is a signed address on
+  Trybe's own storage account host (and often a `.mov`, which many browsers will not play), so
+  allowing it in `media-src` would mean trusting a host Trybe does not document as stable.
+- Shown on Menu → Creator (`components/creator-video.tsx`: a 9:16 rounded thumbnail, the quoted
+  line, platform and date, the code as small text, then Watch, counts and the share link with
+  Copy) and in the first column of the developer's per-creator Performance table. Without a
+  thumbnail a film icon stands in; without a line, the title or "Your video". Only the creator's
+  own submissions (`ownSubmissions()`), as before.
 
 ## Endpoints
 

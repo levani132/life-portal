@@ -135,6 +135,64 @@ export interface TrybeSubmissionInfo {
   platform?: string;
   submittedAt?: string;
   status?: string;
+  /** LP-352: Trybe's public poster frame, https on `cdn.jointrybe.com` only (`trybeThumbnailUrl`). */
+  thumbnailUrl?: string;
+  /** LP-352: the first sentence of the transcript (Get a submission), plain text, cut short. */
+  firstLine?: string;
+}
+
+/** LP-352: the only host a thumbnail may come from (also in the web CSP's `img-src`). */
+export const TRYBE_THUMBNAIL_HOST = 'cdn.jointrybe.com';
+
+/** LP-352: a thumbnail address as kept: https, on Trybe's CDN, no credentials or port, or undefined. */
+export function trybeThumbnailUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 500) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== TRYBE_THUMBNAIL_HOST || url.port || url.username || url.password) return undefined;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+/** LP-352: a first line is at most this long. */
+export const FIRST_LINE_MAX = 120;
+
+/**
+ * LP-352: the first spoken sentence of a submission's transcript, or undefined. Trybe answers
+ * `transcript: { language, text }`; read defensively also a plain string, and segments (`[{ text }]`
+ * under `transcript`, `transcript.segments` or `segments`). Plain text: control characters and
+ * extra spaces go; cut at a word to `FIRST_LINE_MAX` with an ellipsis. Never the media link.
+ */
+export function transcriptFirstLine(item: unknown): string | undefined {
+  if (!item || typeof item !== 'object') return undefined;
+  const value = item as Record<string, unknown>;
+  const segmentsText = (list: unknown) =>
+    Array.isArray(list)
+      ? list
+          .slice(0, 50)
+          .map((segment) => (typeof segment === 'string' ? segment : segment && typeof segment === 'object' ? (segment as Record<string, unknown>)['text'] : undefined))
+          .filter((part): part is string => typeof part === 'string')
+          .join(' ')
+      : undefined;
+  const transcript = value['transcript'];
+  const raw =
+    typeof transcript === 'string'
+      ? transcript
+      : transcript && typeof transcript === 'object' && !Array.isArray(transcript)
+        ? typeof (transcript as Record<string, unknown>)['text'] === 'string'
+          ? ((transcript as Record<string, unknown>)['text'] as string)
+          : segmentsText((transcript as Record<string, unknown>)['segments'])
+        : (segmentsText(transcript) ?? segmentsText(value['segments']));
+  // eslint-disable-next-line no-control-regex
+  const text = (raw ?? '').slice(0, 5000).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!text) return undefined;
+  const sentence = /^.*?[.!?…](?=\s|$)/.exec(text)?.[0] ?? text;
+  if (sentence.length <= FIRST_LINE_MAX) return sentence;
+  const cut = sentence.slice(0, FIRST_LINE_MAX - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > FIRST_LINE_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:–-]+$/, '')}…`;
 }
 
 const firstText = (item: Record<string, unknown>, paths: string[]) => {
@@ -168,6 +226,8 @@ export function trybeSubmissionInfo(value: unknown): TrybeSubmissionInfo | undef
   const platform = firstText(item, ['platform', 'network', 'social_platform']);
   const submittedAt = firstText(item, ['submitted_at', 'created_at']);
   const status = firstText(item, ['status']);
+  const thumbnailUrl = trybeThumbnailUrl(item['thumbnail_url']);
+  const firstLine = transcriptFirstLine(item);
   return {
     ...base,
     ...(id ? { id } : {}),
@@ -177,6 +237,8 @@ export function trybeSubmissionInfo(value: unknown): TrybeSubmissionInfo | undef
     ...(platform ? { platform: platform.slice(0, 40) } : {}),
     ...(submittedAt && Number.isFinite(Date.parse(submittedAt)) ? { submittedAt } : {}),
     ...(status ? { status: status.slice(0, 40) } : {}),
+    ...(thumbnailUrl ? { thumbnailUrl } : {}),
+    ...(firstLine ? { firstLine } : {}),
   };
 }
 
@@ -188,6 +250,7 @@ export function trybeSubmissionInfo(value: unknown): TrybeSubmissionInfo | undef
 export interface TrybeUncodedSubmission {
   id: string;
   creator: TrybeCodeCreator;
+  thumbnailUrl?: string;
   videoUrl?: string;
   title?: string;
   platform?: string;
@@ -209,6 +272,7 @@ export function trybeUncodedSubmission(value: unknown): TrybeUncodedSubmission |
     ...(info?.title ? { title: info.title } : {}),
     ...(info?.platform ? { platform: info.platform } : {}),
     ...(info?.submittedAt ? { submittedAt: info.submittedAt } : {}),
+    ...(info?.thumbnailUrl ? { thumbnailUrl: info.thumbnailUrl } : {}),
   };
 }
 

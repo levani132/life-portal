@@ -142,12 +142,13 @@ export class CreatorStatsService {
     // Views or a link the list did not carry: ask for the submission itself, a few at most.
     let lookups = 0;
     for (const [code, item] of mine) {
-      if ((item.views !== undefined && item.videoUrl) || !item.id || lookups >= SUBMISSION_LOOKUPS) continue;
+      // LP-352: the transcript's first line comes only from the submission itself.
+      if ((item.views !== undefined && item.videoUrl && item.firstLine) || !item.id || lookups >= SUBMISSION_LOOKUPS) continue;
       lookups += 1;
       const answer = await this.trybe.submission(item.id);
       if (trybeFailed(answer)) continue;
       const more = (answer as { body: TrybeSubmissionInfo }).body;
-      mine.set(code, { ...more, ...item, ...(item.views === undefined && more.views !== undefined ? { views: more.views } : {}), ...(!item.videoUrl && more.videoUrl ? { videoUrl: more.videoUrl } : {}) });
+      mine.set(code, { ...more, ...item, ...(item.views === undefined && more.views !== undefined ? { views: more.views } : {}), ...(!item.videoUrl && more.videoUrl ? { videoUrl: more.videoUrl } : {}), ...(!item.thumbnailUrl && more.thumbnailUrl ? { thumbnailUrl: more.thumbnailUrl } : {}), ...(!item.firstLine && more.firstLine ? { firstLine: more.firstLine } : {}) });
     }
     const submissions: CreatorSubmissionStats[] = [...mine.values()]
       .map((item) => ({
@@ -158,12 +159,21 @@ export class CreatorStatsService {
         ...(item.platform ? { platform: item.platform } : {}),
         ...(item.submittedAt ? { submittedAt: item.submittedAt } : {}),
         ...(item.status ? { status: item.status } : {}),
+        ...(item.thumbnailUrl ? { thumbnailUrl: item.thumbnailUrl } : {}),
+        ...(item.firstLine ? { firstLine: item.firstLine } : {}),
         funnel: facts.funnels[item.code] ?? emptyFunnel(),
       }))
       .sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? '') || a.code.localeCompare(b.code));
     const uncoded = facts.uncoded
       .filter((item) => item.creator.id === creatorId)
-      .map(({ id, videoUrl, title, platform, submittedAt }) => ({ id, ...(videoUrl ? { videoUrl } : {}), ...(title ? { title } : {}), ...(platform ? { platform } : {}), ...(submittedAt ? { submittedAt } : {}) }))
+      .map(({ id, videoUrl, title, platform, submittedAt, thumbnailUrl }) => ({
+        id,
+        ...(videoUrl ? { videoUrl } : {}),
+        ...(title ? { title } : {}),
+        ...(platform ? { platform } : {}),
+        ...(submittedAt ? { submittedAt } : {}),
+        ...(thumbnailUrl ? { thumbnailUrl } : {}),
+      }))
       .sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''));
     const [totals, history, trybe] = await Promise.all([this.bonuses.totals(now), this.bonuses.historyOf(creatorId), this.credit(creator, today)]);
     return {

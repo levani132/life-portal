@@ -20,9 +20,9 @@ beforeAll(async () => {
     ok: true,
     body: {
       items: [
-        { id: 'me_1', code: 'MeAnaVid1', creator: ANA, videoUrl: 'https://www.tiktok.com/@ana/video/1', views: 50 },
+        { id: 'me_1', code: 'MeAnaVid1', creator: ANA, videoUrl: 'https://www.tiktok.com/@ana/video/1', views: 50, thumbnailUrl: 'https://cdn.jointrybe.com/brands/b/submissions/1/thumbnail_1.jpg' },
         { id: 'me_2', code: 'MeAnaVid2', creator: ANA, views: 9 },
-        { id: 'me_3', code: 'MeBenVid1', creator: BEN, videoUrl: 'https://www.youtube.com/watch?v=ben', views: 7 },
+        { id: 'me_3', code: 'MeBenVid1', creator: BEN, videoUrl: 'https://www.youtube.com/watch?v=ben', views: 7, thumbnailUrl: 'https://cdn.jointrybe.com/brands/b/submissions/3/thumbnail_3.jpg' },
       ],
       partial: false,
       // LP-345: approved, no code yet.
@@ -32,7 +32,11 @@ beforeAll(async () => {
       ],
     },
   });
-  trybe.submission = async () => ({ ok: false, reason: 'not_found' });
+  // LP-352: the submission itself carries the transcript (and a media link, never passed on).
+  trybe.submission = async (id) =>
+    id === 'me_1' || id === 'me_3'
+      ? { ok: true, body: { id, code: id === 'me_1' ? 'MeAnaVid1' : 'MeBenVid1', creator: id === 'me_1' ? ANA : BEN, firstLine: id === 'me_1' ? 'Ana logs lunch.' : 'Ben lifts heavy.' } }
+      : { ok: false, reason: 'not_found' };
   trybe.creators = async () => ({ ok: true, body: [{ ...ANA, joinedAt: '2026-06-01T00:00:00Z' }, BEN] });
   trybe.performance = async (id, start, end) => ({
     ok: true,
@@ -94,6 +98,8 @@ it('shows a creator their own numbers, never another creator’s, and refuses ev
     code: 'MeAnaVid1',
     shareUrl: 'https://lifeportal.one/join?trybe=MeAnaVid1',
     videoUrl: 'https://www.tiktok.com/@ana/video/1',
+    thumbnailUrl: 'https://cdn.jointrybe.com/brands/b/submissions/1/thumbnail_1.jpg',
+    firstLine: 'Ana logs lunch.',
     counts: { visits: 0, signups: 2, trials: 0, paying: 1 },
   });
   // LP-345: share links for her own videos only; one with no code yet has none.
@@ -112,7 +118,7 @@ it('shows a creator their own numbers, never another creator’s, and refuses ev
 
   // Nothing of Ben's, nothing about a person, no revenue.
   const text = JSON.stringify(mine.body);
-  for (const hidden of ['MeBenVid1', 'Ben waiting', 'cmxme', BEN.id, '7777', '9100', 'youtube', kim, bo, 'revenue', 'views']) expect(text).not.toContain(hidden);
+  for (const hidden of ['MeBenVid1', 'Ben waiting', 'Ben lifts', 'thumbnail_3', 'cmxme', BEN.id, '7777', '9100', 'youtube', kim, bo, 'revenue', 'views']) expect(text).not.toContain(hidden);
 
   // Not a creator, a pending applicant, a revoked creator: refused.
   const nobody = await api.account('nobody');

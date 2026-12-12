@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { TRYBE_BRAND_API, TRYBE_SUBMISSION_PAGES, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges, trybeSubmission, trybeSubmissionInfo } from './trybe-brand';
+import { TRYBE_BRAND_API, TRYBE_SUBMISSION_PAGES, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges, trybeSubmission, trybeSubmissionInfo, trybeThumbnailUrl, transcriptFirstLine } from './trybe-brand';
 
 const KEY = 'tk_live_secret_value_for_test';
 const CREATOR = 'creator_0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -204,3 +204,41 @@ describe('Trybe Brand API client (LP-279)', () => {
     });
   });
 });
+
+describe('LP-352: thumbnail and first line', () => {
+  const THUMB = 'https://cdn.jointrybe.com/brands/b/submissions/s/thumbnail_s.jpg';
+  it('keeps a thumbnail only when it is https on Trybe’s CDN', () => {
+    expect(trybeThumbnailUrl(THUMB)).toBe(THUMB);
+    for (const bad of ['http://cdn.jointrybe.com/x.jpg', 'https://cdn.jointrybe.com.evil.example/x.jpg', 'https://evil.example/cdn.jointrybe.com/x.jpg', 'https://user:pw@cdn.jointrybe.com/x.jpg', 'https://cdn.jointrybe.com:8443/x.jpg', 'javascript:alert(1)', 42, undefined])
+      expect(trybeThumbnailUrl(bad)).toBeUndefined();
+  });
+  it('reads the first sentence of a transcript as Trybe sends it, as a string, or as segments', () => {
+    expect(transcriptFirstLine({ transcript: { language: 'en', text: 'So, this is just a test submission. I hope it’s fine.' } })).toBe('So, this is just a test submission.');
+    expect(transcriptFirstLine({ transcript: 'Hey!  Watch\nthis' })).toBe('Hey!');
+    expect(transcriptFirstLine({ transcript: [{ text: 'I log every meal' }, { text: 'with a photo. Then' }] })).toBe('I log every meal with a photo.');
+    expect(transcriptFirstLine({ transcript: { segments: [{ start: 0, text: 'No full stop here' }] } })).toBe('No full stop here');
+    expect(transcriptFirstLine({ segments: [{ text: '<b>Plain</b> text.' }] })).toBe('<b>Plain</b> text.');
+  });
+  it('cuts a long line at a word, and answers nothing without a transcript', () => {
+    const long = transcriptFirstLine({ transcript: { text: `${'word '.repeat(60)}end.` } });
+    expect(long?.length).toBeLessThanOrEqual(120);
+    expect(long?.endsWith('word…')).toBe(true);
+    expect(transcriptFirstLine({ transcript: null })).toBeUndefined();
+    expect(transcriptFirstLine({ transcript: { language: 'en' } })).toBeUndefined();
+    expect(transcriptFirstLine({})).toBeUndefined();
+  });
+  it('reads them on a submission, and never the media link', () => {
+    const info = trybeSubmissionInfo({
+      id: 'submission_1',
+      trybe_id: '1e7a7b09',
+      creator: { id: 'creator_a', name: 'Ana' },
+      thumbnail_url: THUMB,
+      transcript: { language: 'en', text: 'First line. Second.' },
+      asset: { url: 'https://storage.example/video.mov?X-Amz-Signature=abc', expires_at: '2026-12-12T04:30:30Z' },
+      created_at: '2026-12-11T16:37:46.478Z',
+    });
+    expect(info).toMatchObject({ code: '1e7a7b09', thumbnailUrl: THUMB, firstLine: 'First line.', submittedAt: '2026-12-11T16:37:46.478Z' });
+    expect(JSON.stringify(info)).not.toContain('storage.example');
+  });
+});
+

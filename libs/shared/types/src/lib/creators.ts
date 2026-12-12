@@ -376,6 +376,10 @@ export interface CreatorSubmissionStats {
   platform?: string;
   submittedAt?: string;
   status?: string;
+  /** LP-352: Trybe's poster frame (https, cdn.jointrybe.com only). */
+  thumbnailUrl?: string;
+  /** LP-352: the first sentence of the transcript, plain text, at most about 120 characters. */
+  firstLine?: string;
   funnel: CreatorFunnel;
 }
 
@@ -388,7 +392,7 @@ export interface CreatorStatsDetail {
   history: CreatorBonusSent[];
   submissions: CreatorSubmissionStats[];
   /** LP-345: their submissions Trybe has not given a code yet. */
-  uncoded?: { id: string; videoUrl?: string; title?: string; platform?: string; submittedAt?: string }[];
+  uncoded?: { id: string; videoUrl?: string; title?: string; platform?: string; submittedAt?: string; thumbnailUrl?: string }[];
   codesPartial?: boolean;
 }
 
@@ -412,6 +416,10 @@ export interface MyCreatorVideo {
   code?: string;
   /** LP-345: the link to share, `https://lifeportal.one/join?trybe=<code>`, when it has a code. */
   shareUrl?: string;
+  /** LP-352: Trybe's poster frame (https, cdn.jointrybe.com only). */
+  thumbnailUrl?: string;
+  /** LP-352: the first sentence of the transcript, plain text (creator-written: never as HTML). */
+  firstLine?: string;
   /** From Trybe, when the submission carries one (`https://` only). */
   videoUrl?: string;
   title?: string;

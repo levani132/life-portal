@@ -150,6 +150,8 @@ export function myCreatorStats(detail: CreatorStatsDetail, rateBp: number, unava
       ...(item.title ? { title: item.title } : {}),
       ...(item.platform ? { platform: item.platform } : {}),
       ...(item.submittedAt ? { submittedAt: item.submittedAt } : {}),
+      ...(item.thumbnailUrl ? { thumbnailUrl: item.thumbnailUrl } : {}),
+      ...(item.firstLine ? { firstLine: item.firstLine } : {}),
       counts: counts(item.funnel),
       })),
       ...(detail.uncoded ?? []).map((item) => ({
@@ -157,6 +159,7 @@ export function myCreatorStats(detail: CreatorStatsDetail, rateBp: number, unava
         ...(item.title ? { title: item.title } : {}),
         ...(item.platform ? { platform: item.platform } : {}),
         ...(item.submittedAt ? { submittedAt: item.submittedAt } : {}),
+        ...(item.thumbnailUrl ? { thumbnailUrl: item.thumbnailUrl } : {}),
         counts: { visits: 0, signups: 0, trials: 0, paying: 0 },
       })),
     ],
