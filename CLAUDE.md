@@ -237,6 +237,9 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   of a portal, only for a person who is `discoverable` (or a page), with the modules set to
   public and the two newest public posts in the preview's narrow form. Don't add fields to it or
   a sibling; the join popup on the web is a nudge, never the protection.
+- **`GET /api/public/creators/bio/:name` (LP-355) is the third open read**, for the creator bio
+  link `lifeportal.one/c/<name>`: it answers only `{ code? }`, the Trybe video code that is already
+  public in every creator link. Never add an account, id, name or count to it.
 - **`GET /api/public/posts/:id/preview` is the only `@Public()` posts route**, for link-preview
   crawlers. It answers for public, live, original posts only and returns a narrow projection;
   don't widen it or add a sibling. Share images are only for own or public posts
