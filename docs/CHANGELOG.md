@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: A friend's training week starts on Monday
+
+- The bars under "This week" in Training on a portal run from Monday to Sunday, like the workouts
+  and the streak beside them. They used to show the last seven days (LP-362).
+
 ## 2026-12-12: Saving works when the phone's storage stops answering
 
 - When the iPhone app comes back from the background and its storage stops answering, a meal, a
