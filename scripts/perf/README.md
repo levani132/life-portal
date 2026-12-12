@@ -1,0 +1,65 @@
+# Performance audit tooling (LP-357)
+
+Measurement only: nothing here is imported by the apps, and nothing here changes app code. The
+audit that uses it is `docs/performance/audit.md`; which part is next is in
+`docs/performance/progress.md`.
+
+Everything runs against a **local** stack. `seed.mjs` and `api.sh` refuse a database whose name
+does not start with `lp-perf`, and `seed.mjs` refuses a host that is not this machine and a
+database that already has accounts. Never point any of this at real data.
+
+## The stack
+
+```bash
+docker run -d --name lp-mongo-perf -p 27041:27017 mongo:7      # once
+npx nx build api                                                # the production bundle
+scripts/perf/api.sh lp-perf-1 tmp/perf-audit/trace.ndjson 3341  # API on :3341, tracer on
+```
+
+`api.sh <database> <trace file> [port]` starts `dist/apps/api/main.js` with
+`trace-preload.cjs` loaded, `SLOW_REQUEST_MS=0`, schedules off and mail in dev mode. It keeps its
+JWT secret in `tmp/perf-audit/jwt.txt` so tokens survive a restart. `LP_MONGO_PORT` picks the
+Mongo port (default 27041; use 27045 to go through the lag proxy). `LP_PERF_STACKS=0` turns
+stack capture off (use that for CPU figures).
+
+Port 4200 may be in use by someone's dev server: the audit used 3341 (API) and 4241 (web).
+
+## Data
+
+```bash
+LP_API=http://localhost:3341/api LP_MONGO=mongodb://127.0.0.1:27041/lp-perf-1 \
+LP_CREDS=tmp/perf-audit/creds.json node scripts/perf/seed.mjs --days 120 --people 24 --posts 6
+```
+
+About 70 seconds and 3,000 API calls. It writes the account's email, password and the ids the
+other tools need to `LP_CREDS`. Everything is created through the API (so snapshots, counters and
+indexes are the server's own); only dates are moved back in Mongo afterwards, because the API
+refuses a workout older than 14 days and more than 30 messages a minute.
+
+## Measuring
+
+| Command | Gives |
+|---|---|
+| `LP_API=… LP_CREDS=… node scripts/perf/measure.mjs --runs 5 [--only reads\|writes]` | The hot reads and writes, one at a time, tagged `m:<name>` in the trace. Ends with a workout open. |
+| `node scripts/perf/trace-report.mjs <trace> [--tag m:] [--md\|--json]` | Per tag and route: requests, status, operations, operations after the response, median ms, CPU ms, bytes. |
+| `node scripts/perf/trace-report.mjs <trace> --ops 'GET /api/dashboard' [--nth 2]` | One request's operations: collection, method, filter shape, when it started, and the app code that asked (`file:line Class.method`). |
+| `LP_WEB=http://localhost:4241 LP_CREDS=… node scripts/perf/ui-requests.mjs --out ui.json --idle 60` | The built web app in a 390×844 Chromium: every API request on cold start, pull-to-refresh and an idle minute, tagged `ui:<step>`. Counts only: do not use its times. |
+| `node scripts/perf/lag-proxy.mjs --listen 27045 --to 27041 --rtt 45` | A TCP proxy adding 45 ms per database round trip. Start the API with `LP_MONGO_PORT=27045`. A request's time ÷ 50 ms ≈ its sequential round trips. |
+| `node scripts/perf/timing-stats.mjs [--bursts\|--json] <file>` | Per route: count, p50/p95/max ms and operations, from production `[Timing] slow …` lines saved to a file (or the worst 10-second windows). Production logs only requests over 400 ms. |
+| `node scripts/perf/list-routes.mjs [--json]` | Every route the API declares, from the source. |
+| `node scripts/perf/route-matrix.mjs` | Rewrites `docs/performance/routes.md` from the source and `docs/performance/route-verdicts.json`; prints how many routes still have no verdict. |
+
+For the web app: `NEXT_PUBLIC_API_URL=http://localhost:3341/api npx nx build web`, then
+`npx next start apps/web -p 4241`, and start the API with
+`CORS_ORIGINS=http://localhost:4241 WEB_BASE_URL=http://localhost:4241`.
+
+## Reading a trace line
+
+One JSON object per request: `route`, `status`, `ms`, `cpuMs` (process CPU between start and end;
+only meaningful when `overlap` is 0, that is no other request was in flight), `queries` (counted
+exactly as `apps/api/src/app/request-timing.ts` counts them), `late` (operations that ran after
+the response was sent), `bytes`, `tag` (the `x-perf-tag` request header), `keyed` (an
+`Idempotency-Key` was sent), and `ops`: `c` collection, `m` method, `t` ms since the request
+started, `q` the filter's shape (keys only, never values), `src` the app frames.
+
+The tracer skips `OPTIONS`, like `request-timing.ts`, so CORS preflights are not counted.
