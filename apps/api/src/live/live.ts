@@ -26,6 +26,8 @@ import { SessionsService } from '../auth/sessions.service';
 export type LiveEvent =
   | { type: 'chat'; conversationId: string }
   | { type: 'activity' }
+  /** The person's own workout changed, perhaps on another of their devices (LP-374). */
+  | { type: 'training' }
   /** Someone you chat with came online or went away (only between people who both show it). */
   | { type: 'presence'; userId: string; online: boolean }
   /** The other member is typing in this conversation (same rule). */
@@ -165,7 +167,8 @@ export class LiveHub implements OnModuleDestroy {
   private async deliver(accountIds: readonly string[], event: LiveEvent) {
     const ids = new Set(accountIds.filter((id) => typeof id === 'string' && id));
     if (!ids.size || !this.sockets.size) return;
-    const pages = await this.users
+    // A workout is a person's own: nobody manages it, so there is nobody else to look for.
+    const pages = event.type === 'training' ? [] : await this.users
       .find({ _id: { $in: [...ids].filter((id) => isValidObjectId(id)) }, kind: 'page' })
       .select('managers')
       .lean<{ managers?: string[] }[]>();

@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { perRequest } from '../common/request-memo';
 import { isValidObjectId, Types, type Model, type QueryFilter } from 'mongoose';
 import {
   PLAN_LIMITS,
@@ -137,7 +138,7 @@ export class PlansService {
    * among `suggested()`, or undefined when none was used in the last 28 days.
    */
   async nextUp(userId: string, today: string): Promise<NextPlanWorkout | undefined> {
-    const [plan] = await this.suggested(userId, today);
+    const [plan] = await perRequest(`plans-suggested:${userId}:${today}`, () => this.suggested(userId, today));
     if (!plan?.nextWorkout) return undefined;
     return { planId: plan.id, planName: plan.name, planWorkoutId: plan.nextWorkout.id, workoutName: plan.nextWorkout.name };
   }

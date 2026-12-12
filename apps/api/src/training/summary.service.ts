@@ -67,23 +67,11 @@ export class TrainingSummaryService {
     return trainingStreakWithImports(here, ours.filter((row) => row.imported).map((row) => row.day), today);
   }
 
-  /** LP-153: other apps' workouts this week that are not one of ours (merged ones count as ours). */
-  private async otherThisWeek(userId: string, today: string, ours: SessionRow[]): Promise<number> {
-    if (!this.external) return 0;
+  /** LP-153: other apps' workouts this week. */
+  private async othersThisWeek(userId: string, today: string): Promise<{ startedAt: Date; endedAt: Date }[]> {
+    if (!this.external) return [];
     const monday = addDays(today, -((weekdayOf(today) + 6) % 7));
-    const rows = await this.external
-      .find({ userId, day: { $gte: monday, $lte: today } })
-      .select('startedAt endedAt')
-      .lean<{ startedAt: Date; endedAt: Date }[]>();
-    if (!rows.length) return 0;
-    const sessions = ours.map((row) => ({
-      id: String((row as SessionRow & { _id: unknown })._id),
-      startedAt: row.startedAt.toISOString(),
-      // A workout still open runs until now: the Watch recording it alongside is the usual case.
-      endedAt: (row.endedAt ?? new Date()).toISOString(),
-    }));
-    const externals = rows.map((row) => ({ startedAt: row.startedAt.toISOString(), endedAt: row.endedAt.toISOString() }));
-    return mergeExternalWorkouts(sessions, externals).standalone.length;
+    return this.external.find({ userId, day: { $gte: monday, $lte: today } }).select('startedAt endedAt').lean<{ startedAt: Date; endedAt: Date }[]>();
   }
 
   /**
@@ -92,27 +80,14 @@ export class TrainingSummaryService {
    * (LP-291, owner 2026-12-12).
    */
   async summary(userId: string, today: string, options: { withoutImports?: boolean } = {}): Promise<TrainingSummary> {
-    // 14 days covers this week (at most 7) and the record window.
-    const since = addDays(today, -(RECENT_RECORD_DAYS - 1));
-    const own = options.withoutImports ? NOT_IMPORTED : {};
-    const [recent, last, open, profile] = await Promise.all([
-      this.sessions.find({ userId, day: { $gte: since }, ...own }).lean<SessionRow[]>(),
-      this.sessions.findOne({ userId, day: { $lte: today }, ...own }).sort({ day: -1, startedAt: -1 }).lean<SessionRow>(),
-      this.sessions.findOne({ userId, status: 'open' }).lean<SessionRow>(),
-      this.profiles.read(userId),
-    ]);
+    const read = await this.figures(userId, today);
+    const { since, open, profile, setRows, exerciseRows, nextPlanWorkout, others, streak } = read;
+    // LP-374: both readers' figures come from the one read; for a portal the imported rows drop out.
+    const counted = (row: SessionRow | null): row is SessionRow => !!row && !(options.withoutImports && row.imported);
+    const recent = read.recent.filter(counted);
+    const last = counted(read.last) ? read.last : read.lastOwn;
     const byId = new Map<string, SessionRow>();
     for (const row of [...recent, last, open]) if (row) byId.set(String(row._id), row);
-    const ids = [...byId.keys()];
-    const [setRows, exerciseRows] = ids.length
-      ? await Promise.all([
-          this.sets.find({ userId, sessionId: { $in: ids } }).select('sessionId loggedAt').lean<SetRow[]>(),
-          this.workoutExercises
-            .find({ userId, sessionId: { $in: recent.map((row) => String(row._id)) } })
-            .select('exerciseId snapshot')
-            .lean<ExerciseRow[]>(),
-        ])
-      : [[], []];
     const lastSetAt = new Map<string, number>();
     for (const row of setRows) {
       const at = row.loggedAt.getTime();
@@ -131,19 +106,54 @@ export class TrainingSummaryService {
         }),
       };
     });
-    // With a workout open, Play resumes it, so the plan's next workout is not needed.
-    const [records, nextPlanWorkout] = await Promise.all([
-      this.recentRecords(userId, exerciseRows, since, today, options.withoutImports ? new Set(recent.map((row) => String(row._id))) : undefined),
-      open ? undefined : this.plans?.nextUp(userId, today),
-    ]);
-    const [other, streak] = await Promise.all([this.otherThisWeek(userId, today, recent), this.ownStreak(userId, today)]);
+    const records = await this.recentRecords(userId, exerciseRows, since, today, options.withoutImports ? new Set(recent.map((row) => String(row._id))) : undefined);
+    const other = standaloneCount(others, recent);
     return {
       ...weekSummary({ sessions, records, today }),
       ...(other ? { otherWorkoutsThisWeek: other } : {}),
-      streak,
+      streak: copyOf(streak),
       weightUnit: profile.weightUnit,
-      ...(nextPlanWorkout ? { nextPlanWorkout } : {}),
+      ...(nextPlanWorkout ? { nextPlanWorkout: { ...nextPlanWorkout } } : {}),
     };
+  }
+
+  /**
+   * Everything `summary()` is worked out from, once per GET request (LP-374): Home's card, the
+   * phone's widget and a portal each ask for a summary, with and without imported workouts.
+   * Shared, so nothing in it may be changed.
+   */
+  private figures(userId: string, today: string) {
+    return perRequest(`training-summary:${userId}:${today}`, () => this.readFigures(userId, today));
+  }
+
+  private async readFigures(userId: string, today: string) {
+    // 14 days covers this week (at most 7) and the record window.
+    const since = addDays(today, -(RECENT_RECORD_DAYS - 1));
+    const latest = (own: object) =>
+      this.sessions.findOne({ userId, day: { $lte: today }, ...own }).sort({ day: -1, startedAt: -1 }).lean<SessionRow>();
+    const [recent, last, open, profile, others, streak] = await Promise.all([
+      this.sessions.find({ userId, day: { $gte: since } }).lean<SessionRow[]>(),
+      latest({}),
+      this.sessions.findOne({ userId, status: 'open' }).lean<SessionRow>(),
+      this.profiles.read(userId),
+      this.othersThisWeek(userId, today),
+      this.ownStreak(userId, today),
+    ]);
+    // The last one done here, when the newest of all came from another app.
+    const lastOwn = last?.imported ? await latest(NOT_IMPORTED) : null;
+    const ids = [...new Set([...recent, last, lastOwn, open].flatMap((row) => (row ? [String(row._id)] : [])))];
+    const [setRows, exerciseRows, nextPlanWorkout] = await Promise.all([
+      ids.length ? this.sets.find({ userId, sessionId: { $in: ids } }).select('sessionId loggedAt').lean<SetRow[]>() : [],
+      recent.length
+        ? this.workoutExercises
+            .find({ userId, sessionId: { $in: recent.map((row) => String(row._id)) } })
+            .select('exerciseId sessionId snapshot')
+            .lean<ExerciseRow[]>()
+        : [],
+      // With a workout open, Play resumes it, so the plan's next workout is not needed.
+      open ? undefined : this.plans?.nextUp(userId, today),
+    ]);
+    return { since, recent, last, lastOwn, open, profile, setRows, exerciseRows, nextPlanWorkout, others, streak };
   }
 
   /**
@@ -160,7 +170,9 @@ export class TrainingSummaryService {
     onlySessions?: ReadonlySet<string>,
   ): Promise<(RecordEntry & { exerciseName: string })[]> {
     const wanted = new Map<string, { exerciseId: string; measure: Measure; name: string }>();
-    for (const row of exerciseRows) {
+    // Named as in the workouts reported on, when an exercise was also done in one that is not.
+    const reported = (row: ExerciseRow) => !onlySessions || onlySessions.has(row.sessionId);
+    for (const row of [...exerciseRows.filter((each) => !reported(each)), ...exerciseRows.filter(reported)]) {
       const measure = row.snapshot.measure as Measure;
       wanted.set(`${row.exerciseId}:${measure}`, { exerciseId: row.exerciseId, measure, name: row.snapshot.name });
     }
@@ -191,4 +203,17 @@ export class TrainingSummaryService {
       .sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at)
       .flatMap((group) => group.entries);
   }
+}
+
+/** LP-153: how many of other apps' workouts are not one of ours (merged ones count as ours). */
+function standaloneCount(others: { startedAt: Date; endedAt: Date }[], ours: SessionRow[]): number {
+  if (!others.length) return 0;
+  const sessions = ours.map((row) => ({
+    id: String(row._id),
+    startedAt: row.startedAt.toISOString(),
+    // A workout still open runs until now: the Watch recording it alongside is the usual case.
+    endedAt: (row.endedAt ?? new Date()).toISOString(),
+  }));
+  const externals = others.map((row) => ({ startedAt: row.startedAt.toISOString(), endedAt: row.endedAt.toISOString() }));
+  return mergeExternalWorkouts(sessions, externals).standalone.length;
 }

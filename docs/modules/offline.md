@@ -186,7 +186,8 @@ Module-level request ids (training's `requestId`) remain; the header is the gene
   name a row before the server has answered (`dependsOn` the write that creates it).
 - **Shown = cached copy + writes.** `lib/offline/training-overlay.ts` applies the outbox's
   training writes (`meta.op`) to the cached server copy, in order; each op is idempotent, so an
-  acknowledged write stays applied ("settling") until the refetch lands. Refused writes (`error`)
+  acknowledged write stays applied ("settling") until its answer is in the copy on screen
+  (training, LP-374: `training-after-write.ts`) or the refetch lands (food). Refused writes (`error`)
   are not applied; `conflict` ones are, until the person resolves them.
 - **Cached reads.** `lib/offline/reads.ts` maps the reads a workout needs to `training:*` /
   `nutrition:profile` cache keys; `useApi` goes through `getWithOfflineCopy()`, which answers from

@@ -402,6 +402,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-004 Every training read and write loads the whole set history of the exercises involved
 
+**Fixed (LP-374, 2026-12-12).** steps 1 and 2: narrow reads, and no history for an exercise without a set here. Step 3 (a cache) was not needed; see DECISIONS.
+
 - **Where:** `apps/api/src/training/progress.service.ts:87-95` (`load`), `:97-166` (`read`: `workout_exercises.find`, `workout_sets.find` with no projection and no limit, then `workout_sessions.find` for every session those sets belong to). Callers on hot paths: `sessions.service.ts:909` (`detailOf`: the open workout, start, finish, every session read), `progress.service.ts:173` (`figuresForSet`: every logged or edited set), `summary.service.ts` (`recentRecords`, used by `/dashboard`, `/widgets/today`, `/training/summary` and the portal).
 - **Evidence (measured, local, 120-day account):** in each of those requests: `workout_sets.find {userId, exerciseId: {$in: [5–8 ids]}}` returning every set ever logged for those lifts (up to all 892), full documents, then `workout_sessions.find {_id: {$in: [60]}}` (all 60 workouts). It runs twice in a full `GET /social/me`.
 - **Impact:** payload from Mongo and CPU grow with the account's age on the most frequent training requests (the open workout is polled every 10 s). **Any hardware**: it gets slower every week.
@@ -412,6 +414,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-005 "Last time" is three queries per exercise
 
+**Fixed (LP-374, 2026-12-12).** one aggregation and two finds for all exercises together.
+
 - **Where:** `apps/api/src/training/sessions.service.ts:959-985` (`previousSets`), called from `detailOf` at `:909`.
 - **Evidence (measured, local):** for a 5-exercise workout: 5 × `workout_sets.findOne` (latest earlier set), then 5 × `workout_sessions.findOne` and 5 × `workout_sets.find`: 15 of the 24 operations of `GET /training/sessions/current`, in two rounds.
 - **Impact:** 15 operations on every poll of an open workout, on start and on finish. **Any hardware.**
@@ -421,6 +425,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** S / P0.
 
 #### PERF-006 The open workout is polled every 10 seconds with the full detail
+
+**Fixed (LP-374, 2026-12-12).** the live event `training`; a 60 s poll only while the connection is down.
 
 - **Where:** `apps/web/src/lib/training-offline.ts:161` (`refreshInterval` 10 s while `status === 'open'`); `apps/api/src/training/sessions.service.ts:221` (`current`) → `detailOf`.
 - **Evidence (measured, local browser):** 5 of the 10 requests of an idle minute on Home; each is 24 operations, 9.4 KB and about 24 ms of CPU (laptop core). That is 144 operations a minute for one person who is resting between sets.
@@ -433,6 +439,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-007 Starting a workout makes about 21 round trips one after another
 
+**Fixed (LP-374, 2026-12-12).** checks in one round, plan rows in one `insertMany`: 9 commands for 2 or 9 exercises.
+
 - **Where:** `apps/api/src/training/sessions.service.ts:153` (retry lookup), `:161` (open lookup), `:164` (`assertFreeId`), `:166` → `:747` (`planWorkout`), `:169` (insert), `:190` → `:780-830` (`addPlanned`: `lastDoneOptions`, the exercise reads, then `this.exercises.create` inside a `for` loop at `:807`), then `detailOf` (`:903-952`).
 - **Evidence (measured, local):** 41 operations for a 5-exercise plan day (47 in production for the owner's plan). The five `workout_exercises.insertOne` run at t = 16, 18, 20, 21, 23 ms, one after another. With 45 ms per round trip the request takes 1,050 ms on an idle server. Production logged 9.6 s (owner, 2026-12-11), which is this sequence on a CPU-starved server.
 - **Impact:** the "Starting…" wait. **Any hardware** with a distant database: the time is the number of sequential steps.
@@ -442,6 +450,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** M / P0.
 
 #### PERF-008 Logging one set reads the session twice and the lift's whole history
+
+**Fixed (LP-374, 2026-12-12).** one round of checks, the session read once: 9 commands.
 
 - **Where:** `apps/api/src/training/sessions.service.ts:640` (`ownedExercise`), `:641` (retry lookup), `:643` (`assertFreeId`), `:646` (last order), `:654` (`ownedSession`, only when `loggedAt` is sent), `:656` (insert), `:671` (the session again, to close a pause), then `progress.service.ts:173` (`figuresForSet` → PERF-004).
 - **Evidence (measured, local):** 16 operations with a key (11 without), all in sequence: 765 ms at 45 ms per round trip.
@@ -453,6 +463,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-009 Finishing a workout rebuilds the whole detail
 
+**Fixed (LP-374, 2026-12-12).** reuses the row in hand: 15 commands, whatever the number of exercises.
+
 - **Where:** `apps/api/src/training/sessions.service.ts:354-376` (`finish`: session, last set, `dropUnloggedPlanned` at `:846-855`, update), then `:226` (`detail` → the session again → `detailOf`).
 - **Evidence (measured, local):** 27 operations, 821 ms at 45 ms per round trip.
 - **Impact:** once per workout, but it is the moment the person watches the screen. **Any hardware.**
@@ -463,6 +475,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-010 The training summary is rebuilt up to three times in one request
 
+**Fixed (LP-374, 2026-12-12).** `figures()` once per request, both readers derived from it.
+
 - **Where:** `apps/api/src/training/summary.service.ts:93-146` (`summary`, not memoized; five to six rounds: sessions ×3 + profile, then sets + exercises, then records + next plan workout, then other workouts + streak). Callers: `dashboard.service.ts:128` (`build`), `dashboard.service.ts:82` (`portalCards`, with `withoutImports`), `training/portal.service.ts:94`, `widgets/widgets.module.ts:70`.
 - **Evidence (measured, local):** in a full `GET /social/me` the same seven-query block appears three times (via the portal, via `build`, via `portalCards`). `/dashboard`, `/widgets/today` and `/training/summary` each pay 12–15 operations for it.
 - **Impact:** about 30 operations of the 51 in the portal read. **Any hardware.**
@@ -472,6 +486,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** S / P1.
 
 #### PERF-011 Every acknowledged training write refetches every training read, and "Syncing" waits for it
+
+**Fixed (LP-374, 2026-12-12).** `training-after-write.ts`: the answer goes on screen, one read 1.5 s after the last write.
 
 - **Where:** `apps/web/src/lib/training-offline.ts:60` (`moduleWrites('training.', () => revalidateTraining())`), `apps/web/src/lib/training.ts:35-37` (`mutate` of every key starting `/training`), `apps/web/src/lib/offline/settling.ts:30-40` (an item stays "settling" until that refetch ends).
 - **Evidence:** code path (verified by reading); server cost per refetch measured locally: `sessions/current` 24 + `summary` 15 + `profile` 4 operations, plus whatever else under `/training` is mounted (plans, history, the exercise list).
@@ -948,6 +964,8 @@ are at commit `227d72ec`.
 
 #### PERF-050 The workout screen asks for each exercise, for a hint it mostly does not have
 
+**Fixed (LP-374, 2026-12-12).** `loadNote` comes with the workout.
+
 - **Where:** `apps/web/src/components/training/workout-session.tsx:817-821` (`LoadHint`: `GET /training/exercises/:id` per exercise, only for `loadNote`); `apps/api/src/training/catalogue.service.ts:414-421` (`loadNote` is a lookup in code, no database).
 - **Evidence (measured, local browser and tracer):** 5 of the 14 requests that open a workout, 5 of the 14 that follow one set, 12 of the 36 that follow three sets, 10 of the 21 that follow a start: 40 of the 446 requests of the whole journey (the rest after a finish and on a cold start), 4 operations each. These addresses are under `/training`, so `revalidateTraining()` repeats them.
 - **Impact:** one request per exercise per write, and in the apps one preflight each (PERF-041). **Any hardware.**
@@ -1143,6 +1161,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 
 #### PERF-065 The workout summary reads each exercise's history again, and all weigh-ins once per exercise
 
+**Fixed (LP-374, 2026-12-12).** the recap uses the progress and weigh-ins already read: 12 commands.
+
 - **Where:** `apps/api/src/training/recap.service.ts:25-45` (`sessions.detail`, then `ranks.aroundSession` per exercise), `apps/api/src/training/rank.service.ts:155-206` (`aroundSession` → catalogue row, profile, `load`: sets, exercises, sessions, `weighInsUpTo`), `apps/api/src/training/level.service.ts:36-43`.
 - **Evidence (measured, local):** `GET /training/sessions/:id/recap` is 52 operations and 34 ms of CPU for a five-exercise workout, for 534 bytes; 20 for one exercise. The detail alone is 24. That makes it the most expensive read in Training, twice the open workout.
 - **Impact:** shown after every finish (27 more operations), again each time an old workout is opened, and again after each save while it is on screen, because it is a `/training*` key (PERF-011). Grows with the number of exercises and with the account's history. **Any hardware.**
@@ -1152,6 +1172,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 - **Effort / priority:** M / P1.
 
 #### PERF-066 Pausing a workout answers with the whole workout, and nobody reads it
+
+**Fixed (LP-374, 2026-12-12).** answers only what changed.
 
 - **Where:** `apps/api/src/training/sessions.service.ts:387-403` (`pause`, `resume` end in `this.detail`), `:311-340` (`update`: note or day). Client: `apps/web/src/lib/training-offline.ts:598`, `:603` (through the outbox; `:60` refetches everything and ignores the body).
 - **Evidence (measured, local):** pause 29 operations, 8.4 KB, 32 ms of CPU; resume 29; a note 26. The write itself is 3. With a key the 8 KB are also stored in the idempotency collection.
@@ -1224,6 +1246,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 - **Effort / priority:** S / P1.
 
 #### PERF-073 "Is this workout open?" loads the whole workout
+
+**Fixed (LP-374, 2026-12-12).** `assertOpen()`: one `exists`.
 
 - **Where:** `apps/api/src/training/live-workout.ts:81` (the lock-screen key) and `:93` (each set logged on the lock screen: `sessions.detail` before `addSet`), `apps/api/src/ai/coach-training.ts:389`.
 - **Evidence (measured, local):** `POST /training/live-workout/key` is 24 operations and 21 ms of CPU for 117 bytes. A lock-screen set is 16 in an almost empty workout (measured, suite) and about 24 + 13 in a full one (from the code), three times what the phone's own set should cost (PERF-005).

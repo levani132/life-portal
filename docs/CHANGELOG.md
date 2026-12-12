@@ -10,6 +10,10 @@ User-visible changes. Newest first.
 - For You, Following, Explore, search, comments and the list of who liked a post ask the database two
   to five times less, however many people wrote them. The counts under posts arrive with the feed and
   are refreshed together, once a minute, instead of each card asking for its own (LP-373).
+- Workouts: starting one, logging a set, pausing and finishing are much lighter, and cost the same
+  with nine exercises as with two. "Syncing" ends as soon as the set is saved. An open workout is no
+  longer asked for every ten seconds: your other phone, or a set from the lock screen, tells the app
+  when something changed (LP-374).
 
 ## 2026-12-12: Food → Today reads better on a phone
 

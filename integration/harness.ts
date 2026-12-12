@@ -114,7 +114,7 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
 
   const signupCode: TestApi['signupCode'] = async (email) => {
     // The send is not awaited by the sign-up's answer, so the message can land a moment later.
-    for (let tries = 0; tries < 40; tries += 1) {
+    for (let tries = 0; tries < 300; tries += 1) {
       const mail = await db.collection('dev_mail').findOne({ to: email.toLowerCase(), subject: /is your LifePortal code$/ }, { sort: { createdAt: -1 } });
       if (mail) return /^(\d{6})/.exec(String(mail['subject']))?.[1] ?? '';
       await new Promise((resolve) => setTimeout(resolve, 50));

@@ -4778,3 +4778,20 @@ code ran, and that the same few answers were read again and again.
   someone the viewer hid.
 - **Pages' ids are kept in memory for a minute.** They are public. A page made a moment ago may be
   ranked as a person for that minute.
+
+## 2026-12-12: A workout write puts its own answer on screen (LP-374)
+
+- **The answer is the truth for its row, so nothing waits for a second read.** Before, each set read
+  every training screen again, and "Syncing" lasted as long as the slowest of them. Now the answer
+  goes into the copy the screens read and one read follows 1.5 seconds after the last write, for the
+  records. A record badge can therefore appear a moment after the set. Records are still never worked
+  out on the device.
+- **The device's copy gets the write too.** Otherwise losing the connection in that moment would bring
+  back an older copy without the set.
+- **The live event goes to the sender as well.** The socket does not know which device wrote; both
+  ask for the same delayed read, so it is still one.
+- **No in-memory cache of progress.** The audit's third step (PERF-004) would keep each person's
+  records in memory and drop them on every write. Narrow reads, and none for lifts without a set,
+  already took most of the cost; a stale record mark is not worth the rest.
+- **Pause, resume and a change of notes answer with what changed.** No screen read the whole workout
+  from them.

@@ -355,6 +355,8 @@ export interface SessionExercise {
   restSeconds?: number;
   /** Spec 025: exercises next to each other with the same key are a superset. */
   superset?: string;
+  /** LP-374: how its weight is meant ("per dumbbell"). Derived on read, never in `snapshot`. */
+  loadNote?: string;
 }
 
 export interface SessionListItem {
