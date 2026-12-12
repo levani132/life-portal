@@ -4713,5 +4713,9 @@ done twice.
   and at most once every five minutes, so it can never loop. A native restart of the web view
   (an App Store build) was the alternative. The `stuckAfterReload` count tells us whether a page
   reload is enough; if it stays above zero, that native step is next.
+- **A silent store gets 3 seconds (LP-361).** Waiting for it to fail took the first save about 13.
+  The store is still asked behind the direct send, so a phone that is offline with a slow store
+  keeps the write as before. The limit is the save's alone: reads and the queue keep the longer one,
+  because replacing the connection does rescue some of them (LP-166).
 - **Counted per device, not per account**, in `sync_health_daily` under metric `storage`, the same
   content-free rule as issue #22.

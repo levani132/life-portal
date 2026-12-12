@@ -7,6 +7,7 @@ User-visible changes. Newest first.
 - When the iPhone app comes back from the background and its storage stops answering, a meal, a
   set or a post is now sent straight to the server instead of failing with "This phone's storage
   is not answering". That message now shows only when the phone is offline as well (LP-359).
+- The first save after that no longer waits about 13 seconds: it is sent after 3 (LP-361).
 - On coming back, the app also restarts its page on its own to get working storage again, unless
   something is being written or a window is open.
 - Developer: Menu → Sync health shows how often devices' storage stalled, how often saves went

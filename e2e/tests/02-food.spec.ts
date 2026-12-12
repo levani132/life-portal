@@ -136,3 +136,32 @@ test('a food added while logging is chosen at once', async ({ page }) => {
   await expect(sheet).toBeHidden();
   await expect(page.getByText(name).first()).toBeVisible();
 });
+
+// LP-361: iOS can leave IndexedDB without any answer after the app comes back from the background.
+test('saves a meal within seconds when the phone storage has stopped answering', async ({ page }) => {
+  const ana = await account('Ana');
+  const rice = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  await call(ana, 'POST', '/nutrition/meals', { name: 'E2E rice bowl', servings: 1, defaultSlot: 'lunch', components: [{ foodId: rice.id, amount: 300 }] });
+  await page.addInitScript(() => {
+    const state = window as unknown as { storageSilent?: boolean };
+    const silence = (prototype: object, method: string) => {
+      const real = (prototype as Record<string, (...args: unknown[]) => unknown>)[method];
+      (prototype as Record<string, unknown>)[method] = function (this: unknown, ...args: unknown[]) {
+        return state.storageSilent ? {} : real.apply(this, args);
+      };
+    };
+    for (const method of ['get', 'getAll', 'put', 'delete', 'count']) silence(IDBObjectStore.prototype, method);
+    silence(IDBFactory.prototype, 'open');
+  });
+  await signIn(page, ana);
+  await page.goto('/nutrition');
+  const row = page.locator('li', { hasText: 'E2E rice bowl' }).filter({ has: page.getByRole('button', { name: 'Log' }) });
+  await row.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => ((window as unknown as { storageSilent?: boolean }).storageSilent = true));
+  await row.getByRole('button', { name: 'Log' }).click();
+  await page.getByRole('button', { name: 'Log it' }).click();
+  // Finding the storage out takes about 12 seconds; the save must not wait for it.
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 8000 });
+  expect(await (await db()).collection('meal_entries').countDocuments({ userId: ana.id })).toBe(1);
+});
