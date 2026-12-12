@@ -1,8 +1,25 @@
 # Performance audit: the prompt (LP-357)
 
-Paste everything below the line into a fresh session (Fable 5.2, max effort, ultracode). It
-measures and documents; it does not fix. The fixes are done afterwards, slice by slice, from the
-document it writes (see "Handoff" at the end).
+It measures and documents; it does not fix. The fixes are done afterwards, slice by slice, from
+the document it writes (see "Board and handoff" at the end).
+
+**Run it in parts, one session each** (owner, 2026-12-12: a single max-effort ultracode run used
+a whole 5-hour allowance in 10 minutes and covered a fraction). Each session reads
+`docs/performance/progress.md`, does the next part not yet ticked, commits, ticks it and stops.
+
+| Part | What | Suggested model |
+|---|---|---|
+| 1 | Hot paths: the endpoints and actions in "What is known", measured, traced, findings written | Fable 5.2 or Opus 5.5, high effort, no ultracode |
+| 2 | Per-request overhead (guards, interceptors, middleware) and the database (indexes, pool, `autoIndex`, lean/projection) | Opus 5.5, high |
+| 3 | Clients: every request source per screen, polling, revalidation, IndexedDB writes, images, bundle | Opus 5.5, high |
+| 4… | The remaining modules, a few per session, in light passes (a one-line verdict is fine for cold routes) | Opus 5.5, medium |
+| Last | Verification of all findings in batches, completeness check, fix plan and board slices | Opus 5.5 high, or ultracode |
+
+Paste this into each new session:
+
+```
+Read docs/playbooks/performance-audit.md. Do the next part not ticked in docs/performance/progress.md (create that file in part 1), following the prompt below the line. Do only that part, then commit, tick it and stop. Board task: LP-357.
+```
 
 ---
 
@@ -239,29 +256,28 @@ Build the inventory first; it is the backbone of the document:
 - What each upgrade (Render Starter or Standard; Atlas Flex or M10; same region) would change.
 - Connection pool against Atlas connection limits.
 
-## Method (ultracode: use workflows)
+## Method
 
-1. **Inventory.** Fan out over modules; one agent per module or group of small modules. Build
-   the route table and the client request map. Store it as you go.
-2. **Deep analysis.** Per module, trace every hot path end to end, from client trigger to
-   response.
-3. **Measurement.** Locally with `SLOW_REQUEST_MS=0` and the seed data, if a Mongo is available;
-   from Render `[Timing]` lines and metrics in any case. Record before-numbers for every hot
-   endpoint; the fixes will be judged against them.
-4. **Adversarial verification.** Every finding is checked by a second agent that tries to refute
-   it:
-   - Is the query really in the hot path?
-   - Is the count right?
-   - Is there already a memo or index?
-   - Would the fix break an invariant (privacy, idempotency, offline overlay, `baseVersion`,
-     audience checks, "derived never persisted")?
+You are doing **one part** (see the table at the top and `docs/performance/progress.md`). Spend
+effort where the traffic is: production `[Timing]` lines show which routes are hot; a cold admin
+route gets a one-line verdict, not a trace.
 
-   Keep only what survives. Note refuted ones briefly, so nobody re-finds them.
-5. **Completeness critic, until dry.** After each round, an agent compares the inventory against
-   the findings and the code: routes not traced, client sources not mapped, collections not
-   index-checked, modules skimmed. Run another round on what it lists. **Stop only when two
-   consecutive critic rounds find nothing new and every route in the matrix has a verdict.** Do
-   not stop because it is taking long.
+1. **Inventory** (part 1 builds the route table skeleton for every module; later parts fill in
+   their rows): routes, callers, frequency.
+2. **Trace** each hot path in your part end to end, from client trigger to response, counting
+   database operations through every service, guard and interceptor.
+3. **Measure**: locally with `SLOW_REQUEST_MS=0` and the seed data, if a Mongo is available; from
+   Render `[Timing]` lines and metrics in any case. Record before-numbers for every hot endpoint.
+4. **Verify in batches**: before writing a finding, re-read the code path once more to refute it.
+   Is it really in the hot path? Is the count right? Is there already a memo or index? Would the
+   fix break an invariant (privacy, idempotency, the offline overlay, `baseVersion`, audience
+   checks, "derived never persisted")? The last part re-verifies everything with a second pair of
+   eyes; do not spawn one checker per finding.
+5. **Finish your part, not the audit**: every route or source in your part has a verdict in the
+   matrix, `progress.md` says what was done and what the next part should know, and you stop.
+   The last part runs the completeness check across the whole document (routes without a
+   verdict, collections not index-checked, client sources not mapped) and fills the gaps before
+   writing the fix plan.
 
 ## The deliverable: `docs/performance/audit.md`
 
@@ -296,7 +312,7 @@ Build the inventory first; it is the backbone of the document:
 
 ## Board and handoff
 
-- When the document is pushed:
+- Only the last part does this. When the document is complete and pushed:
   - create one board task per fix slice (`create_team_task`, status `todo`, epic `platform`,
     description = the slice's section, linking `docs/performance/audit.md`);
   - comment the list of task refs on LP-357;
