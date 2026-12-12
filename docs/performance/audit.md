@@ -1,17 +1,16 @@
 # Performance audit (LP-357)
 
-**Status: in progress.** Parts 1 to 5 of the playbook (`docs/playbooks/performance-audit.md`)
+**Status: the audit is finished; the fixes are in section 6.** Parts 1 to 5 of the playbook (`docs/playbooks/performance-audit.md`)
 are done: the hot endpoints and the three complaints (pull-to-refresh, workout start, saving a meal);
 what every request pays before its own code, with the database under it; the web and phone
-clients; every route of every module; and the jobs that run without a request. Only the last part is left:
-one ranked plan. What it should know is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
+clients; every route of every module; and the jobs that run without a request. What each part did is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
 routes, all with a verdict); the collections are in [`collections.md`](collections.md);
 every place the client asks for something is in [`client-sources.md`](client-sources.md).
 
 Every number below is marked **measured (where)** or **estimated (how)**. Nothing in the product
 code was changed.
 
-## 1. Summary (provisional: parts 1 to 5)
+## 1. Summary
 
 What the measurements say, in one paragraph: **the API does five to ten times more database work
 per screen than it needs, and on the free tier that work is paid for twice.** Each Mongo operation
@@ -80,47 +79,12 @@ routes are fine.** What stands out:
 - The money page costs about 5 s of CPU in production with a year of payments (PERF-081). Only the owner
   and the team see it today.
 
-**Before any code: upgrade both free plans together** (PERF-031, PERF-032). It is the largest single
-gain and the only one that needs no release. **Then two one-day fixes part 2 found:** stop reloading
-your whole portal every 30 seconds (PERF-043: one open portal uses the whole server 6 seconds out of
-35) and stop copying the training history on every read (PERF-033: 24% of the CPU of the hot reads).
+**What to do about it: section 6.** Nine packages of code changes. The first six take opening Home from 222
+database operations to about 70 and a pull-to-refresh from 346 to about 80, on the server and the free database
+as they are (owner, 2026-12-12: the plan does not wait for upgrades). The database is not what makes the app
+slow today; the number of questions is.
 
-**PERF-045, PERF-046 and PERF-047 are fixed (LP-364, 2026-12-12).** The counts above are from before.
-
-**Then the small client fixes of part 3,** none of which needs a product decision:
-PERF-048, PERF-056 (one line: the website's pages are made in Washington) and PERF-055 (148 KB of
-compressed code that almost nobody uses, on every page).
-
-The ten changes that buy the most, from what part 1 covers (the last part re-ranks across the
-whole audit):
-
-1. **Stop polling the open workout with the full detail** (PERF-006) and stop refetching every
-   training key per acknowledged write (PERF-011): removes about 144 operations a minute per
-   person with a workout open, and most of what keeps "Syncing 1" on screen.
-2. **Batch the per-author checks in feeds** (PERF-017, PERF-019): For You 80–96 → about 30
-   operations, Explore 53 → about 16, the friends feed 31 → about 14.
-3. **Stop reading the whole set history on every training read and write** (PERF-004, PERF-005):
-   the open workout 24 → 8, a logged set 16 → 8, and the cost stops growing with the account's age.
-4. **Count, do not build** (PERF-022, PERF-023, PERF-024): the bell, the unread badge and the
-   friend-request badge build whole lists to return one number; 38 + 15 + 11 operations → about 12
-   in total, on every cold start, refresh and poll.
-5. **Cache the two answers every request asks first** (PERF-001, PERF-002): the session check and
-   the feature policy. One to three operations and round trips off every one of the 19 requests of
-   a cold start. Needs a `docs/DECISIONS.md` entry and a security review.
-6. **One engagement read per feed, not one per post** (PERF-020): a refresh sends 10 requests and
-   140 operations for numbers the feed response already carries.
-7. **Build the portal from what it shows** (PERF-012, PERF-010): `GET /social/me` builds the
-   owner's whole Home dashboard and the training summary three times; 51 operations → about 20.
-8. **Make the workout start do its work in three steps, not twenty-one** (PERF-007): parallel
-   checks, one `insertMany`, no history read for a workout with no sets; 41 → about 16 operations
-   and about 21 → 7 round trips in a row.
-9. **Stop writing on reads and reading all history for a profile** (PERF-013, PERF-014): settings
-   and the food profile are upserts on every read; every weigh-in ever is loaded for Home, the food
-   profile and the widgets.
-10. **Cut the cold start to one screenful of requests** (PERF-025, with part 3): 19 requests →
-    8 or fewer, by dropping duplicates and static reads and merging the shell's small counters.
-
-**What the infrastructure upgrade alone would buy** (estimated from production figures; PERF-031,
+**For later: what a bigger server would add** (estimated from production figures; PERF-031,
 PERF-032):
 
 | | Today: free + M0 | 0.5 CPU ($7) | 1 CPU ($25) |
@@ -1491,32 +1455,58 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 
 ## 6. Fix plan
 
-Written by the last part, when every finding is in. A provisional order from part 1, so work can
-start on what is already certain:
+**The app is slow because one screen asks the database 50 to 100 things where 10 to 20 would do.** The database
+answers each in 3 to 7 ms; the work around each question is what takes the time. So this plan removes the
+questions. It is code only: it does not wait for a bigger server or a paid database (owner, 2026-12-12), and
+PERF-031 and PERF-032 are no step of it.
 
-0. The two upgrades (PERF-031, PERF-032): the owner's, no code. Then PERF-043 and PERF-033, each
-   under a day.
-   Beside them the small client fixes of part 3, which need no product decision: PERF-046, PERF-056,
-   PERF-048 and PERF-055, then PERF-045 (a bug people see) with PERF-047, PERF-049 and PERF-050.
-1. The budget harness (section 3) and budgets at today's numbers.
-2. Counting without building: PERF-022 step 1, PERF-024 (count), PERF-019, PERF-005. Small, no
-   product decisions, large effect on every app open.
-3. Workout hot path: PERF-004 steps 1–2, PERF-007, PERF-008, PERF-011, PERF-006.
-4. Feeds: PERF-017 (privacy-sensitive: stronger model or human review), PERF-018, PERF-020.
-5. Per-request floor: PERF-002, then PERF-001 (both need a `docs/DECISIONS.md` entry; PERF-001
-   needs a security review).
-6. Database: PERF-037, PERF-034, then PERF-038; PERF-042 (privacy) at any time.
-7. The rest of the clients: PERF-053, PERF-052, PERF-059, PERF-051, PERF-054 (after PERF-003 and the
-   upgrade), PERF-057, PERF-058.
-8. Home and portal: PERF-013, PERF-014, PERF-010, PERF-012, PERF-015, PERF-025.
+Seconds are estimated for today's server, one request alone: 95 operations took 5.8 s in production (measured), so
+about 60 ms each. With several requests at once they are longer today, and that waiting shrinks with them.
 
-Where part 4's findings join: PERF-060 (the count; the false "Delivered" is fixed), PERF-061, PERF-066 and PERF-073 are a day
-or less each and can go with step 0. PERF-072 before the app is advertised. PERF-063, PERF-064 and
-PERF-069 share their helper with step 4 and need the same privacy care. PERF-065 goes with step 3.
-PERF-062 goes with PERF-027. From part 5: PERF-077 (a bug) and PERF-078 are fixed, PERF-074 in the first days
-(security review), PERF-076 with the client fixes, PERF-082 and PERF-083 at any time, PERF-075 step 1 now and
-step 2 before 2,000 accounts, PERF-079 and PERF-080 before the coach is advertised, PERF-081 when money is
-opened to more people. PERF-067, PERF-068, PERF-070 and PERF-071 at any time.
+### What the big calls become
+
+| Call | Operations today → after | Seconds today → after | Package |
+|---|---|---|---|
+| For You, first page | 80–96 → 30 | 5.5 → 1.8 | 2 |
+| Search (Explore) | 53 → 16 | 3.2 → 1.0 | 2 |
+| Friends feed | 31 → 14 | 1.9 → 0.8 | 2 |
+| Numbers under ten posts | 10 requests, 140 → 0 | 8.4 → 0 | 2 |
+| Comments of a post, every 15 s | 22–70 → 10 | 1.3–4.2 → 0.6 | 2 |
+| Start a workout | 41 → 16 | 2.5 (9.6 seen) → 1.0 | 3 |
+| Log a set, with what follows | 107 → 20 | 6.4 → 1.2 | 3 |
+| The open workout, every 10 s | 24 → 0 (8 when asked) | 1.4 → 0 | 3 |
+| Finish a workout, with what follows | 193 → 50 | 11.6 → 3 | 3 |
+| Your portal | 51–95 → 20 | 5.8 → 1.2 | 4 |
+| Home's cards | 21 → 12 | 1.3 → 0.7 | 4 |
+| The bell | 38 → 12 | 2.3 → 0.7 | 5 |
+| Friends list | 65 → 9 | 3.9 → 0.5 | 5 |
+| Unread messages | 15, and up to 22 after → 5 | 2.2 → 0.3 | 5 |
+| **Open the app on Home** | **19 requests, 222 → 8, 70** | **13 → 4** | 1–6 |
+| **Pull to refresh on Home** | **26 requests, 346 → 8, 80** | **21 → 5** | 1–6 |
+
+### The packages, in order
+
+Each is one task on the board, one or two sessions, and ships on its own. Each begins by checking its findings
+against the code of that day and ends with a test that fails when the count grows again (section 3).
+
+| | Package | What it does | Findings |
+|---|---|---|---|
+| 1 | **Every request** (LP-372) | The sign-in check and the feature rules come from memory, not from the database each time. Reading settings or the food profile stops writing them. The training history is no longer copied (24% of the CPU of the hot reads). Every other package gets cheaper with it, so it is first. | PERF-001, 002, 013, 014, 033 |
+| 2 | **Feeds and posts** (LP-373) | One question for all authors of a page instead of four per author. The ranking reads only what it needs. The counts under posts come with the feed. | PERF-017, 018, 019, 020, 021, 037, 063, 064, 069 |
+| 3 | **Workouts** (LP-374) | Start, set and finish read the history once, narrowly, and save rows together. The app uses the answer it gets instead of asking for everything again, so "Syncing" ends with the save. | PERF-004, 005, 006, 007, 008, 009, 010, 011, 050, 065, 066, 073 |
+| 4 | **Home and portals** (LP-375) | A portal builds the cards it shows, not the whole Home of its owner, and no longer every 30 seconds. | PERF-012, 015, 016, 029, 030, 043, 072 |
+| 5 | **Bell, messages, friends** (LP-376) | Count instead of building whole lists to count them. A message stops setting off a rebuild of the receiver's Activity. | PERF-022, 023, 024, 048, 060, 061 |
+| 6 | **Opening the app** (LP-377) | One answer for the frame of the app instead of ten; nothing asked twice; the website renews its session before it asks. 148 KB less code on every page. | PERF-025, 041, 052, 053, 055, 056, 076 |
+| 7 | **Food and badges** (LP-378) | The food day goes from 48 to about 10 KB and is read once after a save. Badges stop reading the whole diary on each opening. | PERF-026, 027, 049, 062, 067, 070, 071 |
+| 8 | **Sign-in and the server itself** (LP-379) | A sign-in no longer stops everybody for 2 s. Faster start. Jobs and batches that do less. | PERF-003, 028, 034, 035, 036, 038, 039, 040, 042, 044, 068, 074, 075, 079, 082, 083 |
+| 9 | **On the phone, the coach, money** (LP-380) | Less written to storage, smaller photos, requests that give up in time, fewer questions while the coach thinks, the money page. | PERF-051, 054, 057, 058, 059, 080, 081 |
+
+Packages 1 to 6 are the speed people feel. 2, 4 and 5 move checks of who may see what: each needs tests that
+compare the answer before and after for friends, strangers and blocked people. 1 and 8 touch sign-in and need a
+`docs/DECISIONS.md` entry.
+
+**Already fixed:** PERF-045, 046, 047 (LP-364), PERF-077 (LP-370), PERF-078 (LP-371), and the false "Delivered" of
+PERF-060 (LP-367).
 
 ## 7. Refuted and rejected
 

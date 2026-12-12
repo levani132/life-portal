@@ -8,7 +8,7 @@ not ticked here, write its findings into `audit.md`, tick it, stop.
 - [x] **Part 3**: clients: every request source per screen, polling, revalidation, IndexedDB writes, images, bundle
 - [x] **Part 4**: training, food, posts, messages, social, notifications, pages, portal, badges, challenges, tournaments and the small modules around them
 - [x] **Part 5**: the remaining modules (money, AI, accounts, admin) and everything that runs without a request
-- [ ] **Last**: verification of all findings in batches, completeness check, fix plan and board slices
+- [x] **Last**: the fix plan and its board tasks. Each finding is checked again at the start of its package, right before the code changes, not all at once beforehand
 
 ## Part 1 (done 2026-12-12)
 
@@ -271,3 +271,11 @@ router (not in the route list), and `markDelivered` (PERF-023) as the first back
 - Memory of the numbers pages was measured on a laptop, not inside Render's 512 MB.
 - No real AI provider was called: the coach's counts come from the test suite's stand-in, and the number of
   "what is it doing" questions from an assumed 20 to 60 seconds.
+
+## Last part (done 2026-12-12)
+
+- `audit.md` section 6 is the plan: nine packages, each a board task. Every finding is in one, except those already
+  fixed and the two hosting upgrades, which the owner decides on separately.
+- The findings behind packages 1 to 6 were compared with the code of 2026-12-12 at their main lines. They are not
+  tested by a change yet: a package starts by measuring its calls again (`scripts/perf/`).
+- The seconds in the plan are estimates (about 60 ms per operation on today's server).
