@@ -1,0 +1,330 @@
+{
+ "GET /api/auth/me": {
+  "callers": "Shell, every cold start",
+  "queries": "2",
+  "rtt45Ms": 101,
+  "cpuMs": 2,
+  "bytes": 327,
+  "verdict": "PERF-001"
+ },
+ "GET /api/themes/active": {
+  "callers": "Shell, cold start and every refresh",
+  "queries": "2",
+  "rtt45Ms": 107,
+  "cpuMs": 2,
+  "bytes": 2350,
+  "verdict": "fine (2 queries); part 3: cacheable per theme version"
+ },
+ "GET /api/portal": {
+  "callers": "Shell and Home, twice per cold start and refresh",
+  "queries": "4",
+  "rtt45Ms": 218,
+  "cpuMs": 5,
+  "bytes": 746,
+  "verdict": "PERF-002, PERF-013, PERF-025"
+ },
+ "GET /api/notifications/config": {
+  "callers": "Shell, cold start and refresh",
+  "queries": "1",
+  "rtt45Ms": 54,
+  "cpuMs": 2,
+  "bytes": 19,
+  "verdict": "fine (static config); part 3: fetch once"
+ },
+ "GET /api/ai/plan": {
+  "callers": "Shell, cold start and refresh",
+  "queries": "2–4",
+  "rtt45Ms": 109,
+  "cpuMs": 2,
+  "bytes": 74,
+  "verdict": "PERF-001; otherwise fine"
+ },
+ "GET /api/pages": {
+  "callers": "Shell, cold start and refresh",
+  "queries": "8",
+  "rtt45Ms": 213,
+  "cpuMs": 4,
+  "bytes": 44,
+  "verdict": "PERF-029"
+ },
+ "GET /api/nutrition/profile": {
+  "callers": "Shell (badge check waits for it), Home, Food",
+  "queries": "7",
+  "rtt45Ms": 257,
+  "cpuMs": 9,
+  "bytes": 4932,
+  "verdict": "PERF-013, PERF-014"
+ },
+ "GET /api/social/requests/count": {
+  "callers": "Shell, cold start, refresh, every 30 s (5 min with live up)",
+  "queries": "11",
+  "rtt45Ms": 432,
+  "cpuMs": 6,
+  "bytes": 24,
+  "verdict": "PERF-024"
+ },
+ "GET /api/training/sessions/current": {
+  "callers": "Shell and Training; every 10 s while a workout is open",
+  "queries": "24",
+  "rtt45Ms": 422,
+  "cpuMs": 24,
+  "bytes": 9362,
+  "verdict": "PERF-006, PERF-005, PERF-004"
+ },
+ "GET /api/dashboard": {
+  "callers": "Home, cold start and refresh; after every write (revalidateLinked)",
+  "queries": "21",
+  "rtt45Ms": 522,
+  "cpuMs": 36,
+  "bytes": 4449,
+  "verdict": "PERF-015, PERF-010, PERF-004, PERF-013, PERF-014"
+ },
+ "GET /api/messages/unread": {
+  "callers": "Shell, cold start, refresh, every 15 s",
+  "queries": "12–15",
+  "rtt45Ms": 269,
+  "cpuMs": 5,
+  "bytes": 11,
+  "verdict": "PERF-023"
+ },
+ "GET /api/messages/presence": {
+  "callers": "Shell, cold start",
+  "queries": "6",
+  "rtt45Ms": 271,
+  "cpuMs": 4,
+  "bytes": 43,
+  "verdict": "part 3 (6 queries)"
+ },
+ "GET /api/posts/for-you/metrics": {
+  "callers": "Home, cold start and refresh",
+  "queries": "4",
+  "rtt45Ms": 215,
+  "cpuMs": 3,
+  "bytes": 49,
+  "verdict": "fine (4 queries); part 3: fetch once per session"
+ },
+ "GET /api/training/profile": {
+  "callers": "Shell, cold start and refresh",
+  "queries": "4",
+  "rtt45Ms": 203,
+  "cpuMs": 4,
+  "bytes": 121,
+  "verdict": "PERF-002; otherwise fine"
+ },
+ "GET /api/follows/suggested": {
+  "callers": "Home, cold start and refresh",
+  "queries": "9",
+  "rtt45Ms": 421,
+  "cpuMs": 6,
+  "bytes": 157,
+  "verdict": "PERF-030"
+ },
+ "GET /api/posts/for-you": {
+  "callers": "Home feed, cold start and every refresh; next pages on scroll",
+  "queries": "80–96",
+  "rtt45Ms": 1238,
+  "cpuMs": 37,
+  "bytes": 5984,
+  "verdict": "PERF-018, PERF-017"
+ },
+ "GET /api/posts/:id/engagement": {
+  "callers": "Each post on screen: on refresh and every 60 s while in view",
+  "queries": "14",
+  "rtt45Ms": 360,
+  "cpuMs": 6,
+  "bytes": 78,
+  "verdict": "PERF-020"
+ },
+ "GET /api/social/me": {
+  "callers": "Home (widgets=none: 5 queries), own portal and profile (full: 51), polled 30 s by useSocialApi",
+  "queries": "51",
+  "rtt45Ms": 1208,
+  "cpuMs": 79,
+  "bytes": 7091,
+  "verdict": "PERF-012, PERF-010, PERF-013, PERF-004"
+ },
+ "GET /api/posts/explore": {
+  "callers": "Search tab grid",
+  "queries": "53",
+  "rtt45Ms": 511,
+  "cpuMs": 17,
+  "bytes": 5140,
+  "verdict": "PERF-017"
+ },
+ "GET /api/posts": {
+  "callers": "Friends feed, profile post lists",
+  "queries": "31",
+  "rtt45Ms": 480,
+  "cpuMs": 11,
+  "bytes": 5198,
+  "verdict": "PERF-019, PERF-017"
+ },
+ "GET /api/notifications/activity/unseen": {
+  "callers": "Shell bell: after notifications/config, on focus, every 60 s (5 min with live up)",
+  "queries": "38",
+  "rtt45Ms": 481,
+  "cpuMs": 17,
+  "bytes": 23,
+  "verdict": "PERF-022, PERF-023"
+ },
+ "GET /api/notifications/activity": {
+  "callers": "Activity screen",
+  "queries": "16",
+  "rtt45Ms": 438,
+  "cpuMs": 8,
+  "bytes": 6718,
+  "verdict": "PERF-022 (same sources, once)"
+ },
+ "GET /api/widgets/today": {
+  "callers": "Native home-screen widgets, on app foreground and after writes",
+  "queries": "25",
+  "rtt45Ms": 492,
+  "cpuMs": 34,
+  "bytes": 2314,
+  "verdict": "PERF-016, PERF-010, PERF-004, PERF-014"
+ },
+ "GET /api/nutrition": {
+  "callers": "Food tab, Home food card, log sheet; refetched after every food write",
+  "queries": "21",
+  "rtt45Ms": 427,
+  "cpuMs": 28,
+  "bytes": 47989,
+  "verdict": "PERF-026, PERF-014"
+ },
+ "GET /api/training/summary": {
+  "callers": "Training tab; refetched per acknowledged training write",
+  "queries": "15",
+  "rtt45Ms": 480,
+  "cpuMs": 19,
+  "bytes": 228,
+  "verdict": "PERF-010, PERF-004"
+ },
+ "GET /api/messages/conversations": {
+  "callers": "Messages inbox, polled",
+  "queries": "14",
+  "rtt45Ms": 353,
+  "cpuMs": 7,
+  "bytes": 1885,
+  "verdict": "PERF-023"
+ },
+ "GET /api/messages/conversations/:id/messages": {
+  "callers": "Open chat",
+  "queries": "5",
+  "rtt45Ms": 255,
+  "cpuMs": 5,
+  "bytes": 3294,
+  "verdict": "fine (5 queries); chat sync is part 3"
+ },
+ "GET /api/social/connections": {
+  "callers": "Friends list",
+  "queries": "65",
+  "rtt45Ms": 494,
+  "cpuMs": 18,
+  "bytes": 2065,
+  "verdict": "PERF-024, PERF-013"
+ },
+ "GET /api/badges/me": {
+  "callers": "Profile, badges screen",
+  "queries": "13",
+  "rtt45Ms": 406,
+  "cpuMs": 14,
+  "bytes": 1525,
+  "verdict": "PERF-027"
+ },
+ "GET /api/posts/:id": {
+  "callers": "Open a post",
+  "queries": "5",
+  "rtt45Ms": 262,
+  "cpuMs": 4,
+  "bytes": 412,
+  "verdict": "fine (5 queries)"
+ },
+ "GET /api/posts/:id/comments": {
+  "callers": "Open a post; polled every 15 s",
+  "queries": "22",
+  "rtt45Ms": 595,
+  "cpuMs": 9,
+  "bytes": 1166,
+  "verdict": "PERF-017 (per comment author); poll is part 3"
+ },
+ "GET /api/media/config": {
+  "callers": "Composer",
+  "queries": "3",
+  "rtt45Ms": 150,
+  "cpuMs": 2,
+  "bytes": 54,
+  "verdict": "fine"
+ },
+ "GET /api/settings": {
+  "callers": "Settings, money screens",
+  "queries": "2",
+  "rtt45Ms": 107,
+  "cpuMs": 2,
+  "bytes": 568,
+  "verdict": "PERF-013"
+ },
+ "POST /api/badges/check": {
+  "callers": "Every cold start (after nutrition/profile) and again on focus",
+  "queries": "14",
+  "rtt45Ms": 349,
+  "cpuMs": 15,
+  "bytes": 18,
+  "verdict": "PERF-027"
+ },
+ "POST /api/nutrition/entries": {
+  "callers": "Log food: 5 queries online, 9 through the outbox (keyed)",
+  "queries": "9",
+  "rtt45Ms": 449,
+  "cpuMs": 12,
+  "bytes": 470,
+  "verdict": "PERF-003; the handler itself is fine"
+ },
+ "POST /api/training/sessions/:id/exercises/:weId/sets": {
+  "callers": "Every set: 11 queries online, 16 through the outbox",
+  "queries": "16",
+  "rtt45Ms": 765,
+  "cpuMs": 19,
+  "bytes": 248,
+  "verdict": "PERF-008, PERF-004, PERF-003"
+ },
+ "POST /api/training/sessions/:id/finish": {
+  "callers": "Finish a workout",
+  "queries": "27",
+  "rtt45Ms": 821,
+  "cpuMs": 24,
+  "bytes": 6863,
+  "verdict": "PERF-009, PERF-005, PERF-004"
+ },
+ "POST /api/training/sessions": {
+  "callers": "Start a workout (always through the outbox)",
+  "queries": "41",
+  "rtt45Ms": 1050,
+  "cpuMs": 26,
+  "bytes": 7675,
+  "verdict": "PERF-007, PERF-005, PERF-003"
+ },
+ "PUT /api/posts/:id/like": {
+  "callers": "Like a post",
+  "queries": "24",
+  "rtt45Ms": 676,
+  "cpuMs": 11,
+  "bytes": 78,
+  "verdict": "PERF-021"
+ },
+ "DELETE /api/posts/:id/like": {
+  "callers": "Unlike a post",
+  "queries": "24",
+  "rtt45Ms": 667,
+  "cpuMs": 10,
+  "bytes": 79,
+  "verdict": "PERF-021"
+ },
+ "POST /api/messages/conversations/:id/messages": {
+  "callers": "Send a message",
+  "queries": "17",
+  "rtt45Ms": 680,
+  "cpuMs": 24,
+  "bytes": 169,
+  "verdict": "part 3/4 (17 queries, 13 round trips)"
+ }
+}
