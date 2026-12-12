@@ -4795,3 +4795,18 @@ code ran, and that the same few answers were read again and again.
   already took most of the cost; a stale record mark is not worth the rest.
 - **Pause, resume and a change of notes answer with what changed.** No screen read the whole workout
   from them.
+
+## 2026-12-12: A portal builds what it shows, and an open one is kept for a minute (LP-375)
+
+- **An open portal's copy is checked, not cleared.** Clearing it from every place that can hide
+  something (settings, Food's and Training's switches, suspension, deletion) would one day miss one.
+  Each visit reads the choices again, five small reads, and a copy made under other choices is never
+  used. What a minute can make old is a figure, never what is allowed.
+- **Only an answer for nobody in particular is kept.** Friends and signed-in people get a fresh one.
+- **Our limit per address covers only the read the visitor's own browser makes.** Link previews and
+  creators' links are asked for by our web server: limiting those by address would limit everyone.
+- **One read of two years of workouts, with few fields,** replaces nine narrower ones in a portal:
+  the streak already read those rows.
+- **No timer on social reads.** A profile, a feed or a friends list changes when someone does
+  something, and the live connection says so for what matters (messages, the bell, presence). Comments
+  still ask once a minute, because their live event goes only to the people they notify.

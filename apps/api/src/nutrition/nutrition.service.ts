@@ -834,35 +834,42 @@ export class NutritionService {
    * deleted foods are left out.
    */
   async quickLog(userId: string, from: string, to: string, limit = 3): Promise<Partial<Record<'breakfast' | 'lunch' | 'dinner' | 'snack', WidgetQuickFood[]>>> {
-    const rows = await this.entries
-      .find({ userId, day: { $gte: from, $lte: to }, slot: { $in: ['breakfast', 'lunch', 'dinner', 'snack'] } })
-      .sort({ day: -1, createdAt: -1 })
-      .select('slot foodId amount unit facts')
-      .limit(2000)
-      .lean<{ slot: 'breakfast' | 'lunch' | 'dinner' | 'snack'; foodId: string; amount: number; unit: 'g' | 'ml'; facts: MealEntryDto['facts'] }[]>();
-    if (!rows.length) return {};
+    type Slot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    // LP-375: counted in the database, one row per food and meal with the newest log's amount and
+    // facts, where every entry of the month used to be read with its facts.
+    const groups = await this.entries.aggregate<{ _id: { slot: Slot; foodId: string }; count: number; day: string; createdAt: Date; amount: number; unit: 'g' | 'ml'; facts: MealEntryDto['facts'] }>([
+      { $match: { userId, day: { $gte: from, $lte: to }, slot: { $in: ['breakfast', 'lunch', 'dinner', 'snack'] } } },
+      { $sort: { day: -1, createdAt: -1 } },
+      { $limit: 2000 },
+      {
+        $group: {
+          _id: { slot: '$slot', foodId: '$foodId' },
+          count: { $sum: 1 },
+          day: { $first: '$day' },
+          createdAt: { $first: '$createdAt' },
+          amount: { $first: '$amount' },
+          unit: { $first: '$unit' },
+          facts: { $first: '$facts' },
+        },
+      },
+    ]);
+    if (!groups.length) return {};
     const names = new Map(
-      (await this.foods.find({ _id: { $in: [...new Set(rows.map((row) => row.foodId))] }, userId, archived: { $ne: true } }).select('name').lean<{ _id: unknown; name: string }[]>()).map(
+      (await this.foods.find({ _id: { $in: [...new Set(groups.map((row) => row._id.foodId))] }, userId, archived: { $ne: true } }).select('name').lean<{ _id: unknown; name: string }[]>()).map(
         (food) => [String(food._id), food.name],
       ),
     );
-    const live = new Set(names.keys());
-    const bySlot = new Map<string, Map<string, { count: number; latest: (typeof rows)[number] }>>();
-    for (const row of rows) {
-      if (!live.has(row.foodId)) continue;
-      const slot = bySlot.get(row.slot) ?? new Map();
-      bySlot.set(row.slot, slot);
-      const seen = slot.get(row.foodId);
-      // Rows come newest first, so the first one seen is the amount last logged.
-      if (seen) seen.count += 1;
-      else slot.set(row.foodId, { count: 1, latest: row });
-    }
-    const out: Partial<Record<'breakfast' | 'lunch' | 'dinner' | 'snack', WidgetQuickFood[]>> = {};
-    for (const [slot, foods] of bySlot) {
-      out[slot as 'breakfast'] = [...foods.entries()]
-        .sort((a, b) => b[1].count - a[1].count)
+    // Most logged first; of two logged as often, the one logged last.
+    const ranked = groups
+      .filter((row) => names.has(row._id.foodId))
+      .sort((a, b) => b.count - a.count || b.day.localeCompare(a.day) || b.createdAt.getTime() - a.createdAt.getTime());
+    const out: Partial<Record<Slot, WidgetQuickFood[]>> = {};
+    for (const slot of new Set(ranked.map((row) => row._id.slot))) {
+      out[slot] = ranked
+        .filter((row) => row._id.slot === slot)
         .slice(0, limit)
-        .map(([foodId, { latest }]) => {
+        .map((latest) => {
+          const { foodId } = latest._id;
           const totals = entryTotals(latest.amount, latest.facts);
           return { foodId, name: names.get(foodId) ?? 'Food', amount: latest.amount, unit: latest.unit, energyKcal: Math.round(totals.energyKcal), proteinMg: Math.round(totals.proteinMg), carbMg: Math.round(totals.carbMg), fatMg: Math.round(totals.fatMg) };
         });
@@ -1908,7 +1915,12 @@ export class NutritionService {
   }
 
   /** The dashboard card's three numbers, plus the cheat-day countdown. */
-  async summary(userId: string, today: string): Promise<NutritionSummary> {
+  /** Once per GET request (LP-375): a portal's widget and its Home card show the same figures. */
+  summary(userId: string, today: string): Promise<NutritionSummary> {
+    return perRequest(`nutrition-summary:${userId}:${today}`, () => this.readSummary(userId, today));
+  }
+
+  private async readSummary(userId: string, today: string): Promise<NutritionSummary> {
     const [profile, weighIns, entries] = await Promise.all([
       this.profile(userId),
       this.weighInAt(userId, today),

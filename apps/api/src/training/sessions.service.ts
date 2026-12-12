@@ -279,7 +279,31 @@ export class SessionsService {
       page.push(...rest);
       more = rest.length >= MONTH_CAP || (await this.sessions.exists({ userId, day: { $lt: monthStart } })) !== null;
     }
+    const sessions = await this.listItems(userId, page);
+    const last = page[page.length - 1];
+    return {
+      sessions,
+      nextCursor:
+        more && last
+          ? encodeCursor({ day: last.day, startedAt: last.startedAt.toISOString() })
+          : undefined,
+    };
+  }
+
+  /** The newest workouts finished here (none imported), as History lists them, for a portal (LP-375). */
+  async recentOwn(userId: string, limit: number): Promise<SessionListItem[]> {
+    const rows = await this.sessions
+      .find({ userId, status: 'finished', ...NOT_IMPORTED })
+      .sort({ day: -1, startedAt: -1 })
+      .limit(limit)
+      .select('day status startedAt endedAt pauses plan.planName plan.workoutName')
+      .lean<SessionRow[]>();
+    return this.listItems(userId, rows);
+  }
+
+  private async listItems(userId: string, page: SessionRow[]): Promise<SessionListItem[]> {
     const ids = page.map((row) => String(row._id));
+    if (!ids.length) return [];
     const [exercises, sets] = await Promise.all([
       this.exercises
         .find({ userId, sessionId: { $in: ids } })
@@ -292,7 +316,7 @@ export class SessionsService {
         .lean<SetRow[]>(),
     ]);
     const photos = await Promise.all(page.map((row) => this.photos?.signed(row, false)));
-    const sessions: SessionListItem[] = page.map((row, index) => {
+    return page.map((row, index) => {
       const photo = photos[index];
       const id = String(row._id);
       const own = sets.filter((set) => set.sessionId === id);
@@ -318,14 +342,6 @@ export class SessionsService {
         ...(photo ? { photo } : {}),
       };
     });
-    const last = page[page.length - 1];
-    return {
-      sessions,
-      nextCursor:
-        more && last
-          ? encodeCursor({ day: last.day, startedAt: last.startedAt.toISOString() })
-          : undefined,
-    };
   }
 
   async update(

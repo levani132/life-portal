@@ -14,6 +14,10 @@ User-visible changes. Newest first.
   with nine exercises as with two. "Syncing" ends as soon as the set is saved. An open workout is no
   longer asked for every ten seconds: your other phone, or a set from the lock screen, tells the app
   when something changed (LP-374).
+- Portals open faster: a portal reads only what it shows, where it used to build its owner's whole
+  Home. A portal opened without an account is prepared once a minute for all its visitors, and still
+  hides at once what its owner hides. Home, the phone's widgets and the list of pages to follow ask
+  for less too, and screens no longer ask again every 30 seconds while nothing happens (LP-375).
 
 ## 2026-12-12: Food → Today reads better on a phone
 

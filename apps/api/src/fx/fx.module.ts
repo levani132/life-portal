@@ -1,3 +1,4 @@
+import { perRequest } from '../common/request-memo';
 import {
   Controller,
   Get,
@@ -45,8 +46,11 @@ export class FxService {
 
   /** The whole archive for the base currency, or `null` before the first successful fetch. */
   async archive(): Promise<FxRateHistoryDto | null> {
-    const found = await this.history.findOne({ base: FX_BASE_CURRENCY });
-    return found ? (found.toJSON() as unknown as FxRateHistoryDto) : null;
+    // LP-375: several cards convert in one GET; the rates are only read, so they share one copy.
+    return perRequest('fx-archive', async () => {
+      const found = await this.history.findOne({ base: FX_BASE_CURRENCY });
+      return found ? (found.toJSON() as unknown as FxRateHistoryDto) : null;
+    });
   }
 
   /** The rates to render `day` with, in a currency the caller already knows. */
@@ -63,7 +67,15 @@ export class FxService {
    *
    * The dependency runs one way — settings knows nothing of fx — so there is no cycle.
    */
-  async displayFor(
+  /** Once per GET request (LP-375): a portal's widget and its Home card show the same figures. */
+  displayFor(
+    userId: string,
+    day: string,
+  ): Promise<{ currency: Currency; fx: FxContext }> {
+    return perRequest(`fx-display:${userId}:${day}`, () => this.readDisplayFor(userId, day));
+  }
+
+  private async readDisplayFor(
     userId: string,
     day: string,
   ): Promise<{ currency: Currency; fx: FxContext }> {

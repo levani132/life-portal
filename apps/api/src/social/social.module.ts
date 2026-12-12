@@ -471,7 +471,7 @@ export class SocialService implements OnModuleInit {
       ...(identity.official ? { official: true as const } : {}),
       ...(identity.aiManaged ? { aiManaged: true as const } : {}),
       ...(await this.wallpaperOf(profile).then((wallpaper) => (wallpaper ? { wallpaper } : {}))),
-      widgets: profile.kind === 'page' ? [] : await this.shared.forViewer(profile.userId, owner.access, false, today),
+      widgets: profile.kind === 'page' ? [] : await this.shared.forPublic(profile.userId, owner.access, today),
     };
   }
 

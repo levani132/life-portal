@@ -68,6 +68,11 @@ export function withRequestMemo<T>(body: () => T, reads = true): T {
   return store.run({ reads, startedAt: Date.now(), kept: new Map() }, body);
 }
 
+/** As `perRequest()`, with a copy for each caller: for rows a caller may change. */
+export async function perRequestCopy<T>(key: string, read: () => Promise<T>): Promise<T> {
+  return copyOf(await perRequest(key, read));
+}
+
 /**
  * A copy of a shared answer that a caller may change: plain objects, arrays, Maps, Sets and Dates
  * are copied; anything else (an ObjectId, a Buffer) is kept as it is, since `structuredClone`

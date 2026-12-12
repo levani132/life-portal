@@ -502,6 +502,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-012 The portal builds its owner's whole Home dashboard to pick the cards it may show
 
+**Fixed (LP-375, 2026-12-12).** A portal builds only the cards it shows (`build(…, only)`), and Training's figures come from one read of the workouts. Measured with every module on and Food and Training shared: your own portal 23 commands, a stranger's view 13, and nothing of a module the viewer may not see is read.
+
 - **Where:** `apps/api/src/dashboard/dashboard.service.ts:71-96` (`portalCards` → `build(ownerId, today)` at `:74`, then `training.summary(…, { withoutImports: true })` at `:82`); `apps/api/src/social/shared-widgets.service.ts:45-75` (`forViewer`), `:79-100` (`widget`).
 - **Evidence (measured, local):** `GET /social/me` (full) is 51 operations, 7.1 KB, 79–103 ms of CPU, 1,208 ms at 45 ms per round trip; production 66–95 operations and once 12.3 s. The trace shows `DashboardService.build` running inside it (settings upsert, food summary, weigh-ins, the training summary), beside the portal's own training and food reads of the same data.
 - **Impact:** the most expensive read of the profile tab, and the same path runs for every friend's portal (their dashboard is built for the viewer). **Any hardware.**
@@ -536,6 +538,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-015 The dashboard starts with three reads in a row and repeats shared work
 
+**Fixed (LP-375, 2026-12-12).** Settings and access are read together, and incomes, expenses, the balance, lots, items, payments and exchange rates once per request each. Measured: Home with all nine modules 49 commands before, 33 after. More than the 12 aimed for, which was for fewer modules; no collection is now read twice for the same question.
+
 - **Where:** `apps/api/src/dashboard/dashboard.service.ts:98-100` (`settings.get`, then `access.forUser`, then `fx.displayFor`), `:110-135` (the summaries in one `Promise.all`).
 - **Evidence (measured, local):** 21 operations, about 10 round trips in sequence (522 ms at 45 ms), 35–41 ms of CPU; production 18–38 operations and up to 18 s (owner, 2026-12-11).
 - **Impact:** Home's main read, and `revalidateLinked()` refetches it after every write in the money, food and board modules. **Any hardware.**
@@ -545,6 +549,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** S / P1.
 
 #### PERF-016 The native widgets' read repeats Home's work and scans the food history
+
+**Fixed (LP-375, 2026-12-12).** Quick-log buttons are counted in the database, and the workouts are read once. Measured: 26 commands before this change, 18 after, with Food and Training both on (the target was 14).
 
 - **Where:** `apps/api/src/widgets/widgets.module.ts:37` (`today`), `:46` (`food` → `nutrition/nutrition.service.ts:822-831` `quickLog`: up to 2,000 entries with their `facts`; `nutrition/nutrition.service.ts:902` `loggedDays`: `distinct('day')`), `:70` (`training` → `summary` and `training/portal.service.ts:66-76` `weekStreak`, a second streak read beside `ownStreak`).
 - **Evidence (measured, local):** 25 operations (32 in production), 34 ms of CPU, 492 ms at 45 ms per round trip.
@@ -695,6 +701,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-029 `GET /pages` is eight operations for a person with no pages
 
+**Fixed (LP-375, 2026-12-12).** The person and their pages are one read. Measured: 5 commands including the sign-in check. The answer keeps its shape, so no `?detail=1`.
+
 - **Where:** `apps/api/src/pages/pages.module.ts:187-196` (`mine`: `access.forUser`, then together `users.find {kind, managers}`, `users.findById` for the limit, `users.countDocuments {kind, createdBy}`, `social.summaries`, and `onPlus` at `:147` → `ai/ai-core.ts:571-575`, an `entitlements` read).
 - **Evidence (measured, local):** 8 operations, 44 bytes, on every cold start and refresh; production once 10.4 s with 9 operations (a CPU burst).
 - **Impact:** small per call, on every app open. Mostly **free tier**.
@@ -704,6 +712,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** S / P3.
 
 #### PERF-030 Page suggestions load up to 500 page accounts on every Home open
+
+**Fixed (LP-375, 2026-12-12).** The open pages are kept in memory for a minute, followers are counted once, and blocks are read in one query. Measured: 6 commands however many pages there are; one of them checks that the chosen pages are still open. Home's hidden desktop copy no longer asks on a phone.
 
 - **Where:** `apps/api/src/follows/follows.module.ts:103-125` (`suggested`), `pages/pages.module.ts:788-793`.
 - **Evidence (measured, local):** 9 operations, 421 ms at 45 ms per round trip; `users.find {kind: 'page', …} limit(500)` each time, then a follower count per result.
@@ -859,6 +869,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 
 #### PERF-043 Opening your own portal asks for all of it every 30 seconds
 
+**Fixed (LP-375, 2026-12-12).** No social read has a timer any more; they run on opening, on coming back, on a pull and after what you do.
+
 - **Where:** `apps/web/src/components/social.tsx:425-428` (`useSocialApi('/social/me?preview=…')`), also `apps/web/src/app/settings/profile/page.tsx:27`; `apps/web/src/lib/social-hooks.ts:8` (`refreshInterval: 30000`).
 - **Evidence (measured, Render logs, 2026-12-12 06:12–06:22 UTC):** the full read repeats about every 35 s: 95 operations, median 5,845 ms.
 - **Impact:** one person looking at their own portal uses the whole server for about 6 of every 35 seconds, and everybody else waits. 160 operations a minute. **Any hardware** for the waste; the waiting is **free tier**.
@@ -1007,6 +1019,8 @@ are at commit `227d72ec`.
 - **Effort / priority:** S / P1.
 
 #### PERF-053 Timers that the live connection makes unnecessary
+
+**Fixed (LP-375, 2026-12-12).** Social reads have no timer (LP-375); comments ask once a minute while the live connection is up, every 15 s without it.
 
 - **Where and verdicts:** the table of timers in section 5. The ones to change: comments every 15 s whatever the connection (`post-engagement.tsx:298`); an open post every 30 s (`app/posts/[id]/page.tsx:28`); the friends feed and a portal's posts every 30 s (`posts.tsx:153`); `/social/me?widgets=none` every 30 s on every screen (`app-shell.tsx:133`); friends, people search, someone's food diary every 30 s (`social-hooks.ts:8`).
 - **Evidence (measured, local browser and tracer, live connection up):** one idle minute costs 11 requests and 197 operations on Home, 12 and 218 in a chat, 12 and 201 on a post, 14 and 300 on your own portal. The workout's own poll is 144 of each, except in the chat. With the live connection refused: 16 and 263 on Home, 34 requests in a chat (the live connection is worth a lot).
@@ -1236,6 +1250,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 - **Effort / priority:** S / P3.
 
 #### PERF-072 A visitor without an account can make the server build somebody's whole dashboard, as often as they like
+
+**Fixed (LP-375, 2026-12-12).** The widgets of an open portal are kept for a minute per portal and day, and every sharing choice is checked on every visit. Measured: 10 commands for the first visitor, 5 for the next (65 to 89 before). One address may make 60 visits a minute. The other two open reads have no limit by address: our own web server asks for them.
 
 - **Where:** `apps/api/src/posts/posts.module.ts:429-435` (`GET /public/portals/:username`, `@Public()`), `apps/api/src/social/social.module.ts:460` (`publicPortal` → `shared.forViewer`), `apps/api/src/social/shared-widgets.service.ts:62` (→ the owner's dashboard cards, money included, then filtered); nothing in front of it limits requests (the limits in `auth/security` are for signing in). Called once per visit by `components/public-portal.tsx:30`.
 - **Evidence (measured, integration suite, a small account with several modules public):** 65 to 89 operations and 1 to 1.7 KB in 16 answers; 10 operations for an account that shares nothing with everyone.

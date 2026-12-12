@@ -58,20 +58,36 @@ export class TrainingSummaryService {
   }
 
   private async readOwnStreak(userId: string, today: string): Promise<TrainingStreakWithImports> {
-    const since = addDays(today, -STREAK_DAYS);
-    const [ours, theirs] = await Promise.all([
-      this.sessions.find({ userId, status: 'finished', day: { $gte: since, $lte: today } }).select('day imported').lean<{ day: string; imported?: unknown }[]>(),
-      this.external ? this.external.find({ userId, day: { $gte: since, $lte: today } }).select('day').lean<{ day: string }[]>() : [],
-    ]);
+    const [rows, theirs] = await Promise.all([this.workouts(userId, today), this.others(userId, today)]);
+    const ours = rows.filter((row) => row.status === 'finished' && row.day <= today);
     const here = [...ours.filter((row) => !row.imported), ...theirs].map((row) => row.day);
     return trainingStreakWithImports(here, ours.filter((row) => row.imported).map((row) => row.day), today);
   }
 
-  /** LP-153: other apps' workouts this week. */
-  private async othersThisWeek(userId: string, today: string): Promise<{ startedAt: Date; endedAt: Date }[]> {
-    if (!this.external) return [];
-    const monday = addDays(today, -((weekdayOf(today) + 6) % 7));
-    return this.external.find({ userId, day: { $gte: monday, $lte: today } }).select('startedAt endedAt').lean<{ startedAt: Date; endedAt: Date }[]>();
+  /**
+   * Every workout of the last two years, the open one included, newest first and only what lists
+   * and figures need: one read per GET request (LP-375) where the streak, the week, the last
+   * workout, the open one and a portal's strip each asked on their own. Shared: never changed.
+   */
+  workouts(userId: string, today: string): Promise<SessionRow[]> {
+    const since = addDays(today, -STREAK_DAYS);
+    return perRequest(`training-workouts:${userId}:${today}`, async () =>
+      this.sessions
+        .find({ userId, day: { $gte: since } })
+        .sort({ day: -1, startedAt: -1 })
+        .select('day status startedAt endedAt imported pauses plan.workoutName')
+        .lean<SessionRow[]>(),
+    );
+  }
+
+  /** LP-153: other apps' workouts of the last two years, once per GET request. */
+  private async others(userId: string, today: string): Promise<{ day: string; startedAt: Date; endedAt: Date }[]> {
+    const { external } = this;
+    if (!external) return [];
+    const since = addDays(today, -STREAK_DAYS);
+    return perRequest(`training-others:${userId}:${today}`, async () =>
+      external.find({ userId, day: { $gte: since, $lte: today } }).select('day startedAt endedAt').lean<{ day: string; startedAt: Date; endedAt: Date }[]>(),
+    );
   }
 
   /**
@@ -129,18 +145,23 @@ export class TrainingSummaryService {
   private async readFigures(userId: string, today: string) {
     // 14 days covers this week (at most 7) and the record window.
     const since = addDays(today, -(RECENT_RECORD_DAYS - 1));
-    const latest = (own: object) =>
-      this.sessions.findOne({ userId, day: { $lte: today }, ...own }).sort({ day: -1, startedAt: -1 }).lean<SessionRow>();
-    const [recent, last, open, profile, others, streak] = await Promise.all([
-      this.sessions.find({ userId, day: { $gte: since } }).lean<SessionRow[]>(),
-      latest({}),
-      this.sessions.findOne({ userId, status: 'open' }).lean<SessionRow>(),
+    const monday = addDays(today, -((weekdayOf(today) + 6) % 7));
+    const [rows, profile, every, streak] = await Promise.all([
+      this.workouts(userId, today),
       this.profiles.read(userId),
-      this.othersThisWeek(userId, today),
+      this.others(userId, today),
       this.ownStreak(userId, today),
     ]);
+    const others = every.filter((row) => row.day >= monday);
+    const recent = rows.filter((row) => row.day >= since);
+    const open = rows.find((row) => row.status === 'open') ?? null;
+    // Newest first. Someone back after more than two years has their last workout further back.
+    const latest = async (own: object, among: SessionRow[]) =>
+      among.find((row) => row.day <= today) ??
+      (await this.sessions.findOne({ userId, day: { $lte: today }, ...own }).sort({ day: -1, startedAt: -1 }).lean<SessionRow>());
+    const last = await latest({}, rows);
     // The last one done here, when the newest of all came from another app.
-    const lastOwn = last?.imported ? await latest(NOT_IMPORTED) : null;
+    const lastOwn = last?.imported ? await latest(NOT_IMPORTED, rows.filter((row) => !row.imported)) : null;
     const ids = [...new Set([...recent, last, lastOwn, open].flatMap((row) => (row ? [String(row._id)] : [])))];
     const [setRows, exerciseRows, nextPlanWorkout] = await Promise.all([
       ids.length ? this.sets.find({ userId, sessionId: { $in: ids } }).select('sessionId loggedAt').lean<SetRow[]>() : [],
