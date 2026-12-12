@@ -5,7 +5,9 @@ import { forgetDeviceCopies } from './device-copies';
 import { useSyncExternalStore } from 'react';
 import { clearMeta, lostWrites, otherAccountsPending, readMeta, writeMeta } from './device-meta';
 import { OfflineCache } from './cache';
-import { deleteIdb, idbAvailable, openIdb } from './idb-store';
+import { request } from '../api';
+import { deleteIdb, idbAvailable, lostConnection, openIdb } from './idb-store';
+import { flushStorageEvents, markReloaded, noteStorageEvent, reloadedRecently, reloadIsSafe } from './storage-health';
 import { memoryDb } from './memory-store';
 import { Outbox, type EnqueueInput, type OutboxSnapshot } from './outbox';
 import { sendAs } from './send';
@@ -75,9 +77,22 @@ function crossTabLock(userId: string) {
   };
 }
 
+/** LP-359: sends the device's storage counts, when there are any. */
+const reportStorage = () => flushStorageEvents((storage) => request('/sync-health/device', { method: 'POST', body: { storage } }));
+
 async function open(userId: string): Promise<Session> {
-  const durable = idbAvailable();
-  const db = durable ? await openIdb(userId).catch(() => memoryDb()) : memoryDb();
+  // LP-359: `durable` is whether the database really opened, not whether the browser has one: a
+  // store kept in memory loses its writes with the tab.
+  let durable = false;
+  let db: OfflineDb = memoryDb();
+  if (idbAvailable()) {
+    try {
+      db = await openIdb(userId);
+      durable = true;
+    } catch (error) {
+      if (lostConnection(error)) noteStorageEvent(reloadedRecently(Date.now()) ? 'stuckAfterReload' : 'stall');
+    }
+  }
   const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(`lp-outbox:${userId}`) : undefined;
   const storage = localStore();
   // Spec 034: only a real database can be compared with what this device remembered.
@@ -94,13 +109,18 @@ async function open(userId: string): Promise<Session> {
     lock: crossTabLock(userId),
     announce: () => channel?.postMessage('changed'),
     onDone: (item, result) => doneListeners.forEach((listener) => listener(item, result)),
+    stalled: lostConnection,
+    onStall: () => noteStorageEvent('stall'),
+    onDirect: () => noteStorageEvent('direct'),
   });
   const cache = new OfflineCache(db.cache);
   if (channel) channel.onmessage = () => void outbox.load();
 
   const wake = () => void outbox.drain();
   const visible = () => {
-    if (document.visibilityState === 'visible') wake();
+    if (document.visibilityState !== 'visible') return;
+    wake();
+    void checkStorage(db);
   };
   window.addEventListener('online', wake);
   window.addEventListener('focus', wake);
@@ -139,6 +159,30 @@ async function open(userId: string): Promise<Session> {
   };
 }
 
+/**
+ * LP-359: iOS can leave IndexedDB without an answer after the app comes back from the background,
+ * and only a fresh page gets a working one. So on coming back the store is asked something small;
+ * if it does not answer (even after reconnecting) and nothing is being edited, the page reloads,
+ * at most once every five minutes. Saves meanwhile go straight to the server (`Outbox`).
+ */
+async function checkStorage(db: OfflineDb): Promise<void> {
+  if (!db.probe || (await db.probe())) {
+    void reportStorage();
+    return;
+  }
+  const now = Date.now();
+  if (reloadedRecently(now)) {
+    noteStorageEvent('stuckAfterReload');
+    return;
+  }
+  noteStorageEvent('stall');
+  if (document.visibilityState !== 'visible' || !reloadIsSafe(document, window.location.pathname)) return;
+  markReloaded(now);
+  if (!reloadedRecently(now)) return; // The mark could not be kept: without it a reload could loop.
+  noteStorageEvent('reload');
+  window.location.reload();
+}
+
 /** Opens (or keeps) the store for this account. Another account's store is closed first. */
 export async function startOffline(userId: string): Promise<void> {
   if (session?.userId === userId) return;
@@ -158,6 +202,7 @@ export async function startOffline(userId: string): Promise<void> {
   unsubscribe = session.outbox.subscribe(notify);
   notify();
   void session.outbox.drain();
+  void reportStorage();
 }
 
 /** Closes the store without deleting it (the session expired; pending writes wait). */

@@ -16,9 +16,20 @@ export type SyncAgeBucket = (typeof SYNC_AGE_BUCKETS)[number];
  * - `writes`: writes that carried an `Idempotency-Key` (key `all`);
  * - `replays`: answered from the stored result without running again (key `all`);
  * - `refusals`: refused, by code (an allowlisted code, else `http_<status>`);
- * - `age`: how long the write had waited, by bucket.
+ * - `age`: how long the write had waited, by bucket;
+ * - `storage`: what devices' own storage did (LP-359), by `STORAGE_EVENTS`, reported by the device.
  */
-export type SyncHealthMetric = 'writes' | 'replays' | 'refusals' | 'age';
+export type SyncHealthMetric = 'writes' | 'replays' | 'refusals' | 'age' | 'storage';
+
+/**
+ * LP-359, what a device's storage (IndexedDB) did:
+ * - `stall`: it did not answer (a save, or the check when the app comes back);
+ * - `direct`: so the save was sent straight to the server instead, and taken;
+ * - `reload`: the app came back with it stuck, and the page reloaded itself;
+ * - `stuckAfterReload`: it was still stuck after that reload (a page reload does not clear it).
+ */
+export const STORAGE_EVENTS = ['stall', 'direct', 'reload', 'stuckAfterReload'] as const;
+export type StorageEvent = (typeof STORAGE_EVENTS)[number];
 
 export interface SyncHealthCount {
   day: string;
@@ -32,6 +43,12 @@ export interface SyncHealthTotals {
   replays: number;
   refusals: Record<string, number>;
   ages: Partial<Record<SyncAgeBucket, number>>;
+  storage: Partial<Record<StorageEvent, number>>;
+}
+
+/** `POST /sync-health/device`: a device's storage events since it last sent them, at most 50 each. */
+export interface StorageEventsReport {
+  storage: Partial<Record<StorageEvent, number>>;
 }
 
 export interface SyncHealthDay extends SyncHealthTotals {

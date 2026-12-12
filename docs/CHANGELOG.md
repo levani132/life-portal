@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Saving works when the phone's storage stops answering
+
+- When the iPhone app comes back from the background and its storage stops answering, a meal, a
+  set or a post is now sent straight to the server instead of failing with "This phone's storage
+  is not answering". That message now shows only when the phone is offline as well (LP-359).
+- On coming back, the app also restarts its page on its own to get working storage again, unless
+  something is being written or a window is open.
+- Developer: Menu → Sync health shows how often devices' storage stalled, how often saves went
+  straight to the server, and how often the page reloaded itself.
+
 ## 2026-12-12: Friends see your whole training streak
 
 - The training streak on your portal now counts workouts imported from a previous app, the same

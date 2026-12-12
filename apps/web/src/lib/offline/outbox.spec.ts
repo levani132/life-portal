@@ -336,3 +336,97 @@ describe('OfflineCache (spec 027)', () => {
     expect(f.db.outboxRows.size).toBe(0);
   });
 });
+
+describe('a stuck storage (LP-359)', () => {
+  class Stuck extends Error {}
+
+  /** An outbox whose store stops answering when `stuck` is set. */
+  function stuckFixture() {
+    const db = memoryDb();
+    const received: { id: string; key: string }[] = [];
+    const done: string[] = [];
+    const counted: string[] = [];
+    let stuck = false;
+    let answer: () => unknown = () => ({ ok: true });
+    const guard = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => (...args: A) => (stuck ? Promise.reject(new Stuck()) : fn(...args));
+    const outbox = new Outbox({
+      store: { all: guard(db.outbox.all), put: guard(db.outbox.put), remove: guard(db.outbox.remove) },
+      send: async (item) => {
+        received.push({ id: item.id, key: item.id });
+        const result = answer();
+        if (result instanceof Error) throw result;
+        return result;
+      },
+      onDone: (item) => done.push(item.id),
+      // Retries never fire on their own here.
+      setTimer: () => undefined,
+      clearTimer: () => undefined,
+      stalled: (error) => error instanceof Stuck,
+      onStall: () => counted.push('stall'),
+      onDirect: () => counted.push('direct'),
+    });
+    const write = (id: string, extra: Partial<EnqueueInput> = {}): EnqueueInput => ({ id, kind: 'nutrition.entry', method: 'POST', path: `/nutrition/entries`, body: { id }, ...extra });
+    return { db, outbox, write, received, done, counted, stick: (value: boolean) => (stuck = value), setAnswer: (fn: () => unknown) => (answer = fn) };
+  }
+
+  it('sends a new write straight to the server, under its own id, and reports it done', async () => {
+    const f = stuckFixture();
+    f.stick(true);
+    await f.outbox.enqueue(f.write('meal-1'));
+    expect(f.received).toEqual([{ id: 'meal-1', key: 'meal-1' }]);
+    expect(f.done).toEqual(['meal-1']);
+    expect(f.counted).toEqual(['stall', 'direct']);
+    expect(f.outbox.count()).toBe(0);
+  });
+
+  it('fails with the storage error when there is no connection either', async () => {
+    const f = stuckFixture();
+    f.stick(true);
+    f.setAnswer(() => new NetworkError());
+    await expect(f.outbox.enqueue(f.write('meal-1'))).rejects.toBeInstanceOf(Stuck);
+    expect(f.done).toEqual([]);
+    expect(f.counted).toEqual(['stall']);
+  });
+
+  it('passes a refusal on as the server said it', async () => {
+    const f = stuckFixture();
+    f.stick(true);
+    f.setAnswer(() => new ApiError('no such food', 404));
+    await expect(f.outbox.enqueue(f.write('meal-1'))).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('never overtakes an earlier write that still waits, or one it depends on', async () => {
+    const f = stuckFixture();
+    f.setAnswer(() => new NetworkError());
+    await f.outbox.enqueue(f.write('start'));
+    await f.outbox.drain();
+    expect(f.outbox.count(['pending'])).toBe(1);
+    f.stick(true);
+    f.setAnswer(() => ({ ok: true }));
+    const before = f.received.length;
+    await expect(f.outbox.enqueue(f.write('set', { dependsOn: ['start'] }))).rejects.toBeInstanceOf(Stuck);
+    await expect(f.outbox.enqueue(f.write('meal'))).rejects.toBeInstanceOf(Stuck);
+    expect(f.received.length).toBe(before);
+  });
+
+  it('does not send a write it already holds', async () => {
+    const f = stuckFixture();
+    f.setAnswer(() => new NetworkError());
+    await f.outbox.enqueue(f.write('meal-1'));
+    await f.outbox.drain();
+    f.stick(true);
+    const before = f.received.length;
+    await f.outbox.enqueue(f.write('meal-1'));
+    expect(f.received.length).toBe(before);
+  });
+
+  it('keeps every other store error as it was', async () => {
+    const f = stuckFixture();
+    const outbox = new Outbox({
+      store: { ...f.db.outbox, put: () => Promise.reject(new Error('quota')) },
+      send: async () => ({ ok: true }),
+      stalled: (error) => error instanceof Stuck,
+    });
+    await expect(outbox.enqueue(f.write('meal-1'))).rejects.toThrow('quota');
+  });
+});

@@ -43,6 +43,12 @@ export function idbAvailable(): boolean {
  */
 const OP_TIMEOUT_MS = 4000;
 const OPEN_TIMEOUT_MS = 8000;
+/**
+ * LP-359: once a reconnect has not answered either, the storage counts as stuck. Each operation
+ * then gets this long, without waiting for a reconnect (one runs in the background), so a save
+ * falls back to sending directly in about a second rather than sixteen.
+ */
+const STUCK_TIMEOUT_MS = 1500;
 
 export class StorageNotAnswering extends Error {
   constructor() {
@@ -78,7 +84,7 @@ function connect(userId: string): Promise<IDBDatabase> {
 }
 
 /** A connection lost under us (iOS) or closed by another tab's upgrade. */
-const lostConnection = (error: unknown) =>
+export const lostConnection = (error: unknown) =>
   error instanceof StorageNotAnswering || (error instanceof DOMException && (error.name === 'InvalidStateError' || error.name === 'UnknownError'));
 
 export async function openIdb(userId: string): Promise<OfflineDb> {
@@ -109,16 +115,39 @@ export async function openIdb(userId: string): Promise<OfflineDb> {
     return reconnecting;
   };
 
-  /** Runs an operation with a time limit; a lost connection is replaced once and tried again. */
+  let stuck = false;
+  const attempt = <T>(op: (current: IDBDatabase) => Promise<T>, current: IDBDatabase, ms: number) =>
+    within(Promise.resolve().then(() => op(current)), ms).then((value) => {
+      stuck = false;
+      return value;
+    });
+
+  /**
+   * Runs an operation with a time limit; a lost connection is replaced once and tried again. If
+   * that does not answer either the storage is stuck (LP-359): later operations fail fast while
+   * a reconnect is tried behind them, and the first one that answers ends it.
+   */
   const guard = async <T>(op: (current: IDBDatabase) => Promise<T>): Promise<T> => {
     if (closed) throw new DOMException('The database is closed.', 'InvalidStateError');
     const current = db;
+    if (stuck) {
+      try {
+        return await attempt(op, current, STUCK_TIMEOUT_MS);
+      } catch (error) {
+        if (lostConnection(error)) void reconnect(current).catch(() => undefined);
+        throw error;
+      }
+    }
     try {
-      return await within(Promise.resolve().then(() => op(current)), OP_TIMEOUT_MS);
+      return await attempt(op, current, OP_TIMEOUT_MS);
     } catch (error) {
       if (!lostConnection(error)) throw error;
-      const fresh = await reconnect(current);
-      return within(Promise.resolve().then(() => op(fresh)), OP_TIMEOUT_MS);
+      try {
+        return await attempt(op, await reconnect(current), OP_TIMEOUT_MS);
+      } catch (again) {
+        if (lostConnection(again)) stuck = true;
+        throw again;
+      }
     }
   };
 
@@ -174,6 +203,10 @@ export async function openIdb(userId: string): Promise<OfflineDb> {
   return {
     outbox,
     cache,
+    probe: () => cache.count().then(
+      () => true,
+      () => false,
+    ),
     close: () => {
       closed = true;
       db.close();

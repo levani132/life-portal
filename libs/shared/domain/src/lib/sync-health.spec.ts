@@ -33,8 +33,8 @@ describe('sync health (issue #22)', () => {
     ];
     const report = summariseSyncHealth(rows, 7, '2026-11-08', '2026-11-14');
     expect(report.days.map((day) => day.day)).toEqual(['2026-11-14', '2026-11-13']);
-    expect(report.days[0]).toEqual({ day: '2026-11-14', writes: 2, replays: 1, refusals: { STALE_EDIT: 2 }, ages: { under1h: 2 } });
-    expect(report.totals).toEqual({ writes: 6, replays: 1, refusals: { STALE_EDIT: 3 }, ages: { under1h: 2 } });
+    expect(report.days[0]).toEqual({ day: '2026-11-14', writes: 2, replays: 1, refusals: { STALE_EDIT: 2 }, ages: { under1h: 2 }, storage: {} });
+    expect(report.totals).toEqual({ writes: 6, replays: 1, refusals: { STALE_EDIT: 3 }, ages: { under1h: 2 }, storage: {} });
   });
 
   it('reports an empty range as no days and zero totals', () => {
@@ -43,7 +43,21 @@ describe('sync health (issue #22)', () => {
       from: '2026-10-16',
       to: '2026-11-14',
       days: [],
-      totals: { writes: 0, replays: 0, refusals: {}, ages: {} },
+      totals: { writes: 0, replays: 0, refusals: {}, ages: {}, storage: {} },
     });
+  });
+
+  it('folds storage events from devices (LP-359), and ignores unknown ones', () => {
+    const rows: SyncHealthCount[] = [
+      { day: '2026-11-14', metric: 'storage', key: 'stall', count: 3 },
+      { day: '2026-11-14', metric: 'storage', key: 'direct', count: 2 },
+      { day: '2026-11-13', metric: 'storage', key: 'stall', count: 1 },
+      { day: '2026-11-13', metric: 'storage', key: 'under1h', count: 7 },
+      { day: '2026-11-13', metric: 'storage', key: 'bogus', count: 9 },
+    ];
+    const report = summariseSyncHealth(rows, 7, '2026-11-08', '2026-11-14');
+    expect(report.days[0].storage).toEqual({ stall: 3, direct: 2 });
+    expect(report.totals.storage).toEqual({ stall: 4, direct: 2 });
+    expect(report.totals.ages).toEqual({});
   });
 });

@@ -2,7 +2,9 @@
 import clsx from 'clsx';
 import { useState } from 'react';
 import {
+  STORAGE_EVENTS,
   SYNC_AGE_BUCKETS,
+  type StorageEvent,
   SYNC_HEALTH_RANGES,
   type PortalState,
   type SyncAgeBucket,
@@ -149,6 +151,27 @@ function Report({ report }: { report: SyncHealthReport }) {
         )}
       </section>
 
+      <section className="card p-4">
+        <h2 className="text-sm font-semibold">Phone storage</h2>
+        {STORAGE_EVENTS.every((event) => !totals.storage?.[event]) ? (
+          <p className="mt-2 text-sm text-ink-muted">No storage trouble reported in this range.</p>
+        ) : (
+          <table className="mt-2 w-full text-sm">
+            <tbody className="tabular-nums">
+              {STORAGE_EVENTS.map((event) => (
+                <tr key={event} className="border-t border-border/60 first:border-t-0">
+                  <td className="py-1.5">{STORAGE_LABELS[event]}</td>
+                  <td className="text-right">{totals.storage?.[event] ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="mt-3 text-xs text-ink-muted">
+          Reported by devices whose own storage stopped answering, mostly iPhones back from the background.
+        </p>
+      </section>
+
       <section className="card overflow-x-auto p-4">
         <h2 className="text-sm font-semibold">By day</h2>
         {report.days.length === 0 ? (
@@ -179,3 +202,11 @@ function Report({ report }: { report: SyncHealthReport }) {
     </div>
   );
 }
+
+/** LP-359: what each storage event means, in the developer's words. */
+const STORAGE_LABELS: Record<StorageEvent, string> = {
+  stall: 'Storage did not answer',
+  direct: 'Saved straight to the server instead',
+  reload: 'Page reloaded itself to recover',
+  stuckAfterReload: 'Still stuck after a reload',
+};

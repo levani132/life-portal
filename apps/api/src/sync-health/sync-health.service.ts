@@ -2,7 +2,9 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import {
+  STORAGE_EVENTS,
   SYNC_HEALTH_RANGES,
+  type StorageEvent,
   type SyncAgeBucket,
   type SyncHealthCount,
   type SyncHealthMetric,
@@ -15,6 +17,8 @@ import { AccessService } from '../access/access.module';
 /** Counters are kept this long, then Mongo deletes them. */
 export const SYNC_HEALTH_RETENTION_DAYS = 90;
 const DAY_MS = 86_400_000;
+/** LP-359: the most of one storage event a device may report in one send. */
+export const STORAGE_EVENTS_MAX = 50;
 
 /**
  * One counter (issue #22): a day, a metric, a bounded key, a count. Deliberately nothing else —
@@ -55,18 +59,35 @@ export class SyncHealthService {
    * fail the write it describes.
    */
   record(outcome: SyncOutcome, now = new Date()): void {
+    const counts: [SyncHealthMetric, string, number][] = [['writes', 'all', 1]];
+    if (outcome.replayed) counts.push(['replays', 'all', 1]);
+    if (outcome.refusal) counts.push(['refusals', outcome.refusal, 1]);
+    if (outcome.age) counts.push(['age', outcome.age, 1]);
+    this.add(counts, now);
+  }
+
+  /**
+   * LP-359: what a device's storage did since it last said. Only known events, each a whole count
+   * from 1 to `STORAGE_EVENTS_MAX`; anything else is left out. Never awaited, never throws.
+   */
+  recordStorage(storage: Partial<Record<StorageEvent, number>>, now = new Date()): void {
+    const counts: [SyncHealthMetric, string, number][] = [];
+    for (const event of STORAGE_EVENTS) {
+      const count = storage[event];
+      if (Number.isInteger(count) && (count as number) >= 1 && (count as number) <= STORAGE_EVENTS_MAX) counts.push(['storage', event, count as number]);
+    }
+    if (counts.length) this.add(counts, now);
+  }
+
+  private add(counts: [SyncHealthMetric, string, number][], now: Date): void {
     const day = now.toISOString().slice(0, 10);
-    const counts: [SyncHealthMetric, string][] = [['writes', 'all']];
-    if (outcome.replayed) counts.push(['replays', 'all']);
-    if (outcome.refusal) counts.push(['refusals', outcome.refusal]);
-    if (outcome.age) counts.push(['age', outcome.age]);
     const expiresAt = new Date(Date.parse(`${day}T00:00:00Z`) + (SYNC_HEALTH_RETENTION_DAYS + 1) * DAY_MS);
     void this.daily
       .bulkWrite(
-        counts.map(([metric, key]) => ({
+        counts.map(([metric, key, count]) => ({
           updateOne: {
             filter: { day, metric, key },
-            update: { $inc: { count: 1 }, $setOnInsert: { expiresAt } },
+            update: { $inc: { count }, $setOnInsert: { expiresAt } },
             upsert: true,
           },
         })),

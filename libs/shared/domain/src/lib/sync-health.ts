@@ -1,5 +1,7 @@
 import {
+  STORAGE_EVENTS,
   SYNC_AGE_BUCKETS,
+  type StorageEvent,
   type SyncAgeBucket,
   type SyncHealthCount,
   type SyncHealthRange,
@@ -51,13 +53,17 @@ export function syncRefusalKey(status: number, code?: unknown): string {
   return typeof code === 'string' && (SYNC_REFUSAL_CODES as readonly string[]).includes(code) ? code : `http_${status}`;
 }
 
-const empty = (): SyncHealthTotals => ({ writes: 0, replays: 0, refusals: {}, ages: {} });
+const empty = (): SyncHealthTotals => ({ writes: 0, replays: 0, refusals: {}, ages: {}, storage: {} });
 
 function add(into: SyncHealthTotals, row: SyncHealthCount) {
   if (row.metric === 'writes') into.writes += row.count;
   else if (row.metric === 'replays') into.replays += row.count;
   else if (row.metric === 'refusals') into.refusals[row.key] = (into.refusals[row.key] ?? 0) + row.count;
-  else if ((SYNC_AGE_BUCKETS as readonly string[]).includes(row.key)) {
+  else if (row.metric === 'storage') {
+    if (!(STORAGE_EVENTS as readonly string[]).includes(row.key)) return;
+    const event = row.key as StorageEvent;
+    into.storage[event] = (into.storage[event] ?? 0) + row.count;
+  } else if (row.metric === 'age' && (SYNC_AGE_BUCKETS as readonly string[]).includes(row.key)) {
     const bucket = row.key as SyncAgeBucket;
     into.ages[bucket] = (into.ages[bucket] ?? 0) + row.count;
   }

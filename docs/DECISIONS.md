@@ -4694,3 +4694,24 @@ friends to see it.
 
 **Cost:** a friend can see a streak longer than the workouts the portal lists, and an imported file
 is taken at its word. The split (this app, previous app) shows only in the person's own popup.
+
+## 2026-12-12: A save the phone cannot store is sent straight to the server (LP-359)
+
+iOS can leave IndexedDB without an answer after the app comes back from the background, and every
+save then failed with "This phone's storage is not answering" while the phone was online. The
+outbox's rule was "kept on the device first, then sent". It now has one exception: when the store
+stalls, `Outbox.enqueue()` sends the write once, immediately, with the same `Idempotency-Key`, so a
+later queued copy (or the person trying again) is answered from the server's replay rather than
+done twice.
+
+- **It never overtakes.** Not when an earlier write is `pending`, and not when the write depends on
+  one still held. Those throw the storage error as before, because sending them out of order is
+  worse than asking the person to try again.
+- **No answer means the old error.** Nothing is kept, so there is nothing to retry later. The
+  message is right in that case (offline and stuck at once).
+- **The page reloads itself** on coming back with the store stuck, only when `reloadIsSafe()`
+  and at most once every five minutes, so it can never loop. A native restart of the web view
+  (an App Store build) was the alternative. The `stuckAfterReload` count tells us whether a page
+  reload is enough; if it stays above zero, that native step is next.
+- **Counted per device, not per account**, in `sync_health_daily` under metric `storage`, the same
+  content-free rule as issue #22.

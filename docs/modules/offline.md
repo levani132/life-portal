@@ -328,7 +328,11 @@ lag low but never runs high by mistake.
     - `replays` (a replayed refusal counts only as a replay);
     - `refusals`, keyed by `syncRefusalKey()`: an allowlisted code, else `http_<status>`;
     - `age`, a `syncAgeBucket()` of the `X-Queued-Age` header the outbox sends. The raw value is
-      never stored.
+      never stored;
+    - `storage` (LP-359), keyed by `STORAGE_EVENTS`: what devices' own storage did, reported by
+      the device to `POST /sync-health/device` (`{ storage: { stall?, direct?, reload?,
+      stuckAfterReload? } }`, each a whole number 1–50; anything else is a 400). Any signed-in
+      account may send it, and the account is not kept.
   - **Never stored:** no account, hash, path, body or value.
   - **Reading it:** `GET /sync-health?range=7|30|90` and `/settings/sync-health`, developer only.
   - **Troubleshooting:** `docs/runbooks/offline-sync.md`.
@@ -373,8 +377,31 @@ iOS's web view can leave IndexedDB without an answer after the app returns from 
 no result and no error, ever. `openIdb()` (`lib/offline/idb-store.ts`) therefore runs every
 operation with a time limit (4 s; 8 s to open). Past it, or on a lost connection
 (`InvalidStateError`/`UnknownError`), the connection is replaced once and the operation tried
-again; a second silence is `StorageNotAnswering`, shown to the person. Every store operation is a
-put, get, delete, count or a cache sweep, so trying one again is safe.
+again; a second silence is `StorageNotAnswering`. Every store operation is a put, get, delete,
+count or a cache sweep, so trying one again is safe.
+
+What follows a second silence (LP-359):
+
+- **Stuck.** The store counts as stuck: each later operation gets 1.5 s without waiting for a
+  reconnect, which is tried behind it; the first operation that answers ends it.
+- **Saves go straight to the server.** `Outbox.enqueue()` cannot keep a write it cannot store, so
+  when the store stalls (`stalled`, which is `lostConnection`) it sends the write once, now, with
+  its id as `Idempotency-Key`, and calls `onDone` as for a queued write, so modules refetch. It
+  does not when an earlier write is `pending` (it would overtake it) or the write `dependsOn` one
+  still held. No answer at all, or a write that must wait, throws the storage's error, which is
+  what the person sees (now only when offline too); a refusal is thrown as the server gave it.
+- **The page recovers itself.** On coming back to the app (`visibilitychange`) the runtime calls
+  `db.probe()`, a count with the usual reconnect. If it does not answer, and `reloadIsSafe()` (no
+  dialog, no focused field, no text box with anything in it, not on `/new` or `/log`), the page
+  reloads, at most once every five minutes per tab (`sessionStorage`), since only a fresh page has
+  been seen to get a working store.
+- **`durable`** is now whether the database really opened. Before, a failed open fell back to the
+  memory store and still called itself durable.
+- **Counted.** `lib/offline/storage-health.ts` keeps device-wide counts in `localStorage`
+  (`lp.storage-events`): `stall`, `direct`, `reload` and `stuckAfterReload` (still stuck within
+  five minutes of reloading for it, which would mean a reload does not help and a native restart
+  is needed). They are sent to `POST /sync-health/device` when the store opens and on each
+  return to the app, and forgotten once taken. Counts only; never an account or a path.
 
 ## The offline bar (LP-137, LP-171)
 

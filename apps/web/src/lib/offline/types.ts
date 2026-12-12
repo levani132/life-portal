@@ -92,6 +92,11 @@ export interface OfflineDb {
   outbox: OutboxStore;
   cache: CacheStore;
   close(): void;
+  /**
+   * LP-359: whether the storage answers now (a small read, with one reconnect if it does not).
+   * Stores that cannot get stuck (memory) leave it out.
+   */
+  probe?(): Promise<boolean>;
 }
 
 /**

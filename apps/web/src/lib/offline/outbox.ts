@@ -102,6 +102,14 @@ export interface OutboxOptions {
    * removed, so a count kept elsewhere is never higher than the store except after eviction.
    */
   track?: (count: number) => void;
+  /**
+   * LP-359: whether an error from the store means the device's storage stopped answering (iOS
+   * after the background). Then a new write is sent straight to the server instead, with the same
+   * `Idempotency-Key`, when nothing earlier waits for it; `onStall` and `onDirect` count it.
+   */
+  stalled?: (error: unknown) => boolean;
+  onStall?: () => void;
+  onDirect?: () => void;
 }
 
 export class Outbox {
@@ -134,7 +142,13 @@ export class Outbox {
 
   async enqueue<M>(input: EnqueueInput<M>): Promise<void> {
     if (!offlineModuleOf(input.kind)) throw new Error(`"${input.kind}" may not be stored on this device.`);
-    await this.load();
+    try {
+      await this.load();
+    } catch (error) {
+      if (!this.options.stalled?.(error)) throw error;
+      if (this.items.some((item) => item.id === input.id)) return;
+      return this.sendDirect(input, error);
+    }
     if (this.items.some((item) => item.id === input.id)) return;
     const seq = Math.max(this.now(), (this.items[this.items.length - 1]?.seq ?? 0) + 1);
     const item: OutboxItem = {
@@ -146,11 +160,47 @@ export class Outbox {
       nextAttemptAt: 0,
       createdAt: this.now(),
     };
-    await this.options.store.put(item);
+    try {
+      await this.options.store.put(item);
+    } catch (error) {
+      if (!this.options.stalled?.(error)) throw error;
+      return this.sendDirect(input, error);
+    }
     this.items = [...this.items, item];
     this.options.announce?.();
     this.publish();
     void this.drain();
+  }
+
+  /**
+   * LP-359: the storage did not answer, so the write cannot be kept. It is sent now, once, with
+   * its id as `Idempotency-Key`, unless an earlier write still waits (it would overtake it) or it
+   * depends on one that is not acknowledged. No answer at all, or a write that must wait, fails
+   * with the storage's own error; a refusal is the server's verdict and is thrown as it is.
+   */
+  private async sendDirect<M>(input: EnqueueInput<M>, stall: unknown): Promise<void> {
+    this.options.onStall?.();
+    const open = new Set(this.items.map((item) => item.id));
+    if (this.items.some((item) => item.state === 'pending') || input.dependsOn?.some((id) => open.has(id))) throw stall;
+    const item: OutboxItem = {
+      ...input,
+      schema: OUTBOX_SCHEMA,
+      seq: this.now(),
+      state: 'pending',
+      attempts: 0,
+      nextAttemptAt: 0,
+      createdAt: this.now(),
+    };
+    let result: unknown;
+    try {
+      result = await this.options.send(item, async () => undefined);
+    } catch (error) {
+      throw error instanceof ApiError ? error : stall;
+    }
+    this.options.onDirect?.();
+    this.lastSyncedAt = this.now();
+    this.options.onDone?.(item, result);
+    this.publish();
   }
 
   /** Sends what can be sent now. Concurrent calls share one run. */
