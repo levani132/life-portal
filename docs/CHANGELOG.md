@@ -4,8 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-12: "Delivered" means delivered
 
-- "Delivered" under a message you sent now appears only once the other person's phone has it. It
-  could appear while their phone was off, as soon as anybody liked one of their posts (LP-367).
+- "Delivered" under a message you sent now appears only when the message's own notification went out
+  to the other person's phone, or their app has read it in. It used to appear for any notification
+  they were sent, such as a like on one of their posts, even one that failed (LP-367).
 
 ## 2026-12-12: Screens show what is true now, and Home keeps your place
 
