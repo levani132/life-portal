@@ -46,8 +46,25 @@ refuses a workout older than 14 days and more than 30 messages a minute.
 | `LP_WEB=http://localhost:4241 LP_CREDS=… node scripts/perf/ui-requests.mjs --out ui.json --idle 60` | The built web app in a 390×844 Chromium: every API request on cold start, pull-to-refresh and an idle minute, tagged `ui:<step>`. Counts only: do not use its times. |
 | `node scripts/perf/lag-proxy.mjs --listen 27045 --to 27041 --rtt 45` | A TCP proxy adding 45 ms per database round trip. Start the API with `LP_MONGO_PORT=27045`. A request's time ÷ 50 ms ≈ its sequential round trips. |
 | `node scripts/perf/timing-stats.mjs [--bursts\|--json] <file>` | Per route: count, p50/p95/max ms and operations, from production `[Timing] slow …` lines saved to a file (or the worst 10-second windows). Production logs only requests over 400 ms. |
+| `node scripts/perf/mongo-plans.mjs <mongod.log> [--bad\|--boot\|--unused <indexes.json>\|--json]` | Every command by filter shape: the index used, keys and documents examined, sorts in memory, extra `getMore`s. Needs a Mongo that logs everything (below). |
+| `node scripts/perf/db-distance.mjs --n 30` | Production's database round trip from outside: a public route with no query against one with exactly one. Harmless reads; keep `--n` small. |
+| `node scripts/perf/cpu-report.mjs <file.cpuprofile> [--from 0.3] [--top 30]` | CPU by package and function. Make the profile by starting the API with `node --cpu-prof`. |
+| `node scripts/perf/preflights.mjs` | How many CORS preflights a cross-origin client sends (Playwright's Chromium; WebKit too when installed). Local, no API. |
 | `node scripts/perf/list-routes.mjs [--json]` | Every route the API declares, from the source. |
 | `node scripts/perf/route-matrix.mjs` | Rewrites `docs/performance/routes.md` from the source and `docs/performance/route-verdicts.json`; prints how many routes still have no verdict. |
+
+A Mongo that logs every command with its plan, and the suite run against it:
+
+```bash
+docker run -d --name lp-mongo-plans -p 27043:27017 mongo:7 --slowms -1
+INTEGRATION_MONGODB_URI=mongodb://127.0.0.1:27043 npm run test:integration   # about 11 minutes
+docker logs lp-mongo-plans > tmp/perf-audit/mongo.log                        # about 300 MB
+node scripts/perf/mongo-plans.mjs tmp/perf-audit/mongo.log --bad
+```
+
+Collection scans on a database that was just created are often only its indexes still being built:
+check the shape against the index list before believing one. `indexes.json` for `--unused` is
+`[{ "c": "<collection>", "ix": [{ "k": { "userId": 1 }, "u": true }] }]`, from `getIndexes()`.
 
 For the web app: `NEXT_PUBLIC_API_URL=http://localhost:3341/api npx nx build web`, then
 `npx next start apps/web -p 4241`, and start the API with

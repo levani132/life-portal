@@ -1,22 +1,24 @@
 # Performance audit (LP-357)
 
-**Status: in progress.** Part 1 of the playbook (`docs/playbooks/performance-audit.md`) is done:
-the hot endpoints and the three complaints (pull-to-refresh, workout start, saving a meal) are
-measured, traced to code and written up. What each later part still owes is in
-[`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (548 routes, 41 with a
-verdict so far).
+**Status: in progress.** Parts 1 and 2 of the playbook (`docs/playbooks/performance-audit.md`) are
+done: the hot endpoints and the three complaints (pull-to-refresh, workout start, saving a meal),
+and what every request pays before its own code, with the database under it. What each later part
+still owes is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
+routes, 41 with a verdict so far); the collections are in [`collections.md`](collections.md).
 
 Every number below is marked **measured (where)** or **estimated (how)**. Nothing in the product
 code was changed.
 
-## 1. Summary (provisional: part 1 only)
+## 1. Summary (provisional: parts 1 and 2)
 
 What the measurements say, in one paragraph: **the API does five to ten times more database work
 per screen than it needs, and on the free tier that work is paid for twice.** Each Mongo operation
-costs CPU in the API process (about 0.5–1 ms on a fast laptop core; measured, local), and Render's
-free plan gives the process 0.15 of a slower core, so the 223 operations of one cold start of Home
-queue for seconds before any network time is counted. Then every operation that waits for the one
-before it adds a database round trip, and the hot requests make 10 to 25 of those in a row.
+costs CPU in the API process (about 0.5–1 ms on a fast laptop core, measured; about 5–9 ms on the
+production server, estimated in PERF-031), and Render's free plan lets the process run 15 ms in
+every 100. So the 223 operations of one cold start of Home queue for seconds. Part 2 found that the
+database itself is close, 3–7 ms away: the "45 ms per query" everybody measured is the wait for the
+next slice of CPU. Second, the free database allows 100 operations a second, so one refresh of Home
+(346) could not finish in under 3.5 s even on a fast server.
 
 | User action | Requests | Mongo operations | Source |
 |---|---|---|---|
@@ -26,6 +28,11 @@ before it adds a database round trip, and the hot requests make 10 to 25 of thos
 | Start a workout from a plan (5 exercises) | 1 | 41, about 21 round trips in a row | measured (local tracer; 45 ms emulation) |
 | Log one set (through the outbox) | 1, then every `/training*` key refetched | 16, about 15 in a row | measured (local tracer) |
 | Log one food (through the outbox) | 1, then the food day refetched | 9 | measured (local tracer) |
+
+**Before any code: upgrade both free plans together** (PERF-031, PERF-032). It is the largest single
+gain and the only one that needs no release. **Then two one-day fixes part 2 found:** stop reloading
+your whole portal every 30 seconds (PERF-043: one open portal uses the whole server 6 seconds out of
+35) and stop copying the training history on every read (PERF-033: 24% of the CPU of the hot reads).
 
 The ten changes that buy the most, from what part 1 covers (the last part re-ranks across the
 whole audit):
@@ -56,20 +63,22 @@ whole audit):
 10. **Cut the cold start to one screenful of requests** (PERF-025, with part 3): 19 requests →
     8 or fewer, by dropping duplicates and static reads and merging the shell's small counters.
 
-**What the infrastructure upgrade alone would buy** (estimated; method in section 2):
+**What the infrastructure upgrade alone would buy** (estimated from production figures; PERF-031,
+PERF-032):
 
-- *Render Starter (0.5 CPU) or Standard (1 CPU).* The server is CPU-bound today. A cold start of
-  Home needs 170–270 ms of CPU on an Apple M-series core (measured, local); assuming Render's
-  shared core is about half as fast, that is roughly 2.3–3.6 s of CPU time at 0.15 CPU, about
-  0.7–1.1 s at 0.5 CPU and 0.35–0.55 s at 1 CPU, before any database time. Production agrees:
-  requests with 4 operations routinely take 400–800 ms there, and bursts stretch a 9-operation
-  request to 10 s (measured, Render logs, 2026-12-12).
-- *Database next to the API.* If Atlas is not in Frankfurt, every operation that waits for the
-  previous one costs one round trip. With 45 ms added per round trip, the For You first page takes
-  1.24 s, the full portal 1.21 s, the workout start 1.05 s and a logged set 0.77 s, with an idle
-  server (measured, local emulation). In the same region (1–2 ms) those become CPU-bound again.
-  How to check the region is in section 2.
-- *Atlas M0 → Flex or M10* removes the shared tier's throttling; not measurable from here.
+| | Today: free + M0 | 0.5 CPU ($7) | 1 CPU ($25) |
+|---|---|---|---|
+| `GET /social/me` (95 operations), alone | 5.8 s (measured) | about 1.75 s | about 0.9 s |
+| One refresh of Home (346 operations), CPU alone | about 11–21 s | about 3–6 s | about 1.6–3.2 s |
+| The same on M0 whatever the CPU | at least 3.5 s | at least 3.5 s | at least 3.5 s |
+| API start | 28 s (measured) | about 9 s | about 4 s |
+
+- *Render:* take 1 CPU. Below one whole CPU the process is still frozen part of every 100 ms.
+- *Atlas:* M0's 100 operations a second is hidden behind the CPU today and becomes the limit as soon
+  as the CPU grows. Flex allows 500; M10 states no limit.
+- *The region needs no change:* Atlas is next to Render already (measured).
+- After the upgrade a refresh still costs about 1.6–3.2 s of CPU. Reaching "instant" needs the
+  code changes: at 80 operations the same refresh is about 0.4–0.7 s of CPU.
 - The upgrade does not remove the growth: several reads load an account's whole history
   (PERF-004, PERF-014, PERF-027), so they get slower every week on any hardware.
 
@@ -100,6 +109,9 @@ their own posts, 3 pages (2 followed), 8 chats of 20 messages. The existing
 | `list-routes.mjs`, `route-matrix.mjs` | Every route from the source; the coverage matrix. |
 | `timing-stats.mjs` | Statistics from production `[Timing]` lines. |
 
+Part 2 added `mongo-plans.mjs` (every command's plan, from the database's own log), `db-distance.mjs`
+(the production round trip, from outside), `cpu-report.mjs` (CPU by function) and `preflights.mjs`.
+
 **What was measured, and where**
 
 - *Operation counts, operation lists, bytes*: measured, local stack, 5 runs each (writes once).
@@ -120,25 +132,33 @@ their own posts, 3 pages (2 followed), 8 chats of 20 messages. The existing
   170–386 MB of 512 over 24 hours (measured). The service ran as 16 different instances in those
   24 hours, that is about 15 restarts a day, one per push to `main` (measured).
 
+- *Part 2, the database:* the whole integration suite (77 suites, 308 tests, all passing) ran against
+  a Mongo that logs every command with its plan: 107,380 commands in 858 shapes, touching 126 of the
+  133 collections (measured, local). Indexes were compared with those shapes and with the source.
+- *Part 2, production (2026-12-12 06:12–07:15 UTC):* 83 `[Timing]` lines, 30-second CPU metrics, three
+  starts, and about 120 harmless public requests for the round trip. No secret was read.
+- *Transport (measured, production):* both hosts answer HTTP/2 with brotli. `/health` takes 73 ms at
+  the median directly and 133 ms through Vercel, which the website uses.
+
 **What was estimated, and how**
 
-- *Seconds on the free tier*: local CPU ms × 2 (assumed: Render's shared core is half as fast as an
+- *Seconds on the free tier* (part 1; **too low**, PERF-031 replaces it: 5–9 ms of CPU per operation): local CPU ms × 2 (assumed: Render's shared core is half as fast as an
   M-series core) ÷ 0.15. Not measured: running the API under a CPU limit needs a Linux build of the
   native modules, which was left for a later part.
 - *Targets in section 3*: counted from each fix design, not measured.
 
 **What could not be measured in part 1**
 
-- *The real distance to Atlas.* The boot line `database round trip Xms` is not a distance: it
+- *The real distance to Atlas* (answered by part 2: 3–7 ms, PERF-031). The boot line `database round trip Xms` is not a distance: it
   printed 303.6 ms and 315.7 ms against a Mongo on the same machine (measured, local), because it
   runs while the process is still starting (PERF-028). Production shows 700–1,807 ms for the same
   reason. To check the region: Atlas → the cluster's overview shows provider and region; or
   resolve the cluster's SRV record (`dig +short SRV _mongodb._tcp.<cluster host>`) and reverse-look
   up a member's address. Render Frankfurt is AWS `eu-central-1`. Render's environment variables
   were deliberately not read (they hold secrets).
-- *CORS preflights.* The tracer and `request-timing.ts` both skip `OPTIONS`, and the browser
+- *CORS preflights* (answered by part 2: PERF-041). The tracer and `request-timing.ts` both skip `OPTIONS`, and the browser
   automation hides them. Part 2 owns this.
-- *CPU pinned at the limit during a refresh* (owner's observation): the metrics at 30-minute
+- *CPU pinned at the limit during a refresh* (owner's observation; confirmed by part 2 from the timing of the answers, PERF-031): the metrics at 30-minute
   resolution show no saturation; it needs a 30-second window around a refresh.
 - *The native app's own startup and IndexedDB writes*: part 3.
 
@@ -146,6 +166,7 @@ their own posts, 3 pages (2 followed), 8 chats of 20 messages. The existing
 
 ### Today and target, per hot request
 
+The 45 ms column shows how much of a request waits in a row; it is not production time (PERF-031).
 Operations are Mongo operations per request. "45 ms" is the request's time with 45 ms added per
 database round trip on an idle server (measured, local emulation). Targets are estimated from the
 fix designs in section 4; the floor for any authenticated route with a module check is 1–3
@@ -249,6 +270,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix:** an in-process map in `SessionsService`: `liveUntil: Map<sessionId, checkedAtMs>`, bounded (drop the oldest past 5,000). `isLive` answers `true` from the map when the entry is younger than 30 s, else reads and stores. Every path that ends a session in this process (`revoke`, "sign out everywhere", password change, account deletion, suspension) deletes the entry or clears the user's entries, so on one instance sign-out stays immediate. A negative answer is never cached.
 - **Invariants:** issue #27, "logout, sign out everywhere and a password change take effect at once". With one instance they still do; with more than one, another instance may accept the token for up to 30 s. That trade-off is a **`docs/DECISIONS.md` entry and needs a human security review**. Nothing is persisted, so principle 3 is not involved.
 - **Test:** unit: revoke then `isLive` is false without waiting; integration budget: `GET /auth/me` ≤ 1 on the second call.
+- **Part 2:** agreed, with the weight moved: the gain is one operation and its CPU (about 5–9 ms in production, estimated), not a distant round trip. The paths that end a session are `revoke`, `revokeOwn`, `revokeAll` and the reuse branch of `rotate` in `auth/sessions.service.ts`; clear the map in those four. **Account deletion goes around them**: `account/account.service.ts:161` and `:222` write to `auth_sessions` through the store, so they must call a new `SessionsService.forget(userId)` as well, or a deleted account's token would work for up to 30 s more. The live socket asks `isLive` too, when it opens and every 5 minutes (`live/live.ts:86`, `:203`): it must use the same method, so a sign-out still closes sockets.
 - **Effort / priority:** S / P1.
 
 #### PERF-002 The access check is two reads in sequence, repeated for every other account and on every write
@@ -259,6 +281,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix:** (a) keep `feature_policies` in memory in `AccessService`: one `find()` of the whole collection (it has one row per cohort), refreshed at most every 60 s, and dropped by the method that saves a policy (`AccessController`'s policy write). `readAccess` and `forUsers` then read only `users`. (b) Let writes share the access answer too: in `requestMemo()` open the store for every method, but keep `perRequest` GET-only by default and add `perRequestAlways(key, read)` used only by `AccessService.forUser`; a request never changes its own caller's cohort mid-request, and the admin route that does can call `forgetRequest('access:<id>')`. (c) Batch other accounts with `forUsers` (see PERF-017, PERF-024).
 - **Invariants:** a suspended or disabled account must lose access at once (spec 039, spec 041): the `users` read stays per request; only the policy is cached, and only for 60 s. The developer's feature switches then take up to a minute to apply on another instance: note it in `docs/DECISIONS.md`.
 - **Test:** unit: saving a policy clears the cache; integration budgets on `GET /training/profile` (4 → 2) and `PUT /posts/:id/like`.
+- **Part 2:** agreed. `forUsers` also reads the whole policy collection each time (`access/access.module.ts:164`), so the cache serves both. `ActingGuard` (`pages/pages.module.ts:625`) was checked: it reads nothing unless `x-lp-act-as` is sent. With PERF-001 and this, a guarded read costs one operation before its own work (the `users` row) instead of three.
 - **Effort / priority:** S / P0.
 
 #### PERF-003 A keyed write pays three more operations, two of them in sequence
@@ -266,9 +289,14 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Where:** `apps/api/src/idempotency/idempotency.interceptor.ts:118` (`claim`, an insert before the handler), `:126` and `:186` (`finish`, an update awaited before the response), `:98-110` (`counted` → `sync-health` `bulkWrite`).
 - **Evidence (measured, local):** `POST /nutrition/entries` is 5 operations without a key and 9 with one; at 45 ms per round trip 271 ms against 449 ms. A logged set is 11 against 16.
 - **Impact:** every write the native app and the offline outbox send (they always carry a key): +2 round trips. **Any hardware** with a distant database.
-- **Fix:** part 2 owns the design (it audits the interceptor as a whole). Direction: keep the claim (it is the guarantee), store the answer without holding the response for it only if a crash between the two can be shown to be safe (a retry would find the claim without an answer), and fold the sync-health counter into an in-memory tally flushed every few seconds.
-- **Invariants:** spec 027 (a retried write replays the stored answer), spec 035 (counters hold no person).
-- **Test:** the existing idempotency integration tests, plus the budget for `POST /nutrition/entries` keyed.
+- **Fix (designed in part 2):** keep the claim, awaited, before the handler: it is the guarantee. Then, in `run()`:
+  1. Return the result as soon as the handler finishes and store the answer behind it. Keep the pending `finish` promises in a `Set`, and wait for them in `beforeApplicationShutdown` (the app already enables shutdown hooks, and every push restarts it). A repeat that arrives before the answer is stored gets 409 `IDEMPOTENCY_IN_PROGRESS`, which the outbox already retries.
+  2. Separate the two failures. Today `finish` runs inside the `try` around the handler, so when the write succeeds but storing its answer fails, the `catch` deletes the key and answers 500; the phone sends the write again and it can be done twice (read from the code, not reproduced). A failed `finish` must be retried once, then logged, and must leave the key `running`.
+  3. Count sync health in memory (`Map<day|metric|key, count>`), written with one `bulkWrite` every 30 s and at shutdown.
+
+  Result: 3 more operations become 2, and one wait instead of two.
+- **Invariants:** spec 027 (a retried write replays the stored answer), spec 035 (counters hold no person). A crash in the moment between the write and its stored answer can repeat a write after 2 minutes (`STALE_RUNNING_MS`); that window exists today and step 1 makes it one database call longer, for a client that also lost the answer. Writes that carry their own id (spec 028, 029, 032) are safe regardless. Note it in `docs/DECISIONS.md`. Counters lose at most 30 s in a crash, which spec 035 allows for a health figure.
+- **Test:** the existing idempotency integration tests, plus the budget for `POST /nutrition/entries` keyed. New: a `finish` that throws once leaves one row written and the second send answered, not run; shutdown waits for a pending `finish`.
 - **Effort / priority:** M / P2.
 
 ### Training
@@ -527,6 +555,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix:** run it 10 s after `listen` (a `setTimeout(...).unref()`), take the minimum of 5 pings as well as the median, and log both.
 - **Invariants:** none.
 - **Test:** none needed (a measurement).
+- **Part 2:** confirmed: 13–22 ms on this machine in other starts, 700–1,500 ms in production, where the true figure is 3–7 ms (`db-distance.mjs`).
 - **Effort / priority:** S / P1 (it decides how the infrastructure question is answered).
 
 #### PERF-029 `GET /pages` is eight operations for a person with no pages
@@ -549,24 +578,202 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Test:** budget ≤ 5.
 - **Effort / priority:** S / P3.
 
+### The server and the database (part 2)
+
+Line numbers in PERF-031 and later are at commit `e69dab68`.
+
+#### PERF-031 The API waits for its CPU allowance, not for the database
+
+- **Where:** `render.yaml` (`plan: free`); every request.
+- **Evidence:**
+  - The database is close. `GET /health` (no query) and `GET /public/creators/bio/<nobody>` (exactly one query) differ by 2.5–3.4 ms at the median and 7.0–7.4 ms at the minimum, two runs of 30 (measured, production, `db-distance.mjs`, idle server). The "45 ms per query" is not distance.
+  - The server runs in slices. Of 83 `[Timing]` lines from 06:12–06:22 UTC, 96% finish within 10 ms of a multiple of 100 ms; 20% would by chance (measured, Render logs). That is how Linux enforces a 0.15 CPU limit: 15 ms of work, then frozen until the next 100 ms period. A request that needs a little more than one slice waits about 45 ms for the next, which is where the figure comes from (estimated: half of 85 ms).
+  - One operation, with the code around it, costs about 5–9 ms of CPU there against 0.5–1 ms locally (estimated two ways: `GET /social/me`, 95 operations, median 5,845 ms × 0.15 ÷ 95 = 9.2 ms, and the burst below, 29 s × 0.15 ÷ 934 = 4.7 ms). That is far more than the twice part 1 assumed. A likely reason, not proved: the process restarts about 15 times a day, so much of the code runs before V8 has optimised it.
+  - In the burst of 06:12:28–06:12:57 the server ran 934 operations for 53 requests, 32 a second: `/dashboard` 12.3 s, `/posts/explore` 13.8 s, `/social/me` 17.8 s, and `/auth/me` 1.8 s for 2 operations (measured).
+- **Impact:** every second of waiting in the owner's three complaints that is not the phone's storage. **Free tier** in this severity; the work itself is **any hardware**.
+- **Fix:** (1) Upgrade Render: $7 a month buys 0.5 CPU, $25 buys 1 CPU and 2 GB (render.com/pricing, read 2026-12-12). `GET /social/me` would go from 5.8 s to about 1.75 s, or 0.9 s (estimated: same CPU, larger share). Recommended: the 1 CPU plan, because below one whole CPU the freezing stays, only shorter. (2) Treat **operations and CPU per request** as the two budgets; round trips in sequence matter much less than part 1 said, because each costs 3–7 ms, not 45 (the 45 ms wait comes with CPU used, not with each round trip). Findings that only run reads in parallel (PERF-015, half of PERF-007) drop in value; findings that remove operations keep theirs.
+- **Invariants:** none.
+- **Test:** repeat `db-distance.mjs` and the 100 ms check after the upgrade: the finish times should stop clustering.
+- **Effort / priority:** S / P0 (the owner's decision; it costs money).
+
+#### PERF-032 The free database allows 100 operations a second: the next wall
+
+- **Where:** Atlas M0; no setting in the code.
+- **Evidence:** MongoDB's documentation (read 2026-12-12): M0 allows 100 operations a second and pauses a connection for a second above it, 500 connections, 10 GB in and 10 GB out per 7 days, 0.5 GB of storage, no Performance Advisor. Flex allows 500 a second. M10 states no such limit. One refresh of Home is 346 operations (measured, local).
+- **Impact:** hidden today, because the API's CPU cannot pass about 16–32 operations a second (estimated: 150 ms ÷ 5–9 ms; the worst burst reached 32). With 1 CPU it could reach 110–210, and then one refresh needs at least 3.5 s on M0 whatever the CPU (estimated: 346 ÷ 100), and two people refreshing share that. **Free tier** as a limit; **any hardware** as the reason to cut operations.
+- **Fix:** upgrade both together, Flex at least; M10 if the owner wants the Performance Advisor and no limit. Set an Atlas alert on the Opcounters metric at 70 a second. The counts in section 3 are the real cure: at ≤ 80 operations a refresh fits inside one second even on M0.
+- **Invariants:** none.
+- **Test:** none; watch the Opcounters chart.
+- **Effort / priority:** S / P0 (the owner's decision).
+
+#### PERF-033 A quarter of the API's CPU copies training history
+
+- **Where:** `apps/api/src/training/progress.service.ts:94` (`load`: `copyOf(await perRequest(…))`); `apps/api/src/common/request-memo.ts:46` (`copyOf`).
+- **Evidence (measured, local CPU profile, the five hottest GETs × 150):** `copyOf` is about 24% of all busy time, and 2,938 ms of its samples come from `load`. The result holds every set three times (`sets`, `byId`, `rows`) and the shared `sessions` map once per exercise, and all of it is copied, also on writes, where nothing is shared. One copy costs 3.3 ms of CPU at 60 workouts, 15.5 ms at one year, 38.3 ms at two years (measured, synthetic data of that size).
+- **Impact:** `/dashboard`, `/social/me`, the open workout and every logged set. 24% of the CPU of those reads now, and it grows with the account's age. **Any hardware.**
+- **Fix:** return the shared answer without copying. Type the return as `Promise<ReadonlyMap<string, DeepReadonly<ExerciseProgress>>>` so a caller that changes it does not compile. All callers were read and none changes it: `training/sessions.service.ts:911`, `training/summary.service.ts:168`, `training/progress.service.ts:179`, `:207`, `:260`. Keep `copyOf` where the answer is small (`training/summary.service.ts:57`, `training/profile.service.ts:25`, the four in `nutrition/nutrition.service.ts`). PERF-004 later makes the read itself small; this does not need to wait for it.
+- **Invariants:** LP-325 (an answer shared within a request must not be changed by one of its readers): now enforced by the type.
+- **Test:** unit: two `load` calls inside `withRequestMemo` return the same object; a spec that freezes the result deeply and runs the dashboard, portal and open workout on it.
+- **Effort / priority:** S / P0.
+
+#### PERF-034 Every start sends 426 index commands that do nothing
+
+- **Where:** `apps/api/src/app/app.module.ts:59-65` (Mongoose options: `autoIndex` and `autoCreate` left on).
+- **Evidence (measured, local, the server's own log):** a start against a complete database runs 133 `create` and 293 `createIndexes` in about 0.5 s. Turning both off saves 0.20–0.24 s of the 1.8 s of start-up CPU.
+- **Impact:** about 15 starts a day. On M0, 426 commands are over 4 s of the whole database allowance (estimated: ÷ 100 a second) at the moment the first requests arrive. **Free tier** mostly; on a larger database it is tidiness.
+- **Fix:** set `autoIndex: false, autoCreate: false` when `NODE_ENV === 'production'`, and add a `SchemaSync` provider that runs once after the connection opens: hash every registered model's `schema.indexes()` (sorted, with options), read one row of a new `schema_state` collection, and when the hash is the same, stop. When it differs, run `createIndexes()` for each model one after another, then store the hash. `FORCE_INDEXES=true` skips the comparison (for an index dropped by hand in Atlas). A normal start is then 1 operation instead of 426, and a release that adds an index still builds it by itself. The same provider drops the indexes listed in PERF-038, by name.
+- **Invariants:** unique indexes are guarantees (idempotency keys, badge awards, `workout_sets {userId, requestId}`), so on a failed build do not store the hash, and log an error. `schema_state` goes into `ACCOUNT_PLAN` as `kept` (spec 038; a test fails otherwise). A fresh database (integration, e2e) has no row, so it builds everything as today.
+- **Test:** integration: the first start builds, the second sends no `createIndexes`; adding an index to a schema changes the hash.
+- **Effort / priority:** M / P1.
+
+#### PERF-035 The API takes 28 seconds to start in production
+
+- **Where:** `apps/api/src/main.ts:15`; imports at `apps/api/src/billing/billing.ts:6` (Stripe, switched off), `ai/chat-providers.ts:2` and `nutrition/meal-guess.ts:3` (Anthropic), `notifications/push-sender.ts:4-5`, `auth/google/google-oidc.ts:2`.
+- **Evidence:** 28–29 s from "Running node" to "listening" on three starts (measured, Render logs), 16 s of it before Nest logs anything, spent loading 2,723 files. Locally the same start is 1.8 s of CPU (measured). Loading costs, local: Anthropic 60 ms, Stripe 42 ms, the MCP SDK 42 ms, `libphonenumber-js` 21 ms, Google 11 ms, web push 9 ms. A start writes 727 log lines.
+- **Impact:** 15 times a day the new instance competes for CPU and then answers with unoptimised code: the first call of each hot read takes 1.5–2.4 times its later ones (measured, local). **Free tier** for the 28 s (about 4 s at 1 CPU, estimated); cold code is **any hardware**.
+- **Fix:** (a) the upgrade; (b) load Stripe, Anthropic and Google with `await import()` inside the method that first needs them, as a plain object (about 110 ms of 1,800, so about 1.7 s in production, estimated); (c) set Nest's log levels to `['error', 'warn', 'log']` and silence `RoutesResolver`, `RouterExplorer` and `InstanceLoader` in production; (d) restart less: a push that changes only `apps/web`, `apps/mobile`, `docs` or `e2e` should not redeploy the API (Render's `buildFilter.paths` in `render.yaml`). (d) is worth the most.
+- **Invariants:** `app.module.spec.ts` must still build every provider. `buildFilter` must include `libs/shared/**`, `package*.json` and `render.yaml`, or a shared formula ships to the web alone.
+- **Test:** a docs-only push creates no Render deploy.
+- **Effort / priority:** S / P1.
+
+#### PERF-036 A read of more than 101 rows costs a second command nobody counts
+
+- **Where:** `training/progress.service.ts:104-109` (sets, workout exercises), `nutrition/nutrition.service.ts:1146` (`readEntries`), `posts/for-you.service.ts` (the pool of 400).
+- **Evidence (measured, local, the server's log):** MongoDB's first batch is 101 documents; the rest comes with `getMore`. 918 commands of the hot requests included 39 `getMore`s (21 for sets, 14 for workout exercises), which neither `request-timing.ts` nor part 1's tracer counts.
+- **Impact:** one more round trip and one more operation against M0's limit per large read. **Any hardware**, small.
+- **Fix:** bounding the reads is PERF-004, PERF-014 and PERF-018. Until then add `.batchSize(1000)` to those four reads. In the budget harness count `getMore` too (driver command monitoring, test only), so a budget cannot be met by one enormous read.
+- **Invariants:** none.
+- **Test:** the harness reports no `getMore` on a budgeted request.
+- **Effort / priority:** S / P2.
+
+#### PERF-037 Seven queries have no index that fits them
+
+- **Where, and the index to add:**
+
+  | Query | Runs | Index |
+  |---|---|---|
+  | `users {kind: 'page', …}`, `follows/follows.module.ts:107` | every open and refresh of Home | `{kind: 1}`, partial `{kind: 'page'}`, in `auth/schemas/user.schema.ts` |
+  | `social_profiles {kind: 'page'}`, `social/social.module.ts:322` | every For You build | `{kind: 1, userId: 1}`, partial `{kind: 'page'}` |
+  | `food_posts {audience, deleted: {$ne: true}, userId: {$nin}}` sorted by `createdAt`, `posts/posts.service.ts:762` and `:840`, and the For You pool | Search tab, For You | `{audience: 1, createdAt: -1, _id: -1}`, replacing `{audience, deleted, createdAt, _id}` |
+  | `billing_customers {subscriptionId}`, `billing/billing.ts:535`, `:560`, `:567`, `:669` | every payment webhook | `{subscriptionId: 1}` sparse |
+  | `nutrition_health {deviceKeys.hash}`, `nutrition/health.service.ts:168` | every phone health sync | `{'deviceKeys.hash': 1}` sparse |
+  | `foods {sourceRef: {$in}}` across all accounts, `nutrition/nutrition-publication.service.ts:518` | a page's insights; deleting an account | `{sourceRef: 1}` sparse |
+  | `team_tasks {foundInId}`, `team/team.module.ts:291` | opening a task | `{foundInId: 1}` sparse |
+
+- **Evidence (measured, local, `explain` with and without the index, then removed):** suggested pages 28 → 3 documents read, page ids 28 → 3 (both were whole-collection scans), Explore 170 → 25 with no sort in memory. `deleted: {$ne: true}` is a range, so the present index cannot deliver the order and Mongo sorts every public post.
+- **Impact:** small today (28 accounts, 170 posts in the test data); the first three and `foods` grow with every sign-up and every public post. **Any hardware.**
+- **Fix:** add the seven; they are built by PERF-034, or by today's `autoIndex`.
+- **Invariants:** none: the same rows come back.
+- **Test:** integration: `explain()` on the first three has no `COLLSCAN` and no `SORT`.
+- **Effort / priority:** S / P1.
+
+#### PERF-038 Thirty-one indexes only cost
+
+- **Where:** the collections and indexes are listed in section 5. Most come from `@Prop({ index: true }) userId` on a schema that also declares `{userId, …}`.
+- **Evidence (measured, local):** 24 indexes are the beginning of another index of the same collection, so Mongo can use the longer one. Seven more serve no query in the code: `meal_entries {foodId}`, `{savedMealId}`, `{cheatMealId}`, `{mealLogId}`, `foods {archived}`, `food_posts {deleted}`, `social_profiles {discoverable}` (each query on those fields also names `userId`). `meal_entries` carries 455 KB of indexes for 352 KB of data, and logging one food updates nine of them.
+- **Impact:** less work per write, less of M0's 0.5 GB, faster builds. Too small to feel. **Any hardware.**
+- **Fix:** remove `index: true` (or the `.index()` line) from the schemas, and drop the old ones by name in PERF-034's provider, ignoring "index not found". Mongoose never drops an index by itself, so without that step nothing changes in production. `{userId, day: -1}` on `meal_entries` goes too: `{userId, day, slot}` read backwards serves the same sort (checked with `explain`).
+- **Invariants:** never drop a unique, TTL, partial or sparse index here; none is on the list. The export and deletion of an account filter by `userId`, which the longer indexes serve.
+- **Test:** integration: the suite passes and `mongo-plans.mjs --bad` shows no new scan.
+- **Effort / priority:** S / P2, after PERF-034.
+
+#### PERF-039 Hot reads build whole Mongoose documents to send a few fields
+
+- **Where:** `nutrition/nutrition.service.ts:240` (every food), `:965` (every weigh-in), `:1146` (diary rows), `:1285`, `:1320` (recipes); `auth/auth.service.ts` `findById` behind `GET /auth/me`; `badges/badges.service.ts:87`; `fx/fx.module.ts:47`, `:126`; `common/owned-crud.service.ts:32` (money lists).
+- **Evidence (measured, local):** 500 rows: 6.66 ms as documents turned into JSON, 2.30 ms with `lean()`, 1.51 ms with `lean()` and three fields. Reading the source: 508 reads are already lean (188 with a projection) and 161 are not.
+- **Impact:** about 4 ms of local CPU per 500 rows, so roughly a quarter of a second on the free tier (estimated: 4 ms × 9 ÷ 0.15); the Food day reads that much. **Any hardware**, modest.
+- **Fix:** add `.lean()` and a `.select()` of what the mapper uses to the nutrition, auth, badges and rates reads, with one shared `plain(row)` that does what `baseSchemaOptions.toJSON` does (`_id` → `id`, no `__v`). Leave `OwnedCrudService` as it is: subclasses override `serialize()`, and the money lists are short.
+- **Invariants:** `lean()` skips schema defaults, so a field that relies on a default (`archived`, `active`) must be filled in by the mapper; never invent 0 for an optional money field (CLAUDE.md).
+- **Test:** the existing nutrition and auth integration tests compare the same JSON.
+- **Effort / priority:** M / P2.
+
+#### PERF-040 The connection pool is left at 100 and starts empty
+
+- **Where:** `apps/api/src/app/app.module.ts:59-65`.
+- **Evidence (measured, local):** defaults: at most 100, at least 0. A start opens 29, mostly for the index commands. M0 and Flex allow 500 in all, and during a deploy two instances are connected.
+- **Impact:** each new connection is a TLS handshake on 0.15 CPU, paid by whichever request needed it. A request storm can open up to 100. Small; **free tier** mostly.
+- **Fix:** `maxPoolSize: 20, minPoolSize: 5`, and after PERF-034 measure again. Twenty is above what one process can keep busy (estimated from 32 operations a second in the worst burst); raise it with the hardware. Leave compression off: it would spend the CPU that is short to save bytes that are not.
+- **Invariants:** none.
+- **Test:** none; watch Atlas's connection chart after the change.
+- **Effort / priority:** S / P2.
+
+#### PERF-041 In the phone apps every new address costs an extra request first
+
+- **Where:** `apps/api/src/app/configure-app.ts:51`; the apps call `life-portal.onrender.com` from `capacitor://localhost` (iOS) or `https://localhost` (Android) with an `Authorization` header, so the browser engine asks permission first (a preflight). The website does not: Vercel forwards `/api` on the same address.
+- **Evidence (measured, local, `preflights.mjs` in Chromium, and a `WKWebView` on macOS for the iPhone's engine):** both engines send one preflight per distinct address, query string included, and none for the same address again; another header (`x-lp-act-as`) asks again. After 11 minutes WebKit asked for all of them again although the API allows 2 hours, so on an iPhone the permission lasts about 10 minutes (measured, macOS). A new browser profile asks for everything again, so a restarted app should too (estimated: not tried on a phone). An `OPTIONS` costs the API 0.10 ms of CPU against 1.33 ms for `GET /auth/me` (measured, local). One round trip to Render from Tbilisi is about 73 ms (measured).
+- **Impact:** a cold start, and on an iPhone any return after 10 minutes, with 19 different addresses is about 19 extra requests and one more round trip before each answer; ten posts' engagement is ten more. On the free tier each also waits for a CPU slice. **Any hardware** for the round trip.
+- **Fix:** fewer, stable addresses: PERF-025 and PERF-020 remove most of them; put volatile values in headers only when they are already allowed, never as a fresh query string per call. Part 3 decides whether the apps should send their reads through Capacitor's native HTTP, which has no preflights at all; that needs care with uploads, cancelling and the outbox.
+- **Invariants:** CORS stays limited to `NATIVE_APP_ORIGINS` and the configured origins, with `credentials`.
+- **Test:** `preflights.mjs` against the list of addresses the app opens with.
+- **Effort / priority:** S / P1 (through PERF-025).
+
+#### PERF-042 Private answers leave without a cache rule, and every answer is hashed
+
+- **Where:** `apps/api/src/app/configure-app.ts` (no default); 23 API files set `no-store` themselves.
+- **Evidence:** `/dashboard`, `/nutrition` and `/loans` answer with an `ETag` and no `Cache-Control` (measured, local). Through the website, Vercel then adds `public, max-age=0, must-revalidate` (measured, production, on `/health`, which has no rule of its own either). The browser may keep those answers on disk and must ask each time; Vercel's own cache did not keep it (`x-vercel-cache: MISS`).
+- **Impact:** a privacy gap rather than a speed one: money and food answers may lie in a browser's disk cache, which this project forbids for the service worker. The hash is spent on every body, and a 304 saves bytes but none of the database work. **Any hardware.**
+- **Fix:** in `configureApp`, before the routes, a middleware that sets `Cache-Control: private, no-store` on every `/api` answer; the routes that set their own value still win, because they set it later. Then `app.set('etag', false)`.
+- **Invariants:** CLAUDE.md, "the service worker must never cache `/api`", in spirit. `GET /public/posts/:id/preview` and other public reads keep their own rule, if they have one: check each `@Public()` route for a header it relied on.
+- **Test:** integration: a route with no header of its own answers `private, no-store`; a public one keeps its own.
+- **Effort / priority:** S / P1.
+
+#### PERF-043 Opening your own portal asks for all of it every 30 seconds
+
+- **Where:** `apps/web/src/components/social.tsx:425-428` (`useSocialApi('/social/me?preview=…')`), also `apps/web/src/app/settings/profile/page.tsx:27`; `apps/web/src/lib/social-hooks.ts:8` (`refreshInterval: 30000`).
+- **Evidence (measured, Render logs, 2026-12-12 06:12–06:22 UTC):** the full read repeats about every 35 s: 95 operations, median 5,845 ms.
+- **Impact:** one person looking at their own portal uses the whole server for about 6 of every 35 seconds, and everybody else waits. 160 operations a minute. **Any hardware** for the waste; the waiting is **free tier**.
+- **Fix:** no timer on the full read: refresh it when the portal comes into view, on pull-to-refresh and after the person's own changes. Part 3 confirms that nothing on the portal needs the timer (online dots come from the live socket) and does the same for `/social/profiles/:id`. PERF-012 makes the read itself smaller.
+- **Invariants:** a blocked or private profile must disappear: it does at the next open, and the API checks on every read.
+- **Test:** `ui-requests.mjs`: an idle minute on the portal sends no `/social/me` without `widgets=none`.
+- **Effort / priority:** S / P0.
+
+#### PERF-044 Small costs on every request
+
+- **Where and fix:**
+  - `auth/jwt.strategy.ts:32`: the secret is a string, so `jsonwebtoken` first tries to read it as a public key on every request: 24.6 µs against 5.1 µs with `createSecretKey(Buffer.from(secret))` (measured, local). Pass the key object there and at `live/live.ts:84`.
+  - `live/live.ts:165-176`: each live event reads `users` to find out whether a receiver is a page. Keep "page id → managers" in memory for 60 s, dropped when managers change; or skip the read when no receiver and no page manager is connected.
+  - `main.ts:15`: `rawBody: true` keeps a second copy of every body for three webhook routes. Harmless at today's sizes; leave it.
+- **Impact:** well under 1 ms a request. **Any hardware**, very small.
+- **Invariants:** live events never go to someone who is no longer a manager: drop the entry in the code that changes managers.
+- **Test:** existing auth and live tests.
+- **Effort / priority:** S / P3.
+
 ## 5. Coverage matrix
 
 - **API routes:** [`routes.md`](routes.md), generated by `scripts/perf/route-matrix.mjs` from the
-  source and [`route-verdicts.json`](route-verdicts.json). 548 routes in 40 modules; 41 have a
-  verdict after part 1; 507 are `pending`. Routes mounted outside Nest (the MCP OAuth router) are
+  source and [`route-verdicts.json`](route-verdicts.json). 549 routes in 40 modules; 41 have a
+  verdict after part 1; 508 are `pending`. Routes mounted outside Nest (the MCP OAuth router) are
   not in the list and are part 4's.
 - **Client request sources:** part 3. Part 1 measured Home only (cold start, refresh, idle minute):
   the lists are in PERF-025 and PERF-006.
 - **Background sources (crons, intervals, fire-and-forget, live socket, startup):** part 4. Part 1
   saw two in the traces: `markDelivered` after message reads (PERF-023) and the sync-health
   counter after keyed writes (PERF-003).
-- **Collections and indexes:** part 2. Part 1 ran no `explain()`.
+- **Collections and indexes:** [`collections.md`](collections.md): 133 collections, 425 indexes, each
+  with a verdict (PERF-037 adds seven and replaces one, PERF-038 drops 31). Seven collections were never touched by the
+  integration suite, so their indexes were only read, not exercised. There is no `populate()`, no
+  transaction and no change stream in the API.
+- **Guards, interceptors, middleware (part 2), in the order they run:**
+
+  | Step | Costs per request | Verdict |
+  |---|---|---|
+  | `requestTiming`, with the Mongoose debug hook | about 0.04 ms per operation (measured, local) | fine |
+  | `requestMemo` (GET only) | nothing | PERF-002 (b) |
+  | Web proxy check, CORS, JSON body, validation | under 0.2 ms together (measured, local: `/health` is 0.22 ms in all) | PERF-041, PERF-044 |
+  | `JwtAuthGuard` | 1 operation | PERF-001, PERF-044 |
+  | `ActingGuard` | nothing, unless acting as a page | fine |
+  | `ModuleAccessGuard` | 2 operations | PERF-002 |
+  | `IdempotencyInterceptor` | 3 operations on a keyed write | PERF-003 |
+  | `RecordingExceptionFilter` | only on a 5xx, not awaited | fine |
+  | Answer: JSON, `ETag` | one hash of the body | PERF-042 |
 
 ## 6. Fix plan
 
 Written by the last part, when every finding is in. A provisional order from part 1, so work can
 start on what is already certain:
 
+0. The two upgrades (PERF-031, PERF-032): the owner's, no code. Then PERF-043 and PERF-033, each
+   under a day.
 1. The budget harness (section 3) and budgets at today's numbers.
 2. Counting without building: PERF-022 step 1, PERF-024 (count), PERF-019, PERF-005. Small, no
    product decisions, large effect on every app open.
@@ -574,7 +781,8 @@ start on what is already certain:
 4. Feeds: PERF-017 (privacy-sensitive: stronger model or human review), PERF-018, PERF-020.
 5. Per-request floor: PERF-002, then PERF-001 (both need a `docs/DECISIONS.md` entry; PERF-001
    needs a security review).
-6. Home and portal: PERF-013, PERF-014, PERF-010, PERF-012, PERF-015, PERF-025.
+6. Database: PERF-037, PERF-034, then PERF-038; PERF-042 (privacy) at any time.
+7. Home and portal: PERF-013, PERF-014, PERF-010, PERF-012, PERF-015, PERF-025.
 
 ## 7. Refuted and rejected
 
@@ -589,3 +797,17 @@ start on what is already certain:
 - **A stored "records" collection for training bests.** Rejected for now: principle 3 forbids
   persisting derived values, and the projection plus the in-memory cache (PERF-004) reach the
   target without it.
+- **"Each query takes 45 ms because the database is far."** Refuted: 3–7 ms (PERF-031). Moving
+  Atlas or Render to another region would buy nothing.
+- **"`users {kind, createdBy}`, `ai_settings`, `team_counters` and the exercise seeder miss an
+  index."** Refuted: the scans in the log happened on databases a second old, before their indexes
+  were built. On a normal start the seeder is one count; only a new catalogue version rewrites its
+  888 rows.
+- **Compression in the API.** Rejected: Cloudflare and Vercel already compress with brotli.
+- **`NODE_COMPILE_CACHE` for a faster start.** Rejected: about 5% (measured, local).
+- **Compressing the database connection.** Rejected: it spends CPU, which is short, on bytes, which
+  are not.
+- **Skipping the idempotency claim for writes that carry their own id.** Rejected: the phone relies
+  on getting the first answer back, not only on the write happening once.
+- **`lean()` everywhere.** Rejected: 161 reads are left, most of them on cold routes. PERF-039 names
+  the hot ones.

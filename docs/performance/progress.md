@@ -4,7 +4,7 @@ The playbook is `docs/playbooks/performance-audit.md`. One part per session: do 
 not ticked here, write its findings into `audit.md`, tick it, stop.
 
 - [x] **Part 1**: hot paths: the endpoints and actions in "What is known", measured, traced, findings written
-- [ ] **Part 2**: per-request overhead (guards, interceptors, middleware) and the database (indexes, pool, `autoIndex`, lean/projection)
+- [x] **Part 2**: per-request overhead (guards, interceptors, middleware) and the database (indexes, pool, `autoIndex`, lean/projection)
 - [ ] **Part 3**: clients: every request source per screen, polling, revalidation, IndexedDB writes, images, bundle
 - [ ] **Part 4…**: the remaining modules in light passes, a few per session (list below)
 - [ ] **Last**: verification of all findings in batches, completeness check, fix plan and board slices
@@ -37,33 +37,14 @@ not ticked here, write its findings into `audit.md`, tick it, stop.
   writes in `scripts/perf/measure.mjs`, or just `curl` it with an `x-perf-tag` header, then
   `node scripts/perf/trace-report.mjs <trace> --ops 'GET /api/…'` shows every operation with
   its `file:line`.
-- *Times.* Use solo runs (`measure.mjs`) for CPU and for the 45 ms emulation. Times from the
+- *Times (corrected by part 2).* 45 ms is **not** the distance to the database, which is 3–7 ms: it
+  is the wait for the next slice of CPU (PERF-031). Use the 45 ms emulation only to count round
+  trips in a row. Use solo runs (`measure.mjs`) for CPU and for the 45 ms emulation. Times from the
   browser run are inflated (the browser and the API share the machine) and stack capture adds
   CPU: only counts come from there.
-- *Finding numbers continue at PERF-031.*
+- *Finding numbers continue at PERF-045.*
 
-**Handed to part 2**
-
-- PERF-001 (session read per request), PERF-002 (access: two reads in a row, not shared on
-  writes), PERF-003 (idempotency: +3 operations per keyed write): part 1 measured them; part 2
-  owns the full audit of the guards and interceptors and may refine the designs.
-- CORS preflights are not measured anywhere: `request-timing.ts`, the tracer and the browser
-  automation all skip `OPTIONS`. Check `configure-app.ts` for `maxAge`, and count them with a
-  real browser against a different origin.
-- No `explain()` was run. Filters seen on hot paths that need an index check:
-  `workout_sets {userId, exerciseId: {$in}}` and `{userId, exerciseId, sessionId: {$ne}, loggedAt: {$lt}}`
-  sorted by `loggedAt`; `meal_entries {userId} → $group foodId` and `{userId, day: {$lte}}`;
-  `messages {conversationId, senderId: {$ne}, createdAt: {$gt}}`; `food_posts` pool scan sorted by
-  `createdAt` with `audience`/`heldAt`; `post_likes {postId: {$in}}`; `social_connections {pair}`;
-  `users {kind: 'page', managers}` and `{kind: 'page', createdBy}`; `auth_sessions {_id, userId, revokedAt, expiresAt}`.
-- The boot line "database round trip" is not a distance (PERF-028). The real Atlas region is
-  still unknown: section 2 of `audit.md` says how to check it without reading secrets.
-- A run of the API under a 0.15 CPU limit was not done (it needs a Linux build of the native
-  modules in Docker). It would turn the free-tier estimates into measurements.
-- Render: the API restarts about 15 times a day (one per push to `main`); boot cost (index
-  builds for 159 models, catalogue seeders) is part 2's. `docs/PLATFORMS.md` says the API is on
-  Starter, but Render reports the free plan (0.15 CPU, 512 MB): correct it in the last part.
-- Render's log search with a regex text filter returned nothing; plain text filters work.
+**Handed to part 2:** all answered, see below.
 
 **Handed to part 3**
 
@@ -96,8 +77,59 @@ router (not in the route list), and `markDelivered` (PERF-023) as the first back
 **Not verified in part 1**
 
 - Targets in section 3 are estimates from the fix designs.
-- Free-tier seconds are estimates (local CPU × 2 ÷ 0.15).
-- The 45 ms database distance is the owner's figure, used for emulation only.
+- Free-tier seconds in part 1's findings are too low: production needs about 5–9 ms of CPU per
+  operation, not twice the local cost (PERF-031).
 - `e2e/store/seed-local.mjs` fails with `ADULT_REQUIRED` and drops the database under a running
   API (its indexes are gone until the next boot). Not fixed here (product code and e2e are out of
   scope); worth a small board task in the last part.
+
+## Part 2 (done 2026-12-12)
+
+**What was done**
+
+- Every guard, interceptor and middleware read, measured and given a verdict (`audit.md` section 5).
+- The database: 133 collections and 425 indexes checked against 107,380 logged commands from the
+  whole integration suite, the hot requests and the source ([`collections.md`](collections.md)).
+- Production: the distance to the database, the CPU limit's signature in the `[Timing]` lines, three
+  starts, the transport. Findings PERF-031 … PERF-044; PERF-001, 002, 003 and 028 refined (003 has
+  its final design, and a case where a write can be done twice).
+- New tools: `mongo-plans.mjs`, `db-distance.mjs`, `cpu-report.mjs`, `preflights.mjs`
+  (`scripts/perf/README.md`).
+
+**What the next parts should know**
+
+- *Rank by operations and CPU, not by round trips in a row.* One operation is about 5–9 ms of CPU in
+  production and one round trip 3–7 ms.
+- *M0 allows 100 operations a second.* A count in the budgets is also seconds on that limit.
+- *The counter misses `getMore`*: a read of more than 101 rows is two commands (PERF-036).
+- The plans of any run can be had by starting a throwaway Mongo with `--slowms -1` (README).
+
+**Handed to part 3**
+
+- PERF-043: the own portal asks for all of itself every 30 s. Confirm nothing on it needs the timer,
+  and check the other users of `useSocialApi` (`/social/profiles/:id`, the food diary, friends).
+- PERF-041: one preflight per distinct address in the apps. Count the distinct addresses of a cold
+  start, and decide whether reads should go through Capacitor's native HTTP.
+- The website reaches the API through Vercel: 133 ms against 73 ms directly (measured, `/health`,
+  median). Weigh that against what a direct call would cost (cookies, preflights).
+
+**Handed to part 4**
+
+- Scans that only schedules, reports or imports make: `challenges` (three filters), `world_foods`
+  (`uses`, missing images, names during the import), `users` by cohort (`access/access.module.ts:223`),
+  the analytics and usage reports by date. Harmless at today's size; say what happens at 10,000 accounts.
+- Account deletion updates and deletes without an index on several collections (the 18-times
+  rows of the integration log). Rare; one line is enough.
+
+**Handed to the last part**
+
+- `docs/PLATFORMS.md` says Render Starter; it is the free plan. Correct it with the upgrade.
+- Two decisions are the owner's and cost money: PERF-031 and PERF-032.
+
+**Not verified in part 2**
+
+- The API was not run under a 0.15 CPU limit here: the conclusion rests on production's own timing.
+- Nothing was read from Atlas itself: its version, region name and index list are not confirmed.
+  The index list is what the schemas build; production may hold older ones nobody dropped. Before
+  PERF-038, list them once.
+- Preflights were tried in Chromium and in macOS's WebKit, not on a phone.

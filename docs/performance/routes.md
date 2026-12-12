@@ -610,150 +610,151 @@ A verdict of `pending` means no part of the audit has looked at the route yet.
 | R441 | `GET /stocks/espp/projection` | `stocks/stocks.module.ts:228` esppProjection |  |  |  |  |  | pending |
 | R442 | `PUT /stocks/espp` | `stocks/stocks.module.ts:237` upsertEspp |  |  |  |  |  | pending |
 
-## sync-health (0/1)
+## sync-health (0/2)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R443 | `GET /sync-health` | `sync-health/sync-health.module.ts:21` report |  |  |  |  |  | pending |
+| R443 | `GET /sync-health` | `sync-health/sync-health.module.ts:38` report |  |  |  |  |  | pending |
+| R444 | `POST /sync-health/device` | `sync-health/sync-health.module.ts:46` device |  |  |  |  |  | pending |
 
 ## team (0/17)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R444 | `GET /team/board` | `team/team.module.ts:893` board |  |  |  |  |  | pending |
-| R445 | `GET /team/tasks/:ref` | `team/team.module.ts:896` task |  |  |  |  |  | pending |
-| R446 | `POST /team/tasks` | `team/team.module.ts:899` create |  |  |  |  |  | pending |
-| R447 | `POST /team/tasks/:ref/move` | `team/team.module.ts:903` move |  |  |  |  |  | pending |
-| R448 | `PATCH /team/tasks/:ref` | `team/team.module.ts:906` update |  |  |  |  |  | pending |
-| R449 | `DELETE /team/tasks/:ref` | `team/team.module.ts:909` remove |  |  |  |  |  | pending |
-| R450 | `POST /team/tasks/:ref/comments` | `team/team.module.ts:912` comment |  |  |  |  |  | pending |
-| R451 | `POST /team/bugs` | `team/team.module.ts:915` bug |  |  |  |  |  | pending |
-| R452 | `POST /team/epics` | `team/team.module.ts:919` createEpic |  |  |  |  |  | pending |
-| R453 | `PUT /team/epics/:id` | `team/team.module.ts:922` updateEpic |  |  |  |  |  | pending |
-| R454 | `GET /team/integrations` | `team/team.module.ts:926` integrations |  |  |  |  |  | pending |
-| R455 | `POST /team/integrations/github` | `team/team.module.ts:931` connectGithub |  |  |  |  |  | pending |
-| R456 | `DELETE /team/integrations/:which` | `team/team.module.ts:934` disconnect |  |  |  |  |  | pending |
-| R457 | `PUT /team/integrations/render/key` | `team/team.module.ts:938` renderKey |  |  |  |  |  | pending |
-| R458 | `GET /team/integrations/render/services` | `team/team.module.ts:941` renderServices |  |  |  |  |  | pending |
-| R459 | `PUT /team/integrations/render/service` | `team/team.module.ts:944` renderService |  |  |  |  |  | pending |
-| R460 | `POST /team/github` | `team/team.module.ts:953` github |  |  |  |  |  | pending |
+| R445 | `GET /team/board` | `team/team.module.ts:893` board |  |  |  |  |  | pending |
+| R446 | `GET /team/tasks/:ref` | `team/team.module.ts:896` task |  |  |  |  |  | pending |
+| R447 | `POST /team/tasks` | `team/team.module.ts:899` create |  |  |  |  |  | pending |
+| R448 | `POST /team/tasks/:ref/move` | `team/team.module.ts:903` move |  |  |  |  |  | pending |
+| R449 | `PATCH /team/tasks/:ref` | `team/team.module.ts:906` update |  |  |  |  |  | pending |
+| R450 | `DELETE /team/tasks/:ref` | `team/team.module.ts:909` remove |  |  |  |  |  | pending |
+| R451 | `POST /team/tasks/:ref/comments` | `team/team.module.ts:912` comment |  |  |  |  |  | pending |
+| R452 | `POST /team/bugs` | `team/team.module.ts:915` bug |  |  |  |  |  | pending |
+| R453 | `POST /team/epics` | `team/team.module.ts:919` createEpic |  |  |  |  |  | pending |
+| R454 | `PUT /team/epics/:id` | `team/team.module.ts:922` updateEpic |  |  |  |  |  | pending |
+| R455 | `GET /team/integrations` | `team/team.module.ts:926` integrations |  |  |  |  |  | pending |
+| R456 | `POST /team/integrations/github` | `team/team.module.ts:931` connectGithub |  |  |  |  |  | pending |
+| R457 | `DELETE /team/integrations/:which` | `team/team.module.ts:934` disconnect |  |  |  |  |  | pending |
+| R458 | `PUT /team/integrations/render/key` | `team/team.module.ts:938` renderKey |  |  |  |  |  | pending |
+| R459 | `GET /team/integrations/render/services` | `team/team.module.ts:941` renderServices |  |  |  |  |  | pending |
+| R460 | `PUT /team/integrations/render/service` | `team/team.module.ts:944` renderService |  |  |  |  |  | pending |
+| R461 | `POST /team/github` | `team/team.module.ts:953` github |  |  |  |  |  | pending |
 
 ## themes (1/6)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R461 | `GET /themes/active` | `themes/themes.module.ts:239` active | Shell, cold start and every refresh | 2 | 107 | 2 | 2350 | fine (2 queries); part 3: cacheable per theme version |
-| R462 | `GET /themes` | `themes/themes.module.ts:242` list |  |  |  |  |  | pending |
-| R463 | `POST /themes` | `themes/themes.module.ts:245` create |  |  |  |  |  | pending |
-| R464 | `PATCH /themes/:id` | `themes/themes.module.ts:248` update |  |  |  |  |  | pending |
-| R465 | `DELETE /themes/:id` | `themes/themes.module.ts:251` remove |  |  |  |  |  | pending |
-| R466 | `POST /themes/:id/activate` | `themes/themes.module.ts:254` activate |  |  |  |  |  | pending |
+| R462 | `GET /themes/active` | `themes/themes.module.ts:239` active | Shell, cold start and every refresh | 2 | 107 | 2 | 2350 | fine (2 queries); part 3: cacheable per theme version |
+| R463 | `GET /themes` | `themes/themes.module.ts:242` list |  |  |  |  |  | pending |
+| R464 | `POST /themes` | `themes/themes.module.ts:245` create |  |  |  |  |  | pending |
+| R465 | `PATCH /themes/:id` | `themes/themes.module.ts:248` update |  |  |  |  |  | pending |
+| R466 | `DELETE /themes/:id` | `themes/themes.module.ts:251` remove |  |  |  |  |  | pending |
+| R467 | `POST /themes/:id/activate` | `themes/themes.module.ts:254` activate |  |  |  |  |  | pending |
 
 ## tournaments (0/5)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R467 | `GET /tournaments` | `tournaments/tournaments.module.ts:40` overview |  |  |  |  |  | pending |
-| R468 | `POST /tournaments/entries` | `tournaments/tournaments.module.ts:43` join |  |  |  |  |  | pending |
-| R469 | `DELETE /tournaments/entries/:id` | `tournaments/tournaments.module.ts:46` withdraw |  |  |  |  |  | pending |
-| R470 | `POST /tournaments/entries/:id/void` | `tournaments/tournaments.module.ts:50` voidEntry |  |  |  |  |  | pending |
-| R471 | `GET /tournaments/groups/:id` | `tournaments/tournaments.module.ts:53` group |  |  |  |  |  | pending |
+| R468 | `GET /tournaments` | `tournaments/tournaments.module.ts:40` overview |  |  |  |  |  | pending |
+| R469 | `POST /tournaments/entries` | `tournaments/tournaments.module.ts:43` join |  |  |  |  |  | pending |
+| R470 | `DELETE /tournaments/entries/:id` | `tournaments/tournaments.module.ts:46` withdraw |  |  |  |  |  | pending |
+| R471 | `POST /tournaments/entries/:id/void` | `tournaments/tournaments.module.ts:50` voidEntry |  |  |  |  |  | pending |
+| R472 | `GET /tournaments/groups/:id` | `tournaments/tournaments.module.ts:53` group |  |  |  |  |  | pending |
 
 ## training (6/68)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R472 | `GET /training/catalogue-admin/exercises` | `training/catalogue-admin.ts:84` list |  |  |  |  |  | pending |
-| R473 | `PATCH /training/catalogue-admin/exercises/:id` | `training/catalogue-admin.ts:87` rename |  |  |  |  |  | pending |
-| R474 | `GET /training/external-workouts` | `training/external-workouts.ts:115` list |  |  |  |  |  | pending |
-| R475 | `POST /training/external-workouts/sync` | `training/external-workouts.ts:122` sync |  |  |  |  |  | pending |
-| R476 | `DELETE /training/external-workouts` | `training/external-workouts.ts:127` remove |  |  |  |  |  | pending |
-| R477 | `POST /training/live-workout/key` | `training/live-workout.ts:79` key |  |  |  |  |  | pending |
-| R478 | `POST /training/live-workout/sets` | `training/live-workout.ts:89` set |  |  |  |  |  | pending |
-| R479 | `GET /training/progress` | `training/progress-photos.ts:386` view |  |  |  |  |  | pending |
-| R480 | `GET /training/progress/photos/:id` | `training/progress-photos.ts:392` one |  |  |  |  |  | pending |
-| R481 | `POST /training/progress/consent` | `training/progress-photos.ts:398` consent |  |  |  |  |  | pending |
-| R482 | `PUT /training/progress/angles` | `training/progress-photos.ts:404` angles |  |  |  |  |  | pending |
-| R483 | `PUT /training/progress/photos` | `training/progress-photos.ts:409` put |  |  |  |  |  | pending |
-| R484 | `POST /training/progress/assign` | `training/progress-photos.ts:416` assignAll |  |  |  |  |  | pending |
-| R485 | `PATCH /training/progress/photos/:id` | `training/progress-photos.ts:422` assignOne |  |  |  |  |  | pending |
-| R486 | `GET /training/progress/analysis` | `training/progress-photos.ts:429` analysisAccess |  |  |  |  |  | pending |
-| R487 | `GET /training/progress/analyses` | `training/progress-photos.ts:434` analyses |  |  |  |  |  | pending |
-| R488 | `POST /training/progress/analyses` | `training/progress-photos.ts:440` analyze |  |  |  |  |  | pending |
-| R489 | `DELETE /training/progress/analyses/:id` | `training/progress-photos.ts:447` removeAnalysis |  |  |  |  |  | pending |
-| R490 | `DELETE /training/progress/photos/:id` | `training/progress-photos.ts:453` remove |  |  |  |  |  | pending |
-| R491 | `GET /training/summary` | `training/training.module.ts:126` summary | Training tab; refetched per acknowledged training write | 15 | 480 | 19 | 228 | PERF-010, PERF-004 |
-| R492 | `GET /training/level` | `training/training.module.ts:132` level |  |  |  |  |  | pending |
-| R493 | `GET /training/profile` | `training/training.module.ts:139` profile | Shell, cold start and refresh | 4 | 203 | 4 | 121 | PERF-002; otherwise fine |
-| R494 | `PUT /training/profile` | `training/training.module.ts:144` updateProfile |  |  |  |  |  | pending |
-| R495 | `GET /training/exercises` | `training/training.module.ts:152` exercises |  |  |  |  |  | pending |
-| R496 | `GET /training/exercises/offline` | `training/training.module.ts:170` offlineExercises |  |  |  |  |  | pending |
-| R497 | `GET /training/exercises/:id` | `training/training.module.ts:176` exercise |  |  |  |  |  | pending |
-| R498 | `GET /training/exercises/:id/history` | `training/training.module.ts:182` exerciseHistory |  |  |  |  |  | pending |
-| R499 | `GET /training/exercises/:id/progress` | `training/training.module.ts:192` exerciseProgress |  |  |  |  |  | pending |
-| R500 | `GET /training/exercises/:id/rank` | `training/training.module.ts:206` exerciseRank |  |  |  |  |  | pending |
-| R501 | `GET /training/ranks` | `training/training.module.ts:212` rankBadges |  |  |  |  |  | pending |
-| R502 | `POST /training/exercises` | `training/training.module.ts:218` createExercise |  |  |  |  |  | pending |
-| R503 | `PATCH /training/exercises/:id` | `training/training.module.ts:225` updateExercise |  |  |  |  |  | pending |
-| R504 | `DELETE /training/exercises/:id` | `training/training.module.ts:235` deleteExercise |  |  |  |  |  | pending |
-| R505 | `GET /training/plans` | `training/training.module.ts:243` listPlans |  |  |  |  |  | pending |
-| R506 | `GET /training/plans/suggested` | `training/training.module.ts:250` suggestedPlans |  |  |  |  |  | pending |
-| R507 | `GET /training/plans/:id` | `training/training.module.ts:256` plan |  |  |  |  |  | pending |
-| R508 | `POST /training/plans` | `training/training.module.ts:262` createPlan |  |  |  |  |  | pending |
-| R509 | `PUT /training/plans/:id` | `training/training.module.ts:268` replacePlan |  |  |  |  |  | pending |
-| R510 | `POST /training/plans/:id/copy` | `training/training.module.ts:274` copyPlan |  |  |  |  |  | pending |
-| R511 | `DELETE /training/plans/:id` | `training/training.module.ts:280` removePlan |  |  |  |  |  | pending |
-| R512 | `GET /training/weigh-ins/recent` | `training/training.module.ts:293` recentWeighIns |  |  |  |  |  | pending |
-| R513 | `PUT /training/weigh-in` | `training/training.module.ts:298` weighIn |  |  |  |  |  | pending |
-| R514 | `POST /training/sessions` | `training/training.module.ts:305` start | Start a workout (always through the outbox) | 41 | 1050 | 26 | 7675 | PERF-007, PERF-005, PERF-003 |
-| R515 | `GET /training/sessions/current` | `training/training.module.ts:312` current | Shell and Training; every 10 s while a workout is open | 24 | 422 | 24 | 9362 | PERF-006, PERF-005, PERF-004 |
-| R516 | `GET /training/sessions` | `training/training.module.ts:322` list |  |  |  |  |  | pending |
-| R517 | `GET /training/sessions/:id` | `training/training.module.ts:327` detail |  |  |  |  |  | pending |
-| R518 | `PATCH /training/sessions/:id` | `training/training.module.ts:332` update |  |  |  |  |  | pending |
-| R519 | `POST /training/sessions/:id/pause` | `training/training.module.ts:342` pause |  |  |  |  |  | pending |
-| R520 | `POST /training/sessions/:id/resume` | `training/training.module.ts:348` resume |  |  |  |  |  | pending |
-| R521 | `POST /training/sessions/:id/finish` | `training/training.module.ts:354` finish | Finish a workout | 27 | 821 | 24 | 6863 | PERF-009, PERF-005, PERF-004 |
-| R522 | `GET /training/sessions/:id/recap` | `training/training.module.ts:367` recap |  |  |  |  |  | pending |
-| R523 | `GET /training/sessions/:id/plan-update` | `training/training.module.ts:373` planUpdate |  |  |  |  |  | pending |
-| R524 | `POST /training/sessions/:id/plan-update` | `training/training.module.ts:379` applyPlanUpdate |  |  |  |  |  | pending |
-| R525 | `POST /training/sessions/:id/plan-save` | `training/training.module.ts:386` savePlan |  |  |  |  |  | pending |
-| R526 | `DELETE /training/sessions/:id` | `training/training.module.ts:392` remove |  |  |  |  |  | pending |
-| R527 | `PUT /training/sessions/:id/rest-alarm` | `training/training.module.ts:400` restAlarm |  |  |  |  |  | pending |
-| R528 | `POST /training/sessions/:id/exercises` | `training/training.module.ts:412` addExercise |  |  |  |  |  | pending |
-| R529 | `POST /training/sessions/:id/exercises/order` | `training/training.module.ts:421` reorder |  |  |  |  |  | pending |
-| R530 | `PATCH /training/sessions/:id/exercises/:weId` | `training/training.module.ts:431` updateSessionExercise |  |  |  |  |  | pending |
-| R531 | `POST /training/sessions/:id/exercises/:weId/swap` | `training/training.module.ts:442` swapExercise |  |  |  |  |  | pending |
-| R532 | `DELETE /training/sessions/:id/exercises/:weId` | `training/training.module.ts:452` removeExercise |  |  |  |  |  | pending |
-| R533 | `POST /training/sessions/:id/exercises/:weId/sets` | `training/training.module.ts:463` addSet | Every set: 11 queries online, 16 through the outbox | 16 | 765 | 19 | 248 | PERF-008, PERF-004, PERF-003 |
-| R534 | `PATCH /training/sets/:setId` | `training/training.module.ts:473` updateSet |  |  |  |  |  | pending |
-| R535 | `DELETE /training/sets/:setId` | `training/training.module.ts:482` removeSet |  |  |  |  |  | pending |
-| R536 | `POST /training/import/match` | `training/workout-import.ts:149` match |  |  |  |  |  | pending |
-| R537 | `POST /training/import` | `training/workout-import.ts:152` import |  |  |  |  |  | pending |
-| R538 | `PUT /training/sessions/:id/photo` | `training/workout-photos.ts:103` put |  |  |  |  |  | pending |
-| R539 | `DELETE /training/sessions/:id/photo` | `training/workout-photos.ts:109` remove |  |  |  |  |  | pending |
+| R473 | `GET /training/catalogue-admin/exercises` | `training/catalogue-admin.ts:84` list |  |  |  |  |  | pending |
+| R474 | `PATCH /training/catalogue-admin/exercises/:id` | `training/catalogue-admin.ts:87` rename |  |  |  |  |  | pending |
+| R475 | `GET /training/external-workouts` | `training/external-workouts.ts:115` list |  |  |  |  |  | pending |
+| R476 | `POST /training/external-workouts/sync` | `training/external-workouts.ts:122` sync |  |  |  |  |  | pending |
+| R477 | `DELETE /training/external-workouts` | `training/external-workouts.ts:127` remove |  |  |  |  |  | pending |
+| R478 | `POST /training/live-workout/key` | `training/live-workout.ts:79` key |  |  |  |  |  | pending |
+| R479 | `POST /training/live-workout/sets` | `training/live-workout.ts:89` set |  |  |  |  |  | pending |
+| R480 | `GET /training/progress` | `training/progress-photos.ts:386` view |  |  |  |  |  | pending |
+| R481 | `GET /training/progress/photos/:id` | `training/progress-photos.ts:392` one |  |  |  |  |  | pending |
+| R482 | `POST /training/progress/consent` | `training/progress-photos.ts:398` consent |  |  |  |  |  | pending |
+| R483 | `PUT /training/progress/angles` | `training/progress-photos.ts:404` angles |  |  |  |  |  | pending |
+| R484 | `PUT /training/progress/photos` | `training/progress-photos.ts:409` put |  |  |  |  |  | pending |
+| R485 | `POST /training/progress/assign` | `training/progress-photos.ts:416` assignAll |  |  |  |  |  | pending |
+| R486 | `PATCH /training/progress/photos/:id` | `training/progress-photos.ts:422` assignOne |  |  |  |  |  | pending |
+| R487 | `GET /training/progress/analysis` | `training/progress-photos.ts:429` analysisAccess |  |  |  |  |  | pending |
+| R488 | `GET /training/progress/analyses` | `training/progress-photos.ts:434` analyses |  |  |  |  |  | pending |
+| R489 | `POST /training/progress/analyses` | `training/progress-photos.ts:440` analyze |  |  |  |  |  | pending |
+| R490 | `DELETE /training/progress/analyses/:id` | `training/progress-photos.ts:447` removeAnalysis |  |  |  |  |  | pending |
+| R491 | `DELETE /training/progress/photos/:id` | `training/progress-photos.ts:453` remove |  |  |  |  |  | pending |
+| R492 | `GET /training/summary` | `training/training.module.ts:126` summary | Training tab; refetched per acknowledged training write | 15 | 480 | 19 | 228 | PERF-010, PERF-004 |
+| R493 | `GET /training/level` | `training/training.module.ts:132` level |  |  |  |  |  | pending |
+| R494 | `GET /training/profile` | `training/training.module.ts:139` profile | Shell, cold start and refresh | 4 | 203 | 4 | 121 | PERF-002; otherwise fine |
+| R495 | `PUT /training/profile` | `training/training.module.ts:144` updateProfile |  |  |  |  |  | pending |
+| R496 | `GET /training/exercises` | `training/training.module.ts:152` exercises |  |  |  |  |  | pending |
+| R497 | `GET /training/exercises/offline` | `training/training.module.ts:170` offlineExercises |  |  |  |  |  | pending |
+| R498 | `GET /training/exercises/:id` | `training/training.module.ts:176` exercise |  |  |  |  |  | pending |
+| R499 | `GET /training/exercises/:id/history` | `training/training.module.ts:182` exerciseHistory |  |  |  |  |  | pending |
+| R500 | `GET /training/exercises/:id/progress` | `training/training.module.ts:192` exerciseProgress |  |  |  |  |  | pending |
+| R501 | `GET /training/exercises/:id/rank` | `training/training.module.ts:206` exerciseRank |  |  |  |  |  | pending |
+| R502 | `GET /training/ranks` | `training/training.module.ts:212` rankBadges |  |  |  |  |  | pending |
+| R503 | `POST /training/exercises` | `training/training.module.ts:218` createExercise |  |  |  |  |  | pending |
+| R504 | `PATCH /training/exercises/:id` | `training/training.module.ts:225` updateExercise |  |  |  |  |  | pending |
+| R505 | `DELETE /training/exercises/:id` | `training/training.module.ts:235` deleteExercise |  |  |  |  |  | pending |
+| R506 | `GET /training/plans` | `training/training.module.ts:243` listPlans |  |  |  |  |  | pending |
+| R507 | `GET /training/plans/suggested` | `training/training.module.ts:250` suggestedPlans |  |  |  |  |  | pending |
+| R508 | `GET /training/plans/:id` | `training/training.module.ts:256` plan |  |  |  |  |  | pending |
+| R509 | `POST /training/plans` | `training/training.module.ts:262` createPlan |  |  |  |  |  | pending |
+| R510 | `PUT /training/plans/:id` | `training/training.module.ts:268` replacePlan |  |  |  |  |  | pending |
+| R511 | `POST /training/plans/:id/copy` | `training/training.module.ts:274` copyPlan |  |  |  |  |  | pending |
+| R512 | `DELETE /training/plans/:id` | `training/training.module.ts:280` removePlan |  |  |  |  |  | pending |
+| R513 | `GET /training/weigh-ins/recent` | `training/training.module.ts:293` recentWeighIns |  |  |  |  |  | pending |
+| R514 | `PUT /training/weigh-in` | `training/training.module.ts:298` weighIn |  |  |  |  |  | pending |
+| R515 | `POST /training/sessions` | `training/training.module.ts:305` start | Start a workout (always through the outbox) | 41 | 1050 | 26 | 7675 | PERF-007, PERF-005, PERF-003 |
+| R516 | `GET /training/sessions/current` | `training/training.module.ts:312` current | Shell and Training; every 10 s while a workout is open | 24 | 422 | 24 | 9362 | PERF-006, PERF-005, PERF-004 |
+| R517 | `GET /training/sessions` | `training/training.module.ts:322` list |  |  |  |  |  | pending |
+| R518 | `GET /training/sessions/:id` | `training/training.module.ts:327` detail |  |  |  |  |  | pending |
+| R519 | `PATCH /training/sessions/:id` | `training/training.module.ts:332` update |  |  |  |  |  | pending |
+| R520 | `POST /training/sessions/:id/pause` | `training/training.module.ts:342` pause |  |  |  |  |  | pending |
+| R521 | `POST /training/sessions/:id/resume` | `training/training.module.ts:348` resume |  |  |  |  |  | pending |
+| R522 | `POST /training/sessions/:id/finish` | `training/training.module.ts:354` finish | Finish a workout | 27 | 821 | 24 | 6863 | PERF-009, PERF-005, PERF-004 |
+| R523 | `GET /training/sessions/:id/recap` | `training/training.module.ts:367` recap |  |  |  |  |  | pending |
+| R524 | `GET /training/sessions/:id/plan-update` | `training/training.module.ts:373` planUpdate |  |  |  |  |  | pending |
+| R525 | `POST /training/sessions/:id/plan-update` | `training/training.module.ts:379` applyPlanUpdate |  |  |  |  |  | pending |
+| R526 | `POST /training/sessions/:id/plan-save` | `training/training.module.ts:386` savePlan |  |  |  |  |  | pending |
+| R527 | `DELETE /training/sessions/:id` | `training/training.module.ts:392` remove |  |  |  |  |  | pending |
+| R528 | `PUT /training/sessions/:id/rest-alarm` | `training/training.module.ts:400` restAlarm |  |  |  |  |  | pending |
+| R529 | `POST /training/sessions/:id/exercises` | `training/training.module.ts:412` addExercise |  |  |  |  |  | pending |
+| R530 | `POST /training/sessions/:id/exercises/order` | `training/training.module.ts:421` reorder |  |  |  |  |  | pending |
+| R531 | `PATCH /training/sessions/:id/exercises/:weId` | `training/training.module.ts:431` updateSessionExercise |  |  |  |  |  | pending |
+| R532 | `POST /training/sessions/:id/exercises/:weId/swap` | `training/training.module.ts:442` swapExercise |  |  |  |  |  | pending |
+| R533 | `DELETE /training/sessions/:id/exercises/:weId` | `training/training.module.ts:452` removeExercise |  |  |  |  |  | pending |
+| R534 | `POST /training/sessions/:id/exercises/:weId/sets` | `training/training.module.ts:463` addSet | Every set: 11 queries online, 16 through the outbox | 16 | 765 | 19 | 248 | PERF-008, PERF-004, PERF-003 |
+| R535 | `PATCH /training/sets/:setId` | `training/training.module.ts:473` updateSet |  |  |  |  |  | pending |
+| R536 | `DELETE /training/sets/:setId` | `training/training.module.ts:482` removeSet |  |  |  |  |  | pending |
+| R537 | `POST /training/import/match` | `training/workout-import.ts:149` match |  |  |  |  |  | pending |
+| R538 | `POST /training/import` | `training/workout-import.ts:152` import |  |  |  |  |  | pending |
+| R539 | `PUT /training/sessions/:id/photo` | `training/workout-photos.ts:103` put |  |  |  |  |  | pending |
+| R540 | `DELETE /training/sessions/:id/photo` | `training/workout-photos.ts:109` remove |  |  |  |  |  | pending |
 
 ## usage (0/2)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R540 | `GET /usage` | `usage/usage.module.ts:305` report |  |  |  |  |  | pending |
-| R541 | `POST /public/visit` | `usage/usage.module.ts:344` visit |  |  |  |  |  | pending |
+| R541 | `GET /usage` | `usage/usage.module.ts:305` report |  |  |  |  |  | pending |
+| R542 | `POST /public/visit` | `usage/usage.module.ts:344` visit |  |  |  |  |  | pending |
 
 ## verification (0/6)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R542 | `GET /verification` | `verification/verification.module.ts:159` mine |  |  |  |  |  | pending |
-| R543 | `POST /verification` | `verification/verification.module.ts:165` request |  |  |  |  |  | pending |
-| R544 | `DELETE /verification` | `verification/verification.module.ts:172` withdraw |  |  |  |  |  | pending |
-| R545 | `GET /verification/admin` | `verification/verification.module.ts:178` pending |  |  |  |  |  | pending |
-| R546 | `PUT /verification/admin/:userId` | `verification/verification.module.ts:184` decide |  |  |  |  |  | pending |
-| R547 | `DELETE /verification/admin/:userId` | `verification/verification.module.ts:190` revoke |  |  |  |  |  | pending |
+| R543 | `GET /verification` | `verification/verification.module.ts:159` mine |  |  |  |  |  | pending |
+| R544 | `POST /verification` | `verification/verification.module.ts:165` request |  |  |  |  |  | pending |
+| R545 | `DELETE /verification` | `verification/verification.module.ts:172` withdraw |  |  |  |  |  | pending |
+| R546 | `GET /verification/admin` | `verification/verification.module.ts:178` pending |  |  |  |  |  | pending |
+| R547 | `PUT /verification/admin/:userId` | `verification/verification.module.ts:184` decide |  |  |  |  |  | pending |
+| R548 | `DELETE /verification/admin/:userId` | `verification/verification.module.ts:190` revoke |  |  |  |  |  | pending |
 
 ## widgets (1/1)
 
 | # | Route | Handler | Called by, how often | Queries | 45 ms | CPU ms | Bytes | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| R548 | `GET /widgets/today` | `widgets/widgets.module.ts:86` today | Native home-screen widgets, on app foreground and after writes | 25 | 492 | 34 | 2314 | PERF-016, PERF-010, PERF-004, PERF-014 |
+| R549 | `GET /widgets/today` | `widgets/widgets.module.ts:86` today | Native home-screen widgets, on app foreground and after writes | 25 | 492 | 34 | 2314 | PERF-016, PERF-010, PERF-004, PERF-014 |
 
-Routes: 548. With a verdict: 41. Pending: 507.
+Routes: 549. With a verdict: 41. Pending: 508.
