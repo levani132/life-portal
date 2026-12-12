@@ -4741,3 +4741,26 @@ paused (LP-156):
   loaded card, and cards in view refresh every minute. The price is that a hidden card's counts can
   be up to a minute old. Following keeps its 30 seconds: it is in date order, so reading its first
   page again moves nobody unless there are new posts.
+
+## 2026-12-12: What every request asks is kept in memory for a moment (LP-372)
+
+The audit (LP-357) showed that each request paid three to five database operations before its own
+code ran, and that the same few answers were read again and again.
+
+- **A live sign-in is remembered for 30 seconds** (`auth/live-sessions.ts`), in this process only. The
+  rule of issue #27 stays: signing out, "sign out everywhere", a password change, a suspension and
+  deleting an account count **at once**, because each of them forgets the account's sessions right
+  after its write. A check that was already on its way when that happened is not kept (the
+  `generation` counter), only a live answer is kept, and never past the session's own end. **What
+  this costs:** with a second API instance, or a hand-made change in the database, an ended session
+  could work for up to 30 seconds more. We run one instance. Whoever adds a second one must decide
+  this again.
+- **The groups' feature switches are kept for a minute**, and dropped when one is saved. The account's
+  own row (its group, its own switches, a suspension) is still read on every request, so suspending
+  someone never waits.
+- **A write shares the access check too** (`perRequestAlways`), where before only a GET did: a like
+  asked the same question five times. Code that changes an account's access calls `forgetAccess()`.
+  Nothing is shared once a request is 10 seconds old, so work left running behind it reads fresh.
+- **Training progress is shared, not copied.** Copying each answer was a quarter of the API's CPU. The
+  type is read-only instead, so code that would change it does not compile.
+- **Settings and the food profile are read, not upserted.** Only an account without one costs a write.

@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type { AuthSessionInfo, RefreshRefusal } from '@life-portal/shared-types';
 import { AuthSessionRecord, type SessionRevokeReason } from './schemas/auth-session.schema';
+import { liveSessions } from './live-sessions';
 import { refreshFailure, type SessionState } from './session-rules';
 
 
@@ -66,11 +67,21 @@ export class SessionsService {
     return failure.code;
   }
 
-  /** Whether an access token's session is still signed in. One indexed read per request. */
+  /**
+   * Whether an access token's session is still signed in. Asked by every request, so a live answer
+   * is kept for half a minute (`live-sessions.ts`); whatever ends a session forgets it at once.
+   */
   async isLive(userId: string, id: string, now = new Date()): Promise<boolean> {
     if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(userId)) return false;
-    const found = await this.sessions.exists({ _id: id, userId, revokedAt: null, expiresAt: { $gt: now } });
-    return Boolean(found);
+    if (liveSessions.has(userId, id, now.getTime())) return true;
+    const asked = liveSessions.generation();
+    const found = await this.sessions
+      .findOne({ _id: id, userId, revokedAt: null, expiresAt: { $gt: now } })
+      .select('expiresAt')
+      .lean<{ expiresAt: Date }>();
+    if (!found) return false;
+    liveSessions.remember(userId, id, found.expiresAt.getTime(), now.getTime(), asked);
+    return true;
   }
 
   async list(userId: string, currentId: string, now = new Date()): Promise<AuthSessionInfo[]> {
@@ -91,6 +102,7 @@ export class SessionsService {
   async revoke(userId: string, id: string, reason: SessionRevokeReason): Promise<void> {
     if (!Types.ObjectId.isValid(id)) return;
     await this.sessions.updateOne({ _id: id, userId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: reason } });
+    liveSessions.forget(userId);
   }
 
   /** Ends one of your own sessions; another account's id is simply not found. */
@@ -100,6 +112,7 @@ export class SessionsService {
       { _id: id, userId, revokedAt: null },
       { $set: { revokedAt: new Date(), revokedReason: 'revoked' } },
     );
+    liveSessions.forget(userId);
     if (result.matchedCount === 0) throw new NotFoundException('That session was not found.');
   }
 
@@ -108,6 +121,7 @@ export class SessionsService {
     const filter: Record<string, unknown> = { userId, revokedAt: null };
     if (keepId && Types.ObjectId.isValid(keepId)) filter['_id'] = { $ne: new Types.ObjectId(keepId) };
     const result = await this.sessions.updateMany(filter, { $set: { revokedAt: new Date(), revokedReason: reason } });
+    liveSessions.forget(userId);
     return result.modifiedCount;
   }
 }

@@ -1,4 +1,4 @@
-import { copyOf, perRequest } from '../common/request-memo';
+import { perRequest } from '../common/request-memo';
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -60,6 +60,17 @@ export interface ExerciseProgress {
   otherMeasureSets: number;
 }
 
+/** `ExerciseProgress` as `load()` hands it out: shared with the rest of the request, so read-only. */
+export interface SharedProgress {
+  readonly measure: Measure;
+  readonly sets: readonly Readonly<ProgressSet>[];
+  readonly byId: ReadonlyMap<string, Readonly<ProgressSet>>;
+  readonly rows: ReadonlyMap<string, Readonly<SetRow>>;
+  readonly sessions: ReadonlyMap<string, Readonly<{ day: string; startedAt: Date }>>;
+  readonly marks: ReadonlyMap<string, readonly RecordKind[]>;
+  readonly otherMeasureSets: number;
+}
+
 /**
  * Progress for spec 020 US3: per-exercise history, records and labelled 1RM estimates. Nothing
  * here is stored (principle 3): every figure is recomputed from `workout_sets` on read, so a
@@ -87,11 +98,13 @@ export class ProgressService {
   async load(
     userId: string,
     wanted: { exerciseId: string; measure: Measure }[],
-  ): Promise<Map<string, ExerciseProgress>> {
+  ): Promise<ReadonlyMap<string, SharedProgress>> {
     if (!wanted.length) return new Map();
     // LP-325: the portal's records, level and ranks ask for the same lifts; one read per GET request.
     const key = wanted.map((item) => `${item.exerciseId}/${item.measure}`).join(',');
-    return copyOf(await perRequest(`progress:${userId}:${key}`, () => this.read(userId, wanted)));
+    // LP-372: shared, not copied (the copy was a quarter of the API's CPU): the type is read-only,
+    // so a caller that tried to change it would not compile.
+    return perRequest(`progress:${userId}:${key}`, () => this.read(userId, wanted));
   }
 
   private async read(
@@ -177,14 +190,14 @@ export class ProgressService {
     setId: string,
   ): Promise<{ records: RecordKind[]; effectiveLoad?: SetLoad }> {
     const progress = (await this.load(userId, [{ exerciseId, measure }])).get(`${exerciseId}:${measure}`);
-    return { records: progress?.marks.get(setId) ?? [], ...ProgressService.loadField(progress, setId) };
+    return { records: [...(progress?.marks.get(setId) ?? [])], ...ProgressService.loadField(progress, setId) };
   }
 
   /**
    * `{effectiveLoad}` for a bodyweight or assisted set with a weigh-in on or before its day, else
    * `{}`: a plain weight × reps set's load is its weight, and without a weigh-in there is none.
    */
-  static loadField(progress: ExerciseProgress | undefined, setId: string): { effectiveLoad?: SetLoad } {
+  static loadField(progress: SharedProgress | undefined, setId: string): { effectiveLoad?: SetLoad } {
     if (!progress || !NEEDS_BODY_WEIGHT.has(progress.measure)) return {};
     const set = progress.byId.get(setId);
     const load = set && effectiveLoadGrams(progress.measure, set, set.body);
@@ -192,7 +205,7 @@ export class ProgressService {
   }
 
   /** The best estimate among one session's sets of an exercise. */
-  static sessionOneRepMax(progress: ExerciseProgress | undefined, sessionId: string): OneRepMaxEstimate | undefined {
+  static sessionOneRepMax(progress: SharedProgress | undefined, sessionId: string): OneRepMaxEstimate | undefined {
     if (!progress) return undefined;
     return bestOneRepMax(progress.measure, progress.sets.filter((set) => set.sessionId === sessionId));
   }
@@ -229,7 +242,7 @@ export class ProgressService {
       sets: group.sets.flatMap((set) => {
         const row = progress?.rows.get(set.id);
         return row
-          ? [{ ...toSet(row), records: progress?.marks.get(set.id) ?? [], ...ProgressService.loadField(progress, set.id) }]
+          ? [{ ...toSet(row), records: [...(progress?.marks.get(set.id) ?? [])], ...ProgressService.loadField(progress, set.id) }]
           : [];
       }),
       bestSetId: bestSetOf(measure, group.sets),

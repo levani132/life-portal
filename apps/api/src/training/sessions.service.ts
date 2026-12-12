@@ -942,7 +942,7 @@ export class SessionsService {
           ...item,
           sets: item.sets.map((set) => ({
             ...set,
-            records: own?.marks.get(set.id) ?? [],
+            records: [...(own?.marks.get(set.id) ?? [])],
             ...ProgressService.loadField(own, set.id),
           })),
           previous: previous.get(exercise.exerciseId),

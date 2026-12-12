@@ -359,6 +359,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-001 The session check is a database read on every authenticated request
 
+**Fixed (LP-372, 2026-12-12).** As proposed. A check already on its way when a session ends is not kept either. The decision and what it costs with a second instance are in `docs/DECISIONS.md`.
+
 - **Where:** `apps/api/src/auth/jwt.strategy.ts:46`; `apps/api/src/auth/sessions.service.ts:70-74` (`isLive`).
 - **Evidence:** first operation of every traced request: `auth_sessions.findOne {_id,userId,revokedAt,expiresAt}`. It runs before anything else, so it is always one full round trip in sequence (measured, local: `GET /auth/me` is 2 operations and 101 ms at 45 ms per round trip).
 - **Impact:** 1 operation and 1 round trip on each of the 19 requests of a cold start and every poll. **Any hardware** when the database is not next door; CPU cost matters on the free tier.
@@ -369,6 +371,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** S / P1.
 
 #### PERF-002 The access check is two reads in sequence, repeated for every other account and on every write
+
+**Fixed (LP-372, 2026-12-12).** (a) and (b). (c), asking for many accounts at once, comes with the places that need it (PERF-017, PERF-024).
 
 - **Where:** `apps/api/src/access/access.module.ts:119-123` (`forUser`), `:125-153` (`readAccess`: `users.findById` then `feature_policies.findOne`), `:185` (`require`); `apps/api/src/common/request-memo.ts:17-23` (memo only for GET and HEAD); `apps/api/src/posts/posts.service.ts:157-160` (`enabled` calls `forUser` per author).
 - **Evidence (measured, local):** every module-guarded request starts with `users.findOne` then `feature_policies.findOne`, one after the other. For You reads the pair 13 times (26 of its 84 operations, once per distinct author), `/social/connections` 13 times, a like 5 times (10 of its 24 operations: writes share nothing).
@@ -492,6 +496,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-013 Reading settings or the food profile is a write
 
+**Fixed (LP-372, 2026-12-12).** Settings also share one read per GET request. Both are still mapped by Mongoose, so old rows keep their defaults.
+
 - **Where:** `apps/api/src/settings/settings.module.ts:166-173` (`get`: `findOneAndUpdate` with `upsert`, a hydrated document and `toJSON`, not memoized); `apps/api/src/nutrition/nutrition.service.ts:716-728` (`profile`: the same, memoized per GET).
 - **Evidence (measured, local):** `user_settings.findOneAndUpdate … upsert` in `/dashboard`, `/portal`, `/badges/check` and twice in `/social/me`; in `/social/connections` it runs 12 times, once per friend, on the *friends'* settings rows. `nutrition_profiles.findOneAndUpdate … upsert` in `/dashboard`, `/nutrition`, `/nutrition/profile`, `/widgets/today`, `/badges/check`, `/social/me`.
 - **Impact:** a write lock and a journal write where a read would do, on the hottest reads; hydration plus `toJSON` on each. **Any hardware**; on Atlas M0 writes are the throttled kind.
@@ -501,6 +507,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** S / P1.
 
 #### PERF-014 Every weigh-in ever is loaded, as hydrated documents, for Home and the profile
+
+**Fixed (LP-372, 2026-12-12).** The targets read the one weigh-in in effect. The list itself is read only where it is shown or where past days are worked out.
 
 - **Where:** `apps/api/src/nutrition/nutrition.service.ts:961-969` (`listWeighIns`: `find({ userId }).sort({ day: 1 })`, no `lean`, `toJSON` per row). Callers: `:880`, `:924`, `:1111`, `:1749`, `:1814`, `:1889`.
 - **Evidence (measured, local):** `weigh_ins.find {userId} sort{day}` in `/dashboard`, `/nutrition/profile`, `/nutrition`, `/widgets/today`, `/badges/check`, `/social/me`. 60 rows for the test account; a daily weigher has 365 a year.
@@ -708,6 +716,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 - **Effort / priority:** S / P0 (the owner's decision).
 
 #### PERF-033 A quarter of the API's CPU copies training history
+
+**Fixed (LP-372, 2026-12-12).** As proposed.
 
 - **Where:** `apps/api/src/training/progress.service.ts:94` (`load`: `copyOf(await perRequest(…))`); `apps/api/src/common/request-memo.ts:46` (`copyOf`).
 - **Evidence (measured, local CPU profile, the five hottest GETs × 150):** `copyOf` is about 24% of all busy time, and 2,938 ms of its samples come from `load`. The result holds every set three times (`sets`, `byId`, `rows`) and the shared `sessions` map once per exercise, and all of it is copied, also on writes, where nothing is shared. One copy costs 3.3 ms of CPU at 60 workouts, 15.5 ms at one year, 38.3 ms at two years (measured, synthetic data of that size).

@@ -42,8 +42,10 @@ claim. Both carry `sid`, the `auth_sessions` row they belong to, and a refresh t
 random `jti`, so no two refresh tokens are alike.
 
 `JwtStrategy.validate()` rejects `typ: 'refresh'`, so a refresh token cannot be used as a bearer
-token on data routes. It also checks that the token's session is still live, with one indexed
-read per request. That makes logout, "sign out everywhere" and a password change take effect
+token on data routes. It also checks that the token's session is still live. A live answer is
+kept in memory for 30 seconds (`auth/live-sessions.ts`, LP-372) and forgotten by everything that ends
+a session, so a screen's requests ask the database once. **Code that ends a session must call
+`liveSessions.forget(userId)` after its write.** That makes logout, "sign out everywhere" and a password change take effect
 immediately, not when the 15-minute access token runs out. A token without `sid` predates
 sessions and is refused.
 

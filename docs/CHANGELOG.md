@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: The app does less work for every tap
+
+- Every request is lighter: the sign-in check, the feature switches, settings and the food profile no
+  longer cost database work each time, and training figures are no longer copied for every reader.
+  Signing out, on one device or all of them, still works at once (LP-372).
+
 ## 2026-12-12: Food → Today reads better on a phone
 
 - In a meal's line, a letter and its number stay together: when the line is too long, "F 8g" moves

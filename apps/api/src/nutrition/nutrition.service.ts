@@ -136,6 +136,17 @@ const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.
 /** A recipe's written lines: trimmed, empty ones dropped. */
 const cleanLines = (lines?: string[]) => (lines ?? []).map((line) => line.trim()).filter(Boolean);
 
+/** A stored weigh-in as the app gets it: the same fields `toJSON()` gives, from a plain row. */
+function toWeighIn(row: WeighIn & { _id: unknown }): WeighInDto {
+  const { _id, createdAt, updatedAt, ...rest } = row as WeighIn & { _id: unknown; createdAt?: Date; updatedAt?: Date };
+  return {
+    ...rest,
+    id: String(_id),
+    ...(createdAt ? { createdAt: createdAt.toISOString() } : {}),
+    ...(updatedAt ? { updatedAt: updatedAt.toISOString() } : {}),
+  } as unknown as WeighInDto;
+}
+
 @Injectable()
 export class NutritionService {
   private readonly logger = new Logger(NutritionService.name);
@@ -717,11 +728,14 @@ export class NutritionService {
     // LP-325: a screen's widgets each asked for it; one read per GET request, a copy each.
     const found = await perRequest(`nutrition-profile:${userId}`, async () => {
       await this.ensurePrivateSharing(userId);
-      const row = await this.profiles.findOneAndUpdate(
-        { userId },
-        { $setOnInsert: { userId, ...DEFAULT_PROFILE } },
-        { new: true, upsert: true },
-      );
+      // LP-372: a plain read; only an account without a profile costs a write.
+      const row =
+        (await this.profiles.findOne({ userId })) ??
+        (await this.profiles.findOneAndUpdate(
+          { userId },
+          { $setOnInsert: { userId, ...DEFAULT_PROFILE } },
+          { new: true, upsert: true },
+        ));
       return row.toJSON() as unknown as NutritionProfileDto;
     });
     return copyOf(found);
@@ -962,8 +976,21 @@ export class NutritionService {
     // LP-325: one read per GET request, a copy for each caller.
     return copyOf(
       await perRequest(`weigh-ins:${userId}`, async () => {
-        const rows = await this.weighIns.find({ userId }).sort({ day: 1 });
-        return rows.map((row) => row.toJSON() as unknown as WeighInDto);
+        const rows = await this.weighIns.find({ userId }).sort({ day: 1 }).lean();
+        return rows.map(toWeighIn);
+      }),
+    );
+  }
+
+  /**
+   * LP-372: the weigh-in in effect on a day (the latest on or before it), as a list of one or
+   * none, which is all `nutritionTargets()` looks at. One row instead of every weigh-in ever.
+   */
+  private async weighInAt(userId: string, day: string): Promise<WeighInDto[]> {
+    return copyOf(
+      await perRequest(`weigh-in-at:${userId}:${day}`, async () => {
+        const row = await this.weighIns.findOne({ userId, day: { $lte: day } }).sort({ day: -1 }).lean();
+        return row ? [toWeighIn(row)] : [];
       }),
     );
   }
@@ -1108,7 +1135,7 @@ export class NutritionService {
   private async readTargets(userId: string, today: string): Promise<NutritionTargets> {
     const [profile, weighIns] = await Promise.all([
       this.profile(userId),
-      this.listWeighIns(userId),
+      this.weighInAt(userId, today),
     ]);
     return this.withActivity(
       userId,
@@ -1811,9 +1838,7 @@ export class NutritionService {
         estimated: profile.energyOverrideKcal == null,
       });
     if (profile.shareWeight) {
-      const latest = (await this.listWeighIns(userId))
-        .filter((w) => w.day <= today)
-        .at(-1);
+      const [latest] = await this.weighInAt(userId, today);
       if (latest)
         stats.push({
           label: 'Weight',
@@ -1886,7 +1911,7 @@ export class NutritionService {
   async summary(userId: string, today: string): Promise<NutritionSummary> {
     const [profile, weighIns, entries] = await Promise.all([
       this.profile(userId),
-      this.listWeighIns(userId),
+      this.weighInAt(userId, today),
       this.listEntries(userId, { day: today }),
     ]);
     const targets = await this.withActivity(

@@ -1,3 +1,4 @@
+import { forgetAccess } from '../common/request-memo';
 import {
   BadRequestException,
   Body,
@@ -400,6 +401,7 @@ export class PagesService {
   async setDisabled(personId: string, pageId: string, disabled: boolean): Promise<PageSummary> {
     const row = await this.managed(personId, pageId);
     await this.users.updateOne({ _id: row._id }, disabled ? { $set: { disabledAt: new Date() } } : { $unset: { disabledAt: '' } });
+    forgetAccess(String(row._id));
     const [summary] = await this.summaries([(await this.users.findById(row._id).lean<PageRow>()) as PageRow]);
     return summary;
   }
