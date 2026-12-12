@@ -5,7 +5,7 @@ not ticked here, write its findings into `audit.md`, tick it, stop.
 
 - [x] **Part 1**: hot paths: the endpoints and actions in "What is known", measured, traced, findings written
 - [x] **Part 2**: per-request overhead (guards, interceptors, middleware) and the database (indexes, pool, `autoIndex`, lean/projection)
-- [ ] **Part 3**: clients: every request source per screen, polling, revalidation, IndexedDB writes, images, bundle
+- [x] **Part 3**: clients: every request source per screen, polling, revalidation, IndexedDB writes, images, bundle
 - [ ] **Part 4…**: the remaining modules in light passes, a few per session (list below)
 - [ ] **Last**: verification of all findings in batches, completeness check, fix plan and board slices
 
@@ -133,3 +133,46 @@ router (not in the route list), and `markDelivered` (PERF-023) as the first back
   The index list is what the schemas build; production may hold older ones nobody dropped. Before
   PERF-038, list them once.
 - Preflights were tried in Chromium and in macOS's WebKit, not on a phone.
+
+## Part 3 (done 2026-12-12)
+
+**What was done**
+
+- Every request source in the web app listed from the source ([`client-sources.md`](client-sources.md))
+  and the timers, focus reads and refetches given a verdict (`audit.md` section 5).
+- A journey of 32 steps measured in a browser (cold starts, every tab, a chat, the feed, food, a
+  whole workout, idle minutes) as the website, as the phone app and without the live connection.
+- Writes to the phone's storage, photos, the JavaScript every page loads, and where the website's
+  pages are made. Findings PERF-045 … PERF-059; final client designs for PERF-006, 011, 020, 025, 026,
+  027, 041 and 043. Section 3 has budgets for 23 user actions and for the device.
+- New tools: `ui-journey.mjs`, `bundle-size.mjs`, `client-sources.mjs` (`scripts/perf/README.md`).
+
+**What the next parts should know**
+
+- *Three findings are bugs people see*, not only costs: PERF-045 (a like and Home's calories stay
+  wrong), PERF-046 (all tabs load when the app opens elsewhere), PERF-047 (the feed loses its place).
+- *The counts of a screen depend on how the app was opened* (PERF-046). Measure a cold start on
+  the screen itself too, not only through Home.
+- *`ui-journey.mjs --only a,b`* runs single steps; they run in the file's order, so a step that needs an
+  open workout needs `open-training` first. Use counts only while the machine is busy.
+- *Finding numbers continue at PERF-060.*
+
+**Handed to part 4**
+
+- `GET /training/sessions/:id/recap` (28 operations after every finish) was seen in the journey and has no
+  verdict yet.
+- `POST /errors/client`, `POST /posts/views`: the client's own reports, not looked at.
+- The AI coach's screen (`ai-chat.tsx`) and the food camera were read only for their reads, not measured.
+
+**Handed to the last part**
+
+- PERF-046, PERF-056 and PERF-048 are a few lines each and can be given to anybody at once.
+- PERF-052 (how long an answer counts as fresh), PERF-057 (smaller photo files) and PERF-058 touch
+  offline and privacy rules: give them `docs/DECISIONS.md` entries.
+
+**Not verified in part 3**
+
+- Nothing ran on a real phone: iOS's own storage speed, the widgets' and the Health plugin's work,
+  photos kept on disk and the request timeout (PERF-054, 058, 059) rest on the code.
+- Photo sizes in the feed are estimated (PERF-057): the local stack has no file storage.
+- The gain of PERF-056 is the difference between two measured routes, not a test of the change.
