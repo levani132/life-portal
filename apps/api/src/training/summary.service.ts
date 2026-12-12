@@ -48,8 +48,9 @@ export class TrainingSummaryService {
 
   /**
    * The training streak (LP-273, `trainingStreak`): finished workouts of the last two years and
-   * other apps' workouts (LP-153). LP-291 (owner, 2026-12-09): the person's own streak, with workouts imported from a previous app
-   * counted too and the part they make up said apart (`trainingStreakWithImports`).
+   * other apps' workouts (LP-153). LP-291 (owner, 2026-12-09): workouts
+   * imported from a previous app count too, the part they make up said apart
+   * (`trainingStreakWithImports`). A portal shows the same streak (owner, 2026-12-12).
    */
   async ownStreak(userId: string, today: string): Promise<TrainingStreakWithImports> {
     // LP-325: Home's card and the portal's both ask; one read per GET request.
@@ -86,9 +87,9 @@ export class TrainingSummaryService {
   }
 
   /**
-   * `withoutImports` (LP-303): what a portal shows other people. Imported workouts are never
-   * compared, so they leave this week's count and minutes and the last workout too, as they
-   * already leave the streak.
+   * `withoutImports` (LP-303): what a portal shows other people. Imported workouts leave
+   * this week's count and minutes, the last workout and the records; the streak alone keeps them
+   * (LP-291, owner 2026-12-12).
    */
   async summary(userId: string, today: string, options: { withoutImports?: boolean } = {}): Promise<TrainingSummary> {
     // 14 days covers this week (at most 7) and the record window.

@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Friends see your whole training streak
+
+- The training streak on your portal now counts workouts imported from a previous app, the same
+  streak you see yourself. This week's workouts, recent workouts and records there still show only
+  what was logged here (LP-291).
+
 ## 2026-12-12: A video viewer for creators
 
 - Tapping a video on Menu → Creator opens it in a viewer: the video in phone proportions with its

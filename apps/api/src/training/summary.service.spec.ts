@@ -59,7 +59,7 @@ function fixture() {
 describe('TrainingSummaryService (spec 020 US4)', () => {
   it('is empty for someone who has never trained', async () => {
     const f = fixture();
-    expect(await f.summary.summary(ME, TODAY)).toEqual({ workoutsThisWeek: 0, secondsThisWeek: 0, weightUnit: 'kg', streak: { weeks: 0, days: 0, imported: { weeks: 0, days: 0 }, withoutImports: { weeks: 0, days: 0 } } });
+    expect(await f.summary.summary(ME, TODAY)).toEqual({ workoutsThisWeek: 0, secondsThisWeek: 0, weightUnit: 'kg', streak: { weeks: 0, days: 0, imported: { weeks: 0, days: 0 } } });
     expect(f.profileRows.docs).toHaveLength(0); // reading the unit creates no profile
   });
 
@@ -72,7 +72,7 @@ describe('TrainingSummaryService (spec 020 US4)', () => {
     if (row) row.imported = { source: 'liftoff' };
     const { streak, workoutsThisWeek } = await f.summary.summary(ME, TODAY);
     expect(workoutsThisWeek).toBe(1);
-    expect(streak).toEqual({ weeks: 2, days: 2, imported: { weeks: 1, days: 1 }, withoutImports: { weeks: 1, days: 1 } });
+    expect(streak).toEqual({ weeks: 2, days: 2, imported: { weeks: 1, days: 1 } });
   });
 
   it('leaves imported workouts out of the week and the last workout for a portal (LP-303)', async () => {
@@ -88,6 +88,9 @@ describe('TrainingSummaryService (spec 020 US4)', () => {
     expect(portal.workoutsThisWeek).toBe(1);
     expect(portal.secondsThisWeek).toBe(own.secondsThisWeek / 2);
     expect(portal.daysSinceLast).toBe(3);
+    // The streak alone keeps them, the same figure for both (LP-291, owner 2026-12-12).
+    expect(portal.streak).toEqual(own.streak);
+    expect(portal.streak).toMatchObject({ weeks: 1, days: 2 });
   });
 
   it('never shows a portal a record set in an imported workout, though it still counts as history (LP-311)', async () => {

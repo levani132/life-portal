@@ -1,9 +1,9 @@
 import { pausesOf } from './sessions.service';
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { PortalTraining } from '@life-portal/shared-types';
-import { RECORD_LABELS, addDays, formatRecordValue, portalTrainingWeek, sessionDurationSeconds, trainingStreak, type TrainingStreak } from '@life-portal/shared-domain';
+import { RECORD_LABELS, addDays, formatRecordValue, portalTrainingWeek, sessionDurationSeconds, type TrainingStreak } from '@life-portal/shared-domain';
 import { CatalogueService } from './catalogue.service';
 import { TrainingLevelService } from './level.service';
 import { TrainingProfileService } from './profile.service';
@@ -11,7 +11,6 @@ import { TrainingRankService } from './rank.service';
 import { TrainingSummaryService } from './summary.service';
 import { SessionsService } from './sessions.service';
 import { WorkoutExercise, WorkoutSession , NOT_IMPORTED } from './training.schemas';
-import { ExternalWorkoutRow } from './external-workouts';
 
 type SessionRow = WorkoutSession & { _id: unknown };
 const RECORD_DAYS = 60;
@@ -34,21 +33,12 @@ export class TrainingPortalService {
     private readonly ranks: TrainingRankService,
     private readonly catalogue: CatalogueService,
     private readonly history: SessionsService,
-    /** LP-153: other apps' workouts keep the week streak going; nothing else of them is shown. */
-    @Optional() @InjectModel(ExternalWorkoutRow.name) private readonly external?: Model<ExternalWorkoutRow>,
   ) {}
 
   /** Which parts the owner shares, for Home's card on the portal. */
   async shares(userId: string): Promise<{ workouts: boolean; records: boolean }> {
     const profile = await this.profiles.read(userId);
     return { workouts: profile.shareWorkouts, records: profile.shareRecords };
-  }
-
-  /** The days other apps recorded a workout, for the streak only (LP-153). */
-  private async externalDays(userId: string, today: string): Promise<string[]> {
-    if (!this.external) return [];
-    const rows = await this.external.find({ userId, day: { $gte: addDays(today, -STREAK_DAYS), $lte: today } }).select('day').lean<{ day: string }[]>();
-    return rows.map((row) => row.day);
   }
 
   /** Spec 057: finished workouts per day from `from` to `to` (a challenge counts them). */
@@ -67,13 +57,13 @@ export class TrainingPortalService {
     return (await this.streak(userId, today)).weeks;
   }
 
-  /** LP-273: the training streak, weeks and days trained in it. */
+  /**
+   * LP-273: the training streak, weeks and days trained in it: the person's own figure, so a visitor
+   * reads the same one, workouts imported from a previous app included (LP-291, owner 2026-12-12).
+   */
   async streak(userId: string, today: string): Promise<TrainingStreak> {
-    const rows = await this.sessions
-      .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today }, ...NOT_IMPORTED })
-      .select('day')
-      .lean<{ day: string }[]>();
-    return trainingStreak([...rows.map((row) => row.day), ...(await this.externalDays(userId, today))], today);
+    const { weeks, days } = await this.summary.ownStreak(userId, today);
+    return { weeks, days };
   }
 
   async portal(userId: string, today: string): Promise<PortalTraining | undefined> {
@@ -91,13 +81,16 @@ export class TrainingPortalService {
         name: row.plan?.workoutName ?? 'Workout',
         durationSeconds: sessionDurationSeconds({ startedAt: row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString(), pauses: pausesOf(row) }),
       }));
-      const [week, history] = await Promise.all([this.summary.summary(userId, today, { withoutImports: true }), this.history.list(userId)]);
+      const [week, history, streak] = await Promise.all([
+        this.summary.summary(userId, today, { withoutImports: true }),
+        this.history.list(userId),
+        this.streak(userId, today),
+      ]);
       out.workouts = {
         thisWeek: week.workoutsThisWeek,
         minutesThisWeek: Math.round(week.secondsThisWeek / 60),
-        ...(({ weeks, days }) => ({ streakWeeks: weeks, streakDays: days }))(
-          trainingStreak([...timed.map((row) => row.day), ...(await this.externalDays(userId, today))], today),
-        ),
+        streakWeeks: streak.weeks,
+        streakDays: streak.days,
         days: portalTrainingWeek(today, timed),
         // As History lists them: finished only, no ids (nothing on a portal opens a workout yet),
         // and never the workout's photo (LP-116): that is the person's own, shared only by posting.

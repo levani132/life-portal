@@ -311,7 +311,8 @@ export class WorkoutSession {
   /**
    * Spec 060: brought in from another app's export (`source`: strong, liftoff, hevy). The
    * person's own history, records and charts count it; nothing compared or shown to others does
-   * (`NOT_IMPORTED`: levels, ranks, badges, challenges, the portal, posts, usage).
+   * (`NOT_IMPORTED`: levels, ranks, badges, challenges, the portal, posts, usage), except the
+   * training streak, which counts them everywhere it shows (LP-291).
    */
   @Prop({ type: Object }) imported?: { source: string };
 }

@@ -217,7 +217,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 /**
  * LP-291 (owner, 2026-12-09): what the streak is, and how much of it came from workouts imported
- * from the app used before. Friends see only the part logged here (a portal leaves imports out).
+ * from the app used before. Friends see the same streak, not the split (owner, 2026-12-12).
  */
 function StreakExplained({ streak }: { streak: NonNullable<TrainingSummary['streak']> }) {
   const imported = streak.imported ?? { weeks: 0, days: 0 };
@@ -245,8 +245,7 @@ function StreakExplained({ streak }: { streak: NonNullable<TrainingSummary['stre
       )}
       {imported.days > 0 && (
         <p className="text-xs text-ink-muted">
-          Imported workouts count toward your own streak. People who see your training see only the part logged here
-          {streak.withoutImports ? ` (${plural(streak.withoutImports.days, 'day', 'days')})` : ''}.
+          Imported workouts count toward your streak, and people you share your training with see the same streak.
         </p>
       )}
     </div>

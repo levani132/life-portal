@@ -77,15 +77,14 @@ export class DashboardService {
       if (module === 'nutrition' || module === 'epam') continue;
       let card: WidgetCard | undefined;
       if (module === 'training') {
-        // LP-291/LP-303: other people never see imported workouts, in the streak or in the
-        // week's count, minutes and last workout (imports are never compared).
+        // LP-303: other people never see imported workouts in the week's count, minutes and last
+        // workout; the streak is the person's own, imports included (LP-291, owner 2026-12-12).
         const summary = dashboard.summaries.training && training.workouts ? await this.training.summary(ownerId, today, { withoutImports: true }) : undefined;
         if (summary)
           card = this.trainingCard({
             ...summary,
             latestRecord: training.records ? summary.latestRecord : undefined,
             openSessionId: undefined,
-            ...(summary.streak ? { streak: summary.streak.withoutImports ?? summary.streak } : {}),
           });
       } else card = dashboard.cards.find((row) => row.id === (cardId[module] ?? module));
       if (!card) continue;

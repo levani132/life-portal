@@ -121,7 +121,8 @@ Cronometer, and "I had a streak". Every option can be skipped and is also in Men
   app), change it and remove it; it MUST always be shown as self-reported.
 - **FR-007**: Imported data and a carried streak MUST NOT count toward badges, challenges, levels,
   or any ranking or figure shown to other people; they count for the person's own history, records
-  and charts.
+  and charts. *Amended (owner, 2026-12-12, LP-291): the training streak counts imported workouts,
+  for other people too.*
 - **FR-008**: The uploaded file MUST be read once and not kept.
 - **FR-009**: Setup MUST offer the imports and the carried streak, all skippable, and Menu MUST keep
   them available.

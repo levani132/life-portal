@@ -732,13 +732,11 @@ export function trainingStreak(workoutDays: readonly string[], today: string): T
 export interface TrainingStreakWithImports extends TrainingStreak {
   /** The streak's days that only an imported workout trained, and its weeks with nothing else in them. */
   imported: TrainingStreak;
-  /** The streak as it would be without imports: what a portal shows other people (imports are never compared). */
-  withoutImports: TrainingStreak;
 }
 
 /**
- * LP-291 (owner, 2026-12-09): the person's own streak counts workouts imported from a previous app
- * too, and says how much of it they are: a day is "imported" when only imported workouts trained it,
+ * LP-291 (owner, 2026-12-09): the streak counts workouts imported from a previous app too
+ * (for friends as well since 2026-12-12), and says how much of it they are: a day is "imported" when only imported workouts trained it,
  * a week when none of its days had a workout from this app. Pure.
  */
 export function trainingStreakWithImports(ownDays: readonly string[], importedDays: readonly string[], today: string): TrainingStreakWithImports {
@@ -757,7 +755,7 @@ export function trainingStreakWithImports(ownDays: readonly string[], importedDa
     }
     for (let i = 0; i < all.weeks; i++) if (!ownWeeks.has(addDays(first, -7 * i))) imported.weeks++;
   }
-  return { ...all, imported, withoutImports: trainingStreak([...own], today) };
+  return { ...all, imported };
 }
 
 /** The streak's length in weeks (the phone widgets and badges still count weeks). */

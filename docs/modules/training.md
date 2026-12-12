@@ -1201,20 +1201,20 @@ minutes, the twenty newest finished workouts as History's rows — `SessionListI
 `startedAt` or `endedAt` — and Training's own week summary for the hero, its `latestRecord` only
 with `shareRecords` and never one from a weigh-in), `shareRecords` (the five newest records of the last 60 days, newest first across every exercise: by day, then by when the set was logged; LP-326),
 `shareLevel` and `shareRanks` (each ranked lift's tier and division, current or past).
-`TrainingPortalService.portal()` builds it (`PortalTraining`); the streak is `trainingStreak()`
-and the week `portalTrainingWeek()`.
+`TrainingPortalService.portal()` builds it (`PortalTraining`); the streak is the
+summary's own (`ownStreak()`) and the week `portalTrainingWeek()`.
 
 **The training streak (LP-273, owner 2026-12-08).** It stays alive while every Monday-to-Sunday
 week has at least one finished workout (rest days never break it, and a week with nothing yet
 *this* week does not break it until it is over), and its number is the **days trained** in those
 weeks, each day once: `trainingStreak(days, today) → {weeks, days}` (`trainingWeekStreak()` is its
 `weeks`, still used by the phone widgets and the consistency badge). Other apps' workouts (LP-153)
-count. **Imported workouts count in your own streak (LP-291, owner 2026-12-09)** but never where
-other people look: `trainingStreakWithImports(own, imported, today)` gives the streak with them,
+count. **Imported workouts count in the streak (LP-291, owner 2026-12-09), for friends too (owner,
+2026-12-12)**: `trainingStreakWithImports(own, imported, today)` gives the streak with them and
 `imported` (the streak's days that only an imported workout trained, and its weeks with no workout
-from this app) and `withoutImports` (the LP-273 figure). `TrainingSummary.streak`
-(`TrainingSummaryService.ownStreak()`) carries all three; a portal's copy of the card uses
-`withoutImports`, and `TrainingPortalService` still filters `NOT_IMPORTED`. Tapping the streak on
+from this app). `TrainingSummary.streak` (`TrainingSummaryService.ownStreak()`) carries both, and
+`TrainingPortalService.streak()` (the portal and the phone widgets) is the same figure without the
+split. The consistency badge still leaves imports out. Tapping the streak on
 Training's hero opens "Your streak": what keeps it alive and, when imports are in it, the days and
 weeks with this app beside those from the previous app. The streak is on **Home's Training card** (`trainingCard`:
 "Day streak" is the second figure and the week's time moves into the subtitle, "this week · 1 h
@@ -1293,8 +1293,9 @@ and Hevy exports; the file is read on the device by `parseWorkoutFile()` and nev
   minutes and the last workout come from `summary(…, { withoutImports: true })`, LP-303; its recent
   workouts leave imported ones out and never carry `importedFrom`, LP-307; its records and latest
   record are only sets logged in the app's own workouts, though an imported set still counts as
-  earlier history to beat, LP-311), usage counts; an imported workout cannot be posted. Your own
-  streak counts it, said apart (LP-291, above). History,
+  earlier history to beat, LP-311), usage counts; an imported workout cannot be posted. The
+  training streak is the one exception: it counts imports everywhere it shows, the portal included
+  (LP-291, above). History,
   records and charts include it, marked `importedFrom`.
 - Tests: `integration/workout-import.integration.ts`, `e2e/tests/20-import-workouts.spec.ts`.
 

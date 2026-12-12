@@ -540,14 +540,12 @@ describe('portal training (spec 046)', () => {
       weeks: 4,
       days: 6,
       imported: { weeks: 2, days: 4 },
-      withoutImports: { weeks: 2, days: 2 },
     });
-    // Only imports this week: the whole streak is theirs, and without them there is none.
+    // Only imports this week: the whole streak is theirs.
     expect(trainingStreakWithImports([], ['2026-11-24', '2026-11-25'], '2026-11-26')).toEqual({
       weeks: 1,
       days: 2,
       imported: { weeks: 1, days: 2 },
-      withoutImports: { weeks: 0, days: 0 },
     });
     // An import older than the streak is no part of it.
     expect(trainingStreakWithImports(['2026-11-24'], ['2026-11-03'], '2026-11-26').imported).toEqual({ weeks: 0, days: 0 });

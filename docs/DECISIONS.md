@@ -4352,6 +4352,7 @@ already included imports, so "2 Workouts" sat beside "0 Day streak". Explaining 
 honest without dropping the history.
 
 **Cost:** your own streak and the one friends see can differ; the explanation says so.
+(Replaced on 2026-12-12: friends see the same streak.)
 
 ---
 
@@ -4678,3 +4679,18 @@ the address before Trybe's pixel, the visit beacon and the sign-up read it.
   (the same row, `trybe_link_visits.bio` beside `count`; `users.attribution.via` beside the code),
   so totals stay one number and the bio figures are a part of them.
 
+---
+
+## 2026-12-12 · Friends see the streak with imported workouts too (LP-291)
+
+The training streak on a portal (its widget, folder and copy of Home's card) is now the person's
+own, workouts imported from a previous app included. One figure everywhere, so the streak without
+imports is no longer worked out or sent. It amends spec 060's FR-007 for the streak only: a
+portal's week, recent workouts and records still leave imports out (LP-303, LP-307, LP-311), and
+levels, ranks, badges and challenges never count them.
+
+**Why:** the owner's choice: a streak brought from another app is the person's, and they want
+friends to see it.
+
+**Cost:** a friend can see a streak longer than the workouts the portal lists, and an imported file
+is taken at its word. The split (this app, previous app) shows only in the person's own popup.

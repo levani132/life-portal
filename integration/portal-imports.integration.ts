@@ -1,8 +1,9 @@
 /**
  * LP-303: a portal's Training (the widget and the portal's copy of Home's card) leaves workouts
- * imported from another app out of this week's count, minutes and last workout, as it does the
- * streak, and never lists them among recent workouts (LP-307). The owner's own summary still
- * counts them (LP-291). Nor does a record set only in an imported workout show (LP-311).
+ * imported from another app out of this week's count, minutes and last workout, and never lists
+ * them among recent workouts (LP-307). Nor does a record set only in an imported workout show
+ * (LP-311). The owner's own summary still counts them, and the streak counts them for everyone
+ * (LP-291, owner 2026-12-12).
  */
 import { randomUUID } from 'node:crypto';
 import type { PublicPortal, SharedWidget, TrainingSummary } from '@life-portal/shared-types';
@@ -48,10 +49,11 @@ describe('imported workouts on a portal (LP-303)', () => {
 
     // Only the import: a visitor sees no workout this week and no last workout.
     const onlyImport = await widget();
-    expect(onlyImport?.training?.workouts).toMatchObject({ thisWeek: 0, minutesThisWeek: 0, streakDays: 0 });
+    expect(onlyImport?.training?.workouts).toMatchObject({ thisWeek: 0, minutesThisWeek: 0, streakDays: 1, streakWeeks: 1 });
     expect(onlyImport?.training?.workouts?.summary.workoutsThisWeek).toBe(0);
     expect(onlyImport?.training?.workouts?.summary.daysSinceLast).toBeUndefined();
     expect(onlyImport?.card?.stats[0]).toMatchObject({ label: 'Workouts', value: '0' });
+    expect(onlyImport?.card?.stats[1]).toMatchObject({ label: 'Day streak', value: '1' });
     // LP-307: nor is it listed among recent workouts.
     expect(onlyImport?.training?.workouts?.recent).toEqual([]);
     // LP-311: nor is a record set only in it.
