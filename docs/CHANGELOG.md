@@ -25,6 +25,8 @@ User-visible changes. Newest first.
 - Menu → Creator: a Play button on each video's thumbnail plays it in a window, from a fresh link
   to Trybe's copy each time; a video the browser can't play says "This video can't play here.
   Watch it in Trybe." (LP-354)
+- When it can't play, the viewer links to the posted video ("Open the video") when there is a
+  link to it, and otherwise says to look for it in Trybe (LP-356).
 - Developer: the same on a creator's Performance page.
 - The privacy policy says the pictures and videos load from Trybe (in force from 2027-01-08).
 

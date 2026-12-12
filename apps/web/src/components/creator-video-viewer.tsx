@@ -24,6 +24,8 @@ export interface ViewerVideo extends CreatorVideoFacts {
   key: string;
   shareUrl?: string;
   counts: MyCreatorCounts;
+  /** The posted video, when Trybe gave its link (`https://` only): the way on when it can't play here (LP-356). */
+  videoUrl?: string;
   /** Where to ask for a fresh link to play it; absent: no player, just the poster. */
   mediaPath?: string;
   /** The developer's Performance page only. */
@@ -178,9 +180,17 @@ function Player({ video }: { video: ViewerVideo }) {
             </span>
           )}
           {failed ? (
-            <p className="absolute inset-x-3 bottom-3 rounded-xl bg-surface/95 px-3 py-2 text-center text-sm text-ink shadow" role="status">
-              {failed}
-            </p>
+            <div className="absolute inset-x-3 bottom-3 space-y-1 rounded-xl bg-surface/95 px-3 py-2 text-center text-sm text-ink shadow" role="status">
+              <p>{failed}</p>
+              {/* LP-356: a way on from here: the posted video when Trybe gave its link, else where to look. */}
+              {video.videoUrl ? (
+                <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="inline-block font-medium text-accent hover:underline">
+                  Open the video
+                </a>
+              ) : (
+                <p className="text-xs text-ink-muted">Trybe gave no link to open it from here, so look for it in Trybe itself.</p>
+              )}
+            </div>
           ) : (
             video.mediaPath && (
               <span className="absolute inset-0 flex items-center justify-center">

@@ -413,6 +413,8 @@ A Play button on each thumbnail (Menu → Creator, and the developer's per-creat
 opens a `Modal` with `<video controls playsinline>` (`VideoPlayer` in
 `components/creator-video.tsx`). Each open asks the API for a new link; if the browser cannot play
 it (often a `.mov`) or the API refuses, it says "This video can't play here. Watch it in Trybe."
+Under that it links to the posted video ("Open the video") when Trybe gave its `videoUrl`, or
+says to look for it in Trybe when it did not (LP-356).
 
 - `GET /creators/me/videos/:code/media` (`MyCreatorVideosController`, `@AsPerson`, `no-store`):
   only an approved creator with a `trybeCreatorId` (else 404 `NOT_A_CREATOR`), and only a code
