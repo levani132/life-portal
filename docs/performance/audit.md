@@ -1,15 +1,16 @@
 # Performance audit (LP-357)
 
-**Status: in progress.** Parts 1 and 2 of the playbook (`docs/playbooks/performance-audit.md`) are
-done: the hot endpoints and the three complaints (pull-to-refresh, workout start, saving a meal),
-and what every request pays before its own code, with the database under it. What each later part
-still owes is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
-routes, 41 with a verdict so far); the collections are in [`collections.md`](collections.md).
+**Status: in progress.** Parts 1, 2 and 3 of the playbook (`docs/playbooks/performance-audit.md`)
+are done: the hot endpoints and the three complaints (pull-to-refresh, workout start, saving a meal);
+what every request pays before its own code, with the database under it; and the web and phone
+clients. What each later part still owes is in [`progress.md`](progress.md). The route matrix is [`routes.md`](routes.md) (549
+routes, 41 with a verdict so far); the collections are in [`collections.md`](collections.md);
+every place the client asks for something is in [`client-sources.md`](client-sources.md).
 
 Every number below is marked **measured (where)** or **estimated (how)**. Nothing in the product
 code was changed.
 
-## 1. Summary (provisional: parts 1 and 2)
+## 1. Summary (provisional: parts 1 to 3)
 
 What the measurements say, in one paragraph: **the API does five to ten times more database work
 per screen than it needs, and on the free tier that work is paid for twice.** Each Mongo operation
@@ -29,10 +30,36 @@ next slice of CPU. Second, the free database allows 100 operations a second, so 
 | Log one set (through the outbox) | 1, then every `/training*` key refetched | 16, about 15 in a row | measured (local tracer) |
 | Log one food (through the outbox) | 1, then the food day refetched | 9 | measured (local tracer) |
 
+Part 3 found that **the client asks for much more than the screen needs, and sometimes shows the old
+answer anyway**. Four results matter most:
+
+- Opening the app anywhere but on a tab (a notification, a widget, a link) loads all five tabs and
+  keeps them polling: 38 requests and 488 operations instead of 19 and 222 (PERF-046, one moved block).
+- Coming back to Home after reading the feed asks once per loaded post, 59 requests and 902
+  operations, and loses the reader's place (PERF-047).
+- A like on a post opened from Home, and the calories on Home after logging a meal, stay wrong on
+  screen: the refresh goes to a hidden tab that ignores it (PERF-045). This is a bug, not only a cost.
+- One logged set is followed by 12 reads, and one logged food reads the 48 KB day twice (PERF-011,
+  PERF-049).
+
+| User action (part 3) | Requests | Mongo operations |
+|---|---|---|
+| Return to Home with 50 posts loaded | 59 | 902 |
+| Cold start on Training / on Food | 38 / 32 | 488 / 456 |
+| Log one set / three sets | 14 / 36 | 107 / 297 |
+| Start / finish a workout | 21 / 21 | 170 / 193 |
+| Log one food, then open Home | 7, then 28 | 77, then 480 |
+
+All measured (local browser and tracer).
+
 **Before any code: upgrade both free plans together** (PERF-031, PERF-032). It is the largest single
 gain and the only one that needs no release. **Then two one-day fixes part 2 found:** stop reloading
 your whole portal every 30 seconds (PERF-043: one open portal uses the whole server 6 seconds out of
 35) and stop copying the training history on every read (PERF-033: 24% of the CPU of the hot reads).
+
+**Then the small client fixes of part 3,** none of which needs a product decision: PERF-046, PERF-047,
+PERF-048, PERF-056 (one line: the website's pages are made in Washington) and PERF-055 (148 KB of
+compressed code that almost nobody uses, on every page).
 
 The ten changes that buy the most, from what part 1 covers (the last part re-ranks across the
 whole audit):
@@ -140,6 +167,18 @@ Part 2 added `mongo-plans.mjs` (every command's plan, from the database's own lo
 - *Transport (measured, production):* both hosts answer HTTP/2 with brotli. `/health` takes 73 ms at
   the median directly and 133 ms through Vercel, which the website uses.
 
+- *Part 3, the clients (commit `227d72ec`):* `ui-journey.mjs` drives the built web app through 32
+  steps of an evening (cold start, every tab, a chat, the feed, food, a whole workout, four idle
+  minutes) at 390 × 844, and records each request and each write to IndexedDB; the tracer adds the
+  operations. It ran as the website, as the phone app (the native build's behaviour switched on in
+  the browser, so reads are kept on the device) and with the live connection refused. **Only counts
+  and bytes are used, no times:** other programs kept the machine very busy.
+- *Part 3, the bundle:* `bundle-size.mjs` (what the root layout pulls in, by file, and what is left
+  without a file), and the real build's files as a browser loads them. *Photos:* nine photos of the
+  repository re-encoded the way the app does it.
+- *Part 3, production:* 12 requests each to three public pages, a static file and `/api/health`, on one
+  open connection, and the sizes of the files `/login` loads.
+
 **What was estimated, and how**
 
 - *Seconds on the free tier* (part 1; **too low**, PERF-031 replaces it: 5–9 ms of CPU per operation): local CPU ms × 2 (assumed: Render's shared core is half as fast as an
@@ -160,7 +199,10 @@ Part 2 added `mongo-plans.mjs` (every command's plan, from the database's own lo
   automation hides them. Part 2 owns this.
 - *CPU pinned at the limit during a refresh* (owner's observation; confirmed by part 2 from the timing of the answers, PERF-031): the metrics at 30-minute
   resolution show no saturation; it needs a 30-second window around a refresh.
-- *The native app's own startup and IndexedDB writes*: part 3.
+- *The native app's IndexedDB writes*: counted by part 3 in a browser (PERF-051). *Its own startup, the
+  plugins (widgets, Health, photos kept on disk, the lock-screen outbox) and how long iOS takes to write*
+  still need a real phone. PERF-054, PERF-058 and PERF-059 rest on the code alone.
+- *Real photos (part 3)*: the local stack has no file storage, so photo sizes are estimated (PERF-057).
 
 ## 3. Budgets
 
@@ -199,14 +241,43 @@ operations until PERF-001 and PERF-002 land, 1 after.
 
 ### Today and target, per user action
 
-| Action | Today | Target | Findings |
+Measured (local browser and tracer), except the targets, which are estimated from the fix designs.
+
+| Action | Requests, operations today | Target | Findings |
 |---|---|---|---|
-| Open the app on Home | 19 requests, 223 operations | ≤ 8 requests, ≤ 80 operations | PERF-025 and the per-request findings |
-| Pull-to-refresh on Home | 26 requests, 346 operations | ≤ 8 requests, ≤ 80 operations | PERF-020, PERF-025 |
-| One idle minute, workout open | 10 requests, 173 operations | ≤ 3 requests, ≤ 15 operations | PERF-006 |
-| Start a workout | 1 write (41) + every `/training*` key refetched | 1 write (≤ 16) + 1 refetch | PERF-007, PERF-011 |
-| Log a set | 1 write (16) + every `/training*` key refetched | 1 write (≤ 8), no refetch | PERF-008, PERF-011 |
-| Log a food | 1 write (9) + the food day (21, 48 KB) | 1 write (≤ 6) + the day (≤ 12, ≤ 15 KB) | PERF-026 |
+| Open the app on Home | 19, 222 | ≤ 8, ≤ 80 | PERF-025 and the per-request findings |
+| Open the app on Training | 38, 488 | ≤ 9, ≤ 70 | PERF-046, PERF-050 |
+| Open the app on Food | 32, 456 | ≤ 8, ≤ 60 | PERF-046 |
+| Pull-to-refresh on Home | 25–26, 334–346 | ≤ 8, ≤ 80 | PERF-020, PERF-025 |
+| Scroll five pages of the feed | 8, 340 | ≤ 5, ≤ 150 | PERF-017, PERF-052 |
+| Return to Home, 50 posts loaded | 59, 902 | ≤ 8, ≤ 60 | PERF-047 |
+| Open Messages | 4, 64 | ≤ 2, ≤ 15 | PERF-024, PERF-023 |
+| Open a chat | 6, 95 | ≤ 4, ≤ 30 | PERF-048, PERF-023 |
+| Send a message | 5, 66 | ≤ 2, ≤ 25 | PERF-023 |
+| Open Search | 3, 143 | 1, ≤ 16 | PERF-017, PERF-053 |
+| Open your portal | 6, 92 | ≤ 4, ≤ 45 | PERF-012, PERF-052 |
+| Open a post / a friend's portal | 3, 27 / 4, 41 | ≤ 2, ≤ 15 / ≤ 3, ≤ 25 | PERF-020, PERF-052 |
+| Like a post | 1, 26, and the screen stays wrong | 1, ≤ 10, right at once | PERF-045, PERF-021 |
+| Log a food | 7, 77, 107 KB | ≤ 2, ≤ 18, ≤ 15 KB | PERF-049, PERF-026 |
+| Then open Home | 28, 480 | ≤ 2, ≤ 15 | PERF-045, PERF-047 |
+| Open the workout | 14, 102 | ≤ 6, ≤ 30 | PERF-050, PERF-052 |
+| Start a workout | 21, 170 | ≤ 2, ≤ 20 | PERF-007, PERF-011, PERF-050 |
+| Log a set | 14, 107 | ≤ 3, ≤ 20 | PERF-008, PERF-011, PERF-050 |
+| Log three sets quickly | 36, 297 | ≤ 7, ≤ 45 | PERF-011 |
+| Finish a workout | 21, 193 | ≤ 6, ≤ 50 | PERF-009, PERF-011 |
+| One idle minute, workout open (Home) | 10–11, 173–197 | ≤ 2, ≤ 15 | PERF-006, PERF-053 |
+| One idle minute in a chat | 12, 218 | ≤ 7, ≤ 60 | PERF-048, PERF-023 |
+| One idle minute on your portal | 14, 300 | ≤ 2, ≤ 15 | PERF-006, PERF-053 |
+
+**Budgets on the device (part 3)**
+
+| | Today | Target | Findings |
+|---|---|---|---|
+| JavaScript every page loads, compressed | 576–611 KB | ≤ 430 KB | PERF-055 |
+| Of which the root layout's own | 355 KB | ≤ 220 KB | PERF-055 |
+| Written to the phone's storage for one food | 211 KB | ≤ 55 KB | PERF-049, PERF-051 |
+| Written in an idle minute | 47 KB | 0 | PERF-051, PERF-006 |
+| A photo in the feed | about 500–900 KB (estimated) | ≤ 300 KB | PERF-057 |
 
 ### Enforcing budgets in CI (the first slice)
 
@@ -258,7 +329,7 @@ request. The harness only needs to be handed that count.
 Each finding says whether it matters on **any hardware** or mostly on the **free tier**.
 Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "Queries" and
 "operations" mean Mongo operations as `request-timing.ts` counts them. Line numbers are at commit
-`2d614aff`.
+`2d614aff` (part 3's at `227d72ec`).
 
 ### Every request
 
@@ -329,6 +400,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix:** the workout only changes when this person writes to it, on this device (already shown from the outbox overlay) or another. (1) Publish a live event from every `SessionsService` write (`this.live?.publish([userId], { type: 'training' })`, as messages do) and let the client refetch `CURRENT_KEY` on it; (2) keep a safety poll of 60 s only while the live socket is down, as `notifications.tsx:94` does; (3) until then, a cheaper poll: `GET /training/sessions/current?since=<updatedAt>` answering 204 when neither the session nor its newest set changed (2 operations). Part 3 confirms the client side and the offline overlay.
 - **Invariants:** spec 028: the workout on screen is the cached copy plus the outbox's writes; never compute records in the overlay. The poll must stay off while the page is hidden.
 - **Test:** screen test: an idle minute with a workout open makes at most one `sessions/current` request; integration budget for the `since` form.
+- **Part 3:** the final client design is in "Part 3 notes on earlier findings".
 - **Effort / priority:** M / P0.
 
 #### PERF-007 Starting a workout makes about 21 round trips one after another
@@ -379,6 +451,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix:** the overlay already shows the write; the acknowledgement's response body is the truth for that row. On `onWriteDone`, write the response into the cache for the keys it concerns (`CURRENT_KEY`, `sessionKey(id)`) with `mutate(key, data, { revalidate: false })`, release "settling" at once, and refetch only what the write can change that the response does not carry: nothing for a set, `/training/summary` for start and finish. Batch: when several items settle within 300 ms, refetch once. Part 3 measures the client side and writes the final list of keys per write kind.
 - **Invariants:** spec 028 (the overlay's ops are idempotent; never compute records or ranks in it); a failed send is never dropped silently.
 - **Test:** screen test: logging three sets in a row makes three writes and at most one `/training/summary` read.
+- **Part 3:** measured per action, with the table of what each write must do, in "Part 3 notes on earlier findings".
 - **Effort / priority:** M / P0.
 
 ### Home, portal and widgets
@@ -473,6 +546,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix:** client: when a feed page arrives, write each card's counts into the engagement key's cache (`mutate(key, data, { revalidate: false })`) and leave engagement keys out of `refreshAll()` when their feed is refetched in the same pass. For the minute poll, one batched read: `GET /posts/engagement?ids=a,b,c` (new route, `@ForPages()` as the single one is) answering through `attach` after one page-level readable check (PERF-017's batch). Part 3 confirms the client design.
 - **Invariants:** counts are only for posts the viewer can read now (audience, block, hold): the batch must run the same check; `no-store`.
 - **Test:** screen test: refresh of a 10-post feed makes no `/engagement` request; integration test for the batch route's audience check.
+- **Part 3:** the final design is in "Part 3 notes on earlier findings".
 - **Effort / priority:** M / P1.
 
 #### PERF-021 A like is 24 operations
@@ -523,6 +597,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix (direction; part 3 owns the design):** drop the duplicate `/portal`; do not refetch static reads on refresh (`/themes/active`, `/notifications/config`, `/posts/for-you/metrics`); one `GET /shell` for the small counters and flags the shell needs (`requests/count`, `messages/unread`, `activity/unseen`, `pages` yes/no, `ai/plan`), built from the cheap count queries of PERF-022–024; run the badge check at most once a day per device (PERF-027).
 - **Invariants:** a route is closed to pages unless marked (spec 040): the merged read needs the same markers as its parts; the service worker never caches `/api`; private responses stay `no-store`.
 - **Test:** screen test asserting the number of API requests on cold start (≤ 8) and refresh (≤ 8).
+- **Part 3:** the final design is in "Part 3 notes on earlier findings".
 - **Effort / priority:** M / P1.
 
 #### PERF-026 The food day is 48 KB and reads the food list three times
@@ -533,6 +608,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix:** memoize `listFoods` and `usageByFood` per request (`perRequest`, `copyOf`); read the widest entry range once and slice it in memory for the day, the week and the recents; bound `usageByFood` to the last 180 days (`day: {$gte}` uses `{userId, day}`); part 4 decides whether the food list moves out of the day response into its own cached key (the offline cache keeps 2,000 foods, spec 029, so the shape matters there).
 - **Invariants:** a logged meal's `facts` are a snapshot, never refreshed; archived foods are never listed in the picker; the Food day is the one cached read with a query string (spec 029).
 - **Test:** budget ≤ 12; growth check with twice the entries.
+- **Part 3:** what the screen asks for after a meal is PERF-049.
 - **Effort / priority:** M / P2.
 
 #### PERF-027 The badge check reads the whole diary and every workout on each app open
@@ -543,6 +619,7 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Fix:** (1) client: check at most once per local day per device, and after a write that can earn a badge (a logged meal, a finished workout), not on every open. (2) server: sum energy per day in Mongo (`$group` by `day` of `amount × facts.energyKcal / 100`: confirm against `entryTotals` first; if the formula is not expressible, select only the numeric fields it needs), and bound streak inputs to the days since the last award where the badge definition allows.
 - **Invariants:** awards are written once and never edited (`$setOnInsert`); progress is always derived; evaluation runs only when the browser asks (no event bus); badges read other modules only through their exported reads.
 - **Test:** `badges.service.spec.ts`; screen test: two cold starts on one day send one check.
+- **Part 3:** why the check repeats is in "Part 3 notes on earlier findings".
 - **Effort / priority:** S (client) + M (server) / P1 for the client step.
 
 ### Smaller
@@ -705,6 +782,7 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 - **Fix:** fewer, stable addresses: PERF-025 and PERF-020 remove most of them; put volatile values in headers only when they are already allowed, never as a fresh query string per call. Part 3 decides whether the apps should send their reads through Capacitor's native HTTP, which has no preflights at all; that needs care with uploads, cancelling and the outbox.
 - **Invariants:** CORS stays limited to `NATIVE_APP_ORIGINS` and the configured origins, with `credentials`.
 - **Test:** `preflights.mjs` against the list of addresses the app opens with.
+- **Part 3:** the decision on native HTTP is in "Part 3 notes on earlier findings".
 - **Effort / priority:** S / P1 (through PERF-025).
 
 #### PERF-042 Private answers leave without a cache rule, and every answer is hashed
@@ -725,6 +803,7 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 - **Fix:** no timer on the full read: refresh it when the portal comes into view, on pull-to-refresh and after the person's own changes. Part 3 confirms that nothing on the portal needs the timer (online dots come from the live socket) and does the same for `/social/profiles/:id`. PERF-012 makes the read itself smaller.
 - **Invariants:** a blocked or private profile must disappear: it does at the next open, and the API checks on every read.
 - **Test:** `ui-requests.mjs`: an idle minute on the portal sends no `/social/me` without `widgets=none`.
+- **Part 3:** confirmed; the fix for every screen with this timer is PERF-053.
 - **Effort / priority:** S / P0.
 
 #### PERF-044 Small costs on every request
@@ -738,14 +817,266 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 - **Test:** existing auth and live tests.
 - **Effort / priority:** S / P3.
 
+### Clients (part 3)
+
+Part 3 also has the final client designs for PERF-006, 011, 020, 025, 026, 027, 041 and 043: see
+"Part 3 notes on earlier findings" at the end of this section. Line numbers in PERF-045 and later
+are at commit `227d72ec`.
+
+#### PERF-045 A hidden tab swallows the refresh after a like or a meal (a bug people see)
+
+- **Where:** `apps/web/src/lib/hooks.ts:178-182` (`revalidate`), `:191-206` (`revalidateLinked`), `apps/web/src/lib/training.ts:35-37` (`revalidateTraining`); `apps/web/src/lib/hooks.ts:32` (`isPaused` for a hidden tab); `apps/web/src/lib/refresh-scope.ts:63` (a reader outside the tabs is not counted) and `:78-87` (`onScreen`). In SWR 2.4.2, `mutate(filter)` without data asks **only the first component that mounted for a key** to read again, and a paused component answers without reading (`node_modules/swr/dist/_internal/config-context-*.mjs:262-275`, `dist/index/index.mjs:338`).
+- **Evidence (measured, local browser):**
+  - Open a post from Home's feed and like it: `PUT /posts/:id/like` is sent, `GET …/engagement` is not, and the heart goes back to how it was. Three seconds later it is still wrong. The same post opened by its address works. The difference: Home's card asked for that key first, and Home is now hidden.
+  - Leave Home, log a food and come back within 30 seconds: Food said 2,899 kcal and Home still 2,841. `/dashboard` was never read again, and nothing marked it as old.
+- **Impact:** wrong numbers on screen after the two most common actions. The same rule drops pull-to-refresh and live updates for a post in front of you that Home also shows: `onScreen()` sees only Home's hidden reader and answers "not on screen". **Any hardware**: it is a correctness bug, and it hides behind the waste of PERF-047, which repairs the page after 30 seconds.
+- **Fix:** one function that every refetch goes through, in `lib/hooks.ts`:
+  1. `registerRefreshKey(null, key)` must register too (use a scope name such as `'shell'` that is always active), so `onScreen(key)` is true when the shell or a page outside the tabs reads the key.
+  2. `refetch(match)`: for every key in the SWR cache that matches, call `markStale(key)` when `!onScreen(key)`; otherwise read it **ourselves** and put the answer in the cache: `globalMutate(key, getWithOfflineCopy(key).then(answerOf), { revalidate: false, throwOnError: false, rollbackOnError: false, populateCache: true })`. That reaches every reader, paused or not, and does not depend on who mounted first. Keep a `Map<key, Promise>` so two calls within one request share it. Cached keys come from `useSWRConfig().cache.keys()`; or collect them with a `globalMutate` filter that records each key and returns `false`.
+  3. `revalidate`, `revalidateLinked`, `revalidateTraining`, `revalidateLive` and `refreshAll` all call `refetch` (with their own filter).
+- **Invariants:** the offline copy is still written (the read goes through `getWithOfflineCopy`); an `ApiError` keeps the old data on screen, as today; an unread answer (204) is stored as `null` (LP-324).
+- **Test:** unit test in `refresh-scope.spec.ts` for an unscoped reader; screen tests: like a post opened from Home and expect the heart to stay; log a food, open Home at once and expect the new total. `ui-journey.mjs --only open-food,log-food,home-after-food` prints both figures.
+- **Effort / priority:** M / P0. Do this before PERF-047 and PERF-049, which rely on it.
+
+#### PERF-046 Opening the app on anything but a tab loads and polls all five tabs
+
+- **Where:** `apps/web/src/lib/refresh-scope.ts:35-43`: `setActiveRefreshScope(null)` returns at `if (scope === active) return []` (both are `null` at the start) before it sets `started = true`, so `isRefreshScopeActive()` (`:27`) says yes for every tab. `apps/web/src/components/app-shell.tsx:285` passes `null` for every screen that is not a tab; `tab-host.tsx:104-112` mounts all the tabs 0–1.5 s later.
+- **Evidence (measured, local browser and tracer):** a cold start on `/training` sends 38 requests and 488 operations, on `/nutrition` 32 and 456, against 19 and 222 on Home. Then it continues: one idle minute on `/nutrition` sent 17 requests (about 400 operations), among them the whole own portal, the friends list and the own posts, twice each, for tabs nobody can see. `/settings` does the same: 30 requests in the first 8 seconds.
+- **Impact:** every start from a notification, a home-screen widget, a shared link or a reload on Food, Training, a chat or Settings. It is twice the work of the worst measured start, and it undoes LP-156 until a tab is opened. Production's "the full portal every 35 seconds" (PERF-043) may be partly this. **Any hardware.**
+- **Fix:** move the `if (!started)` block above the equality check, so the first call always counts:
+
+  ```ts
+  if (!started) {
+    started = true;
+    active = scope;
+    if (scope) leftAt.set(scope, now);
+    return [];
+  }
+  if (scope === active) return [];
+  ```
+
+  A tab opened later for the first time has no `leftAt`, so all its keys are read then (`:50`), which is what should happen.
+- **Invariants:** the tabs stay mounted (CLAUDE.md, the shell rule); only their reads wait.
+- **Test:** `refresh-scope.spec.ts`: after `setActiveRefreshScope(null)`, `isRefreshScopeActive('/messages')` is false and opening `/messages` returns its keys. Screen test: a start on `/nutrition` never asks for `/messages/conversations`.
+- **Effort / priority:** S (one moved block) / P0. The best value in part 3.
+
+#### PERF-047 Coming back to Home asks once per loaded post and loses your place
+
+- **Where:** `apps/web/src/lib/refresh-scope.ts:50-51` (away over 30 s: every key of the tab is due), `apps/web/src/components/tab-host.tsx:99-102` (reads them all); `apps/web/src/components/post-engagement.tsx:55` (one key per card); `apps/web/src/components/posts.tsx:199-205` (a new first page empties the pages below it).
+- **Evidence (measured, local browser and tracer):** scroll the feed to 50 posts, look at Messages and a portal, come back: 59 requests and 902 operations, 50 of the requests being `/posts/:id/engagement` (700 operations). Because `/posts/for-you` is read again and a first page starts a new session, the 40 posts below it are thrown away and the reader is somewhere else in the feed (seen in the screenshots: other posts at the same scroll position).
+- **Impact:** the heaviest single action measured in this audit, from the most ordinary behaviour. On M0's 100 operations a second it cannot finish in under 9 s. The lost place breaks the feed's own rule ("Nothing loaded is ever taken away", `posts.tsx:119-121`; "a feed, which stays still until pulled", `app-shell.tsx:164-165`). **Any hardware.**
+- **Fix:** let a read say it stays still on return. Add `refreshOnReturn?: boolean` to `useApi`'s options (strip it before SWR), pass it to `registerRefreshKey(scope, key, { still: true })`, and leave those keys out of `due` unless `markStale()` named them. Set it on `/posts/for-you`, `/posts/for-you/metrics`, the feed form of `/posts`, `/posts/explore` and `/posts/:id/engagement`. After 15 minutes away, refresh the feed as a pull does (from the top, on purpose). Counts of cards in view come from PERF-020's batch.
+- **Invariants:** a post that was deleted, held or blocked meanwhile must not be actionable: the API checks every read and write, and the batch read drops it.
+- **Test:** screen test: load three pages, open Messages, wait 31 s, come back: at most 8 requests, none for `/posts/for-you`, and the same post at the top of the screen.
+- **Effort / priority:** S / P0.
+
+#### PERF-048 Phones load and poll the desktop's hidden columns
+
+- **Where:** `apps/web/src/app/messages/[id]/page.tsx:11-13` and `apps/web/src/app/messages/ai/page.tsx:21-23` (`<div className="hidden desk:block"><Inbox pane /></div>`), whose reads are `messages.tsx:126`, `:132`; `apps/web/src/components/desktop-rail.tsx:180` (`/pages` for the rail's profile row).
+- **Evidence (measured, local browser and tracer):** on a 390 px screen, opening a chat reads the friends list (41 operations of the 95), and an idle minute in it reads the list twice and the conversations once: 102 of the 218 operations. Every cold start and refresh reads `/pages` (8 operations, 44 bytes) only for the rail.
+- **Impact:** almost half of an open chat's database work is for a column `display: none` hides. **Any hardware.**
+- **Fix:** keep the elements in the tree (the CLAUDE.md rule) and give the reads a `null` address when the desktop layout is off: in `Inbox`, `const on = !pane || useIsDesktop()` and `on ? '/messages/conversations' : null`, `on && !asPage ? FRIENDS_KEY : null`; in `ProfileRow`, `useIsDesktop() ? '/pages' : null` (`lib/desk.ts:36` has the hook). Check the rail's other reads the same way; they share keys with the shell, so they cost nothing today.
+- **Invariants:** the phone layout and the tree's shape do not change.
+- **Test:** screen test at phone size: opening a chat never asks for `/social/connections`.
+- **Effort / priority:** S / P0.
+
+#### PERF-049 Logging one food reads the whole food day twice
+
+- **Where:** `apps/web/src/app/nutrition/page.tsx:406-407` (`onLogged` calls `refresh()` at `:209`, as soon as the meal is on the device, before it is sent), then `apps/web/src/lib/nutrition-offline.ts:37-41` (after the server has it: every `/nutrition*` key, and `/dashboard`); `lib/brands.ts` (`/nutrition/brands` again for each).
+- **Evidence (measured, local browser and tracer):** one food is 7 requests, 77 operations, 107 KB received and the day written to the device four times, 200 KB in all. The write itself is 9 operations and 0.5 KB. The first of the two day reads starts about 15 ms *before* the `POST`, so its answer cannot contain the meal. With half a second added to every request it is three reads: 160 KB received and 315 KB written.
+- **Impact:** the other half of the meal complaint: the screen is busy with 100 KB while the save is on its way. **Any hardware**; on a phone the two 50 KB answers are also parsed and written down four times (PERF-051).
+- **Fix:** (1) drop `refresh()` from `onLogged` for a logged entry: the overlay already shows it. Keep it for the actions that are not outbox writes. (2) In `nutritionWrites$`, put the acknowledged entry into the kept day (`mutate(dayKey, (day) => withEntry(day, saved), { revalidate: false })`: replace the entry with the same id, or add it; then the overlay's own totals code gives the figures), release "settling", and read the day once, 1.5 s after the **last** acknowledged write. Read `/nutrition/brands` and `/nutrition/meal-plans/following` only when the write was a new food or a planned meal. (3) `/dashboard` is only marked stale when Home is hidden (PERF-045).
+- **Invariants:** `facts` come from the server's answer, never from the device (spec 029); `noteServerFacts` still runs on the answer.
+- **Test:** screen test: one food is one `POST` and at most one `GET /nutrition?`; three foods in a row are three and one.
+- **Effort / priority:** M / P0.
+
+#### PERF-050 The workout screen asks for each exercise, for a hint it mostly does not have
+
+- **Where:** `apps/web/src/components/training/workout-session.tsx:817-821` (`LoadHint`: `GET /training/exercises/:id` per exercise, only for `loadNote`); `apps/api/src/training/catalogue.service.ts:414-421` (`loadNote` is a lookup in code, no database).
+- **Evidence (measured, local browser and tracer):** 5 of the 14 requests that open a workout, 5 of the 14 that follow one set, 12 of the 36 that follow three sets, 10 of the 21 that follow a start: 40 of the 446 requests of the whole journey (the rest after a finish and on a cold start), 4 operations each. These addresses are under `/training`, so `revalidateTraining()` repeats them.
+- **Impact:** one request per exercise per write, and in the apps one preflight each (PERF-041). **Any hardware.**
+- **Fix:** send `loadNote` with the workout: in `detailOf` (`apps/api/src/training/sessions.service.ts`) add it to each exercise beside `snapshot`, derived on read with the same function, and delete the read in `LoadHint`. A workout started offline has none until it syncs; it can take it from the exercise list already on the phone (`/training/exercises/offline` returns the same rows).
+- **Invariants:** it must **not** go into `snapshot` (frozen, spec 020): it is derived at read time.
+- **Test:** integration: an open workout's exercise carries `loadNote`; screen test: opening a workout never asks for `/training/exercises/<id>`.
+- **Effort / priority:** S / P1.
+
+#### PERF-051 The phone's storage is written far more than the app saves
+
+- **Where:** `apps/web/src/lib/offline/cache.ts:42` (a *read* writes the whole value back to move `touchedAt`) and `:46-50`; `lib/offline/reads.ts:73-79` (the food day is written twice, as its day and as `latest`), `:105-125` (every answer, polled or unchanged); `lib/offline/use-offline-copy.ts:34-39` (each component that uses a copy writes it again: `shell:portal` from `app-shell.tsx:111`, `home-dashboard.tsx:57` and `social.tsx:424`; `social:me:startup` from four); `components/posts.tsx:184-189` (the whole loaded feed, again for every page added).
+- **Evidence (measured, local browser):**
+
+  | Step, as in the phone app | Writes | Written |
+  |---|---|---|
+  | Cold start on Home | 20 writes, 34 KB |
+  | Home idle for one minute, workout open | 10 writes, 47 KB |
+  | Scroll five pages of the feed | 7 writes, 97 KB (the feed alone 91 KB in six writes) |
+  | Return to Home after a while (PERF-047) | 59 writes, 71 KB |
+  | Cold start on Training (all five tabs, PERF-046) | 108 writes, 182 KB |
+  | Log one food | 9 writes, 211 KB |
+  | Log three sets | 36 writes, 66 KB |
+
+  The answers were text only; real posts are larger. The same 8 KB workout is written every ten seconds while nobody touches it.
+- **Impact:** each write is a transaction on the store the outbox also uses, so a save can wait behind a 50 KB write of something nobody asked to keep. It also makes it likelier that the app goes to the background in the middle of a write, which is when iOS stops answering (LP-166, not measured: estimated from how the two meet). **Any hardware**; worst on old phones.
+- **Fix:** (1) in `getEntry`, write `touchedAt` back only when it is over a day old. (2) In `put`, keep the last JSON (or a hash) written per key in memory and skip an equal one; when it is over a day old, write anyway so `savedAt` stays honest. (3) Keep `nutrition:day:latest` as a pointer (`{ day }`), and read through it. (4) Write each copy in one place: drop the `write` from every `useOfflineCopy` except the shell's for `shell:portal` and `social:me:startup`. (5) Store the feed as its list of pages (`social:feed:forYou:<n>`), or write it once, 2 s after scrolling stops. (6) Collect cache writes for 500 ms and put them in **one** transaction, after the outbox's own.
+- **Invariants:** only training, nutrition and social are kept (spec 027; `OfflineCache.check` stays); "last updated" must not show an older time than the answer; a sign-out still clears the memory of what was written.
+- **Test:** `cache` unit tests with the memory store: the same value twice is one write; reading does not write. Budget: an idle minute writes nothing.
+- **Effort / priority:** M / P1.
+
+#### PERF-052 Answers that hardly change are read again on every screen
+
+- **Where:** `apps/web/src/lib/hooks.ts:26-33` (`useApi` leaves SWR's defaults: every component that mounts reads its key again when the last answer is over 2 s old). The keys: `/portal`, `/training/profile`, `/nutrition/profile`, `/training/plans`, `/training/exercises/offline`, `/nutrition/brands`, `/notifications/config`, `/themes/active`, `/posts/for-you/metrics`, `/ai/plan`, `/pages`, `/media/config`, `/follows/suggested`.
+- **Evidence (measured, local browser and tracer):** in one evening of 32 steps these were 104 of 446 requests and 528 operations. `/portal` alone 18 times; scrolling the feed reads it again for each new page, because every card mounts with it (`post-engagement.tsx:70`). Two reads of each, a second apart, are identical, except `/nutrition/profile`, whose `updatedAt` moves because reading it writes (PERF-013).
+- **Impact:** small requests, but each is two or more database operations of checks (PERF-001, PERF-002), a preflight in the apps after ten minutes, and it delays the one that matters. **Any hardware.**
+- **Fix:** a table in `lib/hooks.ts`, `FRESH_FOR: [pattern, ms][]`, with 5 minutes for these keys (1 hour for `/themes/active`, `/notifications/config` and `/media/config`), and a `Map<key, answeredAt>` set in the fetcher. `useApi` passes `revalidateIfStale: Date.now() - answeredAt > freshFor` (SWR still reads a key it has no data for). Explicit refetches after a write (PERF-045's `refetch`) ignore it and clear `answeredAt`. Pull-to-refresh leaves keys with an hour alone.
+- **Invariants:** a switch of account or identity empties the map with the SWR cache (`auth-context.tsx`, `identity.ts`); a module turned off for an account is still refused by the API at once.
+- **Test:** screen test: scrolling three pages of the feed sends no `/portal`.
+- **Effort / priority:** S / P1.
+
+#### PERF-053 Timers that the live connection makes unnecessary
+
+- **Where and verdicts:** the table of timers in section 5. The ones to change: comments every 15 s whatever the connection (`post-engagement.tsx:298`); an open post every 30 s (`app/posts/[id]/page.tsx:28`); the friends feed and a portal's posts every 30 s (`posts.tsx:153`); `/social/me?widgets=none` every 30 s on every screen (`app-shell.tsx:133`); friends, people search, someone's food diary every 30 s (`social-hooks.ts:8`).
+- **Evidence (measured, local browser and tracer, live connection up):** one idle minute costs 11 requests and 197 operations on Home, 12 and 218 in a chat, 12 and 201 on a post, 14 and 300 on your own portal. The workout's own poll is 144 of each, except in the chat. With the live connection refused: 16 and 263 on Home, 34 requests in a chat (the live connection is worth a lot).
+- **Impact:** with the 10 s workout poll (PERF-006) an app that nobody touches asks for about 200 operations a minute. A hundred people with the app open and a workout running would need 330 operations a second, three times M0's limit. **Any hardware.**
+- **Fix:** `SOCIAL_REFRESH` loses `refreshInterval`: focus, opening and pull are enough for a profile, friends, a diary and a post. Comments: 60 s with the live connection up, 15 s without (`useLiveConnected()`, as `notifications.tsx:94` does). The timer is still needed there: the live event goes only to the people a comment notifies, not to everybody reading the post (`notifications.service.ts:314`). Nothing on your own portal needs a timer: online dots and typing come over the live connection (`lib/presence.ts`), the badge counts have their own reads.
+- **Invariants:** a blocked person's content disappears at the next read, as now; the chat's sync stays as it is, because it is the presence signal (CLAUDE.md).
+- **Test:** `ui-journey.mjs --only cold-home,idle-home`: at most 2 requests in an idle minute without a workout.
+- **Effort / priority:** S / P1.
+
+#### PERF-054 A request that gets no answer holds up everything behind it
+
+- **Where:** `apps/web/src/lib/api.ts:290` (every request), `:178` and `:217` (the session refresh): no `AbortSignal`, no time limit. The outbox sends one write at a time under a lock shared by tabs (`lib/offline/outbox.ts:207`, `:216-270`).
+- **Evidence:** code path (verified by reading). Not measured on a phone. A browser gives up on its own after about a minute on iOS and up to five in Chromium (estimated from their defaults).
+- **Impact:** on a bad connection (a lift, the gym) the first write that hangs keeps every later set and meal on "Syncing", and a hung session refresh holds every request of the app, since they share its promise (`:302`). **Any hardware.**
+- **Fix:** `signal: AbortSignal.timeout(ms)` in `request()`: 20 s for a `GET`, 30 s for a write and for the refresh; none for uploads (they use `XMLHttpRequest`) and for the coach's stream. A timeout throws `NetworkError` with `notSent` false, so the outbox marks the write `maybeSent` and sends it again with the same key. Keep it above the slowest real answers: on today's free plan a workout start took 9.6 s, so do this after the upgrade (PERF-031) or start at 30 s.
+- **Invariants:** only "no answer at all" counts as offline (spec 027); a write that may have arrived is retried with its own `Idempotency-Key`. PERF-003's fix must land first, because a retry while the first is still running can be done twice.
+- **Test:** `send.spec.ts`: a fetch that never settles becomes `NetworkError`, and the next write goes out.
+- **Effort / priority:** S / P1, after PERF-003.
+
+#### PERF-055 Every page downloads the page manager's library, with the charts
+
+- **Where:** `apps/web/src/components/app-shell.tsx:12` (`import { PageLibrary }`), used only for a tab that people acting as a page have (`:938`). Through it come `training/exercise-library.tsx` → `exercise-detail.tsx` → `exercise-history.tsx` (recharts), `meal-plans.tsx`, `programmes.tsx`, `plans.tsx` and their editors.
+- **Evidence:** the real build (measured, local): every page, `/login` included, loads about 1.9 MB of JavaScript in 16–18 files, 576–611 KB compressed, and runs 23–29% of it. Production's `/login` is 631 KB with brotli (measured). What the root layout asks for, without React and Next.js, is 1,117 KB, 355 KB compressed; without `page-library.tsx` it is 613 KB, **207 KB compressed** (measured, `bundle-size.mjs`).
+- **Impact:** a first visit on a phone downloads and reads 148 KB (compressed; about 500 KB of code) that only a page's manager ever uses. In the apps there is no download, but every start still reads it. **Any hardware.**
+- **Fix:** `const PageLibrary = dynamic(() => import('./page-library').then((m) => m.PageLibrary), { ssr: false })` in `app-shell.tsx`. Then load the charts when a chart is opened: `dynamic()` for `HistoryView` in `exercise-detail.tsx` and `WeightTrend` in `app/nutrition/page.tsx:83`. A second step, worth about 45 KB more: the other tabs' content, which mounts later anyway (`tab-host.tsx:104`).
+- **Invariants:** the tree stays the same on every route (a `dynamic()` component keeps its place); offline, the website must already have the file: the service worker keeps hashed assets only once loaded, so a page manager offline may miss the Library (say so or preload it when acting as a page); the apps carry every file.
+- **Test:** `bundle-size.mjs` in CI with a limit (220 KB compressed for the layout); the pages' screen tests.
+- **Effort / priority:** S / P1.
+
+#### PERF-056 The website's pages are made in Washington for readers in Europe
+
+- **Where:** `apps/web/vercel.json` has no `regions`, so Vercel runs the page function in its default, `iad1`. Every page needs the function, because the layout reads the request's nonce (`apps/web/src/app/layout.tsx:71-73`).
+- **Evidence (measured, production, 12 requests each on one open connection):** `x-vercel-id: fra1::iad1::…` on pages: the request enters in Frankfurt and is answered in Washington. Median wait: `/login` 225 ms, `/pricing` 221 ms; a static file from the same entry point 68–80 ms; `/api/health`, which goes to Render in Frankfurt, 120 ms.
+- **Impact:** about 145 ms on every page opened by its address and on every screen change that asks the server for the next one; more before the first paint of the public pages. Website only: the apps carry their pages. **Any hardware.**
+- **Fix:** `"regions": ["fra1"]` in `apps/web/vercel.json` (one region is allowed on every plan; check the project's setting does not override it). Nothing the pages read is in Washington.
+- **Invariants:** the nonce stays per request (issue #33).
+- **Test:** `curl -sI https://lifeportal.one/login | grep x-vercel-id` shows `fra1::fra1`.
+- **Effort / priority:** S (one line) / P0.
+
+#### PERF-057 Photos are sent at full size wherever they are shown
+
+- **Where:** `apps/web/src/lib/media.ts:81-88` with `MAX_IMAGE_EDGE = 2048` (`libs/shared/types/src/lib/posts.ts:405`) is the only size stored; it is drawn in the feed (`post-media.tsx:60`), the Search wall (`explore.tsx:174`), a chat's shared post (`messages.tsx:1013`, where `thumbnailUrl` is the full photo: `messages.service.ts:375`) and a chat's photo grid (`chat-options.tsx:235`). `post-media.tsx:63` marks the first photo of **every** post `eager`. A profile photo is 512 px for a 44 px circle (`media.ts:91`, `avatar.tsx`). Links are signed for the hour (`storage.module.ts:67-80`) and files are stored without `Cache-Control` (`:48-62`).
+- **Evidence:** the seeded posts have no photos, so this is **estimated** from re-encoding the nine food photos in `apps/web/public/meal-tests` the way the app does (measured: 1.3–2.3 bits per pixel at 1,024 px): a 2048 × 1536 photo is about 500–900 KB. A phone needs 1,170 px in the feed (about 150–300 KB) and 570 px on the Search wall (about 50–100 KB). A profile photo is 35–81 KB where 4–8 KB would do (measured).
+- **Impact:** a first page of ten photo posts is about 5–9 MB, all started at once and competing with the requests for data; the Search wall is similar. After an hour the address changes, so the browser downloads them all again. **Any hardware**; a matter of the person's network.
+- **Fix:** (1) at upload, make two more files with the code that is there (`drawJpeg`): 1,200 px for the feed and 480 px for tiles; `MediaUploadTicket` gains optional `feed` and `tile` uploads, like `poster`; `PostMedia` gains `feedUrl?` and `tileUrl?`. The viewer opens `url`. Old posts keep working without them; a background job can be decided later. (2) `eager` only for the first two posts of a list, `lazy` after. (3) Avatars at 192 px. (4) `Cache-Control: private, max-age=7200, immutable` as a signed upload header, so a photo is not asked about again within its link's life.
+- **Invariants:** every file is made by re-encoding on the device (that strips the location); the assistant's upload goes through `cleanJpeg()`, so it gets the smaller sizes only if the server makes them; `MediaUploadRecord` and the deletion plan must list the new keys (`FILE_COLLECTIONS`), and the photo check (spec 039) must see the file people see; a storage key never leaves the API.
+- **Test:** `media.service.spec.ts` (the extra files are reserved, checked, deleted); screen test that a tile asks for `tileUrl`.
+- **Effort / priority:** M / P1.
+
+#### PERF-058 The apps download each photo twice, and again although they have it
+
+- **Where:** `apps/web/src/lib/media-cache.ts:71-107` (after a photo has loaded on screen, `CapacitorHttp.get` fetches the same file again and passes it to the page as base64, then back to be written), `:109-141` (the kept file is used only after an error or offline); `:55-69` (the index of up to 500 photos is read and written as one JSON string in `localStorage` for every photo shown).
+- **Evidence:** code path (verified by reading); not measured on a phone.
+- **Impact:** twice the data for every new photo, and the whole photo again each hour when its link changes, although the phone has the file. The base64 trip through the bridge is work on the page's own thread while the feed scrolls. **Any hardware.**
+- **Fix:** (1) when the photo is in the index, draw the file first: a small `<Media>` component that starts with the kept address (`keptSrc`) and falls back to the signed one; use it in `Avatar`, `post-media.tsx`, `explore.tsx` and the message photos. (2) Save with the Filesystem plugin's native download (`Filesystem.downloadFile`, or the file-transfer plugin), which never passes through the page. (3) Keep the index in memory and write it at most every 5 s and when the app is hidden. With PERF-057 (4) the second download can come from the web view's own cache.
+- **Invariants:** owner's decision of 2026-12-03 (other people's photos only inside the app, 500 per account, deleted on sign-out); a photo of a post that became unreadable must not be shown by a screen that no longer gets the post.
+- **Test:** `media-cache.spec.ts`: a kept photo is drawn without a request; on a real phone, the network inspector shows one download per photo.
+- **Effort / priority:** M / P2.
+
+#### PERF-059 The widgets' numbers are read when the app closes, opens, and after every save
+
+- **Where:** `apps/web/src/lib/native-widgets.ts:72` (start), `:82-83` (every `visibilitychange`, hidden **and** visible), `:84-87` (4 s after a food or training write); `apps/web/src/lib/auth-context.tsx:85` (again when the session is confirmed). `apps/web/src/lib/native-outbox.ts:68-69` (`POST /sync/device-key` on every start).
+- **Evidence:** code path (verified by reading); the read is 25 operations (part 1), 32 in production. The browser run has no widgets, so it is **not** in any count above.
+- **Impact:** a glance at the app is three reads of 25 operations (start or show, confirmed, hide) and a new key; a workout adds one read per pause between sets. On an iPhone every count in this part is therefore too low. **Any hardware.**
+- **Fix:** read on hide only when something was saved since the last read, or the day changed; on show, only when the last read is over 15 minutes old; drop the call in `auth-context.tsx:85` unless the account changed. During a workout, wait for the finish: the sets do not change the widget (check `apps/api/src/widgets/` for the training streak before doing this). Better, when PERF-049 and PERF-011 are in: build the snapshot from the food day and training summary the app already has, and do not ask at all. For the key: keep its expiry with it and ask only when it has under a week left or the session changed (`/sync/device-key` answers it).
+- **Invariants:** signing out clears the widgets at once; the key belongs to one sign-in (LP-138), so a new session always gets a new one.
+- **Test:** a new `native-widgets.spec.ts`: hiding without a write asks nothing.
+- **Effort / priority:** S / P1.
+
+#### Part 3 notes on earlier findings
+
+- **PERF-006 (workout poll), confirmed everywhere.** The poll runs on every screen except a chat while a workout is open (the bar is in the shell, `app-shell.tsx:231`): 6 of the 11–14 requests of every such idle minute, 144 of the 197–300 operations. It is the largest steady cost in the app. *Final client design:* on the live event `training`, `refetch(CURRENT_KEY)`; `refreshInterval` becomes `liveUp ? 0 : 60_000` for an open workout; `revalidateOnFocus` stays. The sender needs no event: its own writes are in the overlay. The lock-screen action writes as the same account, so it publishes too.
+- **PERF-011 (refetch per set), final design.** One set is 14 requests and 107 operations, three sets 36 and 297, of which the writes are 48. Finishing is 21 requests and 193 operations, starting 21 and 170. What each write must do:
+
+  | Write | Put the answer in the cache | Read again, once, 1.5 s after the last write |
+  |---|---|---|
+  | Set added, changed, removed; note; order; swap; skip | `applyWrite(session, meta)` on `CURRENT_KEY` and `sessionKey(id)`, with the server's row and `version` | `CURRENT_KEY` (records are the server's) |
+  | Start | the response is the whole workout: store it | nothing |
+  | Finish | `null` in `CURRENT_KEY`, the response in `sessionKey(id)` | `/training/summary`, `/training/level`, `/training/sessions`; `/dashboard` is marked stale |
+  | Plan or exercise edited | the response in `planKey(id)` | `/training/plans`, `/training/exercises/offline` |
+
+  `moduleWrites` releases "settling" as soon as the cache holds the answer, so "Syncing" ends with the write. `applyWrite` is already idempotent (`offline/training-overlay.ts:219`). The same batching helper serves food (PERF-049) and social.
+- **PERF-020 (engagement per post), final design.** (1) When a feed page arrives, `mutate('/posts/<id>/engagement', post.engagement, { revalidate: false })` for each post: today a fresh page cannot correct a count, because `fallbackData` loses to what is in the cache. (2) Leave these keys out of pull-to-refresh and of a tab's return (PERF-047). (3) The minute poll becomes one `GET /posts/engagement?ids=` for the cards in view. 85 of the journey's 446 requests and 1,186 of its 6,146 operations are this one read: the largest line.
+- **PERF-025 (cold start), final design.** Today four steps wait for each other: `/auth/me` and the remembered account → `/portal` → the shell's and Home's reads → the badge check, the training profile and the feed. With half a second added to every request, the feed is asked for 1.8 s after the first request, as the fourth wait in a row (measured, local browser as the phone app). From the second start on, the remembered account and the kept portal let steps one and two overlap. Target: **8 requests in two steps.** Step one, at once, without waiting for `/portal` (the server answers `null` for a part the account may not use): `GET /shell` (auth, portal, theme id, notification config, pages yes/no, plan, request count, unread, presence), `/dashboard`, `/posts/for-you`, `/training/sessions/current`. Step two: the theme when its id changed, suggestions when that card is in view, metrics status in the feed's answer, the badge check once a day. `/pages` goes with PERF-048 and the second `/portal` with PERF-052.
+- **PERF-026 (food day), client side:** PERF-049. The day is 48 KB, of which the food list is most; moving the list to its own key with an hour's freshness makes the day's answer about 10 KB (estimated from the shape) and the double copy on the phone cheap.
+- **PERF-027 (badge check), the cause of the repeats.** The effect in `lib/badges.ts:61-66` depends on the whole answer of `/nutrition/profile`. Reading that profile writes it (PERF-013), so `updatedAt` differs each time (measured: two reads a second apart differ only there), SWR sees new data, and the check runs again: 8 checks in the journey, 112 operations, in screens that have nothing to do with badges. *Fix:* depend on `data?.profile.dayStartHour`, and remember the day of the last check per account in `localStorage`.
+- **PERF-041 (preflights), decision.** A cold start asks for 18 different addresses, opening a tab 1–6 new ones. **Keep `fetch`; do not move reads to Capacitor's native HTTP now.** It would save one round trip (about 73 ms) per new address, all in parallel, but passes every answer through the bridge as text, cannot be cancelled (PERF-054 needs that) and gives the app a second network path to test. With 8 requests (PERF-025), no per-post and per-exercise addresses (PERF-020, PERF-050), what is left is one round trip per step. Look again if it still shows after that.
+- **PERF-043 (own portal every 30 s), confirmed.** Nothing on it needs the timer (PERF-053). An idle minute on the portal: 14 requests, 300 operations, of which the portal's own reads are 122. `/social/profiles/:id` and the diary use the same hook and get the same change. Their first cause may be PERF-046.
+- **The website through Vercel (133 ms against 73 ms), decision: keep it.** A direct call would need an API address under `lifeportal.one` for the session cookie, and each new address a preflight of its own, about what it saves. PERF-056 is the part worth fixing.
+
 ## 5. Coverage matrix
 
 - **API routes:** [`routes.md`](routes.md), generated by `scripts/perf/route-matrix.mjs` from the
   source and [`route-verdicts.json`](route-verdicts.json). 549 routes in 40 modules; 41 have a
   verdict after part 1; 508 are `pending`. Routes mounted outside Nest (the MCP OAuth router) are
   not in the list and are part 4's.
-- **Client request sources:** part 3. Part 1 measured Home only (cold start, refresh, idle minute):
-  the lists are in PERF-025 and PERF-006.
+- **Client request sources (part 3):** [`client-sources.md`](client-sources.md), generated by
+  `scripts/perf/client-sources.mjs`: 315 reads and 299 writes in 147 files. What each main screen sends,
+  measured with a workout open ("ops" are Mongo operations; "its N reads" is from the code, a dash means
+  not looked at):
+
+  | Screen | First open | Pull-to-refresh | Back after 30 s | Idle minute | Verdict |
+  |---|---|---|---|---|---|
+  | Home | 19 requests, 222 ops | 25, 334 | 59, 902 with 50 posts | 11, 197 | PERF-025, 020, 047, 006 |
+  | Messages | 4, 64 | its 4 reads | its 4 reads | — | PERF-023, 024 |
+  | A chat | 6, 95 | none (it owns its scroll) | one sync | 12, 218 | PERF-048 |
+  | Search | 3, 143 | its 3 reads | its 3 reads | — | PERF-017, 052 |
+  | Your portal | 6, 92 | its 6 reads | its 6 reads | 14, 300 | PERF-012, 053 |
+  | A friend's portal | 4, 41 | its 4 reads | — | profile and posts every 30 s | PERF-053 |
+  | A post | 3, 27 | its 3 reads | — | 12, 201 | PERF-045, 053 |
+  | Food | 3, 29; as the first screen 32, 456 | its 3 reads | — | 17, about 400, when it was the first screen | PERF-046, 049, 026 |
+  | Training | 14, 102; as the first screen 38, 488 | every `/training*` read | — | 12, 198 | PERF-046, 050, 011 |
+  | Training: Plans, History, Exercises | 4, 33 / 3, 19 / 6, 40 | the same | — | nothing of their own | PERF-027, 052 |
+  | Settings, money, boards, admin | their own reads (`client-sources.md`), from the code | the same | — | nothing, except the page assistant (60 s) and a running food import | fine: rare |
+
+- **Timers (part 3).** Every read with an interval; all stop while the page is hidden (SWR's default, or
+  their own check).
+
+  | What | Every | With the live connection | Verdict |
+  |---|---|---|---|
+  | Open workout (`training-offline.ts:156`) | 10 s | 10 s | PERF-006 |
+  | Own small profile, on every screen (`app-shell.tsx:133`, Home, rail, wallpaper: one shared key) | 30 s | 30 s | PERF-053 |
+  | Own full portal, a profile, a food diary | 30 s | 30 s | PERF-043, 053 |
+  | Friends list, people search | 30 s | 30 s | PERF-053; in a chat on a phone PERF-048 |
+  | Friends feed, a portal's posts (`posts.tsx:149`), an open post | 30 s | 30 s | PERF-053 |
+  | Comments of an open post | 15 s | 15 s | PERF-053 |
+  | Counts of each post in view | 60 s | 60 s | PERF-020 |
+  | Open chat's sync (`messages.tsx:610`) | 3 s | 10 s | keep: it is the presence signal; cheaper with PERF-023 |
+  | Conversations, unread messages | 15 s | 60 s | fine; cheaper with PERF-023 |
+  | Friend requests | 30 s | 5 min | fine; PERF-024 |
+  | Bell | 60 s | 5 min | fine; PERF-022 |
+  | `/portal` | 5 min | 5 min | fine |
+  | New version check, website only (`version-guard.tsx`) | 5 min | 5 min | fine: a static answer |
+  | Waiting for a payment or a coach top-up | 3 s, only then | the same | fine |
+  | Outbox retry (`offline/runtime.ts:130`) | 30 s, only with something waiting | the same | fine |
+  | Rest timer, workout clock | 1 s, no request | the same | fine |
+
+- **On focus or when the app comes back (part 3):** the reads above with a timer, once each; the widgets'
+  read (PERF-059); the live connection reconnects and asks for messages, the bell and requests once
+  (`resync`, fine); Health import at most as often as its own throttle allows (`apple-health.tsx:54`, fine).
+- **After a write (part 3):** money, boards and items: `revalidateLinked()` re-reads every key under
+  eight roots, food included (`hooks.ts:191`). Owner-only and rare: fine, but it should go through
+  PERF-045's `refetch`, which skips what nobody sees. Food: PERF-049. Training: PERF-011. Social: one or
+  two keys (`social-offline.ts:21-29`), fine once PERF-045 is fixed.
 - **Background sources (crons, intervals, fire-and-forget, live socket, startup):** part 4. Part 1
   saw two in the traces: `markDelivered` after message reads (PERF-023) and the sync-health
   counter after keyed writes (PERF-003).
@@ -774,6 +1105,8 @@ start on what is already certain:
 
 0. The two upgrades (PERF-031, PERF-032): the owner's, no code. Then PERF-043 and PERF-033, each
    under a day.
+   Beside them the small client fixes of part 3, which need no product decision: PERF-046, PERF-056,
+   PERF-048 and PERF-055, then PERF-045 (a bug people see) with PERF-047, PERF-049 and PERF-050.
 1. The budget harness (section 3) and budgets at today's numbers.
 2. Counting without building: PERF-022 step 1, PERF-024 (count), PERF-019, PERF-005. Small, no
    product decisions, large effect on every app open.
@@ -782,7 +1115,9 @@ start on what is already certain:
 5. Per-request floor: PERF-002, then PERF-001 (both need a `docs/DECISIONS.md` entry; PERF-001
    needs a security review).
 6. Database: PERF-037, PERF-034, then PERF-038; PERF-042 (privacy) at any time.
-7. Home and portal: PERF-013, PERF-014, PERF-010, PERF-012, PERF-015, PERF-025.
+7. The rest of the clients: PERF-053, PERF-052, PERF-059, PERF-051, PERF-054 (after PERF-003 and the
+   upgrade), PERF-057, PERF-058.
+8. Home and portal: PERF-013, PERF-014, PERF-010, PERF-012, PERF-015, PERF-025.
 
 ## 7. Refuted and rejected
 
@@ -811,3 +1146,19 @@ start on what is already certain:
   on getting the first answer back, not only on the write happening once.
 - **`lean()` everywhere.** Rejected: 161 reads are left, most of them on cold routes. PERF-039 names
   the hot ones.
+- **Reading through Capacitor's native HTTP to avoid preflights.** Rejected for now (part 3 notes on
+  PERF-041): fewer addresses first.
+- **The website calling the API directly instead of through Vercel.** Rejected: about 60 ms saved per
+  step, spent again on preflights, and it needs a session cookie on a shared domain. PERF-056 is the
+  part worth having.
+- **"The open chat keeps polling while the app is hidden"** (the playbook). Refuted: the timer ticks, but
+  the sync returns at once when the page is hidden (`messages.tsx:542`).
+- **"Hidden tabs keep polling."** True only until the first tab is opened (PERF-046). After that their
+  reads are paused, as LP-156 intended (measured).
+- **"`<img>` instead of `next/image` is the photo problem."** Refuted: Next's optimizer cannot help the
+  apps, and signed private photos must not pass through a shared cache. The missing sizes are the
+  problem (PERF-057).
+- **"The service worker serves stale or uncached files."** Checked, fine: hashed files come from its
+  cache, pages from the network first, `/api` is never kept.
+- **Unmounting hidden tabs.** Rejected: they are mounted on purpose (scroll position, instant switch);
+  pausing their reads is enough.
