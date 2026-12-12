@@ -6,6 +6,8 @@ User-visible changes. Newest first.
 
 - In a meal's line, a letter and its number stay together: when the line is too long, "F 8g" moves
   down whole instead of leaving "F" behind (LP-368).
+- What your targets still need reads as a sentence: "your sex, a weigh-in, your height and your date
+  of birth", here and under You (LP-369).
 
 ## 2026-12-12: Corrected everyday foods stay corrected
 

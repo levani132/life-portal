@@ -31,6 +31,7 @@ test('logs a recipe in portions and shows it as one row that opens to its foods'
   await signIn(page, ana);
   await page.goto('/nutrition');
   await expect(page.getByRole('heading', { name: 'Breakfast' })).toBeVisible();
+  await expect(page.getByText('they need your sex, a weigh-in, your height and your date of birth.')).toBeVisible();
   // However the meal's line wraps, a letter stays with its number (LP-368).
   const fat = page.locator('span.whitespace-nowrap', { hasText: /^F 8g$/ }).first();
   await expect(fat).toBeVisible();
