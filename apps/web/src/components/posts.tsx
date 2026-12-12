@@ -71,7 +71,8 @@ import {
   Spinner,
   Textarea,
 } from './ui';
-const FOR_YOU_REFRESH = { ...SOCIAL_REFRESH, refreshInterval: 0, revalidateOnFocus: false };
+// LP-364: and it stays as it was when the reader comes back to its tab (`OnReturn`).
+const FOR_YOU_REFRESH = { ...SOCIAL_REFRESH, refreshInterval: 0, revalidateOnFocus: false, onReturn: 'feed' } as const;
 
 
 /**

@@ -166,7 +166,9 @@ router (not in the route list), and `markDelivered` (PERF-023) as the first back
 
 **Handed to the last part**
 
-- PERF-046, PERF-056 and PERF-048 are a few lines each and can be given to anybody at once.
+- PERF-056 and PERF-048 are a few lines each and can be given to anybody at once.
+- PERF-045, 046 and 047 were fixed right after part 3 (LP-364). Measure the client again before
+  ranking what is left: the counts in `audit.md` are from before that.
 - PERF-052 (how long an answer counts as fresh), PERF-057 (smaller photo files) and PERF-058 touch
   offline and privacy rules: give them `docs/DECISIONS.md` entries.
 

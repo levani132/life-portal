@@ -4719,3 +4719,25 @@ done twice.
   because replacing the connection does rescue some of them (LP-166).
 - **Counted per device, not per account**, in `sync_health_daily` under metric `storage`, the same
   content-free rule as issue #22.
+
+## 2026-12-12: A hidden tab reads nothing, forgets nothing, and a feed keeps its place (LP-364)
+
+The performance audit (LP-357, PERF-045 to 047) found three faults in how tabs out of sight are
+paused (LP-156):
+
+- **A start on a screen that is not a tab paused nothing,** so all five tabs loaded and kept polling
+  behind it. The first call of `setActiveRefreshScope()` now always counts, also with no tab.
+- **A refresh could reach only a hidden tab.** SWR's `mutate` asks the component that read a key
+  first. When that was Home, hidden behind an open post, it was paused and nobody read. Now a reader
+  outside the tabs counts as on screen, and `isPaused` lets any reader of a key answer while the key
+  is on screen somewhere. What is asked of a tab out of sight is remembered and read when it opens.
+- **That memory is in `lib/mutate.ts`, not in `isPaused`.** We tried `isPaused` first: SWR also calls
+  it on every render, so each redraw of a hidden tab looked like a request, and Home read everything
+  again. A lint rule keeps SWR's own `mutate` out of the app. The audit's other idea, reading each
+  key ourselves and writing it to the cache, would have put a second fetch path beside SWR's.
+- **A feed stays still on return.** `useApi`'s `onReturn: 'feed'` (For You, Explore) keeps the posts
+  and the reader's place for 15 minutes; after that it starts over from the top, as a pull does.
+  `onReturn: 'keep'` (a post's counts) is never read only because the tab opened: there is one per
+  loaded card, and cards in view refresh every minute. The price is that a hidden card's counts can
+  be up to a minute old. Following keeps its 30 seconds: it is in date order, so reading its first
+  page again moves nobody unless there are new posts.

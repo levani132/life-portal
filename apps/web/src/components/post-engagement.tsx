@@ -55,6 +55,8 @@ export function PostEngagement({
   const stats = useApi<Engagement>(`/posts/${post.id}/engagement`, {
     refreshInterval: inView ? 60_000 : 0,
     revalidateOnFocus: inView,
+    // LP-364: opening the tab again does not ask for every loaded card; the minute's read does.
+    onReturn: 'keep',
     ...(post.engagement ? { fallbackData: post.engagement, revalidateOnMount: false } : {}),
   });
   const [busy, setBusy] = useState(false);

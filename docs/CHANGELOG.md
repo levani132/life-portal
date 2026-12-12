@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Screens show what is true now, and Home keeps your place
+
+- Liking a post opened from Home shows at once and stays. Before, the heart could jump back.
+- After you log a meal, Home shows the new calories when you return to it, also within half a
+  minute.
+- Coming back to Home, or to Search's posts, leaves the feed where you were. After 15 minutes away
+  it starts again from the top with new posts; pull down to refresh it sooner.
+- Opening the app from a notification, a link or a widget is lighter: it loads that screen only, and
+  the tabs behind it when you open them (LP-364).
+
 ## 2026-12-12: Saving works when the phone's storage stops answering
 
 - When the iPhone app comes back from the background and its storage stops answering, a meal, a

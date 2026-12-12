@@ -57,7 +57,9 @@ gain and the only one that needs no release. **Then two one-day fixes part 2 fou
 your whole portal every 30 seconds (PERF-043: one open portal uses the whole server 6 seconds out of
 35) and stop copying the training history on every read (PERF-033: 24% of the CPU of the hot reads).
 
-**Then the small client fixes of part 3,** none of which needs a product decision: PERF-046, PERF-047,
+**PERF-045, PERF-046 and PERF-047 are fixed (LP-364, 2026-12-12).** The counts above are from before.
+
+**Then the small client fixes of part 3,** none of which needs a product decision:
 PERF-048, PERF-056 (one line: the website's pages are made in Washington) and PERF-055 (148 KB of
 compressed code that almost nobody uses, on every page).
 
@@ -825,6 +827,10 @@ are at commit `227d72ec`.
 
 #### PERF-045 A hidden tab swallows the refresh after a like or a meal (a bug people see)
 
+> **Fixed 2026-12-12 (LP-364)**, another way than below: a paused reader answers while the key is on
+> screen anywhere, and `lib/mutate.ts` remembers what was asked of a hidden tab (`docs/DECISIONS.md`).
+> Measured after: the like stays; Home straight after a meal sends 1 request, 21 operations.
+
 - **Where:** `apps/web/src/lib/hooks.ts:178-182` (`revalidate`), `:191-206` (`revalidateLinked`), `apps/web/src/lib/training.ts:35-37` (`revalidateTraining`); `apps/web/src/lib/hooks.ts:32` (`isPaused` for a hidden tab); `apps/web/src/lib/refresh-scope.ts:63` (a reader outside the tabs is not counted) and `:78-87` (`onScreen`). In SWR 2.4.2, `mutate(filter)` without data asks **only the first component that mounted for a key** to read again, and a paused component answers without reading (`node_modules/swr/dist/_internal/config-context-*.mjs:262-275`, `dist/index/index.mjs:338`).
 - **Evidence (measured, local browser):**
   - Open a post from Home's feed and like it: `PUT /posts/:id/like` is sent, `GET …/engagement` is not, and the heart goes back to how it was. Three seconds later it is still wrong. The same post opened by its address works. The difference: Home's card asked for that key first, and Home is now hidden.
@@ -839,6 +845,9 @@ are at commit `227d72ec`.
 - **Effort / priority:** M / P0. Do this before PERF-047 and PERF-049, which rely on it.
 
 #### PERF-046 Opening the app on anything but a tab loads and polls all five tabs
+
+> **Fixed 2026-12-12 (LP-364).** Measured after: a cold start on Training 26 requests, 186 operations;
+> on Food 21 and 161. What is left is the shell's own reads (PERF-050, 052).
 
 - **Where:** `apps/web/src/lib/refresh-scope.ts:35-43`: `setActiveRefreshScope(null)` returns at `if (scope === active) return []` (both are `null` at the start) before it sets `started = true`, so `isRefreshScopeActive()` (`:27`) says yes for every tab. `apps/web/src/components/app-shell.tsx:285` passes `null` for every screen that is not a tab; `tab-host.tsx:104-112` mounts all the tabs 0–1.5 s later.
 - **Evidence (measured, local browser and tracer):** a cold start on `/training` sends 38 requests and 488 operations, on `/nutrition` 32 and 456, against 19 and 222 on Home. Then it continues: one idle minute on `/nutrition` sent 17 requests (about 400 operations), among them the whole own portal, the friends list and the own posts, twice each, for tabs nobody can see. `/settings` does the same: 30 requests in the first 8 seconds.
@@ -861,6 +870,9 @@ are at commit `227d72ec`.
 - **Effort / priority:** S (one moved block) / P0. The best value in part 3.
 
 #### PERF-047 Coming back to Home asks once per loaded post and loses your place
+
+> **Fixed 2026-12-12 (LP-364)** with `useApi`'s `onReturn`, for For You, Explore and a post's counts;
+> Following keeps its 30 seconds. Measured after: 6 requests, 60 operations, and the same posts in place.
 
 - **Where:** `apps/web/src/lib/refresh-scope.ts:50-51` (away over 30 s: every key of the tab is due), `apps/web/src/components/tab-host.tsx:99-102` (reads them all); `apps/web/src/components/post-engagement.tsx:55` (one key per card); `apps/web/src/components/posts.tsx:199-205` (a new first page empties the pages below it).
 - **Evidence (measured, local browser and tracer):** scroll the feed to 50 posts, look at Messages and a portal, come back: 59 requests and 902 operations, 50 of the requests being `/posts/:id/engagement` (700 operations). Because `/posts/for-you` is read again and a first page starts a new session, the 40 posts below it are thrown away and the reader is somewhere else in the feed (seen in the screenshots: other posts at the same scroll position).
