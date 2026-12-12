@@ -244,7 +244,7 @@ function CreatorPage({ creatorId }: { creatorId: string }) {
                 {data.submissions.map((item) => (
                   <tr key={item.code}>
                     <td className="w-72 px-3 py-2">
-                      <CreatorVideoSummary video={item} size="sm">
+                      <CreatorVideoSummary video={item} size="sm" mediaPath={`/creators/admin/performance/${encodeURIComponent(data.creator.id)}/videos/${encodeURIComponent(item.code)}/media`}>
                         {item.videoUrl && (
                           <a href={item.videoUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline">
                             Watch

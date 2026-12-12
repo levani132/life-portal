@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
-import { TRYBE_BRAND_API, TRYBE_SUBMISSION_PAGES, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges, trybeSubmission, trybeSubmissionInfo, trybeThumbnailUrl, transcriptFirstLine } from './trybe-brand';
+import { TRYBE_BRAND_API, TRYBE_SUBMISSION_PAGES, TrybeBrandClient, trybeErrorReason, trybeFigures, trybeRanges, trybeSubmission, trybeSubmissionInfo, trybeThumbnailUrl, transcriptFirstLine, trybeMediaLink } from './trybe-brand';
+import { TRYBE_MEDIA_PREFIX } from '@life-portal/shared-types';
 
 const KEY = 'tk_live_secret_value_for_test';
 const CREATOR = 'creator_0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -251,6 +252,43 @@ describe('LP-352: thumbnail and first line', () => {
     });
     expect(info).toMatchObject({ code: '1e7a7b09', thumbnailUrl: THUMB, firstLine: 'First line.', submittedAt: '2026-12-11T16:37:46.478Z' });
     expect(JSON.stringify(info)).not.toContain('storage.example');
+  });
+});
+
+describe('LP-354: the media link', () => {
+  const good = `${TRYBE_MEDIA_PREFIX}submissions/s/1797007066598_b3.mov?X-Amz-Expires=1200&X-Amz-Signature=abc`;
+  it('passes on a link under Trybe’s storage folder for our brand, with its expiry', () => {
+    expect(trybeMediaLink({ asset: { url: good, expires_at: '2026-12-12T04:30:30.333Z' } })).toEqual({ url: good, expiresAt: '2026-12-12T04:30:30.333Z' });
+    expect(trybeMediaLink({ media_url: good })).toEqual({ url: good });
+  });
+  it('refuses any other host, folder, scheme, port, credentials or a path climbing out', () => {
+    const host = new URL(TRYBE_MEDIA_PREFIX).host;
+    for (const bad of [
+      good.replace('https:', 'http:'),
+      good.replace(host, 'evil.r2.cloudflarestorage.com'),
+      good.replace(host, `${host}.evil.example`),
+      good.replace(host, `${host}:8443`),
+      good.replace('https://', 'https://user:pw@'),
+      `https://${host}/other-bucket/x.mov`,
+      `https://${host}/ugc-haus-beta/brands/00000000-0000-0000-0000-000000000000/x.mov`,
+      `${TRYBE_MEDIA_PREFIX}%2e%2e/%2e%2e/other/x.mov`,
+      'javascript:alert(1)',
+    ])
+      expect(trybeMediaLink({ asset: { url: bad } })).toBeUndefined();
+    expect(trybeMediaLink({})).toBeUndefined();
+    expect(trybeMediaLink(null)).toBeUndefined();
+  });
+  it('asks Trybe every time and keeps nothing, while the detail keeps only what it reads', async () => {
+    const { trybe, calls } = client(() => json(200, { id: 'submission_1', trybe_id: '1e7a7b09', creator: { id: 'creator_a', name: 'Ana' }, transcript: { text: 'Hi there.' }, asset: { url: good } }));
+    expect(await trybe.submissionMedia('submission_1')).toEqual({ ok: true, body: { url: good } });
+    expect(await trybe.submissionMedia('submission_1')).toEqual({ ok: true, body: { url: good } });
+    expect(calls).toHaveLength(2);
+    const info = await trybe.submission('submission_1');
+    expect(info).toMatchObject({ ok: true, body: { firstLine: 'Hi there.' } });
+    expect(JSON.stringify(info)).not.toContain('X-Amz');
+    await trybe.submission('submission_1');
+    expect(calls).toHaveLength(3);
+    expect(JSON.stringify([...(trybe as unknown as { cache: Map<string, unknown> }).cache.values()])).not.toContain('X-Amz');
   });
 });
 

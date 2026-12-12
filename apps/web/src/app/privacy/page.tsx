@@ -135,7 +135,9 @@ export default function PrivacyPage() {
           sent (the creator, the amount and which payments it covered, without your account) is kept so a creator is
           never paid twice. A creator sees, for each of their own videos, how many people opened its link, signed up,
           started a trial and paid, and the bonus amounts owed and sent to them: counts and amounts only, never who,
-          even when the numbers are small.
+          even when the numbers are small. Their videos&rsquo; pictures, and a video they choose to play, load
+          straight from Trybe&rsquo;s servers, so Trybe sees that device&rsquo;s internet address as any website
+          would; the link to a video is fetched fresh each time and kept nowhere.
         </p>
         <p>
           On your first visit to a public page we ask, with two equal choices: &ldquo;Accept&rdquo; and &ldquo;Only

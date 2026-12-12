@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Creators can play their videos in the app
+
+- Menu → Creator: a Play button on each video's thumbnail plays it in a window, from a fresh link
+  to Trybe's copy each time; a video the browser can't play says "This video can't play here.
+  Watch it in Trybe." (LP-354)
+- Developer: the same on a creator's Performance page.
+- The privacy policy says the pictures and videos load from Trybe (in force from 2027-01-08).
+
 ## 2026-12-12: Creators see which video each link belongs to
 
 - Menu → Creator shows each video with its thumbnail from Trybe and its first spoken line, quoted,

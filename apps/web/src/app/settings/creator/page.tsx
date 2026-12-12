@@ -122,6 +122,7 @@ function Linked({ data }: { data: Extract<MyCreatorStats, { linked: true }> }) {
                 <li key={video.code ?? `waiting-${index}`} className="px-4 py-3">
                   <CreatorVideoSummary
                     video={video}
+                    mediaPath={video.code ? `/creators/me/videos/${encodeURIComponent(video.code)}/media` : undefined}
                     below={
                       <>
                         {video.code && <Funnel counts={video.counts} />}

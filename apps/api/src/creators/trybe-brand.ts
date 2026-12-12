@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { TrybeCreatorOption, TrybeFigures, TrybeUnavailable } from '@life-portal/shared-types';
+import { TRYBE_MEDIA_HOST, TRYBE_MEDIA_PATH, type CreatorVideoMedia, type TrybeCreatorOption, type TrybeFigures, type TrybeUnavailable } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
 
 /**
@@ -156,6 +156,39 @@ export function trybeThumbnailUrl(value: unknown): string | undefined {
   }
 }
 
+/**
+ * LP-354: a submission's media link as we pass it on: https on exactly Trybe's storage host, under
+ * its bucket's folder for our brand (`TRYBE_MEDIA_PATH`), no port or credentials; else undefined.
+ * Read from `asset.url` (as Trybe sends it) or `media_url`; `expires_at` when it parses.
+ */
+export function trybeMediaLink(item: unknown): CreatorVideoMedia | undefined {
+  if (!item || typeof item !== 'object') return undefined;
+  const value = item as Record<string, unknown>;
+  const asset = value['asset'] && typeof value['asset'] === 'object' ? (value['asset'] as Record<string, unknown>) : {};
+  const raw = typeof asset['url'] === 'string' ? asset['url'] : typeof value['media_url'] === 'string' ? value['media_url'] : undefined;
+  if (!raw || raw.length > 4000) return undefined;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:' || url.hostname !== TRYBE_MEDIA_HOST || url.port || url.username || url.password) return undefined;
+  // The decoded path must stay inside the folder: no `..` climbing out of it.
+  if (!url.pathname.startsWith(TRYBE_MEDIA_PATH) || /(^|\/)\.\.?(\/|$)/.test(decodeURIComponentSafe(url.pathname))) return undefined;
+  const expires = asset['expires_at'] ?? value['expires_at'];
+  const expiresAt = typeof expires === 'string' && Number.isFinite(Date.parse(expires)) ? new Date(expires).toISOString() : undefined;
+  return { url: url.toString(), ...(expiresAt ? { expiresAt } : {}) };
+}
+
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return '..';
+  }
+}
+
 /** LP-352: a first line is at most this long. */
 export const FIRST_LINE_MAX = 120;
 
@@ -295,6 +328,8 @@ export interface TrybeList {
 export class TrybeBrandClient {
   private readonly logger = new Logger('TrybeBrand');
   private readonly cache = new Map<string, { at: number; answer: TrybeAnswer<unknown> }>();
+  /** LP-354: Get a submission, as read (never the raw body with its signed media link). */
+  private readonly infoCache = new Map<string, { at: number; answer: TrybeAnswer<TrybeSubmissionInfo> }>();
   /** Seams for the unit test. */
   fetcher: typeof fetch = (input, init) => fetch(input, init);
   now: () => number = () => Date.now();
@@ -305,13 +340,16 @@ export class TrybeBrandClient {
     return !!this.config.trybeBrandApiKey;
   }
 
-  async get<T>(path: string, query: Record<string, string | undefined> = {}): Promise<TrybeAnswer<T>> {
+  /**
+   * `fresh` (LP-354): asked of Trybe every time and never kept, for a short-lived signed link.
+   */
+  async get<T>(path: string, query: Record<string, string | undefined> = {}, options: { fresh?: boolean } = {}): Promise<TrybeAnswer<T>> {
     const key = this.config.trybeBrandApiKey;
     if (!key) return { ok: false, reason: 'key_missing' };
     const url = new URL(`${TRYBE_BRAND_API}${path}`);
     for (const [name, value] of Object.entries(query)) if (value !== undefined) url.searchParams.set(name, value);
     const cacheKey = url.toString();
-    const cached = this.cache.get(cacheKey);
+    const cached = options.fresh ? undefined : this.cache.get(cacheKey);
     if (cached && this.now() - cached.at < trybeCacheMs(cached.answer)) return cached.answer as TrybeAnswer<T>;
     let answer: TrybeAnswer<T>;
     try {
@@ -326,6 +364,7 @@ export class TrybeBrandClient {
       answer = { ok: false, reason: 'error' };
       this.logger.warn(`Trybe Brand API ${path} did not answer`);
     }
+    if (options.fresh) return answer;
     if (this.cache.size > 500) this.cache.clear();
     this.cache.set(cacheKey, { at: this.now(), answer });
     return answer;
@@ -399,11 +438,34 @@ export class TrybeBrandClient {
    */
   async submission(id: string): Promise<TrybeAnswer<TrybeSubmissionInfo>> {
     if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return { ok: false, reason: 'not_found' };
-    const answer = await this.get<Record<string, unknown>>(`${TRYBE_SUBMISSIONS_PATH}/${id}`);
+    // LP-354: Trybe's answer carries a signed media link, so the raw body is never kept: only what
+    // `trybeSubmissionInfo` reads from it, for the same time a cached answer would be.
+    const kept = this.infoCache.get(id);
+    if (kept && this.now() - kept.at < trybeCacheMs(kept.answer)) return kept.answer;
+    const answer = await this.get<Record<string, unknown>>(`${TRYBE_SUBMISSIONS_PATH}/${id}`, {}, { fresh: true });
+    let result: TrybeAnswer<TrybeSubmissionInfo>;
+    if (trybeFailed(answer)) result = answer;
+    else {
+      const body = (answer as { body: Record<string, unknown> }).body;
+      const info = trybeSubmissionInfo(body?.['data'] && typeof body['data'] === 'object' ? body['data'] : body);
+      result = info ? { ok: true, body: info } : { ok: false, reason: 'not_found' };
+    }
+    if (this.infoCache.size > 500) this.infoCache.clear();
+    this.infoCache.set(id, { at: this.now(), answer: result });
+    return result;
+  }
+
+  /**
+   * LP-354: a fresh media link for one submission (Get a submission, never cached or kept), only
+   * when it is under Trybe's storage prefix for our brand (`trybeMediaLink`).
+   */
+  async submissionMedia(id: string): Promise<TrybeAnswer<CreatorVideoMedia>> {
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return { ok: false, reason: 'not_found' };
+    const answer = await this.get<Record<string, unknown>>(`${TRYBE_SUBMISSIONS_PATH}/${id}`, {}, { fresh: true });
     if (trybeFailed(answer)) return answer;
     const body = (answer as { body: Record<string, unknown> }).body;
-    const info = trybeSubmissionInfo(body?.['data'] && typeof body['data'] === 'object' ? body['data'] : body);
-    return info ? { ok: true, body: info } : { ok: false, reason: 'not_found' };
+    const link = trybeMediaLink(body?.['data'] && typeof body['data'] === 'object' ? body['data'] : body);
+    return link ? { ok: true, body: link } : { ok: false, reason: 'not_found' };
   }
 
   /**

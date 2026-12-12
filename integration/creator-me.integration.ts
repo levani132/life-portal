@@ -4,7 +4,7 @@
  * another creator's, never an account. Trybe's Brand API is stubbed.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { CreatorStatsDetail, MyCreatorStats } from '@life-portal/shared-types';
+import { TRYBE_MEDIA_PREFIX, type CreatorStatsDetail, type CreatorVideoMedia, type MyCreatorStats } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { TrybeBrandClient } from '../apps/api/src/creators/trybe-brand';
 import { startApi, type TestApi } from './harness';
@@ -139,3 +139,53 @@ it('tells an approved creator not linked to Trybe yet only that', async () => {
   expect(answer.status).toBe(200);
   expect(answer.body).toEqual({ linked: false });
 });
+
+it('plays only a creator’s own videos, from a fresh link under Trybe’s storage folder (LP-354)', async () => {
+  const owner = await api.account('owner');
+  const config = api.app.get<{ developerUserId?: string; trybeBrandApiKey?: string }>(CONFIG);
+  config.developerUserId = owner.id;
+  const before = config.trybeBrandApiKey;
+  config.trybeBrandApiKey = 'test-key';
+  const trybe = api.app.get(TrybeBrandClient);
+  const asked: string[] = [];
+  const fetcher = trybe.fetcher;
+  // Get a submission: me_1 links into our folder; me_2 points somewhere else.
+  trybe.fetcher = async (input) => {
+    const url = String(input);
+    asked.push(url);
+    const id = url.split('/').pop();
+    const link = id === 'me_2' ? 'https://evil.example/x.mov' : `${TRYBE_MEDIA_PREFIX}submissions/${id}/video.mov?X-Amz-Signature=${asked.length}`;
+    return new Response(JSON.stringify({ id, asset: { url: link, expires_at: '2030-01-01T00:20:00Z' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const ana = await api.account('ana-media');
+    expect((await api.call(ana, 'POST', '/creators/me', { name: 'Ana M', handles: { tiktok: 'anamedia' } })).status).toBe(200);
+    // Pending: not yet.
+    expect((await api.call(ana, 'GET', '/creators/me/videos/MeAnaVid1/media')).status).toBe(404);
+    expect((await api.call(owner, 'POST', `/creators/admin/${ana.id}/approve`, {})).status).toBe(200);
+    expect((await api.call(owner, 'PUT', `/creators/admin/${ana.id}/trybe`, { trybeCreatorId: ANA.id })).status).toBe(200);
+
+    const first = await api.call<CreatorVideoMedia>(ana, 'GET', '/creators/me/videos/MeAnaVid1/media');
+    expect(first.status).toBe(200);
+    expect(first.body.url.startsWith(`${TRYBE_MEDIA_PREFIX}submissions/me_1/`)).toBe(true);
+    expect(first.body.expiresAt).toBe('2030-01-01T00:20:00.000Z');
+    // A fresh link every time: Trybe is asked again.
+    const second = await api.call<CreatorVideoMedia>(ana, 'GET', '/creators/me/videos/MeAnaVid1/media');
+    expect(second.body.url).not.toBe(first.body.url);
+
+    // Another creator's video, a code nobody has, a link outside the folder: refused.
+    expect((await api.call(ana, 'GET', '/creators/me/videos/MeBenVid1/media')).body).toMatchObject({ code: 'NO_VIDEO' });
+    expect((await api.call(ana, 'GET', '/creators/me/videos/Nobody01/media')).status).toBe(404);
+    expect((await api.call(ana, 'GET', '/creators/me/videos/MeAnaVid2/media')).body).toMatchObject({ code: 'NO_MEDIA' });
+    expect(asked.some((url) => url.endsWith('/me_3'))).toBe(false);
+
+    // The developer, on a creator's Performance page; nobody else.
+    expect((await api.call<CreatorVideoMedia>(owner, 'GET', `/creators/admin/performance/${BEN.id}/videos/MeBenVid1/media`)).status).toBe(200);
+    expect((await api.call(owner, 'GET', `/creators/admin/performance/${ANA.id}/videos/MeBenVid1/media`)).status).toBe(404);
+    expect((await api.call(ana, 'GET', `/creators/admin/performance/${BEN.id}/videos/MeBenVid1/media`)).status).toBe(403);
+  } finally {
+    trybe.fetcher = fetcher;
+    config.trybeBrandApiKey = before;
+  }
+});
+

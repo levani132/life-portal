@@ -1,3 +1,4 @@
+import { TRYBE_MEDIA_PREFIX } from '@life-portal/shared-types';
 import { buildCsp, cspHeaderName, originOnly } from './csp';
 
 /** Issue #33: the policy and the storage origin check. */
@@ -51,6 +52,15 @@ describe('buildCsp', () => {
       expect(directive(policy, name)).toContain('https://acct.r2.cloudflarestorage.com');
     }
     expect(directive(policy, 'script-src')).not.toContain('r2');
+  });
+});
+
+describe('LP-354: Trybe’s video links', () => {
+  it('lets media play only from Trybe’s storage folder for our brand, and nothing else from there', () => {
+    const policy = buildCsp(base);
+    expect(directive(policy, 'media-src')).toBe(`'self' blob: ${TRYBE_MEDIA_PREFIX}`);
+    expect(TRYBE_MEDIA_PREFIX).toMatch(/^https:\/\/[0-9a-f]{32}\.r2\.cloudflarestorage\.com\/[^*]+\/$/);
+    for (const name of ['script-src', 'img-src', 'connect-src', 'frame-src']) expect(directive(policy, name)).not.toContain('r2.cloudflarestorage');
   });
 });
 

@@ -13,6 +13,8 @@
  * - **Styles allow inline**: React `style={{…}}` attributes and Next's style tags need it, and
  *   styles cannot run code.
  */
+import { TRYBE_MEDIA_PREFIX } from '@life-portal/shared-types';
+
 export interface CspInput {
   nonce: string;
   dev: boolean;
@@ -76,6 +78,11 @@ const PADDLE_CHECKOUT = 'https://buy.paddle.com https://sandbox-buy.paddle.com';
 const TRYBE_SCRIPT = 'https://track.lifeportal.one';
 /** LP-279: Trybe creators' profile photos in the Creators admin (Trybe's API documents this CDN). */
 const TRYBE_IMAGES = 'https://cdn.jointrybe.com';
+/**
+ * LP-354: a creator's own video, played from Trybe's short-lived signed link: only Trybe's storage
+ * host, and only its bucket's folder for our brand (a path, so nothing else on that host plays).
+ */
+const TRYBE_MEDIA = TRYBE_MEDIA_PREFIX;
 const TRYBE_CONNECT = 'https://track.lifeportal.one https://prod-trybe-platform-6mi3j.ondigitalocean.app';
 
 export function buildCsp({ nonce, dev, apiUrl, storageOrigin, liveUrl }: CspInput): string {
@@ -89,7 +96,7 @@ export function buildCsp({ nonce, dev, apiUrl, storageOrigin, liveUrl }: CspInpu
     ['script-src', extra("'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'", dev ? "'unsafe-eval'" : undefined, TRYBE_SCRIPT)],
     ['style-src', "'self' 'unsafe-inline'"],
     ['img-src', extra("'self'", 'data:', 'blob:', storageOrigin, PADDLE, TRYBE_SCRIPT, TRYBE_IMAGES)],
-    ['media-src', extra("'self'", 'blob:', storageOrigin)],
+    ['media-src', extra("'self'", 'blob:', storageOrigin, TRYBE_MEDIA)],
     ['font-src', "'self' data:"],
     // Development: the dev server's hot reload socket.
     ['connect-src', extra("'self'", api, live, storageOrigin, PADDLE, TRYBE_CONNECT, dev ? 'ws:' : undefined)],

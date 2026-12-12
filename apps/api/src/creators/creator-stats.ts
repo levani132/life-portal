@@ -1,13 +1,14 @@
-import { Controller, Get, Injectable, NotFoundException, Param } from '@nestjs/common';
+import { Controller, Get, Header, Injectable, NotFoundException, Param, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
-import type { CreatorFunnel, CreatorStatsDetail, CreatorStatsList, CreatorStatsRow, CreatorSubmissionStats, CreatorTrybeCredit, MyCreatorStats, TrybeCreatorOption, TrybeUnavailable } from '@life-portal/shared-types';
+import type { CreatorVideoMedia, CreatorFunnel, CreatorStatsDetail, CreatorStatsList, CreatorStatsRow, CreatorSubmissionStats, CreatorTrybeCredit, MyCreatorStats, TrybeCreatorOption, TrybeUnavailable } from '@life-portal/shared-types';
 import { AccessService } from '../access/access.module';
 import { AiCoreService } from '../ai/ai-core';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { BillingService } from '../billing/billing';
 import { TrybeService } from '../billing/trybe';
+import { cleanTrybeCode } from '../billing/trybe-rules';
 import { Today } from '../common/today';
 import { SiteCountsService } from '../usage/usage.module';
 import { CreatorBonusesService } from './creator-bonuses';
@@ -130,6 +131,39 @@ export class CreatorStatsService {
   }
 
   /**
+   * LP-354: a fresh link to play one of a creator's videos: the submission with that code that
+   * Trybe lists under that creator (`ownSubmissions`, as their page does), read again from Trybe
+   * every time and never kept. Another creator's code is 404, like a code nobody has.
+   */
+  private async media(creatorId: string, code: string): Promise<CreatorVideoMedia> {
+    const clean = cleanTrybeCode(code);
+    if (!clean) throw new NotFoundException({ code: 'NO_VIDEO', message: 'That video is not one of yours.' });
+    const listed = await this.trybe.submissions();
+    if (trybeFailed(listed)) throw new ServiceUnavailableException({ code: 'TRYBE_UNAVAILABLE', message: 'Couldn’t reach Trybe, try again later.' });
+    const item = ownSubmissions((listed as { body: { items: TrybeSubmissionInfo[] } }).body.items, creatorId).get(clean);
+    if (!item?.id) throw new NotFoundException({ code: 'NO_VIDEO', message: 'That video is not one of yours.' });
+    const media = await this.trybe.submissionMedia(item.id);
+    if (trybeFailed(media)) {
+      if (media.reason === 'not_found') throw new NotFoundException({ code: 'NO_MEDIA', message: 'This video can’t play here. Watch it in Trybe.' });
+      throw new ServiceUnavailableException({ code: 'TRYBE_UNAVAILABLE', message: 'Couldn’t reach Trybe, try again later.' });
+    }
+    return (media as { body: CreatorVideoMedia }).body;
+  }
+
+  /** LP-354: the signed-in approved, linked creator's own video only. */
+  async myMedia(userId: string, code: string): Promise<CreatorVideoMedia> {
+    const application = await this.applications.findOne({ userId, status: 'approved' }).select('trybeCreatorId').lean();
+    if (!application?.trybeCreatorId) throw new NotFoundException({ code: 'NOT_A_CREATOR', message: 'This is for approved creators.' });
+    return this.media(application.trybeCreatorId, code);
+  }
+
+  /** LP-354: the developer, from a creator's Performance page. */
+  async adminMedia(developerId: string, creatorId: string, code: string): Promise<CreatorVideoMedia> {
+    this.access.requireDeveloper(developerId);
+    return this.media(creatorId, code);
+  }
+
+  /**
    * One creator's videos, funnel, bonuses and Trybe credit. Undefined when Trybe does not name the
    * creator, unless `fallback`: then their own page still shows what is known (bonuses, visits of
    * no video yet), for a linked creator Trybe no longer lists or could not be read.
@@ -193,6 +227,17 @@ export class CreatorStatsService {
 }
 
 /** LP-343: the signed-in creator's own page (Menu → Creator). Closed to pages: a page is not a creator. */
+/** LP-354: a fresh link to play one of the signed-in creator's own videos. Never cached. */
+@AsPerson()
+@Controller('creators/me/videos')
+export class MyCreatorVideosController {
+  constructor(private readonly stats: CreatorStatsService) {}
+
+  @Get(':code/media') @Header('Cache-Control', 'no-store') media(@CurrentUser('userId') userId: string, @Param('code') code: string) {
+    return this.stats.myMedia(userId, code);
+  }
+}
+
 @AsPerson()
 @Controller('creators/me/stats')
 export class MyCreatorStatsController {
@@ -211,6 +256,10 @@ export class CreatorStatsController {
 
   @Get() list(@CurrentUser('userId') userId: string, @Today() today: string) {
     return this.stats.list(userId, today);
+  }
+  @Get(':creatorId/videos/:code/media') @Header('Cache-Control', 'no-store') media(@CurrentUser('userId') userId: string, @Param('creatorId') creatorId: string, @Param('code') code: string) {
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(creatorId)) throw new NotFoundException({ code: 'NO_VIDEO', message: 'That video is not one of theirs.' });
+    return this.stats.adminMedia(userId, creatorId, code);
   }
   @Get(':creatorId') detail(@CurrentUser('userId') userId: string, @Param('creatorId') creatorId: string, @Today() today: string) {
     if (!/^[A-Za-z0-9_-]{1,100}$/.test(creatorId)) throw new NotFoundException({ code: 'NO_CREATOR', message: 'Trybe does not list that creator.' });

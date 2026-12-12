@@ -464,3 +464,22 @@ export type MyCreatorStats =
       /** Trybe's submissions could not be read at all. */
       unavailable?: TrybeUnavailable;
     };
+
+// ---- LP-354: playing a creator's video ------------------------------------------------------
+
+/**
+ * Where Trybe's signed video links live (checked against a real submission, 2026-12-12): its
+ * Cloudflare R2 account host, path-style, the bucket, then our brand's folder. The API answers a
+ * link only under this prefix, and the web CSP's `media-src` allows only this prefix. A change on
+ * Trybe's side fails closed: the video says it can't play here.
+ */
+export const TRYBE_MEDIA_HOST = '4991765639dfe49e1fc09eceaab40466.r2.cloudflarestorage.com';
+export const TRYBE_MEDIA_PATH = '/ugc-haus-beta/brands/3871d1c8-9729-426f-aaa1-432b02523624/';
+export const TRYBE_MEDIA_PREFIX = `https://${TRYBE_MEDIA_HOST}${TRYBE_MEDIA_PATH}`;
+
+/** `GET /creators/me/videos/:code/media` (and the developer's twin): a fresh, short-lived link. Never stored. */
+export interface CreatorVideoMedia {
+  url: string;
+  /** ISO; Trybe's links last about 20 minutes. */
+  expiresAt?: string;
+}

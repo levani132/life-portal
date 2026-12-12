@@ -4631,3 +4631,26 @@ fallback.
 - **Cheap.** Only while unlinked, through the Brand client's five-minute cache of `/creators`; a
   failure leaves the person unlinked and is never shown to them.
 
+## 2026-12-12: Trybe's video links are allowed in `media-src` by host and folder path (LP-354)
+
+A creator's video plays from the signed link in Trybe's Get a submission (`asset.url`, about 20
+minutes). Checked against a real submission (2026-12-12), the link is path-style on Cloudflare R2:
+`https://<Trybe's R2 account id>.r2.cloudflarestorage.com/<bucket>/brands/<our brand id>/submissions/…`.
+
+- **The host is one account, not a pattern.** R2's S3 host is per Cloudflare account, so the
+  32-hex subdomain is Trybe's alone and stable while Trybe keeps that account. A wildcard
+  (`*.r2.cloudflarestorage.com`) would let any R2 account's files play here, ours and strangers'
+  alike, so it is not used.
+- **And only our brand's folder.** CSP source expressions take a path; one ending in `/` matches
+  everything under it. `TRYBE_MEDIA_PREFIX` names the bucket and our brand's folder, so even other
+  brands' files in Trybe's bucket cannot play here. The API applies the same prefix (after URL
+  normalisation, so `..` cannot climb out) before it answers a link, from one constant in shared
+  types.
+- **Fails closed.** If Trybe moves storage, the API answers `NO_MEDIA` and the player says the
+  video can't play here; updating the two constants restores it.
+- **Never kept.** The route reads Trybe fresh each time and answers `no-store`; the detail cache
+  keeps only the parsed fields, never a body with the link. The ids in the constant (Trybe's R2
+  account, our brand) are not secrets: they are in every signed link and thumbnail Trybe hands out.
+- A `.mov` that a browser cannot decode fires `error` on the `<video>`; the player then says so
+  rather than showing a broken frame.
+

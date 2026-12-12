@@ -395,9 +395,8 @@ about 20 minutes.
   two lines at most).
 - The first line comes only from the submission itself, so `creatorView()` now also looks a
   submission up when it has no line yet (still at most 30 lookups per page load, cached).
-- **`asset.url` is never read or passed on.** No Play button: the link is a signed address on
-  Trybe's own storage account host (and often a `.mov`, which many browsers will not play), so
-  allowing it in `media-src` would mean trusting a host Trybe does not document as stable.
+- `asset.url` is read only by the Play route (LP-354, below); the detail lookups keep just what
+  `trybeSubmissionInfo` reads (`TrybeBrandClient.infoCache`), never the raw body with the link.
 - On Menu → Creator only the line, the date and code and Watch sit beside the thumbnail; the
   video's four counts and its share link go full width under that row (`CreatorVideoSummary`'s
   `below`), because beside a 64 px thumbnail a phone cut their labels to "Link vi…" (LP-353).
@@ -406,6 +405,27 @@ about 20 minutes.
   Copy) and in the first column of the developer's per-creator Performance table. Without a
   thumbnail a film icon stands in; without a line, the title or "Your video". Only the creator's
   own submissions (`ownSubmissions()`), as before.
+
+## Playing a video (LP-354)
+
+A Play button on each thumbnail (Menu → Creator, and the developer's per-creator Performance page)
+opens a `Modal` with `<video controls playsinline>` (`VideoPlayer` in
+`components/creator-video.tsx`). Each open asks the API for a new link; if the browser cannot play
+it (often a `.mov`) or the API refuses, it says "This video can't play here. Watch it in Trybe."
+
+- `GET /creators/me/videos/:code/media` (`MyCreatorVideosController`, `@AsPerson`, `no-store`):
+  only an approved creator with a `trybeCreatorId` (else 404 `NOT_A_CREATOR`), and only a code
+  Trybe lists under that creator (`ownSubmissions`, as their page does; else 404 `NO_VIDEO`, the
+  same as a code nobody has). `GET /creators/admin/performance/:creatorId/videos/:code/media` is
+  the developer's (`requireDeveloper`), for that creator's codes.
+- `TrybeBrandClient.submissionMedia()` asks Get a submission **fresh** every time (`get(…,
+  { fresh: true })`: neither read from nor written to the cache) and answers `{ url, expiresAt }`
+  only when `trybeMediaLink()` accepts it: https, exactly `TRYBE_MEDIA_HOST`, the path under
+  `TRYBE_MEDIA_PATH` (Trybe's bucket folder for our brand, checked after the URL is normalised, so
+  no `..`), no port or credentials. Anything else is 404 `NO_MEDIA`; Trybe failing is 503
+  `TRYBE_UNAVAILABLE`. The link is never stored, logged or cached; it lasts about 20 minutes.
+- The web CSP's `media-src` adds exactly `TRYBE_MEDIA_PREFIX` (host and folder path; shared types,
+  so the API and the CSP cannot drift). Why that is narrow enough: `docs/DECISIONS.md`.
 
 ## Endpoints
 
@@ -428,6 +448,10 @@ LP-331, developer only, `@AsPerson`:
 - LP-344, the signed-in applicant (pending or approved), `@AsPerson`: `POST /creators/me/trybe`
   `{ link }` → `MyCreatorApplication`; 400 `UNREADABLE_LINK` / `TRYBE_PAGE_LINK`, 404 `UNKNOWN_CODE`, 409
   `WRONG_STATUS` / `ALREADY_LINKED` / `TRYBE_TAKEN`, 429 `TOO_MANY_TRIES`, 503 `TRYBE_UNAVAILABLE`.
+- LP-354: `GET /creators/me/videos/:code/media` (approved, linked creator, own videos) and
+  `GET /creators/admin/performance/:creatorId/videos/:code/media` (developer) → `CreatorVideoMedia`
+  `{ url, expiresAt? }`, `no-store`; 404 `NOT_A_CREATOR` / `NO_VIDEO` / `NO_MEDIA`, 503
+  `TRYBE_UNAVAILABLE`.
 - LP-333, any signed-in person, `@AsPerson`: `POST /creators/click` `{ code, clickedAt? }` → 204,
   always (a bad code records nothing).
 - `PUT /creators/admin/bonuses/rate` `{ rateBp }` (integer 0–10000).
